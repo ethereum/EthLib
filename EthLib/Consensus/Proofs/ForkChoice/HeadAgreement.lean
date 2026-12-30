@@ -57,7 +57,7 @@ private theorem filter_toList {x y : Std.TreeMap Root (BeaconBlock preset fork)}
     · rintro ⟨held, ok⟩; exact ⟨(same root block ok).mp held, ok⟩
     · rintro ⟨held, ok⟩; exact ⟨(same root block ok).mpr held, ok⟩
 
-/-- Two stores share the tree above a set of roots. -/
+/-- Two stores share the tree above a set of roots and judge alike each node childless in `a`. -/
 private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
     (a b : Store preset fork) :
     Prop where
@@ -68,8 +68,8 @@ private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
   up : ∀ root, tree root → ∀ (next : Root) (block : BeaconBlock preset fork),
     block.parentRoot = root →
     a.blocks[next]? = some block → tree next
-  viable : ∀ root, tree root → a.isViableLeaf config { root := root } =
-    b.isViableLeaf config { root := root }
+  viable : ∀ node : ForkChoiceNode, tree node.root → a.getNodeChildren node = .ok [] →
+    a.isViableLeaf config { root := node.root } = b.isViableLeaf config { root := node.root }
   verified : ∀ (gloas : .glamsterdam ≤ fork) root, tree root →
     a.isPayloadVerified gloas root = b.isPayloadVerified gloas root
 
@@ -128,7 +128,7 @@ private theorem filter_eq {tree : Root → Prop} (shared : Shared config fork tr
       by_cases empty : children.isEmpty
       · -- Leaf viability reads only the root.
         have viable : a.isViableLeaf config node = b.isViableLeaf config node :=
-          shared.viable _ inside
+          shared.viable _ inside (by rw [read, List.isEmpty_iff.mp empty])
         simp only [empty, ↓reduceIte, viable]
       · simp only [empty, Bool.false_eq_true, ↓reduceIte]
         rw [flatMapM_congr (g := fun child =>
@@ -203,6 +203,39 @@ open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
 variable {preset : Preset} {config : Config} {fork : Fork} {store after : Store preset fork}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
 
+/-- Two stores with one block, one state and one justification epoch at a root read one source. -/
+private theorem source_epoch_of_justification {a b : Store preset fork} {root : Root}
+    {block : BeaconBlock preset fork} {state : BeaconState preset fork} {first second : Checkpoint}
+    -- The first store holds `block` at `root`.
+    (leftBlock : a.blocks[root]? = some block)
+    -- The second store holds that block at `root`.
+    (rightBlock : b.blocks[root]? = some block)
+    -- The first store holds `state` at `root`.
+    (leftState : a.blockStates[root]? = some state)
+    -- The second store holds the same state at `root`.
+    (rightState : b.blockStates[root]? = some state)
+    -- The first store records `first` as the unrealized justification of `root`.
+    (firstOk : a.unrealizedJustifications[root]? = some first)
+    -- The second store records `second` for it.
+    (secondOk : b.unrealizedJustifications[root]? = some second)
+    -- The two checkpoints have one epoch.
+    (same : first.epoch = second.epoch)
+    -- Both stores read the same current store epoch.
+    (clock : a.getCurrentStoreEpoch config = b.getCurrentStoreEpoch config) :
+    -- Both stores read the same voting source epoch for `root`.
+    (a.getVotingSource config root).map (·.epoch) =
+      (b.getVotingSource config root).map (·.epoch) := by
+  simp only [Store.getVotingSource, Store.block_ok_iff.mpr leftBlock,
+    Store.block_ok_iff.mpr rightBlock, clock, firstOk, secondOk, leftState,
+    rightState, bind, Except.bind]
+  cases b.getCurrentStoreEpoch config with
+  | error fault => rfl
+  | ok epoch =>
+    dsimp only
+    split
+    · simp [pure, Except.pure, Except.map, same]
+    · rfl
+
 /-- Two reachable stores with one block and one state at a root read one voting source epoch. -/
 private theorem source_epoch {a b : Store preset fork} {root : Root}
     {block : BeaconBlock preset fork} {state : BeaconState preset fork}
@@ -242,16 +275,8 @@ private theorem source_epoch {a b : Store preset fork} {root : Root}
       subst held₁ held₂
       rw [run₁, Except.ok.injEq] at run₂
       rw [one, two, run₂]
-  simp only [Store.getVotingSource, Store.block_ok_iff.mpr leftBlock,
-    Store.block_ok_iff.mpr rightBlock, clock, firstOk, secondOk, leftState,
-    rightState, bind, Except.bind]
-  cases b.getCurrentStoreEpoch config with
-  | error fault => rfl
-  | ok epoch =>
-    dsimp only
-    split
-    · simp [pure, Except.pure, Except.map, same]
-    · rfl
+  exact source_epoch_of_justification leftBlock rightBlock leftState rightState firstOk secondOk
+    same clock
 
 end
 
@@ -261,6 +286,28 @@ open EthLib EthLib.Base EthLib.Consensus
 
 variable {preset : Preset} {config : Config} {fork : Fork} {a b store : Store preset fork}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+
+/-- Every walk to the slot of the anchor block or later succeeds. -/
+private theorem walk_ok
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store does not hold the parent of the anchor block.
+    (absent : store.blocks[anchorBlock.parentRoot]? = none) {node : ForkChoiceNode}
+    {block : BeaconBlock preset fork}
+    -- The store holds the block of the node.
+    (held : store.blocks[node.root]? = some block) {slot : Slot}
+    -- The slot is at or after the anchor block.
+    (from_ : anchorBlock.slot ≤ slot) :
+    -- The walk from the node to the slot succeeds.
+    ∃ visited, store.getAncestor node slot = .ok visited :=
+  Store.getAncestor_ok_of_orphans_le (reachable.parentsBelow anchorSlot absent) (slot := slot)
+    (fun root block held orphan => by
+      by_cases same : block = anchorBlock
+      · rw [same]; exact from_
+      · obtain ⟨_, known, -⟩ := reachable.parent_of_ne_anchor anchorSlot held same
+        rw [orphan] at known; cases known) held
 
 /-- Two stores of one anchor give one ancestor of a shared block, at each slot from the anchor. -/
 private theorem walk_same
@@ -286,13 +333,7 @@ private theorem walk_same
     -- Both stores walk from `node` to `slot` and reach the same ancestor node.
     ∃ visited, a.getAncestor node slot = .ok visited ∧
       b.getAncestor node slot = .ok visited := by
-  obtain ⟨visited, walk⟩ := Store.getAncestor_ok_of_orphans_le
-    (left.parentsBelow anchorSlot absentLeft) (slot := slot)
-    (fun root block held orphan => by
-      by_cases same : block = anchorBlock
-      · rw [same]; exact from_
-      · obtain ⟨_, known, -⟩ := left.parent_of_ne_anchor anchorSlot held same
-        rw [orphan] at known; cases known) heldLeft
+  obtain ⟨visited, walk⟩ := walk_ok left anchorSlot absentLeft heldLeft from_
   exact ⟨visited, walk, Store.getAncestor_of_same_blocks right agree from_ ⟨y, heldRight⟩ walk⟩
 
 /-- Two stores of one anchor answer alike whether a shared block descends from another. -/
@@ -1000,10 +1041,11 @@ private theorem shared_head
         read_child right anchorSlot absentB startOk held heldRight above readRight
       exact (toA held read).1
     · exact fun root inside next block parent held => (upA root inside next block parent held).2
-    · rintro root ⟨block, one, two, -, readLeft, readRight⟩
+    · intro node inside _
+      obtain ⟨block, one, two, -, readLeft, readRight⟩ := inside
       obtain ⟨x, stateLeft, -⟩ := left.blockStatesFromParents one
       obtain ⟨y, stateRight, -⟩ := right.blockStatesFromParents two
-      obtain rfl := states root x y stateLeft stateRight
+      obtain rfl := states node.root x y stateLeft stateRight
       exact viable_same (source_epoch left right one two stateLeft stateRight epochs) epochs
         justified finalized (readLeft.trans readRight.symm)
     · rintro g root ⟨block, one, two, above, read, -⟩
