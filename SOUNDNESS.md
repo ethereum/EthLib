@@ -11979,13 +11979,6 @@ The bound fails only with `HashEvidence`, and the attribution of each key only w
 These theorems alone do not show that a block of either run could include a slashing built from those signatures.
 An aggregate checked on one run may not verify against the registry of the other, the validator may already be withdrawable, and a domain may be older than the previous fork.
 `singleAttesterSlashing` (`DirectSafety/Includable.lean`) is the attester slashing whose two attestations name one validator alone, with two given signatures.
-At Electra and Fulu, `HonestBlock.punish_doubleVoter` (`Consensus/Proofs/HonestBlockSlashing.lean`) puts an attester slashing into a signed block.
-Each of its two votes names the offender alone, with a signature by the offender's key that verifies on the state of the block.
-The block is an honest block with no attestation and no deposit, and it passes the state transition with the BLS checks.
-It slashes the offender and changes no other slashed flag.
-It assumes that the execution part of the block passes, and that each key of the current sync committee is in the registry.
-The state holds no block at its slot, its votes on the deposit contract leave room for one more, and it is within a budget with room in 64 bits.
-The exit queue and every exit epoch are below a bound that leaves room in 64 bits for one more exit.
 `processAttesterSlashing_single_eq_slashValidator` takes the two data of a double or surround vote with the domains and signing roots that their `SignedIn` holds, and two signatures by the key alone that verify on them.
 Those signatures are given, not derived: the relation of signatures does not give them, and a signature that merely exists is not one that someone holds.
 The state reads the fork version of each signature at the target epoch of its data, and has the genesis validators root of the runs.
@@ -11994,6 +11987,16 @@ When each of their signers keeps its key at the slashing state, the aggregates t
 The validator is slashable at the epoch of the state, and the preset allows at least one attester; mainnet allows at least 2048.
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
+At Electra and Fulu, `HonestBlock.applySignedBlock_withAttesterSlashing` (`Consensus/Proofs/HonestBlockSlashing.lean`) shows such a whole block.
+Its two votes are a double or surround vote, and each names the offender alone.
+Each has a signature by the offender's key that verifies on the state before the block.
+The offender is slashable at the epoch of that state.
+The block is an honest block with no attestation and no deposit, and it passes the state transition with the BLS checks.
+It slashes the offender and changes no other slashed flag.
+It assumes that the execution part of the block passes, and that each key of the current sync committee is in the registry.
+The state holds no block at its slot, and its votes on the deposit contract leave room for one more.
+It is within a budget with room in 64 bits.
+The exit queue and every exit epoch are at most a bound that leaves room in 64 bits for one more exit.
 Consider a state of a chain from the genesis state of deposits.
 `versionAt_of_genesis_chainSteps` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that it reads, at each epoch, the version of its fork or that of the consensus fork before it.
 `Run.versionAt_of_genesis` (`DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.

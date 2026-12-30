@@ -196,7 +196,7 @@ private def keptOf (state : BeaconState preset fork) :=
     state.currentSyncCommittee, state.randaoMixes, state.proposerLookahead, state.eth1Data,
     state.eth1DataVotes, state.eth1DepositIndex, state.depositRequestsStartIndex,
     state.pendingDeposits, state.slashings, state.inactivityScores,
-    state.depositBalanceToConsume, state.exitBalanceToConsume)
+    state.depositBalanceToConsume, state.exitBalanceToConsume, state.earliestExitEpoch)
 
 /-- The execution part of a block keeps those fields. -/
 private theorem keptOf_processBlockExecution {checks : SignatureChecks}
@@ -534,7 +534,9 @@ private theorem withinBudget_kept {state input : BeaconState preset fork} {budge
 
 /-- The steps of an honest block before its operations pass, and keep the deposit reads.
 
-They pass too when the block carries other attester slashings, which those steps never read. -/
+They pass too when the block carries other attester slashings.
+
+Those steps hash the slashings but never check them. -/
 theorem stateBeforeOperations_honestBlock_deposits
     -- The encoding of a block body is lawful.
     [LawfulSszType (BeaconBlockBody preset fork)]
@@ -542,8 +544,11 @@ theorem stateBeforeOperations_honestBlock_deposits
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     {state : BeaconState preset fork} {key : Signatures.SecretKey}
     {block carrying : BeaconBlock preset fork} {engine : ExecutionEngine preset fork}
+    {slashings : AttesterSlashings preset fork}
     -- An honest proposer may build the block, which from Gloas carries no parent payload request.
     (honest : HonestBlock config state key block)
+    -- The block `carrying` that runs is that block with the list `slashings` of attester slashings.
+    (same : carrying = { block with body := { block.body with attesterSlashings := slashings } })
     -- The proposer holds the public key of the secret key, and is not slashed.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
@@ -555,21 +560,18 @@ theorem stateBeforeOperations_honestBlock_deposits
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- From Gloas, the body is sized.
+    -- From Gloas, the body of the running block is sized.
     (sized : .glamsterdam ≤ fork → SszType.Sized carrying.body)
-    -- Before Gloas, the execution part of the block passes after its header, an assumption.
+    -- Before Gloas, the execution part of the running block passes after its header, an assumption.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state carrying = .ok headed →
       ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
         processBlockExecution config .bls engine headed carrying.body bellatrix = .ok executed)
-    -- From Gloas, the withdrawals pass after the parent payload and the header, an assumption.
+    -- From Gloas, the withdrawals of the running block pass after its parent payload and header.
     (withdraws : ∀ (gloas : .glamsterdam ≤ fork) (parented headed : BeaconState preset fork),
       processParentExecutionPayload config .bls state gloas carrying.body = .ok parented →
       processBlockHeader parented carrying = .ok headed → ∃ withdrawn,
         processWithdrawals headed (Nat.le_trans (by decide) gloas)
-          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn)
-    -- The block that runs is the honest block, with its attester slashings possibly replaced.
-    (same : carrying = { block with
-      body := { block.body with attesterSlashings := carrying.body.attesterSlashings } }) :
+          (fun before => absurd gloas (Nat.not_le_of_lt before)) = .ok withdrawn) :
     -- The steps before the operations pass, with a state `input`.
     ∃ input, stateBeforeOperations config .bls engine state carrying = .ok input ∧
       -- The state `input` names the proposer of the block.
@@ -583,9 +585,10 @@ theorem stateBeforeOperations_honestBlock_deposits
       -- The state `input` keeps the pending deposits.
       input.pendingDeposits = state.pendingDeposits ∧
       -- The state `input` keeps the inactivity scores.
-      input.inactivityScores = state.inactivityScores := by
-  obtain ⟨slashings, rfl⟩ : ∃ slashings, carrying = { block with
-      body := { block.body with attesterSlashings := slashings } } := ⟨_, same⟩
+      input.inactivityScores = state.inactivityScores ∧
+      -- The state `input` keeps the earliest exit epoch.
+      input.earliestExitEpoch = state.earliestExitEpoch := by
+  subst same
   set carrying : BeaconBlock preset fork :=
     { block with body := { block.body with attesterSlashings := slashings } }
   obtain ⟨validator, found, pubkey, notSlashed⟩ := owned
@@ -692,7 +695,7 @@ theorem stateBeforeOperations_honestBlock_deposits
   obtain ⟨executed, executionOk, executedKept, executedPayments⟩ := executedExists
   simp only [keptOf, Prod.mk.injEq] at executedKept
   obtain ⟨slotE, validatorsE, -, -, -, previousE, currentE, versionsE, rootE, -, mixesE, lookE,
-    eth1E, votesE, indexE, startE, pendingE, slashingsE, scoresE, depositE, exitE⟩ :=
+    eth1E, votesE, indexE, startE, pendingE, slashingsE, scoresE, depositE, exitE, earliestE⟩ :=
     executedKept
   -- The RANDAO reveal passes, since the execution part keeps what it reads.
   have proposes : getBeaconProposerIndex executed = .ok block.proposerIndex := by
@@ -779,7 +782,8 @@ theorem stateBeforeOperations_honestBlock_deposits
   refine ⟨⟨frame.slot, validators, frame.previousJustified, frame.currentJustified,
     frame.blockRoots, (congrArg BeaconState.previousEpochParticipation rest).trans previousE,
     (congrArg BeaconState.currentEpochParticipation rest).trans currentE, frame.forkVersions,
-    frame.genesisValidatorsRoot, ?_, ?_, sync, ?_, ?_⟩, indexI, eth1Same, pendingI, scoresI⟩
+    frame.genesisValidatorsRoot, ?_, ?_, sync, ?_, ?_⟩, indexI, eth1Same, pendingI, scoresI,
+    (congrArg BeaconState.earliestExitEpoch rest).trans earliestE⟩
   -- The committees read the registry and mixes that the RANDAO step does not write.
   · intro epoch low high
     have previous := getPreviousEpoch_toNat state
@@ -819,7 +823,7 @@ theorem stateBeforeOperations_honestBlock
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- From Gloas, the body is sized.
+    -- From Gloas, the body of the running block is sized.
     (sized : .glamsterdam ≤ fork → SszType.Sized block.body)
     -- Before Gloas, the execution part passes after the header, with the execution layer's payload.
     (executes : fork < .glamsterdam → ∀ headed, processBlockHeader state block = .ok headed →
@@ -838,7 +842,7 @@ theorem stateBeforeOperations_honestBlock
       -- From Altair, `input` agrees with the state on what the attestations read.
       AttestationReadsKept state input := by
   obtain ⟨input, computed, proposer, kept, -⟩ := stateBeforeOperations_honestBlock_deposits
-    apart honest owned fresh votesRoom periodFits sized executes withdraws rfl
+    apart honest rfl owned fresh votesRoom periodFits sized executes withdraws
   exact ⟨input, computed, proposer, kept⟩
 
 end EthLib.Consensus

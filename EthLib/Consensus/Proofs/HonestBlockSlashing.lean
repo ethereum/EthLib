@@ -4,15 +4,8 @@ public import EthLib.Consensus.Proofs.HonestBlock
 public import EthLib.Consensus.Proofs.Transition.AttesterSlashingAccepted
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashValidator
 public import EthLib.Consensus.Proofs.Transition.Totality.RegistryElectra
-import EthLib.Consensus.Proofs.Containers.Block
 import EthLib.Consensus.Proofs.HonestBlockDeposits
-import EthLib.Consensus.Proofs.Transition.BalanceNotRaisedBlock
-import EthLib.Consensus.Proofs.Transition.EffectiveKept
-import EthLib.Consensus.Proofs.Transition.StateTransition
-import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
-import EthLib.Consensus.Proofs.Transition.Totality.Consolidations
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBeforeAltair
-import EthLib.Consensus.Proofs.Transition.Totality.SupplyBlock
 
 /-!
 # An honest proposer slashes a double voter
@@ -31,47 +24,9 @@ open EthLib.Serialization.Ssz EthLib.Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 
-/-- Before Gloas, the steps before the operations keep the earliest exit epoch. -/
-private theorem earliestExitEpoch_stateBeforeOperations
-    -- The fork is before Gloas.
-    (gloas : fork < .glamsterdam)
-    {engine : ExecutionEngine preset fork} {state input : BeaconState preset fork}
-    {block : BeaconBlock preset fork}
-    -- The steps before the operations take `state` to `input`.
-    (computed : stateBeforeOperations config .bls engine state block = .ok input) :
-    -- The state `input` has the earliest exit epoch of `state`.
-    input.earliestExitEpoch = state.earliestExitEpoch := by
-  obtain ⟨run, rfl⟩ := stateBeforeOperations_ok computed
-  -- The vote, the RANDAO step and the header write other fields.
-  have voted : run.voted.earliestExitEpoch = run.revealed.earliestExitEpoch := by
-    have rest := congrArg BeaconState.earliestExitEpoch (processEth1Data_eq run.votedOk).2.2
-    exact rest
-  obtain ⟨_, revealed⟩ := processRandao_eq run.revealedOk
-  have revealedKept : run.revealed.earliestExitEpoch = run.executed.earliestExitEpoch := by
-    rw [revealed]
-  obtain ⟨_, _, headed⟩ := processBlockHeader_eq run.headedOk
-  have headedKept : run.headed.earliestExitEpoch = run.parented.earliestExitEpoch := by
-    rw [headed]
-  -- The execution part writes the withdrawals and the payload, neither of them an exit.
-  have executed : run.executed.earliestExitEpoch = run.headed.earliestExitEpoch := by
-    by_cases bellatrix : .bellatrix ≤ fork
-    · refine processBlockExecution_of_writes
-        (fun s t => t.earliestExitEpoch = s.earliestExitEpoch) rfl
-        (fun one two => two.trans one) (fun ok => ?_) (fun _ _ => rfl) (run.executedOk bellatrix)
-      refine processWithdrawals_of (fun s t => t.earliestExitEpoch = s.earliestExitEpoch) rfl
-        (fun _ applied => ?_) ok
-      refine applyExpectedWithdrawals_of_setters
-        (fun s t => t.earliestExitEpoch = s.earliestExitEpoch) (fun _ => rfl)
-        (fun one two => two.trans one) (fun withdrawn => ?_) (fun _ _ => rfl) (fun _ _ => rfl)
-        (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) applied
-      rw [applyWithdrawal_eq withdrawn]
-    · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
-  show run.voted.earliestExitEpoch = _
-  rw [voted, revealedKept, executed, headedKept, run.parentedBefore gloas]
-
 /-- From Electra to Fulu, slashing a validator has room for each of its sums.
 
-The state must be within a budget far from the end of 64 bits, and its exit queue below a bound. -/
+The state must be within a budget with room in 64 bits, and its exit queue at most a bound. -/
 private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     -- The fork is Electra or Fulu.
     (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
@@ -96,7 +51,7 @@ private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHI
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
     -- The state is within a budget and a bound on inactivity scores.
     {budget scoreBound : Nat} (holds : WithinBudget budget scoreBound state)
-    -- Eight budgets and three churns fit in 64 bits.
+    -- Eight budgets and three times the least churn plus one increment fit in 64 bits.
     (room : 8 * budget + 3 * (config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat +
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 64)
     -- The vector of slashings, read from the current epoch, fits in 64 bits.
@@ -163,59 +118,14 @@ private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHI
       balance := ⟨_, getBalance_eq_ok_iff.mpr
         (Array.getElem?_eq_getElem (sizes ▸ inside))⟩ }
 
-/-- From Electra to Fulu, the operations of the block run its one attester slashing.
-
-The block is honest but for that slashing, and carries no attestation and no deposit. -/
-private theorem processOperations_evidence
-    -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
-    {state input slashed : BeaconState preset fork} {key : Signatures.SecretKey}
-    {block : BeaconBlock preset fork} {slashing : AttesterSlashing preset fork}
-    {slashings : AttesterSlashings preset fork} {parentSlot : Slot}
-    -- An honest proposer may build the block at the slot of `state`.
-    (honest : HonestBlock config state key block)
-    -- The new list of attester slashings holds `slashing` alone.
-    (evidence : slashings.data = #[slashing])
-    -- The block carries no attestation.
-    (noAttestations : block.body.attestations.data = #[])
-    -- The block carries no deposit.
-    (noDeposits : block.body.deposits.data = #[])
-    -- The state `input` expects no deposit.
-    (counted : expectedDepositCount input = .ok 0)
-    -- The slashing step takes `input` to `slashed`.
-    (punished : processAttesterSlashing config .bls input slashing = .ok slashed) :
-    -- The operations of the body with that list take `input` to `slashed`.
-    processOperations config .bls input { block.body with attesterSlashings := slashings }
-      parentSlot = .ok slashed := by
-  have noGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt gloas
-  have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
-  obtain ⟨noDepositRequests, noWithdrawals, noConsolidations⟩ := honest.requests ⟨electra, gloas⟩
-  have one : (#[slashing] : Array _).foldlM (processAttesterSlashing config .bls) input =
-      .ok slashed := by
-    rw [← Array.foldlM_toList]
-    simp only [List.foldlM_cons, List.foldlM_nil, punished, bind, Except.bind, pure, Except.pure]
-  unfold processOperations processBlsToExecutionChanges processExecutionRequests
-  simp only [noGloas, ↓reduceDIte, counted, noDeposits, honest.proposerSlashings, evidence, one,
-    noAttestations, honest.voluntaryExits, capella, honest.changes,
-    electra, noDepositRequests, noWithdrawals, noConsolidations, Array.foldlM_empty,
-    Array.size_empty, ensure, ↓reduceIte, bind, Except.bind, pure, Except.pure]
-
 /-- At Electra and Fulu, the proposer of the slot can punish a double or surround vote.
 
-The proposer holds the two votes of one validator, with their signatures.
+Its block carries the two signed votes as one attester slashing.
 
-It puts them, as one attester slashing, into the block it would build with no other operation.
-
-That block, signed and with its state root, passes the state transition with the BLS checks.
-
-Its execution part passes by assumption.
-
-After it the offender is slashed, and no other validator gains or loses a slashed flag.
-
-The block carries no attestation, and no deposit of the deposit contract. -/
-theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fork)]
-    [LawfulSszType (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+The block passes, and slashes the offender alone. -/
+theorem HonestBlock.applySignedBlock_withAttesterSlashing
+    [LawfulSszType (BeaconBlockBody preset fork)] [LawfulSszType (BeaconState preset fork)]
+    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
     -- The fork is before Gloas.
@@ -290,7 +200,7 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
       preset.EFFECTIVE_BALANCE_INCREMENT ≤ config.MAX_PER_EPOCH_ACTIVATION_EXIT_CHURN_LIMIT)
     -- The state is within a budget and a bound on inactivity scores.
     {budget scoreBound : Nat} (holds : WithinBudget budget scoreBound state)
-    -- Eight budgets and three churns fit in 64 bits.
+    -- Eight budgets and three times the least churn plus one increment fit in 64 bits.
     (room : 8 * budget + 3 * (config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat +
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 64)
     -- The budget plus 64 base reward bounds per validator fits in 64 bits.
@@ -310,7 +220,7 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     -- The bound, the cost of every possible exit and the withdrawal delay fit in 64 bits.
     (exitRoom : bound + exitCost preset state + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat <
       2 ^ 64 - 1) :
-    -- The state `after` after the block has a root.
+    -- The state `after` the block has a root `root`.
     ∃ (after : BeaconState preset fork) (root : Root) (signature : BLSSignature),
       hashTreeRoot after = .ok root ∧
       -- The proposer signs the block with that list and that state root.
@@ -333,11 +243,11 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
   set carrying : BeaconBlock preset fork :=
     { block with body := { block.body with attesterSlashings := slashings } }
   -- The steps before the operations pass, and keep what the slashing and the aggregate read.
-  obtain ⟨input, computed, proposerI, kept, -⟩ :=
-    stateBeforeOperations_honestBlock_deposits apart honest
+  obtain ⟨input, computed, proposerI, kept, -, -, -, -, earliestI⟩ :=
+    stateBeforeOperations_honestBlock_deposits apart honest rfl
       ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits
       (fun later => absurd later (Nat.not_le_of_lt gloas)) (fun _ => executes)
-      (fun later => absurd later (Nat.not_le_of_lt gloas)) rfl
+      (fun later => absurd later (Nat.not_le_of_lt gloas))
   have holdsI := kept.budget _ _ holds
   have validatorsI := kept.validators
   have epochI : getCurrentEpoch input = getCurrentEpoch state := by
@@ -360,7 +270,7 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     ((read offender).trans offenderFound) proposerI ((read _).trans found) increment
     quotient minimum maximum holdsI room (by rw [epochI]; exact window)
     (by rw [epochI]; exact firstExit)
-    (by rw [earliestExitEpoch_stateBeforeOperations gloas computed]; exact queue)
+    (by rw [earliestI]; exact queue)
     (fun validator member => exits validator (validatorsI ▸ member))
     (by unfold exitCost at exitRoom ⊢; rw [validatorsI]; exact exitRoom)
   have punished : processAttesterSlashing config .bls input slashing = .ok slashed := by
@@ -373,9 +283,18 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     rw [kept.deposits, honest.deposits, noDeposits]
     rfl
   have operated : processOperations config .bls input carrying.body
-      state.latestBlockHeader.slot = .ok slashed :=
-    processOperations_evidence electra gloas honest evidence noAttestations noDeposits
-      counted punished
+      state.latestBlockHeader.slot = .ok slashed := by
+    refine processOperations_honest (slashed := slashed) (attested := slashed) honest rfl ?_ ?_ ?_
+      ?_ (fun later => absurd later (Nat.not_le_of_lt gloas))
+    · rw [counted, noDeposits]
+      rfl
+    · rw [evidence]
+      simp only [List.foldlM_cons, List.foldlM_nil, punished, bind, Except.bind, pure,
+        Except.pure]
+    · rw [noAttestations]
+      rfl
+    · rw [noDeposits]
+      rfl
   -- The slashing keeps what the empty sync aggregate reads.
   have frameS := frame_processAttesterSlashing punished
   have sizesS := sameSizes_slashValidator slashedOk
@@ -402,10 +321,7 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
   have summedS : effectiveBalanceSum slashed ≤
       slashed.validators.data.size * preset.largestEffectiveBalance := by
     rw [sumS, sizesS.1]
-    simpa [effectiveBalanceSum] using Base.sum_map_le (xs := input.validators.data.toList)
-      (f := (·.effectiveBalance.toNat)) fun validator inside =>
-        (UInt64.le_iff_toNat_le.mp (holdsI.capped validator (by simpa using inside))).trans
-          (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
+    exact holdsI.effectiveBalanceSum_le_largest
   -- The registry holds the offender, so it is not empty.
   have offenderInside : offender.toNat < input.validators.data.size :=
     (Array.getElem?_eq_some_iff.mp

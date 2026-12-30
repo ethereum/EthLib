@@ -10,11 +10,15 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove an honest proposer at Electra or Fulu can put an attester slashing in a valid block that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
-  `HonestBlock.punish_doubleVoter` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes of one slashable validator, each signed by its key.
+  `HonestBlock.applySignedBlock_withAttesterSlashing` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes of one slashable validator, each signed by its key.
   That block with the one attester slashing, signed and with its state root, passes `applySignedBlock` with the BLS checks.
   It sets the offender's slashed flag and no other.
   The state must be within a budget with room in 64 bits, and the execution part of the block passes by assumption.
-  `stateBeforeOperations_honestBlock_deposits` (changed, `Consensus/Proofs/HonestBlockInput.lean`) also covers the honest block with other attester slashings, which the steps before the operations never read; callers pass `rfl`.
+  `stateBeforeOperations_honestBlock_deposits` (changed, `Consensus/Proofs/HonestBlockInput.lean`) takes the running block as the honest block with a given list of attester slashings, and also keeps the earliest exit epoch.
+  `processOperations_honest` (now public and changed, `Consensus/Proofs/HonestBlock.lean`) takes the same running block and runs its attester slashings first.
+  Migration: callers that run the honest block itself pass `rfl`, and the fold of its empty list of attester slashings.
+  `syncParticipantReward_exists` and `processSyncAggregate_none` (same file) are now public, and `WithinBudget.effectiveBalanceSum_le_largest` (new, same file) caps the sum of effective balances.
+  The first takes the registry within its limit, that cap, and room in 64 bits for the sum plus 64 base reward bounds per validator.
   `syncParticipantReward_exists` and `processSyncAggregate_none` (`Consensus/Proofs/HonestBlock.lean`) are now public.
   The first takes the registry limit, a cap on the sum of effective balances and room for that sum in 64 bits, instead of a budget.
 - In Lean, prove an honest proposer at Electra or Fulu can include a valid attester slashing that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).

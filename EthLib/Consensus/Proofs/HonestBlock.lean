@@ -95,11 +95,20 @@ theorem honestSlotAggregate_eq_of_kept
 
 /-! ## The sync aggregate of an honest block -/
 
+/-- Within a budget, the effective balances sum to at most one largest cap per validator. -/
+theorem WithinBudget.effectiveBalanceSum_le_largest {budget scoreBound : Nat}
+    {state : BeaconState preset fork} (holds : WithinBudget budget scoreBound state) :
+    effectiveBalanceSum state ≤ state.validators.data.size * preset.largestEffectiveBalance := by
+  simpa [effectiveBalanceSum] using Base.sum_map_le (xs := state.validators.data.toList)
+    (f := (·.effectiveBalance.toNat)) fun validator inside =>
+      (UInt64.le_iff_toNat_le.mp (holds.capped validator (by simpa using inside))).trans
+        (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
+
 /-- The sync reward of one member has a value, when 64 bits leave room for it. -/
 theorem syncParticipantReward_exists {state : BeaconState preset fork}
     -- The registry of `state` is within its limit.
     (within : state.RegistryWithinLimit)
-    -- The effective balances sum to at most the largest cap of one for each validator.
+    -- The effective balances sum to at most one largest cap per validator.
     (summed : effectiveBalanceSum state ≤
       state.validators.data.size * preset.largestEffectiveBalance)
     -- The increment of effective balance is not 0.
@@ -345,35 +354,45 @@ private theorem foldlM_processAttestation_shape {checks : SignatureChecks} {pare
   obtain ⟨balances, previous, current, payments, rfl⟩ := processAttestation_shape altair ok
   exact ⟨balances, previous, current, payments, rfl⟩
 
-/-- The operations of an honest block are its attestation and deposit steps. -/
-private theorem processOperations_honest
-    -- The proposer state `state`, and the states `input`, `attested` and `deposited`.
-    {state input attested deposited : BeaconState preset fork}
-    -- The secret key `key`, block `block` and parent slot `parentSlot`.
-    {key : Signatures.SecretKey} {block : BeaconBlock preset fork} {parentSlot : Slot}
+/-- The operations of an honest block are its attestation and deposit steps.
+
+With other attester slashings, the operations run those first. -/
+theorem processOperations_honest
+    -- The proposer state `state`, and the states `input`, `slashed`, `attested` and `deposited`.
+    {state input slashed attested deposited : BeaconState preset fork}
+    -- The secret key `key`, blocks `block` and `carrying`, and parent slot `parentSlot`.
+    {key : Signatures.SecretKey} {block carrying : BeaconBlock preset fork} {parentSlot : Slot}
+    {slashings : AttesterSlashings preset fork}
     -- The block is honest, with its lists other than attestations and deposits empty.
     (honestBlock : HonestBlock config state key block)
+    -- The block `carrying` is that block with the list `slashings` of attester slashings.
+    (same : carrying = { block with body := { block.body with attesterSlashings := slashings } })
     -- The block carries as many deposits as the state before the operations expects.
     (counted : expectedDepositCount input = .ok block.body.deposits.data.size)
-    -- The attestation steps take the state before the operations to `attested`.
+    -- The attester slashing steps take the state before the operations to `slashed`.
+    (slashedOk : slashings.data.toList.foldlM (processAttesterSlashing config .bls) input =
+      .ok slashed)
+    -- The attestation steps then take `slashed` to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
-      (processAttestation config .bls · parentSlot ·) input = .ok attested)
+      (processAttestation config .bls · parentSlot ·) slashed = .ok attested)
     -- The deposit steps then take `attested` to `deposited`.
     (depositedOk : block.body.deposits.data.toList.foldlM
       (processDeposit config .bls) attested = .ok deposited)
     -- From Gloas the state `deposited` is the state `attested`.
     (sameAtGloas : .glamsterdam ≤ fork → deposited = attested) :
-    -- The operations of the block take the state before them to `deposited`.
-    processOperations config .bls input block.body parentSlot = .ok deposited := by
+    -- The operations of the block `carrying` take the state before them to `deposited`.
+    processOperations config .bls input carrying.body parentSlot = .ok deposited := by
+  subst same
   by_cases gloas : .glamsterdam ≤ fork
   · -- From Gloas the lists other than the attestations are empty, and so is each fold over them.
     rw [sameAtGloas gloas]
     have capella : .shapella ≤ fork := Nat.le_trans (by decide) gloas
-    let run : OperationsGloasRun config .bls input block.body gloas parentSlot :=
-      { proposerSlashed := input, attesterSlashed := input, attested := attested,
+    let run : OperationsGloasRun config .bls input
+        { block.body with attesterSlashings := slashings } gloas parentSlot :=
+      { proposerSlashed := input, attesterSlashed := slashed, attested := attested,
         exited := attested, changed := attested, payloadAttested := attested,
         proposerSlashedOk := by rw [honestBlock.proposerSlashings]; rfl
-        attesterSlashedOk := by rw [honestBlock.attesterSlashings]; rfl
+        attesterSlashedOk := slashedOk
         attestedOk := attestedOk
         exitedOk := by rw [honestBlock.voluntaryExits]; rfl
         changedOk := by rw [honestBlock.changes capella]; rfl
@@ -381,8 +400,12 @@ private theorem processOperations_honest
     simp only [processOperations, gloas, ↓reduceDIte]
     exact processOperationsGloas_eq_result run
   have beforeGloas : fork < .glamsterdam := Nat.lt_of_not_le gloas
+  have slashedArray : slashings.data.foldlM (processAttesterSlashing config .bls) input =
+      .ok slashed := by
+    rw [← Array.foldlM_toList]
+    exact slashedOk
   have attestedArray : block.body.attestations.data.foldlM
-      (processAttestation config .bls · parentSlot ·) input = .ok attested := by
+      (processAttestation config .bls · parentSlot ·) slashed = .ok attested := by
     rw [← Array.foldlM_toList]
     exact attestedOk
   have depositedArray : block.body.deposits.data.foldlM
@@ -390,15 +413,16 @@ private theorem processOperations_honest
     rw [← Array.foldlM_toList]
     exact depositedOk
   unfold processOperations
-  simp only [gloas, ↓reduceDIte, counted, honestBlock.proposerSlashings,
-    honestBlock.attesterSlashings, honestBlock.voluntaryExits, Array.foldlM_empty, ensure,
-    ↓reduceIte, bind, Except.bind, pure, Except.pure, attestedArray, depositedArray]
+  simp only [gloas, ↓reduceDIte, counted, honestBlock.proposerSlashings, slashedArray,
+    honestBlock.voluntaryExits, Array.foldlM_empty, ensure, ↓reduceIte, bind, Except.bind, pure,
+    Except.pure, attestedArray, depositedArray]
   -- From Capella the block carries no change of credentials.
-  have changed : processBlsToExecutionChanges config .bls deposited block.body =
-      .ok deposited := by
+  have changed : processBlsToExecutionChanges config .bls deposited
+      { block.body with attesterSlashings := slashings } = .ok deposited := by
     unfold processBlsToExecutionChanges
     split
     · rename_i capella
+      show (block.body.blsToExecutionChanges capella).data.foldlM _ _ = _
       rw [honestBlock.changes capella]
       rfl
     · rfl
@@ -517,9 +541,9 @@ private theorem processBlock_honestBlock_of_attested
   -- From Gloas the block carries no deposit, and at most the largest number of attestations.
   obtain ⟨proposer, found, pubkey, notSlashed⟩ := owned
   -- The steps before the operations pass, and keep what the attestations and deposits read.
-  obtain ⟨input, computed, proposerI, kept, indexI, eth1I, pendingI, scoresI⟩ :=
-    stateBeforeOperations_honestBlock_deposits apart honestBlock
-      ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits sized executes withdraws rfl
+  obtain ⟨input, computed, proposerI, kept, indexI, eth1I, pendingI, scoresI, -⟩ :=
+    stateBeforeOperations_honestBlock_deposits apart honestBlock rfl
+      ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits sized executes withdraws
   have holdsI := kept.budget _ _ holds
   have slotI := kept.slot
   have validatorsI := kept.validators
@@ -558,9 +582,9 @@ private theorem processBlock_honestBlock_of_attested
       kept.deposits.trans honestBlock.deposits
     by_cases gloas : .glamsterdam ≤ fork
     · -- From Gloas the block carries no deposit, so the operations end with the attestations.
-      refine ⟨attested, processOperations_honest honestBlock counted attestedOk
-        ?_ (fun _ => rfl), BlockFrame.refl attested,
-        ParticipationKeptBelow.refl attested, rfl, ?_⟩
+      refine ⟨attested, processOperations_honest honestBlock rfl counted
+        (by rw [honestBlock.attesterSlashings]; rfl) attestedOk ?_ (fun _ => rfl),
+        BlockFrame.refl attested, ParticipationKeptBelow.refl attested, rfl, ?_⟩
       · rw [honestBlock.deposits_eq_empty_of_fusaka (Nat.le_trans (by decide) gloas)]
         rfl
       · unfold BeaconState.RegistryWithinLimit
@@ -601,7 +625,7 @@ private theorem processBlock_honestBlock_of_attested
       matchedA participationA scoresA
     -- The other operations are empty, so the operations are the attestation and deposit steps.
     have operated := processOperations_honest (parentSlot := state.latestBlockHeader.slot)
-      honestBlock counted attestedOk depositedOk
+      honestBlock rfl counted (by rw [honestBlock.attesterSlashings]; rfl) attestedOk depositedOk
       (fun later => absurd later gloas)
     obtain ⟨frameD, belowD⟩ := foldlM_processDeposit_kept depositedOk
     refine ⟨deposited, operated, frameD, belowD,
@@ -638,16 +662,9 @@ private theorem processBlock_honestBlock_of_attested
       have := roots.twoSlots
       rw [zero] at this
       simp at this
-    -- Each effective balance is at most the largest cap, so their sum is at most that many caps.
-    have summed : effectiveBalanceSum state ≤
-        state.validators.data.size * preset.largestEffectiveBalance := by
-      simpa [effectiveBalanceSum] using Base.sum_map_le (xs := state.validators.data.toList)
-        (f := (·.effectiveBalance.toNat)) fun validator inside =>
-          (UInt64.le_iff_toNat_le.mp (holds.capped validator (by simpa using inside))).trans
-            (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
     have sumLe := holds.effectiveBalanceSum_le
-    exact syncParticipantReward_exists holds.within summed increment scaled incrementLe slots
-      Uint64.ne_zero_of_neZero_toNat (by omega) (by omega)
+    exact syncParticipantReward_exists holds.within holds.effectiveBalanceSum_le_largest increment
+      scaled incrementLe slots Uint64.ne_zero_of_neZero_toNat (by omega) (by omega)
   -- Each key of the sync committee stays the key of a validator, since the registry only grows.
   have keysD : ∀ pubkey ∈ (deposited.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ deposited.validators.data.toList, validator.pubkey = pubkey := by
