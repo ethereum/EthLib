@@ -527,6 +527,17 @@ private theorem filterM_entries_isEmpty_iff {β ε : Type} {test : Root × β �
     rw [← none]
     exact ⟨fun same => ⟨all, by rw [same]⟩, fun ⟨_, same⟩ => Bool.eq_iff_iff.mpr same.symm⟩
 
+/-- No block of the parent's proposer but the parent is timely and a slot before the child.
+
+Timely means that it arrived before the deadline of the payload committee.
+
+Such a block is an early equivocation, which stops the boost after a weak parent. -/
+def NoEarlyEquivocation (store : Store preset fork) (gloas : .glamsterdam ≤ fork)
+    (child parent : BeaconBlock preset fork) : Prop :=
+  ∀ (root : Root) (other : BeaconBlock preset fork), store.blocks[root]? = some other →
+    (store.ptcTimeliness gloas)[root]? = some true → other.proposerIndex = parent.proposerIndex →
+    other.slot.toNat + 1 = child.slot.toNat → root = child.parentRoot
+
 /-- Whether the boost applies, from Gloas, on the blocks of the store and their timeliness. -/
 theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool}
     -- The fork is Gloas or later.
@@ -554,13 +565,8 @@ theorem shouldApplyProposerBoost_eq_ok_iff {apply : Bool}
                     -- A timely block of the parent's proposer must not be in the last slot either.
                     (timely = true → other.proposerIndex = parent.proposerIndex →
                       other.slot.toNat + 1 < 2 ^ 64)) ∧
-                -- The boost then applies exactly when each block taken below is the parent itself.
-                (apply = true ↔ ∀ (root : Root) (other : BeaconBlock preset fork),
-                  store.blocks[root]? = some other →
-                  -- Take each timely block of the parent's proposer in the slot before.
-                  (store.ptcTimeliness gloas)[root]? = some true →
-                  other.proposerIndex = parent.proposerIndex →
-                  other.slot.toNat + 1 = block.slot.toNat → root = block.parentRoot))) := by
+                -- The boost then applies exactly when that proposer did not equivocate early.
+                (apply = true ↔ store.NoEarlyEquivocation gloas block parent))) := by
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
   · simp [shouldApplyProposerBoost, zero, pure, Except.pure, eq_comm]
   cases foundBlock : store.blocks[store.proposerBoostRoot]? with

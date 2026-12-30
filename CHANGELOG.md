@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two reachable stores with a common nonzero proposer boost choose the same Gloas head when both reads succeed ([#7660](https://github.com/ethereum/EthLib/pull/7660)).
+  `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the premises of `Store.getHead_eq_of_shared_finalized_of_gloas` except zero boost.
+  For a parent one slot before the boosted block, `Store.BoostAgreement` (new, same file) requires agreement on committee equivocators and, after a weak parent, on an early equivocation of its proposer.
+  `Store.NoEarlyEquivocation` (new, `Consensus/Proofs/ForkChoice/Head.lean`) names that test, and `Store.shouldApplyProposerBoost_eq_ok_iff` now states its last case with it.
+  When payload votes decide a tie, only the joint result of the two majorities must match.
+  The vote vectors may differ.
 - In Lean, from Gloas, the blocks of the withdrawal ledger run in order on one execution node that answered their requests ([#7657](https://github.com/ethereum/EthLib/pull/7657)).
   `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
   `VerifiedParents.consecutive` (new, same file) runs each block on the state that the node stores at its parent, as `Node.Consecutive` (new, same file) records.
@@ -97,12 +103,6 @@ Not yet released.
   It also assumes that the stores agree on payload verification for shared blocks on the finalized chain, from the start of the finalized epoch.
   The payload committee votes may differ between the stores.
   `Store.shouldExtendPayload_eq_isPayloadVerified_of_no_boost` (new, `Consensus/Proofs/ForkChoice/PayloadVotes.lean`) shows why: with no boosted block, a successful answer of the rule that extends a payload is its local verification.
-
-- In Lean, the head agreement proof now covers a common nonzero proposer boost in two reachable Gloas stores.
-  `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the shared tree, vote, verification and successful read premises above.
-  For a parent one slot before the boosted block, `Store.BoostAgreement` (new, same file) requires agreement on committee equivocators and whether an early rival exists.
-  When payload votes decide a tie, only the joint result of the two majorities must match.
-  The vote vectors may differ.
 
 - In Lean, every reachable QUIC TLS handshake state stays in its role's phases, and each accepted step follows the RFC 9846 Appendix A state machines ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
   A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved.
