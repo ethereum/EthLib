@@ -94,7 +94,7 @@ private theorem VerifiedParent.record_of_accepted
   cases step
   exact ⟨_, rfl, rfl, fun _ paid => parent.checked_eq paid ⟨bound, encoded⟩ check⟩
 
-/-- Later submissions at distinct hashes keep every earlier block and its request. -/
+/-- Later submissions at distinct hashes keep every earlier block, still accepted. -/
 private theorem AcceptedSubmissions.stored
     -- The node accepted each envelope in turn.
     (calls : AcceptedSubmissions before parents pending)
@@ -139,7 +139,7 @@ theorem AcceptedSubmissions.full_of_update
     (distinct : (parents.map fun p => p.signed.message.payload.blockHash).Nodup)
     -- Any reply, including a method error.
     {reply : Except EngineError ForkchoiceUpdatedResponse}
-    -- The update follows the last submission; Gloas calls version 4.
+    -- An update of any version follows the last submission; Gloas calls version 4.
     (step : pending.forkchoiceUpdatedCustodyStep builder version params = (reply, node))
     -- One of the submitted envelopes.
     {parent : VerifiedParent preset config checks} (mem : parent ∈ parents)
@@ -181,7 +181,7 @@ theorem VerifiedParents.consecutive_of_accepted
     (head : state.headBlockHash = last.latestBlockHash (by decide))
     -- The response of the successful update.
     {answer : ForkchoiceUpdatedResponse}
-    -- The update immediately follows the submissions; Gloas calls version 4.
+    -- An update of any version immediately follows the submissions; Gloas calls version 4.
     (step : pending.forkchoiceUpdatedCustodyStep builder version params = (.ok answer, node))
     -- The answer reports a valid payload.
     (valid : answer.payloadStatus.status = .valid) :
@@ -212,7 +212,8 @@ theorem VerifiedParents.consecutive_of_accepted
     obtain ⟨extendsParent, named⟩ := header_of_payloadBlock built
     -- The state needed by the tail is exactly the result of this accepted block.
     obtain ⟨pre, known, ran⟩ :=
-      Node.stateTransition_of_forkchoiceUpdatedCustodyStep made (prior.trans reached) held accepted step recorded
+      Node.stateTransition_of_forkchoiceUpdatedCustodyStep made (prior.trans reached) held
+        accepted step recorded
     rw [same block paid] at known ran
     simp only [extendsParent] at known ran
     exact ⟨⟨pre, known⟩, .cons known extendsParent named ran recorded tail⟩

@@ -16966,16 +16966,15 @@ A payload that the node first ran during a forkchoice update has no fresh answer
 The final node must know no block under the parent hash of its anchor, which would close a cycle.
 So the recent blocks used by each transition stay the same.
 
-For deferred execution, `VerifiedParents.consecutive_of_accepted` (`Engine/Proofs/WithdrawalDeferred.lean`) gives the same chain of transitions from one `VALID` answer to `engine_forkchoiceUpdatedV4`.
+For deferred execution, `VerifiedParents.consecutive_of_accepted` (`Engine/Proofs/WithdrawalDeferred.lean`) gives the same chain of transitions from one `VALID` answer to an update of any version, which is `engine_forkchoiceUpdatedV4` at Gloas.
 Start at a node reachable from an execution anchor.
-Send the payload requests of the selected envelopes in order to `engine_newPayloadV5`.
-Each must receive an `ACCEPTED` answer.
+Send the payload requests of the selected envelopes to `engine_newPayloadV5`, one at a time in ledger order.
 The next call must request the closing execution hash as head.
 `AcceptedSubmissions` (same file) links each call to the node returned by the preceding call.
 The theorem assumes that the submitted hashes are distinct, because another submission at an accepted hash can replace the block there.
 It does not derive this from the run.
-The theorem also needs every answer to be `ACCEPTED`.
-In this model a payload is `VALID` when its parent is the head, and a child sent before the next update is `ACCEPTED`.
+The theorem needs every answer to be `ACCEPTED`.
+In this model a payload can be `VALID` only when its parent is the valid head, and a child sent before the next update is `ACCEPTED`.
 Neither execution theorem covers such a mixed sequence.
 `AcceptedSubmissions.full_of_update` (same file) shows that the node keeps each submitted block even if the update fails.
 

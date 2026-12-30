@@ -54,7 +54,7 @@ private theorem chainAt_validateChain (node : Node) (fuel : Nat) (head x : Hash3
     (recent_of_full (full_validateChain node fuel head)) x s
 
 /-- If validation settles an accepted block as valid, its own request ran on its parent. -/
--- The invariant of reachable runs needs no block at the anchor's parent hash; this proof does not.
+-- Unlike the invariant of reachable runs, this proof allows a block at the anchor's parent hash.
 private theorem ran_validateChain
     -- The node can decode each kept request to the block that it holds.
     (decodes : node.Decodes)

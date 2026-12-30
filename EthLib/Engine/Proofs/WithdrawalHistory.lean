@@ -107,7 +107,7 @@ def VerifiedParent.AnsweredFreshValid (parent : VerifiedParent preset config che
     -- The given node is reached from the node after the call.
     Node.Reachable after node
 
-/-- The node checks the same full block as the envelope's execution chain. -/
+/-- The node checks the same full block that the ledger pairs with the envelope. -/
 private theorem VerifiedParent.checked_eq
     -- A selected parent and its execution block.
     {parent : VerifiedParent preset config checks}
