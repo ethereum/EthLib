@@ -158,6 +158,39 @@ theorem depositCode_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Meter]
     ite_eq_right hp, ite_eq_right hskip, hcharge, ite_eq_right hfits, hset,
     Except.mapError, bind, Except.bind, pure, Except.pure]
 
+/-- From Glamsterdam, an output of at most 65536 bytes fails to deposit once its charge fails.
+
+The output does not start with `0xEF`.
+
+The frame rolls back, its meter is exhausted, and it halts with the error of the charge. -/
+theorem depositCode_of_chargeCodeDeposit_error {Meter : Type} [GasMeter Meter]
+    -- The fork is Glamsterdam or later.
+    (hglam : .glamsterdam ≤ fork)
+    -- The state before the creation, and the frame that ends the init code.
+    {snapshot : TransactionState} {evm : Evm fork Meter}
+    -- The frame has no error, and its output does not start with `0xEF`.
+    (herr : evm.error = none) (hprefix : evm.output[0]? ≠ some 0xef)
+    -- The output holds at most 65536 bytes, the limit of EIP-7954.
+    (hfit : evm.output.size ≤ 65536)
+    -- The charge for the deposit fails, which from Homestead fails the creation (EIP-2, item 3).
+    {e : EvmError} (hcharge : chargeCodeDeposit fork evm.gas evm.output.size = .error e) :
+    -- The deposit gives the frame with the fields below.
+    depositCode fork snapshot evm = .ok { evm with
+      -- It has the state from before the creation, and its meter is exhausted.
+      state := evm.state.restoreTxState snapshot, gas := GasMeter.exhaust evm.gas,
+      -- It has no output, and halts with the error of the charge.
+      output := .empty, error := some e } := by
+  have hby : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hglam
+  have hho : Fork.homestead ≤ fork := Nat.le_trans (by decide) hglam
+  have hp : ¬(fork ≥ .london ∧ evm.output[0]? = some 0xef) := fun h => hprefix h.2
+  have hfits : ¬((maxCodeSize fork).any (· < evm.output.size) = true) := by
+    rw [maxCodeSize_eq, ite_eq_left hglam, Option.any_some, decide_eq_true_eq]
+    exact Nat.not_lt.mpr hfit
+  have hskip : ¬(fork ≥ .glamsterdam ∧ (maxCodeSize fork).any (· < evm.output.size)) :=
+    fun h => hfits h.2
+  simp only [depositCode, herr, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+    ite_eq_right hp, ite_eq_right hskip, hcharge, ite_eq_left hho, ite_eq_left hby]
+
 /-- From Glamsterdam, the deposit charge succeeds exactly when the meter can pay both parts.
 
 The gas left pays 6 gas a word to hash the code.
@@ -218,6 +251,35 @@ theorem processCreateMessage_of_chargeCodeDeposit_ok {Meter : Type} [GasMeter Me
       (Nat.le_trans (Nat.le_trans (Nat.le_add_right _ _) (LawfulGasMeter.gasHeld_charge hhash))
         ran.property)
   exact ⟨⟨{ ran.val with gas := deposited, state := state' }, held⟩, state', hset,
+    processCreateMessage_eq_ok_iff.mpr ⟨prepared, ran, hprep, hran, hdep⟩, rfl⟩
+
+/-- From Glamsterdam, a creation fails when its init code succeeds but its deposit charge fails.
+
+It holds under any lawful meter.
+
+The frame that ends the creation is rolled back, with its meter exhausted and the charge's error. -/
+theorem processCreateMessage_of_chargeCodeDeposit_error {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter] (hglam : .glamsterdam ≤ fork) {message : Message fork}
+    {state prepared : TransactionState} {substate : Substate}
+    {ran : { evm : Evm fork Meter // GasMeter.gasHeld evm.gas ≤ message.gas }}
+    -- The creation prepares the state `prepared` of the new account.
+    (hprep : prepareCreation fork state message.currentTarget = .ok prepared)
+    -- The init code runs from that state, and ends with the frame `ran`.
+    (hran : processMessage fork message prepared substate = .ok ran)
+    -- The frame has no error, and its output does not start with `0xEF`.
+    (herr : ran.val.error = none) (hprefix : ran.val.output[0]? ≠ some 0xef)
+    -- The output holds at most 65536 bytes, the limit of EIP-7954.
+    (hfit : ran.val.output.size ≤ 65536)
+    -- The meter cannot pay the deposit of the output.
+    {e : EvmError} (hcharge : chargeCodeDeposit fork ran.val.gas ran.val.output.size = .error e) :
+    -- The creation ends with the frame `ran` rolled back to `state`.
+    ∃ ended, processCreateMessage fork message state substate = .ok ended ∧
+      ended.val = { ran.val with
+        state := ran.val.state.restoreTxState state, gas := GasMeter.exhaust ran.val.gas,
+        output := .empty, error := some e } := by
+  have hdep := depositCode_of_chargeCodeDeposit_error (snapshot := state) hglam herr hprefix hfit
+    hcharge
+  exact ⟨⟨_, Nat.le_trans (gasHeld_depositCode_le hdep) ran.property⟩,
     processCreateMessage_eq_ok_iff.mpr ⟨prepared, ran, hprep, hran, hdep⟩, rfl⟩
 
 /-- A creation with no value and no precompile ends as its init code ends, then deposits. -/

@@ -3155,6 +3155,22 @@ This can happen only at a precompile address, since a message with empty code an
 The caller's meter on return then differs from its starting meter only in execution gas.
 It loses the access, the value charge, the growth of memory and the grant.
 
+From Glamsterdam, `Logic.createStep_of_deployable` (`Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the step of CREATE and CREATE2 under the state gas meter of EIP-8037.
+The stack must hold the operands, and the address they give must pass the collision check of EIP-684.
+The caller must be nonstatic, have enough balance and room for another frame, and have a nonce below `2^64 - 1`.
+The init code must fit in 131072 bytes (EIP-7954 §Specification).
+Execution gas must cover `CREATE_ACCESS` of 12000 (EIP-8038 §CREATE/CREATE2), the init code, the growth of memory and, for CREATE2, the hash of the init code.
+The account charge is 183600 state gas at a dead address, 120 bytes at 1530 each (EIP-8037 §New parameters), and 0 at an existing account, which can then only hold a balance (EIP-8037 §Gas accounting for new accounts).
+Both pools together must cover it, the reservoir first.
+With `u` execution gas left after the price and the part of the charge beyond the reservoir, the child gets `u - floor(u / 64)` (EIP-150) and the rest of the reservoir.
+
+If the caller started with zero spill or an empty reservoir and the creation halts other than by REVERT, the caller pushes 0 and the account charge is refilled.
+A failed code deposit is such a halt: `Logic.processCreateMessage_of_chargeCodeDeposit_error` (`Execution/Proofs/Evm/Logic/Deposit.lean`) gives it for an output that passes the size and prefix checks.
+Under the state gas meter that charge fails only out of gas (`eq_outOfGas_of_chargeCodeDeposit`, `Execution/Proofs/Evm/Call/RebaseMessage.lean`).
+The child restores its entry reservoir and loses its execution gas before the caller refills the charge (EIP-8037 §Gas accounting for halts and reverts).
+The caller's meter on return then differs from its starting meter only in execution gas: it loses the price and the grant.
+It has empty return data, memory that covers the init code, the warm address and the state that the creation leaves.
+
 `Logic.HoareUnder.meterCovers` carries a rule for the calls to the meter of EIP-8037 for checked code whose frames end with no error or a revert.
 It needs the assumption under that meter to give the one under one counter, for the frame that ends a covering message, with its gas capped.
 It may use that the gas of the covering message fits a word, which holds since the gas of its caller fits one.

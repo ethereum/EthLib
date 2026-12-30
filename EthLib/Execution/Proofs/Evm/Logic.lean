@@ -29,6 +29,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.Log
 public import EthLib.Execution.Proofs.Evm.Logic.Static
 public import EthLib.Execution.Proofs.Evm.Logic.Create
 public import EthLib.Execution.Proofs.Evm.Logic.Deposit
+public import EthLib.Execution.Proofs.Evm.Logic.MeterCreate
 public import EthLib.Execution.Proofs.Evm.Logic.Callee
 -- This import gives rules for opcodes.
 public import EthLib.Execution.Proofs.Evm.Logic.Rules
