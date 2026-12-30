@@ -7,11 +7,13 @@ import all EthLib.Engine.Proofs.Node.Grounded
 /-!
 # Proofs: deferred validation across forkchoice updates
 
-A node keeps a payload off its head as accepted, and runs it when an update names its chain.
+A node keeps as accepted a payload whose parent is accepted, or valid but not the head.
 
-After a sequence of updates, each changed block entry is the one that some update alone gives.
+An update that names its chain runs it, as step 1 of payload validation in the Engine API allows.
 
-So the order of the updates never changes what the node knows of its blocks.
+After updates in a row, a block entry changes exactly as some update alone changes it.
+
+So the order of those updates never changes what the node knows of its blocks.
 -/
 
 @[expose] public section
@@ -29,12 +31,15 @@ structure ForkchoiceUpdateCall where
   /-- Raw JSON parameters supplied to the forkchoice update call. -/
   params : Lean.Json
 
+/-- A block with its fork. -/
 private abbrev FullBlock :=
   (f : Fork) × Execution.Blocks.Block f Execution.Transactions.Transaction
 
+/-- The parent hash of a block. -/
 private abbrev parentOf (b : FullBlock) : Hash32 :=
   b.2.header.parentHash
 
+/-- The entry of a block kept as accepted, with its request. -/
 private abbrev acceptedEntry (b : FullBlock) (t : Option (Nat × Nat))
     (v : Nat) (j : Lean.Json) : KnownBlock :=
   { full := b, powTotalDifficulty := t, validity := .accepted v j }
@@ -43,12 +48,15 @@ private abbrev acceptedEntry (b : FullBlock) (t : Option (Nat × Nat))
 private def ParentClosed (n : Node) (s : List Hash32) : Prop :=
   ∀ x ∈ s, ∃ b t v j, n.blocks[x]? = some (acceptedEntry b t v j) ∧ parentOf b ∈ s
 
--- The run of a block reads only the chain of its parent, which validation leaves as it was.
--- So the replay fixes that chain and the total difficulty to those of the initial node.
 /-- Replaying one accepted block against a settled parent yields its new record, if any. -/
 private def replayAccepted (n : Node) (b : FullBlock) (v : Nat) (j : Lean.Json) :
     Option KnownBlock → Option KnownBlock
   | some { powTotalDifficulty := t, validity := .valid post, .. } =>
+    -- The run of a block reads only the chain of its parent, which validation leaves as it was.
+    --
+    -- So the replay reads that chain in the initial node.
+    --
+    -- The state and the total difficulty come from the parent record that it receives.
     match newPayloadOnChain n.transition (t.elim 0 (·.1)) (n.chainAt (parentOf b) post) v j with
     | .error _ => none
     | .ok a => match a.imported with
@@ -69,7 +77,7 @@ private structure Coherent (n m : Node) : Prop where
   transition : m.transition = n.transition
   /-- The node knows as many blocks as the initial node. -/
   size : m.blocks.size = n.blocks.size
-  /-- Each entry is unchanged, or a settled replay of an accepted entry outside any closed cycle. -/
+  /-- Each entry is unchanged, or a settled replay of an accepted entry outside any closed set. -/
   entry : ∀ x : Hash32, m.blocks[x]? = n.blocks[x]? ∨
     ∃ b t v j c, n.blocks[x]? = some (acceptedEntry b t v j) ∧ m.blocks[x]? = some c ∧
       c.full = b ∧ c.validity.isAccepted = false ∧
@@ -95,7 +103,7 @@ private theorem replayAccepted_parent_settled {q : Option KnownBlock}
   unfold replayAccepted at replayed
   split at replayed <;> first | exact ⟨_, rfl, rfl⟩ | contradiction
 
-/-- Coherent updates preserve the execution chain context of every block. -/
+/-- A coherent node gives every block the chain of the initial node. -/
 private theorem chainAt_eq_of_coherent (coh : Coherent n m)
     (h : Hash32) (post : Execution.State.State) :
     m.chainAt h post = n.chainAt h post := by
@@ -121,7 +129,7 @@ private theorem chainAt_eq_of_coherent (coh : Coherent n m)
         exact congrArg (z :: ·) (ih _)
   simp only [chainAt, coh.config, recentTo, anc, recent]
 
-/-- Entries in a parent-closed cycle of accepted blocks never change under coherent updates. -/
+/-- A coherent node keeps each entry of a parent-closed set of accepted blocks. -/
 private theorem lookup_eq_of_parentClosed (coh : Coherent n m) {s : List Hash32}
     (closed : ParentClosed n s) (mem : x ∈ s) :
     m.blocks[x]? = n.blocks[x]? := by
@@ -195,7 +203,7 @@ private theorem validateChain_succ_coherent
     -- The initial node holds an accepted record at the target hash.
     (acc : n.blocks[x]? = some (acceptedEntry b t v j))
     (k : Nat) (coh : Coherent n m) (parentCoh : Coherent n (m.validateChain k (parentOf b))) :
-    -- The post-step node stays coherent and updates only the target hash.
+    -- The node stays coherent, and differs from the node after the parent walk only at the target.
     let afterParent := m.validateChain k (parentOf b)
     let afterTarget := m.validateChain (k + 1) x
     Coherent n afterTarget ∧
@@ -249,11 +257,11 @@ private theorem validateChain_succ_coherent
     rw [validateChain_of_settled after settled, validateChain_of_settled hp hu, rep, after]
     exact ⟨coh, rfl, fun _ _ => rfl⟩
 
-/-- Validating any member of a parent-closed accepted cycle leaves a coherent node unchanged. -/
+/-- Validating any member of a parent-closed set leaves a coherent node unchanged. -/
 private theorem validateChain_of_parentClosed (coh : Coherent n m) {s : List Hash32}
     (closed : ParentClosed n s) (mem : x ∈ s) (k : Nat) :
     m.validateChain k x = m :=
-  -- The coherent node keeps each entry of the cycle, so the cycle is closed in it too.
+  -- The coherent node keeps each entry of the set, so the set is closed in it too.
   validateChain_of_closed (fun y inCycle => by
     obtain ⟨_, _, _, _, acc, parentInCycle⟩ := closed y inCycle
     exact ⟨_, (lookup_eq_of_parentClosed coh closed inCycle).trans acc, rfl, parentInCycle⟩) k x mem
@@ -262,16 +270,17 @@ private theorem validateChain_of_parentClosed (coh : Coherent n m) {s : List Has
 private theorem coherent_refl (n : Node) : Coherent n n :=
   { config := rfl, transition := rfl, size := rfl, entry := fun _ => .inl rfl }
 
-/-- Validating a head on a coherent node merges the exact changes of validating it on the start. -/
+/-- Validating a head on a coherent node merges the changes of validating it on the initial node.
+-/
 private theorem validateChain_coherent_union
     -- The current node is coherent with the initial snapshot.
     (coh : Coherent n m) (k : Nat) (visited : List Hash32)
     -- The visited hashes are distinct and fit within the remaining fuel.
     (nodup : visited.Nodup) (fuel : n.blocks.size ≤ visited.length + k)
-    -- Every visited hash is an accepted block whose parent lies in the frontier.
+    -- Every visited hash is an accepted block whose parent is the target or a visited hash.
     (chain : ∀ y ∈ visited, ∃ b t v j,
       n.blocks[y]? = some (acceptedEntry b t v j) ∧ parentOf b ∈ x :: visited) :
-    -- Both walks remain coherent, agree at the target hash, and merge their cache changes.
+    -- Both walks remain coherent, agree at the target hash, and merge their block changes.
     let isolated := n.validateChain k x
     let combined := m.validateChain k x
     Coherent n isolated ∧ Coherent n combined ∧
@@ -285,7 +294,7 @@ private theorem validateChain_coherent_union
           ChangesUnion n m (n.validateChain k x) (m.validateChain k x) := by
       rw [isolatedSame, combinedSame]
       exact ⟨coherent_refl n, coh, sameAtX, fun _ _ ne => by simp [Ne.symm ne]⟩
-    -- A repeated hash closes the visited set into a parent-closed cycle.
+    -- A repeated hash makes the visited set parent-closed.
     by_cases hx : x ∈ visited
     · have closed : ParentClosed n visited := by
         intro y hy
@@ -349,7 +358,7 @@ private theorem validateChain_coherent_union
         · rfl
         cases val <;> first | rfl | exact (ac ⟨_, _, _, _, he⟩).elim
 
-/-- Advance a node by one forkchoice update call with custody. -/
+/-- The node after one forkchoice update call with custody. -/
 private abbrev applyCall (m : Node) (call : ForkchoiceUpdateCall) : Node :=
   (m.forkchoiceUpdatedCustodyStep call.builder call.version call.params).2
 
@@ -361,7 +370,7 @@ private theorem Coherent.of_blocks_eq {l : Node} (coh : Coherent n m) (blocks : 
   size := blocks ▸ coh.size
   entry y := blocks ▸ coh.entry y
 
-/-- One forkchoice update call preserves coherence and merges its isolated cache changes. -/
+/-- One forkchoice update call preserves coherence and merges its isolated block changes. -/
 private theorem coherent_applyCall (coh : Coherent n m) (call : ForkchoiceUpdateCall) :
     Coherent n (applyCall m call) ∧ ChangesUnion n m (applyCall n call) (applyCall m call) := by
   have validated :
@@ -385,9 +394,9 @@ private theorem coherent_applyCall (coh : Coherent n m) (call : ForkchoiceUpdate
     rw [stepBlocks n, stepBlocks m]
     exact validated.2
 
-/-- After a sequence of forkchoice updates, each changed block entry is that of one update alone.
+/-- After forkchoice updates in a row, a block entry changes exactly as some update alone does.
 
-Each update alone runs on the initial node, so the order of the updates never matters. -/
+The condition reads only which updates the list holds, so their order never matters. -/
 theorem forkchoiceUpdatedCustodyStep_foldl_blocks_iff
     -- The initial node, the updates in order, a block hash and an entry for that hash.
     (node : Node) (calls : List ForkchoiceUpdateCall) (hash : Hash32) (entry : Option KnownBlock)

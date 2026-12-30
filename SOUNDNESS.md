@@ -12393,6 +12393,15 @@ From Paris, the transition and the body give the same results on the full prefix
 This also covers a payload that the node first accepts and later validates when a forkchoice update changes the head.
 The RPC theorem `Valid.stateRoot_eq` therefore applies to every canonical record, including the starting block.
 
+A node runs a payload that it keeps as accepted only when an update names its chain, so the order of the updates could matter.
+`Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` (`Engine/Proofs/Node/DeferredValidation.lean`) shows that it does not.
+After updates with custody in a row, a block entry differs from the initial node's exactly when one of those updates, run alone on the initial node, gives that entry.
+So two updates never give one block two new entries, and every order of the updates leaves the same entry under each hash.
+The theorem covers only updates in a row: a `newPayload` between two updates can add or settle a block, and the theorem says nothing of such a sequence.
+No source states this property.
+Step 4 of [`engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) asks the node to ensure the validity of the head, and step 1 of [payload validation](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation) lets it run each ancestor, which must pass validation too.
+The property follows from EthLib's model of these steps: each run reads only the chain of its parent, which validation never changes, and a settled entry never changes again.
+
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
 So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
@@ -12427,13 +12436,6 @@ A request before version 4 gives no columns (`forkchoiceUpdatedCustody_of_lt_fou
 Neither source says what a request whose parameters give `-32602` does to the custody set.
 EthLib's choice is that the node keeps its set (`forkchoiceUpdatedCustodyStep_of_error`).
 `Node.Reachable.forkchoiceUpdatedCustody` shows that the node after this step is reachable, so every invariant of the reachable nodes holds for the node that the export runs.
-
-A node runs a payload that it keeps as accepted only when an update names its chain, so the order of the updates could matter.
-`Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` (`Proofs/Node/DeferredValidation.lean`) shows that it does not.
-After a sequence of updates with custody, each block entry that differs from the initial node is the entry that one of those updates gives when it runs alone on the initial node.
-So two updates never give one block two new entries, and every order of the updates leaves the same entry under each hash.
-The theorem covers only updates in a row: a `newPayload` between two updates can add or settle a block, and the theorem says nothing of such a sequence.
-No source states this property; it follows from step 4 of `engine_forkchoiceUpdatedV1`, which runs the accepted blocks of the chain of the head, each on the chain of its parent.
 
 The model holds the custody set only.
 It does not model the sampling requests, the announcements of `NewPooledTransactionHashes` or the pruning of cells that a change of the set drives, and there the two sources differ in strength.
