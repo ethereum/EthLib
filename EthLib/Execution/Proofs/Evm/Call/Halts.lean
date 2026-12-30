@@ -503,6 +503,26 @@ private theorem resultKept_step [LawfulGasMeter Meter] {evm : Evm fork Meter}
   · exact errKept_instruction hrun hr
   · exact resultKept_messageInstruction hrun h
 
+/-- A step that preserves the error or halts with one cannot clear an error. -/
+private theorem ErrKept.error_eq_none {a b : Evm fork Meter} (h : ErrKept a b)
+    (ok : b.error = none) : a.error = none := by
+  rcases h with same | ⟨-, _, err, -⟩
+  · exact same.symm.trans ok
+  · simp [ok] at err
+
+/-- A step to a frame with no error starts from a frame with no error. -/
+theorem error_eq_none_of_step_next [LawfulGasMeter Meter] {evm after : Evm fork Meter}
+    (h : step fork evm = .ok (.next after)) (ok : after.error = none) : evm.error = none :=
+  (resultKept_step h : ErrKept _ _).error_eq_none ok
+
+/-- If the caller resumes without an error, it had none before the step that sent the message. -/
+theorem error_eq_none_of_step_resume [LawfulGasMeter Meter]
+    {evm caller child after : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume))
+    (hr : resume child = .ok after) (ok : after.error = none) : evm.error = none :=
+  ((resultKept_step h).2.2 _ _ hr).error_eq_none ok
+
 /-- Each instruction of the stack, and KECCAK256, fails with no revert. -/
 private theorem noRevert_stackOnly [LawfulGasMeter Meter] {op : Op}
     {f : Evm fork Meter → Except EvmError (Evm fork Meter)} (hf : stackOnlyStep fork op = some f)
