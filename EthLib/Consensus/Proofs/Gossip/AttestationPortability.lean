@@ -6,15 +6,15 @@ import EthLib.Consensus.Proofs.ForkChoice.Handlers
 import EthLib.Consensus.Proofs.Gossip.Attestation
 
 /-!
-# Proofs: cross-node portability of accepted single attestations
+# Proofs: forwarding single attestations and signed aggregates from Electra
 
-An accepted single attestation is never rejected on its subnet by a node from the same anchor.
+Both topics read the committee in the voted block's state at the target epoch.
 
-The other node may still ignore the vote, or fail with an error.
+For nodes from one anchor that agree on shared blocks, the target must start at or after the anchor.
 
-Both nodes read committees in the voted block's state at the target epoch, not in the head state.
+Only a verified payload marked invalid can then make the receiver reject an accepted aggregate.
 
-So differing heads cannot split them, unless their stores hold different blocks at one root.
+The receiver can still ignore the vote or fail with an error.
 -/
 
 @[expose] public section
@@ -24,6 +24,124 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
+
+section Shared
+
+variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+  {first second : Store preset fork} {reason : String}
+
+/-- A rejection past the block check uses the same state at the target epoch. -/
+private theorem blockStateAtEpoch_of_reject_after_votedBlock
+    {root : Root} {epoch : Epoch} {state : BeaconState preset fork}
+    {next : Unit → Except ForkChoiceError ValidationResult}
+    -- The receiver is reachable, so it holds a state for each block.
+    (secondReached : Store.Reachable config anchorState anchorBlock second)
+    -- The stores agree on the state at this root when both hold it.
+    (sameStates : ∀ left right, first.blockStates[root]? = some left →
+      second.blockStates[root]? = some right → left = right)
+    -- The sender obtained the state at the target epoch.
+    (stateOk : first.blockStateAtEpoch config checks root epoch = .ok state)
+    -- The receiver rejects in the chain that starts with the block check.
+    (h : (votedBlockOutcome second root).andThenM next = .ok (.reject reason)) :
+    -- It must hold the block.
+    ∃ block, second.blocks[root]? = some block ∧
+      -- It obtains the same state.
+      second.blockStateAtEpoch config checks root epoch = .ok state ∧
+      -- The rejection comes from a later check.
+      next () = .ok (.reject reason) := by
+  -- A missing block would have stopped the chain with IGNORE.
+  unfold votedBlockOutcome at h
+  by_cases known : second.blocks.contains root = true
+  swap
+  · simp [known, ignoreUnless, ValidationResult.andThen, ValidationResult.andThenM, pure,
+      Except.pure] at h
+  obtain ⟨block, blockFound⟩ : ∃ block, second.blocks[root]? = some block := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
+    exact Option.isSome_iff_exists.mp known
+  obtain ⟨right, rightHeld, -⟩ := secondReached.blockStatesFromParents blockFound
+  have kept : second.blockStates.contains root = true := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, rightHeld]
+    rfl
+  simp only [known, kept, ignoreUnless, rejectUnless, ite_true, ValidationResult.andThen] at h
+  rw [ValidationResult.accept_andThenM] at h
+  -- Both stores hold the same state for the voted block, hence the same state at the target epoch.
+  obtain ⟨left, start, leftHeld, startOk, run⟩ := Store.blockStateAtEpoch_eq_ok_iff.mp stateOk
+  obtain rfl := sameStates left right leftHeld rightHeld
+  exact ⟨block, blockFound,
+    Store.blockStateAtEpoch_eq_ok_iff.mpr ⟨left, start, rightHeld, startOk, run⟩, h⟩
+
+/-- A vote that passes the last checks elsewhere can fail them only on an invalid payload. -/
+private theorem invalidated_of_voteOutcome_reject
+    {data : AttestationData} {block : BeaconBlock preset fork}
+    {firstStatuses secondStatuses : PayloadStatuses}
+    -- The receiver is reachable from the anchor.
+    (secondReached : Store.Reachable config anchorState anchorBlock second)
+    -- Both stores agree on shared blocks.
+    (sameBlocks : ∀ (r : Root) b c, first.blocks[r]? = some b →
+      second.blocks[r]? = some c → b = c)
+    -- The receiver holds the voted block.
+    (blockFound : second.blocks[data.beaconBlockRoot]? = some block)
+    -- The target epoch starts at or after the anchor block.
+    (aboveAnchor : ∀ start, computeStartSlotAtEpoch preset data.target.epoch = .ok start →
+      anchorBlock.slot ≤ start)
+    -- The sender accepts the target, finalized ancestor and payload.
+    (a : voteOutcome first firstStatuses data = .ok .accept)
+    -- The receiver rejects in these checks.
+    (h : voteOutcome second secondStatuses data = .ok (.reject reason)) :
+    -- The fork is Gloas or later.
+    ∃ gloas : .glamsterdam ≤ fork,
+      -- The vote says that the payload is present.
+      data.index = 1 ∧
+      -- The receiver has verified it.
+      second.isPayloadVerified gloas data.beaconBlockRoot = true ∧
+      -- Its status input marks the payload invalid.
+      secondStatuses.get data.beaconBlockRoot = PAYLOAD_STATUS_INVALIDATED ∧
+      -- The rejection names the invalid payload.
+      reason = "attested payload is invalid" := by
+  unfold voteOutcome at a
+  obtain ⟨ancestry, ancestryOk, a⟩ := bind_ok_iff.mp a
+  obtain ⟨rfl, payloadOk⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  unfold voteAncestryOutcome at ancestryOk
+  obtain ⟨target, targetOk, a⟩ := bind_ok_iff.mp ancestryOk
+  obtain ⟨targetSame, -⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
+  rw [rejectUnless_eq_accept] at targetSame
+  -- The target block matches on both stores.
+  unfold voteOutcome at h
+  obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
+  unfold voteAncestryOutcome at outcomeOk
+  obtain ⟨_, otherTarget, rest⟩ := bind_ok_iff.mp outcomeOk
+  have targetAgain : second.getCheckpointBlock data.beaconBlockRoot
+      data.target.epoch = .ok target := by
+    have read := targetOk
+    simp only [Store.getCheckpointBlock, bind_ok_iff, mapError_ok_iff] at read
+    obtain ⟨start, startOk, -⟩ := read
+    exact Store.getCheckpointBlock_of_same_blocks secondReached sameBlocks startOk
+      (aboveAnchor start startOk) ⟨_, blockFound⟩ targetOk
+  obtain rfl := Except.ok.inj (targetAgain.symm.trans otherTarget)
+  -- Disagreement on finality can only cause the receiver to ignore the vote.
+  cases outcome with
+  | ignore text => cases h
+  | reject text =>
+    rw [rejectUnless_andThenM, ite_eq_left targetSame] at rest
+    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
+    simp only [ignoreUnless, pure, Except.pure, Except.ok.injEq] at rest
+    split at rest <;> cases rest
+  | accept =>
+  rw [ValidationResult.accept_andThenM] at h
+  by_cases gloas : Base.Fork.glamsterdam ≤ fork
+  swap
+  · rw [attestationPayloadOutcome_of_lt_gloas gloas] at h
+    cases h
+  -- The sender checked the same block slot, so the same-slot rule cannot reject.
+  have read := payloadOk
+  simp only [attestationPayloadOutcome, gloas, dite_true] at read
+  obtain ⟨_, firstBlockOk, -⟩ := bind_ok_iff.mp read
+  obtain rfl := sameBlocks _ _ _ (Store.block_ok_iff.mp firstBlockOk) blockFound
+  have slotOk := ((attestationPayloadOutcome_eq_accept gloas firstBlockOk).mp payloadOk).1
+  exact ⟨gloas, (attestationPayloadOutcome_eq_reject gloas
+    (Store.block_ok_iff.mpr blockFound) slotOk).mp h⟩
+
+end Shared
 
 /-- An accepted single attestation is not rejected by a reachable store agreeing on shared blocks.
 
@@ -75,108 +193,25 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   obtain ⟨attester, attesterOk, a⟩ := bind_ok_iff.mp a
   obtain ⟨valid, validOk, a⟩ := bind_ok_iff.mp a
   obtain ⟨signed, a⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
-  rw [rejectUnless_eq_accept] at epochSame inRange subnetSame member signed
-  unfold voteOutcome at a
-  obtain ⟨ancestry, ancestryOk, a⟩ := bind_ok_iff.mp a
-  obtain ⟨rfl, payloadOk⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
-  unfold voteAncestryOutcome at ancestryOk
-  obtain ⟨target, targetOk, a⟩ := bind_ok_iff.mp ancestryOk
-  obtain ⟨targetSame, -⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
-  rw [rejectUnless_eq_accept] at targetSame
   -- Replay the checks at the second store.
   rw [ignoreUnless_andThenM] at h
   split at h
   swap
   · simp [pure, Except.pure] at h
   rw [indexOk, ValidationResult.accept_andThenM] at h
-  unfold votedBlockOutcome at h
-  by_cases known : second.blocks.contains vote.data.beaconBlockRoot = true
-  swap
-  · simp [known, ignoreUnless, ValidationResult.andThen, ValidationResult.andThenM, pure,
-      Except.pure] at h
-  obtain ⟨block, blockFound⟩ : ∃ block,
-      second.blocks[vote.data.beaconBlockRoot]? = some block := by
-    rw [Std.TreeMap.contains_eq_isSome_getElem?] at known
-    exact Option.isSome_iff_exists.mp known
-  obtain ⟨right, rightHeld, -⟩ := secondReached.blockStatesFromParents blockFound
-  have kept : second.blockStates.contains vote.data.beaconBlockRoot = true := by
-    rw [Std.TreeMap.contains_eq_isSome_getElem?, rightHeld]
-    rfl
-  simp only [known, kept, ignoreUnless, rejectUnless, ite_true, ValidationResult.andThen] at h
-  rw [ValidationResult.accept_andThenM] at h
+  obtain ⟨_, blockFound, secondState, h⟩ :=
+    blockStateAtEpoch_of_reject_after_votedBlock secondReached sameStates stateOk h
   obtain ⟨clock, clockOk, h⟩ := bind_ok_iff.mp h
   cases clock with
   | ignore text => cases h
   | reject text => exact voteTimeOutcome_ne_reject clockOk
   | accept =>
-  rw [ValidationResult.accept_andThenM] at h
-  rw [ite_eq_left epochSame, ValidationResult.accept_andThenM] at h
-  -- Both stores hold the same state for the voted block, hence the same state at the target epoch.
-  obtain ⟨left, start, leftHeld, startOk, run⟩ := Store.blockStateAtEpoch_eq_ok_iff.mp stateOk
-  obtain rfl := sameStates left right leftHeld rightHeld
-  have secondState : second.blockStateAtEpoch config checks vote.data.beaconBlockRoot
-      vote.data.target.epoch = .ok state :=
-    Store.blockStateAtEpoch_eq_ok_iff.mpr ⟨left, start, rightHeld, startOk, run⟩
-  obtain ⟨_, otherState, h⟩ := bind_ok_iff.mp h
-  obtain rfl := Except.ok.inj (secondState.symm.trans otherState)
-  rw [ite_eq_left inRange, ValidationResult.accept_andThenM] at h
-  obtain ⟨_, otherSubnet, h⟩ := bind_ok_iff.mp h
-  obtain rfl := Except.ok.inj (subnetOk.symm.trans otherSubnet)
-  rw [ite_eq_left subnetSame, ValidationResult.accept_andThenM] at h
-  obtain ⟨_, otherCommittee, h⟩ := bind_ok_iff.mp h
-  obtain rfl := Except.ok.inj (committeeOk.symm.trans otherCommittee)
-  rw [ite_eq_left member, ValidationResult.accept_andThenM] at h
-  obtain ⟨_, otherAttester, h⟩ := bind_ok_iff.mp h
-  obtain rfl := Except.ok.inj (attesterOk.symm.trans otherAttester)
-  obtain ⟨_, otherValid, h⟩ := bind_ok_iff.mp h
-  obtain rfl := Except.ok.inj (validOk.symm.trans otherValid)
-  rw [ite_eq_left signed, ValidationResult.accept_andThenM] at h
-  -- The target block matches on both stores.
-  unfold voteOutcome at h
-  obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
-  unfold voteAncestryOutcome at outcomeOk
-  obtain ⟨_, otherTarget, rest⟩ := bind_ok_iff.mp outcomeOk
-  have targetAgain : second.getCheckpointBlock vote.data.beaconBlockRoot
-      vote.data.target.epoch = .ok target := by
-    have read := targetOk
-    simp only [Store.getCheckpointBlock, bind_ok_iff, mapError_ok_iff] at read
-    obtain ⟨start, startOk, -⟩ := read
-    exact Store.getCheckpointBlock_of_same_blocks secondReached sameBlocks startOk
-      (aboveAnchor start startOk) ⟨_, blockFound⟩ targetOk
-  obtain rfl := Except.ok.inj (targetAgain.symm.trans otherTarget)
-  cases outcome with
-  | ignore text => cases h
-  | reject text =>
-    rw [rejectUnless_andThenM, ite_eq_left targetSame] at rest
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
-    simp only [ignoreUnless, pure, Except.pure, Except.ok.injEq] at rest
-    split at rest <;> cases rest
-  | accept =>
-  rw [ValidationResult.accept_andThenM] at h
-  unfold attestationPayloadOutcome at h payloadOk
-  by_cases gloas : Base.Fork.glamsterdam ≤ fork
-  swap
-  · simp only [gloas, pure, Except.pure] at h
-    cases h
-  simp only [gloas] at h payloadOk
-  obtain ⟨firstBlock, firstBlockOk, payloadOk⟩ := bind_ok_iff.mp payloadOk
-  obtain ⟨sameSlot, -⟩ := ValidationResult.andThenM_eq_ok_accept.mp payloadOk
-  rw [rejectUnless_eq_accept] at sameSlot
-  obtain ⟨_, secondBlockOk, h⟩ := bind_ok_iff.mp h
-  obtain rfl := sameBlocks _ _ _ (Store.block_ok_iff.mp firstBlockOk)
-    (Store.block_ok_iff.mp secondBlockOk)
-  rw [rejectUnless_andThenM, ite_eq_left sameSlot] at h
-  split at h
-  · cases h
-  rename_i one
-  rw [ignoreUnless_andThenM] at h
-  split at h
-  swap
-  · simp [pure, Except.pure] at h
-  have fine : (secondStatuses.get vote.data.beaconBlockRoot != PAYLOAD_STATUS_INVALIDATED) =
-      true := by simpa using payload gloas (by simpa using one)
-  simp only [fine, rejectUnless, ite_true, ignoreUnless, pure, Except.pure, Except.ok.injEq] at h
-  split at h <;> cases h
+  -- The same state gives the same subnet, committee and signature check.
+  simp only [ValidationResult.accept_andThenM, epochSame, secondState, bind, Except.bind,
+    inRange, subnetOk, subnetSame, committeeOk, member, attesterOk, validOk, signed] at h
+  obtain ⟨gloas, one, _, invalid, _⟩ :=
+    invalidated_of_voteOutcome_reject secondReached sameBlocks blockFound aboveAnchor a h
+  exact payload gloas one invalid
 
 namespace Models.Network
 
@@ -229,6 +264,91 @@ theorem Execution.validateSingleAttestation_ne_reject_or_collision
     obtain ⟨root, left, right, heldLeft, heldRight, different⟩ := sameBlocks
     exact .inr ⟨root, (root, left, right),
       by simp [Store.findBlockCollision, heldLeft, heldRight, different]⟩
+
+/-- A node can reject an aggregate accepted at another node only for an invalid payload. -/
+theorem Execution.invalidated_of_validateAggregateAndProof_accept_reject
+    -- The fork-choice model allows any choice of signed statements and send rule.
+    {ν κ : Type*} [DecidableEq ν] {sources : BlockSources preset fork}
+    {statements : Message preset fork → Set (ν × κ)}
+    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+    {J : Set ν} {sender receiver : ν} {n k : ℕ}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {anchor : Store preset fork}
+    -- Electra introduces the committee bits.
+    (electra : .pectra ≤ fork)
+    -- The execution fixes the configuration and signature checks.
+    (e : Execution (forkChoice config checks sources statements sends) J)
+    -- The anchor block and state give the initial store.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The sender starts there.
+    (startSender : e.start sender = anchor)
+    -- The receiver starts there too.
+    (startReceiver : e.start receiver = anchor)
+    -- At the two events, the stores agree on blocks at roots they both hold.
+    (sameBlocks : ∀ (root : Root) left right,
+      ((e.world n).state sender).blocks[root]? = some left →
+      ((e.world k).state receiver).blocks[root]? = some right → left = right)
+    {signed : SignedAggregateAndProof preset fork}
+    -- The target epoch starts at or after the anchor block.
+    (aboveAnchor : ∀ start, computeStartSlotAtEpoch preset
+      signed.message.aggregate.data.target.epoch = .ok start → anchorBlock.slot ≤ start)
+    {senderSeen receiverSeen : Seen} {senderStatuses receiverStatuses : PayloadStatuses}
+    {senderClock receiverClock : UInt64} {reason : String}
+    -- The sender accepts the signed aggregate after n events.
+    (accepted : validateAggregateAndProof config checks senderSeen ((e.world n).state sender)
+      senderStatuses signed senderClock = .ok .accept)
+    -- The receiver rejects the same message after k events.
+    (rejected : validateAggregateAndProof config checks receiverSeen ((e.world k).state receiver)
+      receiverStatuses signed receiverClock = .ok (.reject reason)) :
+    -- The fork is Gloas or later.
+    ∃ gloas : .glamsterdam ≤ fork,
+      -- The vote says that the payload is present.
+      signed.message.aggregate.data.index = 1 ∧
+      -- The receiver's store has verified the payload.
+      ((e.world k).state receiver).isPayloadVerified gloas
+        signed.message.aggregate.data.beaconBlockRoot = true ∧
+      -- The receiver's separate status input marks that payload invalid.
+      receiverStatuses.get signed.message.aggregate.data.beaconBlockRoot =
+        PAYLOAD_STATUS_INVALIDATED ∧
+      -- The rejection names the invalid payload.
+      reason = "attested payload is invalid" := by
+  -- The same data index and committee bits pass at both nodes.
+  obtain ⟨validIndex, index, one, passed⟩ :=
+    (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp accepted
+  rw [validateAggregateAndProof_of_electra electra validIndex one] at rejected
+  rw [validateAggregateInCommittee_eq_accessors] at passed rejected
+  -- Keep the sender's reads and decisions, including selection and all three signatures.
+  simp only [bind_ok_iff, ValidationResult.andThenM_eq_ok_accept] at passed
+  obtain ⟨_, -, -, -, -, _, -, -, epochOk, _, stateOk, passed⟩ := passed
+  obtain ⟨inRange, _, committeeOk, sized, _, participantsOk, nonempty, selected, member,
+    _, aggregatorOk, passed⟩ := passed
+  obtain ⟨_, selectionOk, selection, _, outerOk, outer, _, indexedOk, _, validOk, valid,
+    voteOk⟩ := passed
+  -- A covering aggregate or a seen aggregator would stop the receiver with IGNORE.
+  obtain ⟨_, -, rejected⟩ := bind_ok_iff.mp rejected
+  simp only [ignoreUnless_andThenM] at rejected
+  split at rejected
+  swap
+  · cases rejected
+  split at rejected
+  swap
+  · cases rejected
+  -- The execution gives agreement on the voted state even if the heads differ.
+  have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
+  obtain ⟨_, blockFound, receiverState, rejected⟩ :=
+    blockStateAtEpoch_of_reject_after_votedBlock reached
+      (fun _ _ left right => e.blockStates_eq anchored startSender startReceiver sameBlocks
+        left right) stateOk rejected
+  obtain ⟨clock, clockOk, rejected⟩ := bind_ok_iff.mp rejected
+  cases clock with
+  | ignore _ => cases rejected
+  | reject _ => exact absurd clockOk voteTimeOutcome_ne_reject
+  | accept =>
+  -- All checks in the shared state agree, leaving only ancestry and payload checks.
+  simp only [ValidationResult.accept_andThenM, epochOk, receiverState, bind, Except.bind,
+    inRange, committeeOk, sized, participantsOk, nonempty, selected, member, aggregatorOk,
+    selectionOk, selection, outerOk, outer, indexedOk, validOk, valid] at rejected
+  exact invalidated_of_voteOutcome_reject reached sameBlocks blockFound aboveAnchor voteOk rejected
 
 end Models.Network
 

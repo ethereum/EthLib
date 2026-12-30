@@ -141,6 +141,13 @@ Not yet released.
   `ChainStep.mixesKeptBut`, `readCircular_randaoMixes_of_chainSteps` (new, `Consensus/Proofs/Transition/RandaoRun.lean`), `ChainStep.onForkSchedule` and `onForkSchedule_of_chainSteps` (new, `Consensus/Proofs/Transition/OnForkSchedule.lean`) carry the run facts to chain steps.
   `attesterDuties_ok`, `checkDutyEpoch_bounds` (now public, `Consensus/Proofs/BeaconApi/Duties.lean`), `ZeroPreimage` (now public, `Consensus/Proofs/Transition/RootLinks.lean`) and `findSomeM?_congr` (new, `Consensus/Proofs/HonestValidator.lean`) serve its proof.
 
+- In Lean, from Electra through Gloas, a node can reject a signed aggregate that another node accepts only for an invalid payload.
+  `Execution.invalidated_of_validateAggregateAndProof_accept_reject` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) compares two nodes in one fork-choice execution with fixed signature checks.
+  They must start from one anchor and agree on shared blocks, and the target epoch must start at or after the anchor block.
+  Rejection requires Gloas, data index 1 and a payload that the receiver's store has verified but its status input marks invalid.
+  `attestationPayloadOutcome_eq_reject` (new, `Consensus/Proofs/Gossip/Attestation.lean`) gives the exact rejection condition at the payload check after the same-slot rule passes.
+  The receiver may still ignore the aggregate or return an error.
+
 - In Lean, from Electra, a single attestation that one node accepts on a subnet is never rejected there by another node from the same anchor ([#7650](https://github.com/ethereum/EthLib/pull/7650)).
   `validateSingleAttestation_ne_reject_of_accept` and `Execution.validateSingleAttestation_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) prove this for any preset, seen keys and clock times.
   The second theorem gives this unless the two nodes' stores hold different blocks at one root.
