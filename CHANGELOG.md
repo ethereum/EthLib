@@ -15,10 +15,7 @@ Not yet released.
   `Ssz.getHelperIndices_length_ge_digitSum` (new, same file) turns this into at least `d - s(k - 1)` helpers.
   `Ssz.getHelperIndices_range'_length` (new, same file) proves that the first `k` nodes of a level below the root take exactly that many.
   `Ssz.rejectRelated_eq_ok_iff_of_uniform` (new, `Serialization/Proofs/Ssz/Merkle/ClaimChecks.lean`) proves that claims at one positive depth pass the index checks exactly when they are nonempty and distinct.
-- In Lean, prove the exact helper-count spectrum of uniform-depth SSZ multiproofs ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
-  `Ssz.getHelperIndices_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSpectrum.lean`) proves `k` claims at depth `d` need at least `d - s(k - 1)` helpers.
-  `Ssz.getHelperIndices_length_add_le_exact` (new, same file) tightens the upper bound to `k * (d - c) - 2 * (k - 2^c)` helpers, with `c = floor(log2 k)`.
-  `Ssz.exists_getHelperIndices_length_eq_min` and `Ssz.exists_getHelperIndices_length_eq_max` (new, same file) show both bounds are attained for every `d >= 1` and `1 <= k <= 2^d`.
+
 - In Lean, from Pectra, a queued EIP-7002 or EIP-7251 request leaves the queue at its turn ([#7726](https://github.com/ethereum/EthLib/pull/7726)).
   `Execution.Blocks.RequestQueue.request_served_at_block` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows the deployed contract code over a `ChainRunTo` whose blocks meet `QueueBlock`.
   A request with `position` requests ahead of it is in the request list of block `position / maxPerBlock` of the run, when the run reaches it.
