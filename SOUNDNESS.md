@@ -8210,8 +8210,8 @@ This alternative is outside the store-collision witnesses and provides no a prio
 The drift counts from the anchor, so on a long execution with enough churn since the anchor the alternative holds with no accountable key.
 
 For two reachable stores, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) lets the caller choose a later reference block.
-Both checkpoint chains must reach the block and both stores must agree on the block and its state.
-The historical result above still counts drift from the anchor.
+Both checkpoint blocks must descend from that block, and both stores must agree on the block and its state.
+No result of the family above uses it, so their drift still counts from the anchor.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/TargetVotes.lean` states the honest target-vote count, `HonestTargetVotes`.
 `SignsTarget`, in the network file above, describes a signing witness by a bounded time inside that count.
@@ -11524,18 +11524,19 @@ It also assumes a run from a genesis built from deposits to the anchor state, an
 
 `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) compares two stores reachable from one anchor.
 The first store's finalized epoch must be at or before the epoch of the second store's justified or unrealized justified checkpoint.
-Both chains must reach the same block after the anchor, and both stores must hold the same state at that root.
-Equality of roots alone does not supply these agreements.
+The finalized block and the justified block must descend from one block after the anchor, and both stores must hold the same block and state at its root.
+`Store.Reachable.blockStates_eq_or_collision` gives these agreements when both stores hold a state at the root, and otherwise names a SHA-256 collision.
 The anchor block must have a nonzero state root and be at or before the slot of the anchor state.
 Neither store may hold the parent of the anchor block.
 The theorem requires the parameters of direct safety, a run from deposited genesis, the same signature checks on imports and no fork upgrade due at a held slot.
-The stake floors cover epoch calls on every run through the anchor to a held state and held states after epoch 1, through one epoch past the justified epoch.
+The stake floors cover epoch calls on every run through the anchor to a held state.
+They also cover held states after epoch 1, in both cases through one epoch past the epoch of the chosen justified checkpoint.
 
 The justified chain reads the finalized root at the first slot of the finalized epoch, even if that slot is empty, or the two stores give evidence.
 In the evidence case, the shared run ends by applying the common block.
 Each remaining run leads to a held state that supplies its checkpoint directly or after one justification and finalization step.
 At the common state, unslashed active stake is at most three times accountable stake plus twice the larger observed drift of the two remaining runs, or the full runs give hash evidence.
-The drift includes the common state and later states through one epoch past the justified epoch.
+The drift includes the common state, stake active only in the epoch before it, and later states through one epoch past the epoch of the chosen justified checkpoint.
 Conflicting votes can come from the shared run, but only slashings on the remaining runs count as slashing evidence.
 Those include proposer slashings.
 The bound guarantees neither a positive accountable stake nor an automatic penalty.

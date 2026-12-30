@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, two reachable fork choice stores can measure accountable safety from a common block after their anchor ([#7692](https://github.com/ethereum/EthLib/pull/7692)).
+  The finalized block of one store and the justified or unrealized justified block of the other must descend from that block, and both stores must hold the same block and state there.
+  When the finalized epoch is at most the justified epoch, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (new, `Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) gives a read of the finalized root from the justified block, the stake bound with drift from the common state, or hash evidence.
+  The stake floors still count from the anchor.
 - In Lean, before Gloas, two fork choice stores that exclude different voters can return different heads only through the stake of the voters that exactly one store excludes ([#7693](https://github.com/ethereum/EthLib/pull/7693)).
   The stores must share the blocks, viable tree, justified root and state, and proposer boost root.
   The latest messages must agree for each active unslashed voter that neither store excludes.
@@ -153,11 +157,6 @@ Not yet released.
   The input must be under `2^32` bytes and of the vector's length, or at most the list's limit.
   `deserialize_vector_bool`, `deserialize_list_bool` and `deserialize_progressiveList_none_bool` (new, `Serialization/Proofs/Ssz/Codec/BoolSequence.lean`) give the result for every input, refusals included.
   The last one covers the unbounded progressive list of [EIP-7916](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#serialization).
-
-- In Lean, two reachable fork choice stores can measure accountable safety from a common block after their anchor.
-  The finalized chain of one store and the justified chain of the other must reach that block, and both stores must hold the same state there.
-  For ordered epochs, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (new, `Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) gives the finalized checkpoint read, the stake bound with drift from that state, or hash evidence.
-  The existing stake floors still apply.
 
 - In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits the proposer preferences the node holds for the bid's slot and dependent root ([#7669](https://github.com/ethereum/EthLib/pull/7669)).
   This holds for any bid terms.
