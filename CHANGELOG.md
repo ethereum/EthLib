@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an execution node recovers to the head and post-states of any valid chain after Paris ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
+  `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris, which then gets any Engine calls.
+  It is fed the payloads of a valid chain from the anchor, in order, with any calls in between.
+  It answers none of them `INVALID` or `INVALID_BLOCK_HASH`, and one `forkchoiceUpdated` that names the tip is answered `VALID` with the state after every block of the chain.
+  Otherwise a node on the way holds, under the hash of a block of the chain, a block that collides with it (`BlockCollision`).
 - In Lean, the pending consolidations observed in the states of a beacon-chain run give each source at most one target and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
   `Run.consolidationHistory` (new, `Consensus/Proofs/Transition/ConsolidationHistory.lean`) lists the entries of the consolidation queues of all states of a run.
   `Run.consolidationHistory_source_exitAssigned`, `Run.consolidationHistory_target_unique` and `Run.consolidationHistory_acyclic` (new, same file) take a run that starts with an empty consolidation queue, under a configuration with a positive withdrawability delay.
@@ -99,10 +104,6 @@ Not yet released.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
   It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
   At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
-- In Lean, an execution node recovers to the head and post-states of any valid post-merge chain ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
-  `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at a post-merge anchor and fed a valid chain after arbitrary prior Engine calls.
-  No payload of the chain is answered invalid, and one update naming the tip settles as valid with every post-state recorded.
-  Otherwise the node met a Keccak-256 collision on a header or body trie.
 
 - In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
