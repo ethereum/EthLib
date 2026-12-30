@@ -11900,7 +11900,7 @@ Let A(n) be the stake supporting n in the first store that the second excludes, 
 Then `M + A(y) + B(x) = A(x) + B(y)`.
 The two terms on the right count disjoint groups.
 So M is at most the total effective balance of the active unslashed validators on exactly one list.
-If the lists differ only on active unslashed validators with zero effective balance, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, same file as the pivot).
+If each active unslashed validator on exactly one list has zero effective balance, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, same file as the pivot).
 
 The theorem does not cover an equivocator that neither store lists.
 During the pause it can give each store a different latest message (EIP-8560, §Security Considerations).

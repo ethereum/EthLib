@@ -588,9 +588,9 @@ theorem getWeight_add_excludedSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     -- The same block receives the boost, if any.
     (boost : s.proposerBoostRoot = t.proposerBoostRoot)
     -- The first store reads the justified state.
-    (left : s.checkpointState s.justifiedCheckpoint = .ok J)
+    (stateS : s.checkpointState s.justifiedCheckpoint = .ok J)
     -- The second reads the same state.
-    (right : t.checkpointState t.justifiedCheckpoint = .ok J)
+    (stateT : t.checkpointState t.justifiedCheckpoint = .ok J)
     -- Each active unslashed voter that neither store excludes has the same latest message in both.
     (votes : ∀ i ∈ (unslashedActiveBalances J).map (·.1),
       s.equivocatingIndices.contains i = false → t.equivocatingIndices.contains i = false →
@@ -606,9 +606,9 @@ theorem getWeight_add_excludedSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     (J.validators.size_le before)
   have bonus : boostBonus s c n = boostBonus t c n := by
     simp only [boostBonus, early, ↓reduceDIte, boostScore, boost, isAncestor_congr_blocks blocks,
-      getProposerScore, left, right]
-  rw [getWeight_eq_support_add_bonus left fits (fun g => (early g).elim) first,
-    getWeight_eq_support_add_bonus right fits (fun g => (early g).elim) second, bonus]
+      getProposerScore, stateS, stateT]
+  rw [getWeight_eq_support_add_bonus stateS fits (fun g => (early g).elim) first,
+    getWeight_eq_support_add_bonus stateT fits (fun g => (early g).elim) second, bonus]
   -- Split both supporter sets into the excluded part and the same remaining set.
   have split (a b : Store p f) :
       stake (fun i => balanceAt J i.toNat)
@@ -630,9 +630,9 @@ theorem exists_pivot_of_getHead_ne
     -- They start from the same justified root.
     (justified : s.justifiedCheckpoint.root = t.justifiedCheckpoint.root)
     -- The first store reads the justified state.
-    (source : s.checkpointState s.justifiedCheckpoint = .ok J)
+    (stateS : s.checkpointState s.justifiedCheckpoint = .ok J)
     -- The second reads the same state.
-    (target : t.checkpointState t.justifiedCheckpoint = .ok J)
+    (stateT : t.checkpointState t.justifiedCheckpoint = .ok J)
     -- They name the same boost root, possibly zero.
     (boost : s.proposerBoostRoot = t.proposerBoostRoot)
     -- The latest messages agree for each active unslashed voter that neither store excludes.
@@ -706,8 +706,8 @@ theorem exists_pivot_of_getHead_ne
   have winsS : z.toNat ≤ w.toNat := by omega
   have winsT : u.toNat ≤ v.toNat := by omega
   -- Cancel the shared support and boost separately for each child.
-  have ex := getWeight_add_excludedSupport_eq before blocks boost source target votes wx vx
-  have ey := getWeight_add_excludedSupport_eq before blocks boost source target votes wy vy
+  have ex := getWeight_add_excludedSupport_eq before blocks boost stateS stateT votes wx vx
+  have ey := getWeight_add_excludedSupport_eq before blocks boost stateS stateT votes wy vy
   have bound := excludedSupport_add_excludedSupport_le s t J x y
   refine ⟨nodes, q, x, y, w, z, u, v, ?_, ?_, ?_, read, read', mem, left, right, pickX, pickY,
     roots, wx, wy, vx, vy, UInt64.le_iff_toNat_le.mpr winsS, UInt64.le_iff_toNat_le.mpr winsT,
@@ -722,7 +722,7 @@ theorem exists_pivot_of_getHead_ne
     subst u
     omega
 
-/-- Before Gloas, stores that differ only on zero-balance equivocators agree on the head. -/
+/-- Before Gloas, heads agree when each active unslashed voter on one list has zero balance. -/
 theorem getHead_eq_of_zero_balance_disputedVoters
     -- The fork precedes Gloas.
     (before : f < .glamsterdam)
@@ -733,9 +733,9 @@ theorem getHead_eq_of_zero_balance_disputedVoters
     -- They start from the same justified root.
     (justified : s.justifiedCheckpoint.root = t.justifiedCheckpoint.root)
     -- The first store reads the justified state.
-    (source : s.checkpointState s.justifiedCheckpoint = .ok J)
+    (stateS : s.checkpointState s.justifiedCheckpoint = .ok J)
     -- The second reads the same state.
-    (target : t.checkpointState t.justifiedCheckpoint = .ok J)
+    (stateT : t.checkpointState t.justifiedCheckpoint = .ok J)
     -- They name the same boost root.
     (boost : s.proposerBoostRoot = t.proposerBoostRoot)
     -- They agree on the latest message of each active unslashed voter that neither excludes.
@@ -753,7 +753,7 @@ theorem getHead_eq_of_zero_balance_disputedVoters
   by_contra diff
   -- Different heads require a positive swing, even if one store breaks a tie.
   obtain ⟨_, _, _, _, _, _, _, _, pos, bound, -⟩ :=
-    exists_pivot_of_getHead_ne before blocks tree justified source target boost votes
+    exists_pivot_of_getHead_ne before blocks tree justified stateS stateT boost votes
       first second diff
   have none : stake (fun i => balanceAt J i.toNat) (s.disputedVoters t J) = 0 := by
     simp only [stake]

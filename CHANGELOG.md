@@ -15,6 +15,9 @@ Not yet released.
   `Store.exists_pivot_of_getHead_ne` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) finds a parent where the walks choose different children and accounts for both winning margins.
   Their sum is positive and at most the total effective balance of the active unslashed voters that exactly one store lists as equivocators.
   If each such balance is zero, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, new, same file).
+  `Store.disputedVoters` and `Store.excludedSupport` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) name those voters and the support that one store counts and the other excludes.
+  `Store.excludedSupport_add_excludedSupport_le` (new, same file) bounds that support on both sides by their stake, and `Store.mem_supportersOf` (new, same file) characterizes a supporter.
+  `Store.supportersOf_sdiff_equivocatingIndices_eq` and `Store.getWeight_add_excludedSupport_eq` (new, `SlashingPivot.lean`) give the shared supporters and the weight of a node in each store.
   `Store.disputedVoters`, `Store.excludedSupport`, `Store.mem_supportersOf` and `Store.excludedSupport_add_excludedSupport_le` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) name those voters and the support that one store counts and the other excludes.
 - In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when its base fee is at most eight times its gas target ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
   For a positive target and a parent base fee at least that, it moves the fee by at least 1.
