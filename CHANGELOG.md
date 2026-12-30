@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Altair, an honest node never rejects a sync committee message or contribution that another honest node accepts ([#7716](https://github.com/ethereum/EthLib/pull/7716)).
+  `Models.Network.Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and `Models.Network.Execution.validateContributionAndProof_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) take two honest nodes started from one anchor.
+  The only exception is a search over one root that finds two different blocks in the two stores.
+  The two heads may be on two branches, but their walks back must reach one block.
+  The slot after the signed slot must be at most one sync committee period past that block's state.
+  The theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
 - In Lean, quorum voters with at least two thirds of the active stake signed each checkpoint that an honest store finalizes after the anchor ([#7715](https://github.com/ethereum/EthLib/pull/7715)).
   `Models.Network.Execution.finalized_quorum_signers` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean`) gives the counting state, the sent messages that sign each vote, and for each honest signer its duty and a head chain that holds the finalized block.
   It takes the stake floors, the horizon and the anchor conditions of `Execution.justifiedHonestlySigned`, and an anchor block at the start of an epoch.

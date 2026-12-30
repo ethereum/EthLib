@@ -9550,6 +9550,16 @@ The contribution takes the sync committee as an argument.
 The caller passes the committee of the next slot, which gossip and the next block check.
 The Python suite checks each vote and each aggregate against values worked out in the test from the guide, with py_ecc for the signatures.
 
+From Altair, `Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and `Execution.validateContributionAndProof_ne_reject_or_collision` (`Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) take two honest nodes of one fork-choice execution, with any signed statements and send rule, started from one anchor.
+A sync committee message or contribution that the sender's store accepts is never rejected by the receiver's store, unless a search over one root finds two different blocks in the two stores.
+The receiver may still ignore it, or fail with an error.
+The message or contribution need not come from an honest validator.
+The two heads may be on two branches, but their walks back must reach the same block.
+The slot after the signed slot must be at most one sync committee period past that block's state.
+Both theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
+So they do not cover a store that holds a state at or past the first slot of the next scheduled fork.
+Runs from the shared state keep the committee keys, the indices of its members and the genesis validators root that gossip reads in each head state.
+
 ### Honest proposer
 
 `Consensus/HonestProposer.lean` holds what an honest validator computes to fill the block it proposes.
