@@ -12,7 +12,9 @@ On mainnet at Electra or Fulu, a node built from an anchor replays a valid chain
 
 Every block is accepted by the block handler while refused votes are skipped.
 
-At the end the store holds every block, the final state, its justified state and a head.
+At the end the store holds every block, the final state and its justified state.
+
+Its head is then a block of the chain.
 
 Otherwise a search names two different blocks of the chain with one root.
 -/
@@ -1567,10 +1569,10 @@ public theorem getForkchoiceStore_replays_chain_mainnet
       -- The node then holds every block, and the state after the last one.
       (∀ i < n, (stores n).blocks[roots (i + 1)]? = some ⟨fork, (block i).message⟩) ∧
       (stores n).blockStates[roots n]? = some ⟨fork, states n⟩ ∧
-      -- It holds the state of its justified checkpoint, and it has a head.
+      -- It holds the state of its justified checkpoint, and its head is a block of the chain.
       (∃ justified, (stores n).checkpointState (stores n).justifiedCheckpoint =
         .ok ⟨fork, justified⟩) ∧
-      ∃ head, (stores n).getHead Config.mainnet fork = .ok head) ∨
+      ∃ head, (stores n).getHead Config.mainnet fork = .ok head ∧ ∃ i ≤ n, head.root = roots i) ∨
     -- Or a search names two different blocks of the chain with one root.
     ∃ pair, findBlockRootCollision (anchorBlock :: (List.range n).map fun i => (block i).message) =
       some pair ∧ Cryptography.Hash.IsCollision (fun block : BeaconBlock Preset.mainnet fork =>
@@ -1762,13 +1764,22 @@ public theorem getForkchoiceStore_replays_chain_mainnet
   obtain ⟨nodes, tree⟩ := inv.reached.forwardReachable.getFilteredNodeTree_exists holds.invariant
     (by decide) (UInt64.le_of_eq anchorSlot) boundary (inv.unknown setup split) (by decide)
     (inv.reached.reachable.known_of_blockState baseHeld)
-  have head := Store.getHead_exists gloas inv.reached.forwardReachable
+  obtain ⟨head, headOk⟩ := Store.getHead_exists gloas inv.reached.forwardReachable
     (UInt64.le_of_eq anchorSlot) (inv.unknown setup split) (by decide)
     Config.proposerScoreFits_mainnet tree justifiedHeld
     ((Store.headWeightAtMost_of_effectiveBalanceSum_le last light _
       fun _ member => .inl member).trans (by decide))
+  -- The head is a held block, so the anchor block or a block of the chain.
+  have headRoot : ∃ i ≤ n, head.root = roots i := by
+    obtain ⟨forked, found⟩ := Store.getHead_known headOk
+    obtain ⟨value, rfl⟩ := inv.reached.reachable.block_of_fork found
+    have rooted := inv.reached.reachable.root found
+    rcases message _ (inv.only _ _ found) with rfl | ⟨i, lt, rfl⟩
+    · exact ⟨0, Nat.zero_le _, Except.ok.inj (rooted.symm.trans anchorRoot)⟩
+    · exact ⟨i + 1, lt, Except.ok.inj (rooted.symm.trans (hashed i lt))⟩
   subst ends
-  refine ⟨stores, zero, fun i lt => ?_, held, tipHeld, ⟨justified, justifiedHeld⟩, head⟩
+  refine ⟨stores, zero, fun i lt => ?_, held, tipHeld, ⟨justified, justifiedHeld⟩, head, headOk,
+    headRoot⟩
   have link := linked i lt
   rw [bind_ok_iff] at link
   obtain ⟨added, addedOk, link⟩ := link

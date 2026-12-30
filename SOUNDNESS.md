@@ -7457,7 +7457,8 @@ So it does not cover a store anchored at genesis before its first finalization.
 Starting from an anchor via `getForkchoiceStore` and `onTick`, it feeds a valid chain of `n` blocks to `onBlock`.
 After each block, it feeds the block attestations to `onAttestation` and skips refused votes.
 It does not feed the attester slashings of the blocks to the store.
-Every block succeeds in turn, leaving the store with every block, the final state, its justified checkpoint state, and a head.
+Every block succeeds in turn, leaving the store with every block, the final state and its justified checkpoint state.
+The store then has a head, which is a block of the chain.
 Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
 It assumes a fixed clock, the mainnet bounds of a chain run, data availability, the EIP-8560 check and the block limits.
 For each target epoch, it assumes a group whose complement holds less than two thirds of the stake.
