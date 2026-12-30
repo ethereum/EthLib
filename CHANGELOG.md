@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment still name exactly the newly slashed validators, each once, when invalid payloads are removed between block imports ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
+  `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks that survive in the final store; the old name is listed under the changes that break callers.
+  `Store.ReachableWithInvalidPayloads.blockStatesFromParents` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) gives each surviving block the state after it: the anchor state for the anchor block, otherwise a transition from the stored state of its parent.
+  It needs an anchor block no later than its state.
 - In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps ([#7722](https://github.com/ethereum/EthLib/pull/7722), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless two honest stores, or a gossip store and the proposer's store, hold different blocks at one root.
   Each distinct data value needs one timely honest duty vote with checked committees, a held head and a target on the proposer's chain.
@@ -50,12 +54,6 @@ Not yet released.
   The counting state lies in the finalized epoch or the next one.
   `Store.ForwardReachableWith.finalized_counted` and `Store.ForwardReachableWith.counted_reads` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) give the count behind a finalized checkpoint and what that count reads.
   `Models.Network.Execution.counted_stake_large` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalSigners.lean`) is now public.
-
-- In Lean, the proposer slashings on a surviving chain segment name each newly slashed validator once during the EIP-8560 pause.
-  `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) allows invalid payload removals between block imports.
-  It takes a successful ancestor walk and both stored states at one fork from Fulu.
-  The anchor block must be no later than its state, and the pause must cover every slot after the cutoff.
-  `Store.ReachableWithInvalidPayloads.transition_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) recovers each surviving non-anchor block's attester slashing check and transition from the stored parent state.
 
 - In Lean, a Glamsterdam body now gives the exact block access list entries for slots 0 to 3 of the withdrawal and consolidation queues ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
   `ApplyBodyRun.queueMetadata` (new, `Execution/Proofs/Blocks/AccessListQueues.lean`) requires the deployed code and bounded counters of all four request queues after withdrawals.
@@ -9382,6 +9380,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the EIP-8560 slashing proofs of a store take a history that may remove invalid payloads ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
+  `Store.Reachable.newlySlashed_of_getAncestor` becomes `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor`, and `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` becomes `Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
+  Given `reachable : Store.Reachable …`, pass `reachable.reachableWithInvalidPayloads`; the other arguments and the conclusions are unchanged.
 - In Lean, the minimum cover theorem of the attestation list now also gives the voters of each input ([#7722](https://github.com/ethereum/EthLib/pull/7722)).
   For each input `a`, `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` concludes `∃ indices, getAttestingIndices first a = .ok indices ∧ (rooted → ∀ index ∈ indices, …)` instead of `rooted → ∀ indices, getAttestingIndices first a = .ok indices → ∀ index ∈ indices, …`, where `rooted` says that the target root matches.
   Its hypotheses are unchanged; a caller with its own read of the voters gets the same list, since both reads are one call.

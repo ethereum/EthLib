@@ -737,84 +737,6 @@ theorem ReachableWithInvalidPayloads.parent_of_ne_anchor
     · rw [dropped] at found
       cases found
 
-/-- Each non-anchor block passed the slashing check and ran from the stored parent state. -/
-theorem ReachableWithInvalidPayloads.transition_of_ne_anchor
-    -- The anchor block is no later than its state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The handlers may remove invalid payloads between imports.
-    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store)
-    {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    -- The store holds the block at this root.
-    (found : store.blocks[root]? = some block)
-    -- It holds the state at the same root.
-    (held : store.blockStates[root]? = some state)
-    -- The block differs from the anchor, which need not have passed admission.
-    (other : block ≠ anchorBlock) :
-    -- The block passed the attester slashing check (EIP-8560, §Blocks).
-    attesterSlashingsAllowed config block = true ∧
-      -- The signed block carries this message.
-      ∃ pre checks engine, ∃ signed : SignedBeaconBlock preset fork, signed.message = block ∧
-        -- The store still holds the state from which the transition ran.
-        store.blockStates[block.parentRoot]? = some pre ∧
-        -- The transition checked the state root and gave the stored state.
-        stateTransition config checks engine pre signed true = .ok state := by
-  revert found held
-  induction reachable with
-  | anchor made =>
-    intro found _
-    obtain ⟨_, -, blocks, -⟩ := getForkchoiceStore_maps made
-    rw [blocks, getElem?_insert_root] at found
-    split at found
-    · exact absurd (Option.some.inj found).symm other
-    · simp at found
-  | tick _ ticked ih =>
-    have step := QuietStep.of_onTick ticked
-    simpa only [step.blocks, step.blockStates] using ih
-  | attestation _ attested ih =>
-    have step := QuietStep.of_onAttestation attested
-    simpa only [step.blocks, step.blockStates] using ih
-  | attesterSlashing _ slashed ih =>
-    have step := QuietStep.of_onAttesterSlashing slashed
-    simpa only [step.blocks, step.blockStates] using ih
-  | payloadAttestation _ voted ih =>
-    have step := QuietStep.of_onPayloadAttestationMessage voted
-    simpa only [step.blocks, step.blockStates] using ih
-  | envelope _ accepted ih =>
-    have step := QuietStep.of_onExecutionPayloadEnvelope accepted
-    simpa only [step.blocks, step.blockStates] using ih
-  | block prev added ih =>
-    -- A known root bypasses validation and leaves both maps unchanged.
-    rcases onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
-    · exact ih
-    intro found held
-    rw [run.blocks, getElem?_insert_root] at found
-    split at found
-    · rename_i same
-      cases found
-      rw [run.blockStates, getElem?_insert_root, ite_eq_left same, Option.some.injEq] at held
-      subst state
-      obtain ⟨pre, stored, transition⟩ := run.parentState
-      obtain ⟨_, parent⟩ := prev.known_of_blockState stored
-      exact ⟨validateOnBlock_attesterSlashingsAllowed run.validOk, pre, _, _, _, rfl,
-        (onBlock_blockStates_of_found added parent).trans stored, transition⟩
-    · -- Inserting a different block keeps both endpoints of the old transition.
-      rw [onBlock_blockStates_of_found added found] at held
-      obtain ⟨ok, pre, checks, engine, signed, message, stored, transition⟩ := ih found held
-      obtain ⟨_, parent⟩ := prev.known_of_blockState stored
-      exact ⟨ok, pre, checks, engine, signed, message,
-        (onBlock_blockStates_of_found added parent).trans stored, transition⟩
-  | invalidPayload prev removed ih =>
-    intro found held
-    -- A surviving child keeps its parent, and each kept root keeps its state.
-    have next := ReachableWithInvalidPayloads.invalidPayload prev removed
-    obtain ⟨_, parent, -⟩ := next.parent_of_ne_anchor anchorSlot found other
-    obtain ⟨blocks, states⟩ := (onInvalidPayload_blocks_blockStates removed root).resolve_right
-      (fun dropped => by simp [found] at dropped)
-    obtain ⟨-, kept⟩ := (onInvalidPayload_blocks_blockStates removed block.parentRoot).resolve_right
-      (fun dropped => by simp [parent] at dropped)
-    rw [kept]
-    exact ih (blocks.symm.trans found) (states.symm.trans held)
-
 /-- If any block survives, the anchor block survives at or below it. -/
 theorem ReachableWithInvalidPayloads.anchor_of_known
     -- The anchor block is at or before the slot of the anchor state.
@@ -838,6 +760,74 @@ theorem ReachableWithInvalidPayloads.anchor_of_known
   exact ⟨UInt64.le_trans le (UInt64.le_of_lt lower), known⟩
 termination_by block.slot.toNat
 decreasing_by exact UInt64.lt_iff_toNat_lt.mp lower
+
+/-- With removals, each surviving block has the state after it, from the state of its parent.
+
+A surviving anchor block has the anchor state instead. -/
+theorem ReachableWithInvalidPayloads.blockStatesFromParents
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store) :
+    store.BlockStatesFromParents config (fun _ => True) anchorState anchorBlock := by
+  induction reachable with
+  | anchor made => exact (Reachable.anchor made).blockStatesFromParents
+  | tick _ ticked ih =>
+    have step := QuietStep.of_onTick ticked
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | attestation _ attested ih =>
+    have step := QuietStep.of_onAttestation attested
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | attesterSlashing _ slashed ih =>
+    have step := QuietStep.of_onAttesterSlashing slashed
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | payloadAttestation _ voted ih =>
+    have step := QuietStep.of_onPayloadAttestationMessage voted
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | envelope _ accepted ih =>
+    have step := QuietStep.of_onExecutionPayloadEnvelope accepted
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | block prev added ih =>
+    -- A known root bypasses validation and leaves both maps unchanged.
+    rcases onBlock_cases added with rfl | ⟨_, hashed, fresh, -, ⟨run⟩⟩
+    · exact ih
+    intro root block found
+    rw [run.blocks, getElem?_insert_root] at found
+    split at found
+    · rename_i same
+      cases found
+      obtain ⟨pre, stored, transition⟩ := run.parentState
+      obtain ⟨_, parent⟩ := prev.known_of_blockState stored
+      refine ⟨_, by simp [run.blockStates, same], fun isAnchor => ?_,
+        fun _ => ⟨pre, _, _, _, trivial, rfl,
+          (onBlock_blockStates_of_found added parent).trans stored, transition⟩⟩
+      -- The anchor block already sits at its own root, so a fresh root cannot hold it.
+      obtain ⟨-, r, anchorHashed, anchorFound⟩ := prev.anchor_of_known anchorSlot parent
+      rw [← isAnchor, hashed, Except.ok.injEq] at anchorHashed
+      subst anchorHashed
+      simp [Std.TreeMap.contains_eq_isSome_getElem?, anchorFound] at fresh
+    · -- Inserting a different block keeps both endpoints of the old transition.
+      rw [onBlock_blockStates_of_found added found]
+      obtain ⟨state, held, isAnchor, imported⟩ := ih found
+      refine ⟨state, held, isAnchor, fun other => ?_⟩
+      obtain ⟨pre, checks, engine, signed, ok, message, stored, transition⟩ := imported other
+      obtain ⟨_, parent⟩ := prev.known_of_blockState stored
+      exact ⟨pre, checks, engine, signed, ok, message,
+        (onBlock_blockStates_of_found added parent).trans stored, transition⟩
+  | invalidPayload prev removed ih =>
+    intro root block found
+    -- A surviving child keeps its parent, and each kept root keeps its state.
+    have next := ReachableWithInvalidPayloads.invalidPayload prev removed
+    obtain ⟨blocks, states⟩ := (onInvalidPayload_blocks_blockStates removed root).resolve_right
+      (fun dropped => by simp [found] at dropped)
+    rw [states]
+    obtain ⟨state, held, isAnchor, imported⟩ := ih (blocks.symm.trans found)
+    refine ⟨state, held, isAnchor, fun other => ?_⟩
+    obtain ⟨_, parent, -⟩ := next.parent_of_ne_anchor anchorSlot found other
+    obtain ⟨-, kept⟩ := (onInvalidPayload_blocks_blockStates removed block.parentRoot).resolve_right
+      (fun dropped => by simp [parent] at dropped)
+    rw [kept]
+    exact imported other
 
 /-! ## The hashes of the bids, with removals -/
 
