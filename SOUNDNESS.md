@@ -7453,6 +7453,12 @@ From Gloas it also assumes that a block built on the full payload of its parent 
 It also assumes a finalized epoch other than the genesis epoch, where the head filter skips the finalized block.
 So it does not cover a store anchored at genesis before its first finalization.
 
+`replayChain_mainnet` (`Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) chains block admission across a mainnet replay at Electra or Fulu.
+Starting from an anchor via `getForkchoiceStore` and `onTick`, it feeds a valid chain of `n` blocks to `onBlock`.
+After each block, it feeds the block attestations to `onAttestation` and skips refused votes.
+Every block succeeds in turn, leaving the store with every block, the final state, its justified checkpoint state, and a head.
+It assumes one chain, a fixed clock during replay, mainnet bounds, and a two-thirds group voting on that chain.
+
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.
 Then honest heads descend from the block from the next slot through `final`, a time after every attestation deadline of the epoch.
