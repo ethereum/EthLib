@@ -11,6 +11,8 @@ import EthLib.Execution.Proofs.Blocks.Transition
 The beacon chain's model of the execution layer is built from the chain of the node at its head.
 
 From Bellatrix to Gloas, the node then answers valid to the JSON of the request.
+
+Conversely, a fresh valid answer records the block run on the state of its parent.
 -/
 
 public section
@@ -187,6 +189,85 @@ theorem newPayloadStep_valid_of_processExecutionPayload {config : Consensus.Conf
   -- A passing step means that the model on the chain of the head accepts the payload request.
   newPayloadStep_valid_of_accepts bellatrix.1 hParent
     hHead hTerminal hKnown (Consensus.processExecutionPayload_ok computed).1
+
+/-- A fresh valid answer records the checked block and the result of running it on its parent. -/
+theorem stateTransition_of_fresh_valid
+    -- A request and the nodes on either side of its call.
+    {earlier later : Node} {request : Consensus.NewPayloadRequest preset fork}
+    {params : Lean.Json} {answer : NewPayloadAnswer}
+    -- The fork has execution payloads.
+    (bellatrix : .bellatrix ≤ fork)
+    -- The parameters encode the whole request.
+    (json : newPayloadRequestJson request = some params)
+    -- The node knows the payload at most as accepted.
+    (new : ∀ b, earlier.blocks[request.executionPayload.blockHash]? = some b →
+      b.validity.isAccepted = true)
+    -- The call gives this answer and the next node.
+    (step : earlier.newPayloadStep (newPayloadVersion fork) params = (.ok answer, later))
+    -- The answer is valid.
+    (valid : answer.payloadStatus.status = .valid) :
+    -- The checks give the block of this request.
+    ∃ checked, checkNewPayload earlier.config (newPayloadVersion fork) params = .ok (.ok checked) ∧
+      -- The node knows the parent as valid with this state.
+      ∃ pre post, earlier.validPostState request.executionPayload.parentHash = some pre ∧
+        -- The transition on that state gives the state after the payload.
+        Execution.Blocks.stateTransition
+          (earlier.chainAt request.executionPayload.parentHash pre) checked.block false = .ok post ∧
+        -- The step stores that block with that state.
+        later.blocks[request.executionPayload.blockHash]? =
+          some { full := ⟨checked.fork, checked.block⟩, powTotalDifficulty := none,
+                 validity := .valid post } := by
+  cases check : checkNewPayload earlier.config (newPayloadVersion fork) params with
+  | error e =>
+    rw [newPayloadStep_of_checkNewPayload_error check] at step
+    cases step
+  | ok result =>
+  cases result with
+  | error failure =>
+    obtain ⟨status, reason⟩ := failure
+    rw [newPayloadStep_of_checkNewPayload_invalid check] at step
+    cases step
+    rcases (status_of_checkNewPayload check).2 with hs | ⟨hs, -⟩ <;> rw [hs] at valid <;>
+      cases valid
+  | ok checked =>
+  obtain ⟨parentEq, hash⟩ := header_of_checkNewPayload bellatrix json check
+  refine ⟨checked, rfl, ?_⟩
+  rw [newPayloadStep_of_fresh check hash new] at step
+  -- Only a valid parent at the head can give a fresh valid answer.
+  cases found : earlier.blocks[checked.block.header.parentHash]? with
+  | none =>
+    simp only [newPayloadOnParent, found, Prod.mk.injEq, Except.ok.injEq] at step
+    obtain ⟨rfl, -⟩ := step
+    cases valid
+  | some b =>
+  obtain ⟨full, pow, v⟩ := b
+  cases v with
+  | invalid | accepted =>
+    simp only [newPayloadOnParent, found, Prod.mk.injEq, Except.ok.injEq] at step
+    obtain ⟨rfl, -⟩ := step
+    cases valid
+  | valid pre =>
+  by_cases head : checked.block.header.parentHash = earlier.forkchoice.headBlockHash
+  · simp only [newPayloadOnParent, found, ite_eq_left_of_eq_true _ _ (eq_true head),
+      executeOn] at step
+    split at step
+    · cases step
+    · rename_i onChain ran
+      obtain ⟨status, reason, imported⟩ := onChain
+      simp only [Prod.mk.injEq, Except.ok.injEq] at step
+      obtain ⟨rfl, rfl⟩ := step
+      -- The imported state came from the same checked block.
+      obtain ⟨_, post, rfl⟩ := (valid_iff_of_newPayloadOnChain ran).mp valid
+      obtain ⟨-, other, checkedAgain, passed, -⟩ := of_newPayloadOnChain_some ran
+      change checkNewPayload earlier.config _ _ = _ at checkedAgain
+      rw [check, Except.ok.injEq, Except.ok.injEq] at checkedAgain
+      subst other
+      rw [← parentEq]
+      refine ⟨pre, post, validPostState_eq_some_iff.mpr ⟨_, found, rfl⟩, passed, ?_⟩
+      simp [recordExecution, recordBlock]
+  · simp only [newPayloadOnParent, found, head, ↓reduceIte, Prod.mk.injEq, Except.ok.injEq] at step
+    obtain ⟨rfl, -⟩ := step
+    cases valid
 
 end Node
 

@@ -16566,17 +16566,21 @@ A block on a full parent advances it to the hash of the selected payload.
 For example, if B selects A, C skips B and D selects C, the ledger takes A then C.
 C names A as its execution parent.
 
-`VerifiedParents.consecutive` (same file) connects the transitions of those same ledger blocks under an additional observation from the execution layer.
-`Node.ValidRequests` (same file) records fresh `VALID` answers to `engine_newPayloadV5` in one history, with any reachable steps between them.
-The theorem requires this history to start at an execution anchor.
+`VerifiedParents.consecutive` (same file) runs those same ledger blocks in order on the chains of one execution node.
+The node must start at an execution anchor.
+`VerifiedParent.AnsweredFreshValid` (same file) requires, between that start and the final node, a fresh `VALID` answer to `engine_newPayloadV5` for each selected envelope.
+The request carries the envelope's payload, the versioned hashes from its bid, the parent beacon root and the execution requests.
 A fresh answer means the node knew the payload at most as accepted before the call.
-`VerifiedParent.Observed` (same file) requires a call for the selected envelope's payload, the versioned hashes from its bid, the parent beacon root and the execution requests.
-Only selected envelopes need such calls.
+In this model a fresh `VALID` answer needs the payload's parent to be the forkchoice head.
+So the history must move the head to the parent of each selected payload before its call.
+A payload that the node first ran during a forkchoice update has no fresh answer, and the theorem does not cover it.
 The final node must know no block under the parent hash of its anchor, so the recent blocks used by each transition stay the same.
 
-`Node.Consecutive` (same file) gives each successful execution transition on its parent's chain in the final node.
+`Node.Consecutive` (same file) gives each block a successful transition on its parent's chain in the final node.
+The node stores the result under the block's hash, and the next block starts from it.
 In the example, C runs on the state returned by A.
-An empty selection preserves the execution hash and its state lookup, even when the node has no state there.
+These chains are the node's own; the theorem does not relate them to the chains supplied for the envelopes.
+So the balance increases above are still shown only on the supplied chains.
 The withdrawal equality still has the collision exception above.
 Neither result proves builder solvency or guarantees that a later block selects a payload to pay the pending suffix.
 

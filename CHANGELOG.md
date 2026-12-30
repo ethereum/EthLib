@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, the blocks of the withdrawal ledger run in order on one execution node that answered their requests ([#7657](https://github.com/ethereum/EthLib/pull/7657)).
+  `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
+  `VerifiedParents.consecutive` (new, same file) runs each block on the state that the node stores at its parent, as `Node.Consecutive` (new, same file) records.
+  It requires a fresh `VALID` answer to each selected envelope's `engine_newPayloadV5` request, `VerifiedParent.AnsweredFreshValid` (new, same file), on a node reached from an execution anchor.
+  The final node must know no block under the parent hash of that anchor.
+  These are the node's chains, not the chains supplied for the envelopes.
+  `Node.stateTransition_of_fresh_valid` (new, `Engine/Proofs/Node/ConsensusStep.lean`) identifies the block and state that a fresh valid answer records.
 - In Lean, a cached Beacon API attester duty gives the validator's committee position and vote subnet when the dependent roots match ([#7655](https://github.com/ethereum/EthLib/pull/7655)).
   `AttesterDuty.committee_and_voteSubnet_of_dependentRoot` (new, `Consensus/Proofs/BeaconApi/CachedAttester.lean`) matches the answer's dependent root to the voted branch in one forward-reachable store.
   The anchor state must precede the one-epoch lookahead, and held blocks must have nonzero state roots.
@@ -269,13 +276,6 @@ Not yet released.
   `getPtc_eq_computePtc_of_processPtcWindow` (new, `Consensus/Proofs/PayloadTimeliness.lean`) shows that a slot of the new last epoch reads `computePtc` on the state before the shift.
   `getPtc_eq_error_of_lt_previousEpoch` (new, same file) shows that a slot earlier than the previous epoch fails with `ptcSlotOutOfRange`.
   `fits_of_processPtcWindow` (now public, moved from `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives the 64-bit bounds that a successful shift checks.
-
-- In Lean, callers can show that the execution blocks in a Gloas withdrawal ledger run consecutively.
-  `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
-  `VerifiedParents.consecutive` (new, same file) gives each block the state returned by the preceding transition.
-  It requires a fresh `VALID` answer to each selected envelope's `engine_newPayloadV5` request in one history from an execution anchor.
-  The final node must know no block under the parent hash of that anchor.
-  `Node.stateTransition_of_fresh_valid` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) identifies the block and state that a fresh valid answer records.
 
 - In Lean, from Gloas, the withdrawal accounting along a branch of the fork choice store takes its signed run and verified envelopes from the handlers ([#7593](https://github.com/ethereum/EthLib/pull/7593), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `GloasHistory.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) applies `VerifiedParents.withdrawal_accounting` to the branch from a held node back to an ancestor other than the anchor.
