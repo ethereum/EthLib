@@ -77,7 +77,7 @@ theorem beaconBlockRoot_eq_of_synchronous_proposal {Δ last : ℕ}
     {root : Root} (rooted : SszType.hashTreeRoot block.message = .ok root)
     -- An assumption on roots: the root is not the parent root of the anchor block.
     (notAnchorParent : root ≠ anchorBlock.parentRoot)
-    -- The root is not the zero root, which stands for no boost.
+    -- An assumption on roots: the root is not the zero root, which stands for no boost.
     (nonzero : root ≠ Vector.replicate 32 0) {due : UInt64}
     -- Attestations are due `due` into a slot, inside the slot.
     (dueOk : getAttestationDueMs config fork = .ok due) (inSlot : due < config.SLOT_DURATION_MS)
@@ -88,20 +88,36 @@ theorem beaconBlockRoot_eq_of_synchronous_proposal {Δ last : ℕ}
     -- Its store there is `got`, and it is up to date.
     {got : Store preset fork} (atArrival : (e.world k₀).state u = got)
     (upToDate : UpToDate config checks sources t₀ ((e.world k₀).view u) got)
-    -- An assumption on the execution: the voter's finalized checkpoint is on the block's chain.
+    -- An assumption on the execution: the voter's finalized checkpoint is on the parent's chain.
     (finality : ((e.world n).state v).FinalizedOnChain block.message.parentRoot
       got.finalizedCheckpoint slot)
     -- An assumption on the adversary: the voter then holds no other block of the slot.
     (unique : ∀ other held, got.blocks[other]? = some held →
       held.slot = slot → other = root)
-    -- An assumption: up to `k₀`, without the block, its head and the parent share a dependent root.
-    (headed : ∀ m ≤ k₀, ∀ seen, (e.world m).state u = seen → seen.blocks[root]? = none →
-      (∃ parent, seen.blocks[block.message.parentRoot]? = some parent) →
-      seen.getCurrentSlot config = .ok slot →
-      ∃ head dependent, seen.getHead config = .ok head ∧
-        ∀ tip ∈ [head.root, block.message.parentRoot],
-          seen.getShufflingDependentRoot tip (computeEpochAtSlot preset slot) =
-            .ok dependent)
+    -- An assumption: the anchor block is at or before the dependent slot of the epoch.
+    (anchorEarly : ∀ dependentSlot,
+      computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) = .ok dependentSlot →
+        anchorBlock.slot ≤ dependentSlot)
+    -- An assumption on the head, at each event up to `k₀` where the voter lacks the block:
+    (onDependent : ∀ m ≤ k₀, ((e.world m).state u).blocks[root]? = none →
+      -- It holds the parent there.
+      (∃ parent, ((e.world m).state u).blocks[block.message.parentRoot]? = some parent) →
+      -- Its current slot is the slot of the block.
+      ((e.world m).state u).getCurrentSlot config = .ok slot →
+      -- Then it has a head.
+      ∃ head, ((e.world m).state u).getHead config = .ok head ∧
+        -- The head is the parent, or both descend from one held block `common`.
+        (head.root = block.message.parentRoot ∨ ∃ dependentSlot common held,
+          -- The epoch of the slot has the dependent slot `dependentSlot`.
+          computeShufflingDependentSlot preset (computeEpochAtSlot preset slot) =
+            .ok dependentSlot ∧
+          -- The voter holds `common`, at or after the dependent slot.
+          ((e.world m).state u).blocks[common]? = some held ∧ dependentSlot ≤ held.slot ∧
+          -- The head is `common` or descends from it.
+          ((e.world m).state u).isAncestor { root := head.root } { root := common } = .ok true ∧
+          -- The parent is `common` or descends from it.
+          ((e.world m).state u).isAncestor { root := block.message.parentRoot }
+            { root := common } = .ok true))
     -- The voter sends its vote `vote` of the slot at event `k`.
     {k tv : ℕ} {index : CommitteeIndex} {vote : Attestation preset fork}
     {indexed : IndexedAttestation preset fork} (voted : VoteAt e u slot index tv k vote indexed)
@@ -183,9 +199,10 @@ theorem beaconBlockRoot_eq_of_synchronous_proposal {Δ last : ℕ}
   have epochOk := epochAt stays
   obtain ⟨lower, boosted, leaf⟩ := boosted_leaf_of_proposal anchored anchorSlot start honest
     receiver proposal rooted nonzero dueOk duePositive inSlot early (known k₀ (Nat.le_refl _))
-    (fun m le none parent now => ⟨by
-      obtain ⟨head, dependent, headOk, reads⟩ := headed m le _ rfl none parent now
-      exact ⟨head, dependent, headOk, reads _ (by simp), reads _ (by simp)⟩,
+    (fun m le none parent now =>
+      ⟨e.dependentRoots_of_common anchored anchorSlot start receiver (le.trans later) unknown
+        (Store.exists_computeShufflingDependentSlot slot) anchorEarly
+        (onDependent m le none parent now),
       e.proposerBoostRoot_eq_zero_of_unique le (forward m u receiver) unique none now⟩)
     later stays unknown
   have heldK := known k later

@@ -8134,8 +8134,8 @@ An up-to-date honest voter, reached by the block before the attestation deadline
 Its conclusion keeps three alternatives: another block at that root in the voter's store, an honest-store collision, or `HistoricalDirectSafetyEvidence`.
 It assumes the premises of `Execution.proposal_held_of_synchronous`, that the block's root is not zero, and that attestations are due inside the slot.
 It also assumes facts about the voter's view.
-At a time at least `Δ` after the proposal and before the deadline, the voter's finalized checkpoint is on the block's chain, and it holds no other block of the slot.
-Until then, while in the slot it lacks the block, its head shares the parent's dependent root.
+At a time at least `Δ` after the proposal and before the deadline, the voter's finalized checkpoint is on the parent's chain, as the proposer reads it, and it holds no other block of the slot.
+Until then, while in the slot it lacks the block, its head is the parent or meets the parent at or after the dependent slot, and the anchor block is at or before that slot.
 At the deadline its checkpoints equal those of the block's state, and it has finalized an epoch after the anchor's.
 The opposing votes there weigh less than the proposer boost.
 The checkpoint assumption is stronger than the viability test of the fork choice, which reads the voting source window and finalized ancestry.
