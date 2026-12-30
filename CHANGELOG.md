@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment still name exactly the newly slashed validators, each once, when invalid payloads are removed between block imports ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
   `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks that survive in the final store; the old name is listed under the changes that break callers.
   `Store.ReachableWithInvalidPayloads.blockStatesFromParents` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) gives each surviving block the state after it: the anchor state for the anchor block, otherwise a transition from the stored state of its parent.
+  Both need an anchor block no later than its state.
   It needs an anchor block no later than its state.
 - In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps ([#7722](https://github.com/ethereum/EthLib/pull/7722), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless two honest stores, or a gossip store and the proposer's store, hold different blocks at one root.

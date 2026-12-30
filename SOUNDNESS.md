@@ -12161,8 +12161,8 @@ Every slot after the cutoff is in the pause.
 If the activation slot is empty, a walk to that slot can end at a block from before activation.
 The blocks run from the child of the returned ancestor to the starting node of the walk, oldest first.
 They exclude the ancestor itself and blocks on competing branches.
-Before Gloas, removing an invalid payload drops its block and every descendant.
-From Gloas, it drops the descendants of the full node and keeps the branches built on the empty node.
+Before Gloas, a removal drops the first invalid block of the chain and every block that descends from it.
+From Gloas, it drops the blocks built on the payload of the first invalid block and their descendants, and keeps that block and the branches built on it without its payload.
 The walk reads the blocks that survive in the final store, including any later imports on that path.
 
 Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).
@@ -12170,7 +12170,7 @@ Each listed block passed the check for an empty attester slashing list on admiss
 The store is one whose handlers enforce that check, as EthLib's do; EIP-8560 (§Configuration) requires an option that turns it off.
 `Store.ReachableWithInvalidPayloads.blockStatesFromParents` (`Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) gives each such block the transition from the parent state still in the store to the stored child state.
 
-The theorem gives `NewlySlashed` (`Consensus/Proofs/Transition/NewlySlashed.lean`) for the indices named by the proposer slashings in these blocks.
+`Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` gives `NewlySlashed` (`Consensus/Proofs/Transition/NewlySlashed.lean`) for the indices named by the proposer slashings in these blocks.
 No index repeats, and every earlier flag stays set.
 The indices are exactly the positions slashed at the end that were unslashed or absent at the start.
 `NewlySlashed.slashedIn_sdiff` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) gives the difference of the slashed sets for any set of validators.
