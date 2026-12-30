@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Paris, replaying a mixed transaction batch after a new prefix predicts the first gas error or the settled totals ([#7674](https://github.com/ethereum/EthLib/pull/7674)).
-  `Blocks.applyTransactions_append_totals`, `Blocks.checkBodyGasReservation` and `Blocks.BodyTotals` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) cover ordinary and EIP-8141 frame transactions when the post-prefix state agrees on the EIP-7928 block access list.
+- In Lean on the PQ branch, from Paris, a batch of transactions replayed after other transactions fails at its first gas reservation that no longer fits, or gives the totals of the prefix followed by those of the batch ([#7674](https://github.com/ethereum/EthLib/pull/7674)).
+  `Blocks.applyTransactions_append_totals`, `Blocks.checkBodyGasReservation`, `Blocks.BodyTotals` and `Blocks.BodyOutput.totals` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) cover ordinary and EIP-8141 frame transactions.
+  The state after the prefix must agree with the start state of the batch on the EIP-7928 access list that the batch builds when run on its own.
+  `Blocks.keepsCodeOrigin_frame` (`Execution/Proofs/Blocks/AccessListReplay.lean`) is now public.
 
 - In Lean on the PQ branch, invalid payload removals after the handlers keep the head computable before Gloas while the justified block stays ([#7624](https://github.com/ethereum/EthLib/pull/7624)).
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_onInvalidPayload` (new, `Consensus/Proofs/ForkChoice/HeadAfterInvalidPayloads.lean`) takes a store that the handlers build, with conditions on the configuration.

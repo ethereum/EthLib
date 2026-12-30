@@ -1,12 +1,28 @@
 module
 
-public import EthLib.Execution.Proofs.Blocks.AccessListAgrees
+public import EthLib.Execution.Proofs.Blocks.AccessListReplay
+import EthLib.Execution.Proofs.Blocks.CodeRules
 import EthLib.Execution.Proofs.Transactions.Inclusion
 
 /-!
 # Proofs: replaying a mixed transaction batch after a new prefix
 
-EIP-7928 access list agreement and gas reservations predict mixed-batch replay after a prefix.
+From Paris, run a batch of transactions on its own, then again after other transactions.
+
+The batch may mix ordinary transactions and the frame transactions of EIP-8141.
+
+The state after the prefix must agree with the start state of the batch on its access list.
+
+The replay then fails at the first transaction whose gas reservation no longer fits the block.
+
+Otherwise its gas counters, results and logs are those of the batch, after those of the prefix.
+
+Sources: [EIP-7928, Scope and Inclusion][bal], [EIP-8037, Transaction validation][state-gas],
+and [EIP-8141, Block-level gas accounting][frames].
+
+[bal]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
+[state-gas]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#transaction-validation
+[frames]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#block-level-gas-accounting
 -/
 
 @[expose] public section
@@ -16,7 +32,9 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base EthLib.Execution.Evm EthLib.Execution.State
 open EthLib.Execution.Transactions EthLib.Execution.FrameTransactions
 
-/-- Settled gas counters, transaction results and logs produced by a block body run. -/
+/-- The gas counters, results and logs of a block body run, without its state and receipts.
+
+Each receipt holds the cumulative gas, which a prefix shifts. -/
 structure BodyTotals where
   /-- Accumulated execution, state and blob gas counters. -/
   gas : BlockGas
@@ -27,86 +45,27 @@ structure BodyTotals where
   /-- Emitted logs in block order. -/
   logs : List Log
 
-/-- Project the settled totals from a block body output. -/
-def BodyOutput.totals {fork : Fork} (o : BodyOutput fork) : BodyTotals :=
-  { gas := o.gas
-    cumulativeGasUsed := o.cumulativeGasUsed
-    transactionResults := o.transactionResults
-    logs := o.logs }
+/-- The settled totals of a block body output. -/
+def BodyOutput.totals {fork : Fork} (output : BodyOutput fork) : BodyTotals :=
+  { gas := output.gas
+    cumulativeGasUsed := output.cumulativeGasUsed
+    transactionResults := output.transactionResults
+    logs := output.logs }
 
-/-- Check block gas capacity for an ordinary or EIP-8141 frame transaction at the given counters. -/
+/-- Check that a transaction reserves gas that fits the block, after the gas `used` before it.
+
+A frame transaction first passes its static rules, which give its reservations; no fork check. -/
 def checkBodyGasReservation {fork : Fork} (env : BlockEnvironment fork)
-    (g : BlockGas) (t : Transaction) : Except InclusionError Unit :=
-  let r := checkBlockGas env g t
-  Transaction.casesOn (motive := fun _ => Except InclusionError Unit) t
-    (fun _ => r) (fun _ => r) (fun _ => r) (fun _ => r) (fun _ => r) fun f =>
-    ((checkFrameTransaction fork env.chainId f).mapError InclusionError.transaction).bind fun v =>
-      checkGasCapacity env g (frameReservations v f).1 (frameReservations v f).2
-        (calculateTotalBlobGas t)
+    (used : BlockGas) (tx : Transaction) : Except InclusionError Unit :=
+  match tx with
+  | .frame frameTx => do
+    -- EIP-8141: the static rules give the intrinsic gas behind the two reservations.
+    let validation ← (checkFrameTransaction fork env.chainId frameTx).mapError .transaction
+    checkGasCapacity env used (frameReservations validation frameTx).1
+      (frameReservations validation frameTx).2 (calculateTotalBlobGas tx)
+  | _ => checkBlockGas env used tx
 
 variable {fork : Fork} {env : BlockEnvironment fork} {bal : BlockAccessList}
-
-/-- Coverage by a block access list implies every read account and storage key is listed. -/
-private theorem readsIn_of_covers {tx : TransactionState} (h : bal.Covers tx) :
-    ReadsIn bal.NamesAccount bal.NamesKey tx := by
-  refine ⟨h.accountRead, fun a k hk => ?_⟩
-  cases hm : tx.storageReads[a]? <;> simp [Std.ExtTreeMap.getD_eq_getD_getElem?, hm] at hk
-  exact h.keyRead a _ k hm hk
-
-/-- Lift code-hash origin tracking through message execution, settlement and deletion. -/
-private theorem keepsCodeOrigin_finish (hp : .paris ≤ fork) {M : Type}
-    [GasMeter M] [LawfulGasMeter M] {chain : Nat} {m : Message fork}
-    {s t u : TransactionState} {sub : Substate} {o : CallOutput}
-    {auths : List Authorization} {paid : Std.ExtTreeSet Address} {sender : Address}
-    {tx : Transaction} {gas refund used : Nat}
-    -- The message call succeeds.
-    (call : processMessageCall (Meter := M) chain m s sub auths paid = .ok o)
-    -- Gas settlement succeeds.
-    (pay : settleGas env o.state sender tx gas refund = .ok (t, used))
-    -- Post-call account deletion succeeds.
-    (del : deleteAccounts fork t o = .ok u) :
-    -- Code hashes in the final state come from the initial state, new writes or empty code.
-    KeepsCodeOrigin fork s u := by
-  have msg : KeepsCodeOrigin fork s o.state := by
-    rw [processMessageCall_unfold] at call
-    rcases prep : prepareFirstFrame (Meter := M) chain m s sub auths paid with ⟨e, read⟩ | first
-    · simp only [prep] at call
-      split at call <;> cases call
-      have r := readsLe_prepareFirstFrame_error prep
-      exact .of_readsMore ⟨rfl, r.accountReads, r.storageReads⟩
-    refine (keepsCodeOrigin_prepareFirstFrame prep).trans ?_
-    cases target : m.target <;> simp only [prep, target] at call
-    all_goals
-      obtain ⟨⟨evm, _⟩, step, eq⟩ := bind_ok_iff.mp call
-      cases eq
-      rw [state_ofFrame]
-      refine KeepsCodeOrigin.trans (b := evm.state) ?_ ?_
-      · first | exact keepsCodeOrigin_processCreateMessage step
-              | exact keepsCodeOrigin_processMessage step
-      · split <;> first | exact .refl _ | exact keepsCodeOrigin_writePendingCode _
-  obtain ⟨_, refund, tip, -⟩ := settleGas_eq_ok_iff.mp pay
-  rw [payBeneficiary_of_paris hp] at tip
-  have refunded := msg.trans
-    (.modifyState_of_keeps (fun _ _ e => codeHash_credit e) (creditEther_eq_ok refund).2)
-  refine deleteAccounts_invariant (KeepsCodeOrigin fork s) del (refunded.trans
-    (.modifyState_of_keeps (fun _ _ e => codeHash_credit e) (creditEther_eq_ok tip).2)) ?_ ?_
-  · intro t a _ _ k clear
-    have wipe : KeepsCodeOrigin fork t (t.destroyStorage a) :=
-      ⟨readsLe_destroyStorage _ _, rfl, fun _ h => h, fun _ => .inr (.inr (.inl rfl)),
-        .of_sub fun _ _ h => h⟩
-    exact (k.trans wipe).trans (.modifyState (fun _ e => by cases e; exact .inl rfl) clear)
-  · intro t a _ k
-    refine k.trans ⟨readsLe_destroyAccount _ _, rfl, fun _ h => h, fun x => ?_,
-      .of_sub fun _ _ h => h⟩
-    rw [TransactionState.getAccount_destroyAccount]
-    split <;> first | exact .inl rfl | exact .inr (.inr (.inl rfl))
-
-/-- A fresh transaction state has no pending code, so changed hashes are empty or written. -/
-private theorem codeHash_origin {b : BlockState} {t : TransactionState}
-    (k : KeepsCodeOrigin fork (.ofBlock b) t) (a : Address) :
-    (t.getAccount a).codeHash = EMPTY_CODE_HASH ∨ (t.getAccount a).codeHash ∈ t.codeWrites ∨
-      (t.getAccount a).codeHash = ((TransactionState.ofBlock b).getAccount a).codeHash := by
-  simpa [HashFrom, TransactionState.ofBlock] using k.codeHash a
 
 /-- Joining a call that preserves code origin into a body state always succeeds. -/
 private theorem joinCall_exists_ok (b : BodyState) (j : Nat) {t : TransactionState}
@@ -123,7 +82,7 @@ private theorem joinCall_exists_ok (b : BodyState) (j : Nat) {t : TransactionSta
     have hw := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp hw
     suffices ∃ d, c.recordAccountWrite t a w = .ok d from
       this.imp fun _ hd => ⟨hd, (AccessListBuilder.recordAccountWrite_position hd).2.trans pos⟩
-    have h := codeHash_origin k a
+    have h := (k.codeHash a).ofBlock
     rw [show t.getAccount a = w.getD EMPTY_ACCOUNT by
       simp [TransactionState.getAccount, TransactionState.getAccountOptional, hw], ← pos] at h
     unfold AccessListBuilder.recordAccountWrite
@@ -153,15 +112,20 @@ private theorem agreesOnList_joinCall {a b c d : BodyState} {s t : TransactionSt
     (fun _ _ h => .inr (.inr h)) ?_
   rintro _ ⟨x, hx, rfl⟩
   rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock, ← h.getAccount_eq (.inr hx)]
-  exact (codeHash_origin k x).imp_right fun h => h.imp_right fun eq =>
+  exact ((k.codeHash x).ofBlock).imp_right fun h => h.imp_right fun eq =>
     ⟨x, hx, by rw [eq, (TransactionState.AgreesOn.ofBlock pre).getAccount_eq (.inr hx)]⟩
 
 /-- Link between a standalone suffix output and the replayed output after a prefix `p`. -/
 private structure PrefixLinked (bal : BlockAccessList) (p a b : BodyOutput fork) : Prop where
+  /-- The two block states agree on the list. -/
   same : BlockState.AgreesOnList bal a.block b.block
+  /-- The replayed gas counters are those of the prefix plus those of the standalone run. -/
   gas : b.gas = p.gas.add a.gas
+  /-- The replayed cumulative gas is that of the prefix plus that of the standalone run. -/
   paid : b.cumulativeGasUsed = p.cumulativeGasUsed + a.cumulativeGasUsed
+  /-- The replayed results follow those of the prefix. -/
   results : b.transactionResults = p.transactionResults ++ a.transactionResults
+  /-- The replayed logs follow those of the prefix. -/
   logs : b.logs = p.logs ++ a.logs
 
 /-- Inclusion checks for an ordinary transaction on an agreeing state reduce to block gas checks. -/
@@ -189,9 +153,11 @@ private theorem checkInclusion_of_agreesOnList {g g' : BlockGas} {a b : BlockSta
       codeOk := by rw [eq, fresh.getCode_eq (.inr (.inr ⟨_, hs, rfl⟩))]; exact run.codeOk }
 
 /-- Replaying one covered transaction either hits the predicted gas error or preserves the link. -/
-private theorem replay_bodyTransaction (hp : .paris ≤ fork) {i : Nat} {p a b c : BodyOutput fork}
-    -- The source step succeeded and the replay output is linked to `a` by prefix `p`.
-    {tx : Transaction} (h : applyBodyTransaction env i a tx = .ok c)
+private theorem replay_bodyTransaction (hParis : .paris ≤ fork) {i : Nat}
+    {p a b c : BodyOutput fork} {tx : Transaction}
+    -- The standalone step succeeded.
+    (h : applyBodyTransaction env i a tx = .ok c)
+    -- The replay output `b` is linked to `a` by the prefix output `p`.
     (lk : PrefixLinked bal p a b)
     -- The final block access list covers this call.
     (he : ∀ s, (a.body.beginBlockAccessIndex (UInt32.ofNat (i + 1))).joinCall s = .ok c.body →
@@ -208,19 +174,15 @@ private theorem replay_bodyTransaction (hp : .paris ≤ fork) {i : Nat} {p a b c
       cases tx <;> first | rfl | cases hr
     rw [eq, applyBodyTransaction_of_not_frame _ _ _ _ hr]
     obtain ⟨run, rfl⟩ := applyTransaction_steps h
-    have reads := readsIn_of_covers (he _ run.bodyOk)
+    have reads := (he _ run.bodyOk).readsIn
     have hi := checkInclusion_of_agreesOnList (g' := b.gas) run.includedOk lk.same
       (reads.account _ (sender_mem_processTransaction run.outOk))
     cases hx : checkBlockGas env b.gas tx <;> rw [hx] at hi
     · exact .inl ⟨_, rfl, applyTransaction_of_checkInclusion hi⟩
-    obtain ⟨out, ho, eqo, same⟩ := processTransaction_agrees hp cov lk.same run.outOk reads
-    have k : KeepsCodeOrigin fork (.ofBlock b.block) out.state := by
-      rw [processTransaction_unfold] at ho
-      split at ho <;>
-        obtain ⟨_, _, _, _, _, -, buy, -, call, -, pay, del⟩ := runTransaction_eq_ok ho
-      all_goals exact (keepsCodeOrigin_buyGas buy).trans (keepsCodeOrigin_finish hp call pay del)
+    obtain ⟨out, ho, eqo, same⟩ := processTransaction_agrees hParis cov lk.same run.outOk reads
+    have k := keepsCodeOrigin_processTransaction ho
     obtain ⟨d, hd⟩ := joinCall_exists_ok b.body j k
-    have hb : .byzantium ≤ fork := Nat.le_trans (by decide) hp
+    have hb : .byzantium ≤ fork := Nat.le_trans (by decide) hParis
     refine .inr ⟨rfl, ?_⟩
     simp only [applyTransaction_unfold, bind_ok_iff, mapError_ok_iff, hb, ↓reduceDIte,
       pure, Except.pure, Except.ok.injEq]
@@ -231,7 +193,7 @@ private theorem replay_bodyTransaction (hp : .paris ≤ fork) {i : Nat} {p a b c
       simp [lk.gas, lk.paid, lk.logs, lk.results, BlockGas.add, Nat.add_assoc]
   · obtain ⟨inc, out, hi, ho, hj, hgas, hpaid, -, hlogs, hres⟩ := applyFrameTransaction_eq_ok h
     have hv := (checkFrameInclusion_ok hi).1
-    simp only [checkBodyGasReservation, hv, Except.mapError, Except.bind,
+    simp only [checkBodyGasReservation, hv, Except.mapError, bind, Except.bind,
       applyBodyTransaction_unfold]
     cases hx : checkGasCapacity env b.gas (frameReservations inc.validation f).1
         (frameReservations inc.validation f).2 (calculateTotalBlobGas (.frame f)) with
@@ -241,20 +203,9 @@ private theorem replay_bodyTransaction (hp : .paris ≤ fork) {i : Nat} {p a b c
         Except.mapError, bind, Except.bind]
     | ok u =>
       obtain ⟨s, hs, -, o, hop, eqo, same⟩ := frameTransaction_agrees cov lk.same hi ho
-        (readsIn_of_covers (he _ hj))
+        (he _ hj).readsIn
       have hi' := checkFrameInclusion_of_checkGasCapacity hs hx
-      have r := checkFrameInclusion_readsMore hs
-      have start : FrameKeeps fork b.block s :=
-        ⟨.of_readsMore r, (WritesRead.ofBlock _).of_readsMore r, fun _ =>
-          PendingRead.of_readsLe r.readsLe (checkFrameInclusion_pendingCode hs)
-            (by simp [PendingRead, TransactionState.ofBlock])⟩
-      have k : KeepsCodeOrigin fork (.ofBlock b.block) o.state := by
-        refine ((frameSteps_frameKeeps b.block).processFrameTransaction ?_ hop start).1
-        intro _ _ _ _ v hc
-        unfold TransactionState.createEther at hc
-        exact ⟨v.1.trans (.modifyState_of_keeps (fun _ _ e => codeHash_credit e) hc),
-          v.2.1.modifyState hc, fun hf => PendingRead.of_readsLe (readsLe_modifyState hc)
-            (TransactionState.pendingCode_modifyState hc) (v.2.2 hf)⟩
+      have k := keepsCodeOrigin_frame hs hop
       obtain ⟨d, hd⟩ := joinCall_exists_ok b.body j k
       refine .inr ⟨rfl, ?_⟩
       simp only [applyFrameTransaction_unfold, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
@@ -311,29 +262,36 @@ private theorem replay_scanlM (hParis : .paris ≤ fork) (xs : List Transaction)
 theorem applyTransactions_append_totals
     -- The fork is Paris or later.
     (hParis : .paris ≤ fork) (env : BlockEnvironment fork)
-    (src dst : BodyState) (xs ys : List Transaction) (trace : List (BodyOutput fork))
-    (z p : BodyOutput fork)
-    -- The batch `xs` ran from `src` with zero initial counters, producing `trace` and final `z`.
-    (hs : xs.zipIdx.scanlM (fun o t => applyBodyTransaction env t.2 o t.1)
-      { body := src, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
-        transactionResults := [] } = .ok (trace ++ [z]))
-    -- The prefix `ys` succeeded from `dst`, ending at `p`.
-    (hp : applyTransactions env dst ys = .ok p)
-    -- The post-prefix state agrees with `src` on the final block access list of `xs`.
-    (hc : BlockState.AgreesOnList z.body.accessListBuilder.build src.blockState p.block) :
-    -- Appending `xs` to `ys` yields either the first shifted gas error or the combined totals.
-    (applyTransactions env dst (ys ++ xs)).map BodyOutput.totals =
-      ((trace.zip (xs.zipIdx ys.length)).foldlM (fun _ t =>
-        (checkBodyGasReservation env (p.gas.add t.1.gas) t.2.1).mapError
-          (.invalidTransaction t.2.2)) ()).map fun _ =>
-        { gas := p.gas.add z.gas
-          cumulativeGasUsed := p.cumulativeGasUsed + z.cumulativeGasUsed
-          transactionResults := p.transactionResults ++ z.transactionResults
-          logs := p.logs ++ z.logs } := by
+    -- The body states before the batch run on its own and before the prefix.
+    (batchStart prefixStart : BodyState)
+    -- The batch and the prefix, each of ordinary and frame transactions.
+    (batch prefixTxs : List Transaction)
+    -- The outputs before each batch transaction, the last batch output and the prefix output.
+    (trace : List (BodyOutput fork)) (batchOutput prefixOutput : BodyOutput fork)
+    -- The batch runs on its own from `batchStart` with zero counters, through `trace`.
+    (hBatch : batch.zipIdx.scanlM (fun output tx => applyBodyTransaction env tx.2 output tx.1)
+      { body := batchStart, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := []
+        transactionResults := [] } = .ok (trace ++ [batchOutput]))
+    -- The prefix runs from `prefixStart` and gives `prefixOutput`.
+    (hPrefix : applyTransactions env prefixStart prefixTxs = .ok prefixOutput)
+    -- The state after the prefix agrees with the start of the batch on the list the batch builds.
+    (hAgree : BlockState.AgreesOnList batchOutput.body.accessListBuilder.build
+      batchStart.blockState prefixOutput.block) :
+    -- The batch after the prefix fails at the first reservation that does not fit, shifted.
+    (applyTransactions env prefixStart (prefixTxs ++ batch)).map BodyOutput.totals =
+      ((trace.zip (batch.zipIdx prefixTxs.length)).foldlM (fun _ step =>
+        (checkBodyGasReservation env (prefixOutput.gas.add step.1.gas) step.2.1).mapError
+          (.invalidTransaction step.2.2)) ()).map fun _ =>
+        -- Otherwise the totals are those of the prefix followed by those of the batch.
+        { gas := prefixOutput.gas.add batchOutput.gas
+          cumulativeGasUsed := prefixOutput.cumulativeGasUsed + batchOutput.cumulativeGasUsed
+          transactionResults := prefixOutput.transactionResults ++ batchOutput.transactionResults
+          logs := prefixOutput.logs ++ batchOutput.logs } := by
   rw [applyTransactions_unfold, List.zipIdx_append, Nat.zero_add, List.foldlM_append]
-  rw [applyTransactions_unfold] at hp
-  rw [hp]
-  exact (replay_scanlM hParis xs hs).2 ys.length p p
-    ⟨hc, rfl, rfl, (List.append_nil _).symm, (List.append_nil _).symm⟩
+  rw [applyTransactions_unfold] at hPrefix
+  rw [hPrefix]
+  exact (replay_scanlM hParis batch hBatch).2 prefixTxs.length prefixOutput prefixOutput
+    { same := hAgree, gas := rfl, paid := rfl, results := (List.append_nil _).symm
+      logs := (List.append_nil _).symm }
 
 end EthLib.Execution.Blocks

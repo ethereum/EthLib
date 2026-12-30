@@ -44,6 +44,7 @@ public import EthLib.Execution.Proofs.Blocks.GenesisFile
 public import EthLib.Execution.Proofs.Blocks.Halts
 public import EthLib.Execution.Proofs.Blocks.IndicatorsKept
 public import EthLib.Execution.Proofs.Blocks.KeepsNonceOrCode
+public import EthLib.Execution.Proofs.Blocks.MixedBatchReplay
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
 public import EthLib.Execution.Proofs.Blocks.NoEmptyAccount
