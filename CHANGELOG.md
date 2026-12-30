@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, the net state gas of a message is proved through nested DELEGATECALLs and STATICCALLs, even when a child reverts ([#7668](https://github.com/ethereum/EthLib/pull/7668)).
+  A fresh slot holds a nonzero word that was zero before the transaction.
+  `stateGasUsed_processMessageWith_of_ledgerTrace` gives 97920 times the signed change in the number of fresh slots, including the effects of rollback.
+  97920 is `STATE_BYTES_PER_STORAGE_SET × CPSB` = 64 × 1530 ([EIP-8037, New parameters](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters)).
+  The message starts with a fresh meter, and a caller that sends a value must have a nonce or code.
+  `LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT from the complete record of executed steps at every depth.
+  Both declarations are new in `Execution/Proofs/Evm/Logic/StateGasLedger.lean`.
 - In Lean, after a libp2p QUIC TLS handshake from fresh starts without a retry, both sides complete with the same key schedule ([#7656](https://github.com/ethereum/EthLib/pull/7656)).
   `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
   That completion reports the peer ID that the client expected and the server's chain.
@@ -1935,13 +1942,6 @@ Not yet released.
   Two tables that answer every get alike give every run of requests the same responses.
   So a set of the empty configuration and a delete leave states that no later request tells apart, as the source says.
   Each call on keys answers alike whatever the table, and leaves the table as it found it.
-
-- In Lean, from Glamsterdam, the state gas of a message can be proved across nested DELEGATECALLs and STATICCALLs.
-  A fresh slot holds a nonzero word that was zero before the transaction.
-  `stateGasUsed_processMessageWith_of_ledgerTrace` gives 97920 times the signed change in the number of fresh slots, including the effects of rollback.
-  The message starts with its own meter and transfers no value on entry.
-  `LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT from the complete record of executed steps at every depth.
-  Both declarations are new in `Execution/Proofs/Evm/Logic/StateGasLedger.lean`.
 
 - In Lean, under the state gas meter of EIP-8037, a run of code that the ledger follows keeps the ledger of state gas with any gas, with no specification under one counter ([#7199](https://github.com/ethereum/EthLib/pull/7199)).
   The run starts at an opcode position, with the jump destinations of its code, and each static message that it sends must end in a child that keeps the ledger.
