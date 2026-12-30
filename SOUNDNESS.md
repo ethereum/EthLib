@@ -9201,7 +9201,7 @@ The header check of the [phase0 state transition](https://github.com/ethereum/co
 
 `Consensus/HonestValidator.lean` holds what an honest validator computes for its duties.
 It finds the committee of a validator in an epoch, whether it proposes, and, from Altair, its sync committee seat and subnets.
-It also signs each message that a validator sends, under the domain type and the epoch that the receivers check.
+It also signs each message that a validator sends, under the domain type and the epoch of its duty.
 The theorems in `Consensus/Proofs/HonestValidator.lean` relate these duties to the checks of the transition and of gossip.
 
 `isValidSignatureAtEpoch_of_signAtEpoch` shows that a duty signature passes the check of a signature at the same domain type and epoch, under the public key of the secret key.
@@ -9211,11 +9211,14 @@ Both assume a block of the current epoch, and a proposer whose public key is tha
 The gossip checks of a selection proof and of an aggregate and proof read the target epoch, so their theorems assume it is the epoch of the slot.
 
 A sync committee selection proof uses the fork version scheduled for its slot and the genesis validators root of the state.
-`getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot` shows that a validator can compute the same proof before the upgrade, even under a different fork.
-`isValidSyncSignature_getSyncCommitteeSelectionProof` shows that the proof passes the gossip signature check.
+`getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot` shows that two states with one genesis validators root give the same proof, whatever their forks.
+`isValidSyncSignature_getSyncCommitteeSelectionProof` shows that the proof passes the gossip signature check of any state with the same genesis validators root.
 That check reads the selection data of the same slot and subcommittee, under the public key of the secret key.
 `getContributionAndProof_spec` shows that a contribution and proof keeps its aggregator and its contribution.
 Its selection proof passes that check for the slot and subcommittee of the contribution.
+A sync committee message and a contribution and proof are signed under the fork record of the signing state.
+`isValidSyncSignature_getSyncCommitteeMessage` and `isValidSyncSignature_getContributionAndProofSignature` show that each passes the gossip check of any state with the same genesis validators root.
+Both assume that the signing state reads the version scheduled for the slot.
 
 `getCommitteeAssignment_sound` shows that an assignment is a committee of the epoch that holds the validator.
 `getCommitteeAssignment_unique` shows that no other committee of the epoch holds it.
@@ -9470,13 +9473,13 @@ These include the checks of time, membership and the aggregator's signatures.
 These corollaries, and the next theorem, assume that the head state of the receiver is the state of the construction.
 `validateContributionAndProof_eq_accept_of_getContributionAndProof` removes the two signature checks of the aggregator from the conditions of the contribution topic.
 The aggregator must make and sign the contribution and proof with the secret key of its registered public key.
-Its state must read the scheduled version for the slot when it signs the outer message.
+Its state must read the version scheduled for the slot, which the members and the aggregator sign under.
 
 Gossip reads the state after the head block, and does not advance it to the slot of the message.
 The head can still be on the previous fork when the first block of a fork is late or missing.
 Gossip takes the genesis validators root from that state and the fork version from the schedule at the signed slot.
 This applies to the member's signature, the selection proof, the aggregator's signature and the aggregate of the members' signatures.
-These checks and the construction of the selection proof follow [consensus-specs#6110](https://github.com/ethereum/consensus-specs/commit/c519adba0c79aba9cda748f2ca7850305c1e75a4), merged on 2026-12-30.
+These checks and the construction of the selection proof follow [consensus-specs#6110](https://github.com/ethereum/consensus-specs/pull/6110), merged at commit `c519adba0c` on 2026-12-30.
 The pinned release `v1.7.4` reads the version from the state's fork record in all five places.
 
 From Altair, two theorems take two runs of slots and blocks from one state, to the state of the duty and to the head state of the receiver, perhaps on two branches.
@@ -9491,9 +9494,10 @@ The common state must hold the committee that signs in the slot, so it is in the
 The common state must also hold the validator in its registry, and the head state must be at most one slot after the duty.
 The common state, the duty state and the head can be on different forks from Altair on.
 Both runs preserve the genesis validators root across upgrades.
-Members and aggregators still sign the block root and the outer message under the duty state's fork record.
+Members and aggregators sign the block root and the outer message under the duty state's fork record.
 The duty state must therefore read the scheduled version at its slot.
 The head need not read that version.
+No theorem shows that a state reached by a run reads the scheduled version at its current epoch.
 No theorem shows that the head state of a store is reached by such a run.
 No theorem derives from the network model that two honest nodes have such a common state.
 

@@ -6,6 +6,8 @@ public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.Transition.Trace
 public import EthLib.Cryptography.Proofs.Bls.AggregatePerm
 import EthLib.Consensus.Proofs.HonestSyncCommittee
+import EthLib.Consensus.Proofs.Transition.ForkVersions
+import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
 # Proofs: honest sync contributions pass their signature check
@@ -18,7 +20,9 @@ Repeated messages for a key do not add signatures: each seat takes the first mat
 
 The selected secret keys must not sum to zero.
 
-The aggregator signs the contribution and proof under the version its state reads for the slot.
+A contribution and proof that its aggregator makes and signs passes both checks of the aggregator.
+
+Its state must read the fork version scheduled for the slot, as gossip does.
 -/
 
 @[expose] public section
@@ -324,29 +328,6 @@ theorem validateContributionAndProof_eq_accept_of_construct
     participants]
   simp only [inside, bitsSet, and_true, true_and]
 
-/-- The outer signature passes at any head with the same genesis validators root. -/
-private theorem isValidSyncSignature_of_getContributionAndProofSignature
-    {config : Config} {dutyFork : Fork}
-    {duty : BeaconState preset dutyFork} {head : BeaconState preset fork}
-    {signed : SignedContributionAndProof preset} {key : Signatures.SecretKey}
-    -- Both states have the same genesis validators root.
-    (chain : head.genesisValidatorsRoot = duty.genesisValidatorsRoot)
-    -- The contribution is for the slot of the duty.
-    (sameSlot : signed.message.contribution.slot = duty.slot)
-    -- The duty state reads the scheduled version.
-    (version : duty.forkVersions.versionAt (getCurrentEpoch duty) =
-      config.computeForkVersion (getCurrentEpoch duty))
-    -- The aggregator signs the outer message under the duty state.
-    (signedBy : getContributionAndProofSignature config duty signed.message key =
-      .ok signed.signature) :
-    -- Gossip verifies it under the scheduled domain.
-    isValidSyncSignature config .bls head DOMAIN_CONTRIBUTION_AND_PROOF
-      signed.message.contribution.slot signed.message (Signatures.skToPk key) signed.signature =
-        .ok true := by
-  rw [isValidSyncSignature_eq_of_versionAt (slot := signed.message.contribution.slot)
-    (by rw [sameSlot]; exact version) chain]
-  exact isValidSignatureAtSlot_getContributionAndProofSignature signedBy
-
 /-- An honest contribution and proof is accepted on its topic exactly when the other checks pass. -/
 theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     {config : Config} {state : BeaconState preset fork} {committee : SyncCommittee preset}
@@ -361,8 +342,9 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     -- The contribution is built from the messages, on the block root and the subcommittee.
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
       messages = .ok signed.message.contribution)
-    -- The sync committee domain uses the version scheduled for the slot.
-    (domained : syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE state.slot = .ok domain)
+    -- The domain of sync committees at the epoch of the slot of the state is `domain`.
+    (domained : getDomain config state DOMAIN_SYNC_COMMITTEE
+      (some (computeEpochAtSlot preset state.slot)) = .ok domain)
     -- The signing root of the block root under that domain is `signingRoot`.
     (rooted : computeSigningRoot blockRoot domain = .ok signingRoot)
     -- Take each message on the block root at the slot of the state, and its validator.
@@ -392,7 +374,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     -- The aggregator makes the contribution and proof from the contribution.
     (made : getContributionAndProof config state signed.message.aggregatorIndex
       signed.message.contribution key = .ok signed.message)
-    -- The state reads the scheduled version when the aggregator signs the outer message.
+    -- The state reads the version scheduled for its slot, as the members and the aggregator sign.
     (version : state.forkVersions.versionAt (getCurrentEpoch state) =
       config.computeForkVersion (getCurrentEpoch state))
     -- The aggregator signs the contribution and proof.
@@ -416,10 +398,15 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
         aggregator.pubkey ∈ syncSubcommitteePubkeys committee subcommitteeIndex.toNat := by
   have selection := (getContributionAndProof_spec made).2.2
   obtain ⟨_, sameSlot, _⟩ := constructSyncCommitteeContribution_spec built
-  have bySigner := isValidSyncSignature_of_getContributionAndProofSignature
-    (head := state) (signed := signed) rfl sameSlot version signedBy
+  -- The members sign under the state's domain, which is the scheduled one.
+  have scheduled : syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE state.slot =
+      .ok domain :=
+    (syncCommitteeDomain_eq_getDomain (slot := state.slot) (duty := state) _ version rfl).trans
+      domained
+  have bySigner := isValidSyncSignature_getContributionAndProofSignature (head := state)
+    (by rw [sameSlot]; exact version) rfl signedBy
   rw [← owned] at selection bySigner
-  rw [validateContributionAndProof_eq_accept_of_construct secret built domained rooted honest
+  rw [validateContributionAndProof_eq_accept_of_construct secret built scheduled rooted honest
     nonzero clock head found seats selection bySigner]
   simp only [and_true]
 
@@ -563,8 +550,8 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     simpa only [getContributionAndProof, getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot
       chain] using made
   have selection := (getContributionAndProof_spec madeUnderHead).2.2
-  have bySigner := isValidSyncSignature_of_getContributionAndProofSignature
-    (signed := signed) chain sameSlot version signedBy
+  have bySigner := isValidSyncSignature_getContributionAndProofSignature
+    (by rw [sameSlot]; exact version) chain signedBy
   rw [← keyed, ← memberKey] at selection bySigner
   rw [← sameSlot] at clock keptHeld
   rw [validateContributionAndProof_eq_accept clock headRead

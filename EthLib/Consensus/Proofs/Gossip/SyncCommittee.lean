@@ -24,14 +24,9 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {seen : Seen} {store : Store preset fork} {currentTimeMs : UInt64}
   {state : BeaconState preset fork} {altair : .altair ≤ fork}
 
-/-! ## Helpers
+/-! ## Signature domains -/
 
-A fresh node has seen no bits, and in the minimal preset every selection proof selects.
-
-So the checks of the seen bits and of the selection can pass, as the iffs need for an accept.
--/
-
-/-- The scheduled domain agrees with the duty state's domain when it reads that version. -/
+/-- The scheduled domain is a duty state's domain when it reads that version on the same chain. -/
 theorem syncCommitteeDomain_eq_getDomain {dutyFork : Fork} {duty : BeaconState preset dutyFork}
     {slot : Slot} (domainType : DomainType)
     -- The duty state reads the scheduled version at the slot.
@@ -39,13 +34,13 @@ theorem syncCommitteeDomain_eq_getDomain {dutyFork : Fork} {duty : BeaconState p
       config.computeForkVersion (computeEpochAtSlot preset slot))
     -- Both states have the same genesis validators root.
     (chain : state.genesisValidatorsRoot = duty.genesisValidatorsRoot) :
-    -- The receiving state can be on another fork.
+    -- The receiving state, perhaps on another fork, gives the duty state's domain.
     syncCommitteeDomain config state domainType slot =
       getDomain config duty domainType (some (computeEpochAtSlot preset slot)) := by
   simp only [syncCommitteeDomain, getDomain, Option.getD_some, version, chain]
 
-/-- A scheduled signature check agrees with a duty state that reads the scheduled version. -/
-theorem isValidSyncSignature_eq_of_versionAt {α : Type} [Serialization.Ssz.SszType α]
+/-- The scheduled check is the check of a duty state on the same chain that reads that version. -/
+theorem isValidSyncSignature_eq_isValidSignatureAtSlot {α : Type} [Serialization.Ssz.SszType α]
     {dutyFork : Fork} {duty : BeaconState preset dutyFork} {slot : Slot}
     -- The duty state reads the scheduled version at the slot.
     (version : duty.forkVersions.versionAt (computeEpochAtSlot preset slot) =
@@ -58,6 +53,13 @@ theorem isValidSyncSignature_eq_of_versionAt {α : Type} [Serialization.Ssz.SszT
       isValidSignatureAtSlot config checks duty domainType slot object pubkey signature := by
   simp only [isValidSyncSignature, isValidSignatureAtSlot, isValidSignatureAtEpoch,
     syncCommitteeDomain_eq_getDomain domainType version chain]
+
+/-! ## Helpers
+
+A fresh node has seen no bits, and in the minimal preset every selection proof selects.
+
+So the checks of the seen bits and of the selection can pass, as the iffs need for an accept.
+-/
 
 /-- No earlier bits cover new bits when there are none. -/
 @[simp] theorem isNonStrictSuperset_nil {bits : List Bool} : isNonStrictSuperset [] bits = false :=

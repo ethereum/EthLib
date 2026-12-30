@@ -2,11 +2,13 @@ module
 
 public import EthLib.Consensus.Gossip.SyncCommittee
 public import EthLib.Consensus.HonestValidator
-public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 import EthLib.Consensus.Proofs.HonestValidator
+import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ForkVersions
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
+import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
 # Proofs: an honest sync committee message passes gossip under another head state
@@ -120,18 +122,6 @@ theorem Run.computeSubnetsForSyncCommittee_eq {common later : ForkedBeaconState 
     computeSubnetsForSyncCommittee_of_seat keptHeld afterFound]
   simp only [syncSubnetsOfPubkey, same, key]
 
-/-- Two states that keep the signing context of one state give an object one signature. -/
-theorem SigningContextKept.signAtEpoch_eq {α : Type} [SszType α]
-    {common one other : BeaconState preset fork}
-    -- Both states keep the signing context of `common`.
-    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
-    (domainType : DomainType) (epoch : Epoch) (object : α) (key : Signatures.SecretKey) :
-    -- The signature of the object at the epoch is the same in both states.
-    signAtEpoch config other domainType epoch object key =
-      signAtEpoch config one domainType epoch object key :=
-  signAtEpoch_eq_of_versionAt (by rw [toOther.forkVersions, toOne.forkVersions])
-    (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm)
-
 /-- Gossip accepts an honest sync message under another head state iff it is new and timely. -/
 theorem validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs
     {seen : Seen} {store : Store preset fork}
@@ -191,24 +181,22 @@ theorem validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_run
     map_ok_iff.mp (getValidator_pubkey_of_chainSteps toHead.chainSteps found)
   have seated : subnetId ∈ syncSubnetsOfPubkey kept member.pubkey := by
     simpa only [syncSubnetsOfPubkey, sameKeys, memberKey] using onSubnet
-  -- The message names the slot, the root and the validator, and its signature holds under `head`.
-  unfold getSyncCommitteeMessage at made
-  obtain ⟨signature, signs, made⟩ := bind_ok_iff.mp made
-  simp only [pure, Except.pure, Except.ok.injEq] at made
-  obtain ⟨sameSlot, sameRoot, sameIndex, sameSignature⟩ : message.slot = duty.slot ∧
-      message.beaconBlockRoot = blockRoot ∧ message.validatorIndex = index ∧
-      message.signature = signature := by
-    subst made
-    exact ⟨rfl, rfl, rfl, rfl⟩
   -- Upgrades preserve the genesis validators root even when the fork versions change.
   have chain : head.genesisValidatorsRoot = duty.genesisValidatorsRoot :=
     (genesisValidatorsRoot_chainSteps toHead.chainSteps).trans
       (genesisValidatorsRoot_chainSteps toDuty.chainSteps).symm
+  -- The signature of the message holds under `head`.
   have valid : isValidSyncSignature config .bls head DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot member.pubkey message.signature = .ok true := by
-    rw [sameSlot, sameRoot, sameSignature, memberKey, keyed,
-      isValidSyncSignature_eq_of_versionAt (slot := duty.slot) version chain]
-    exact isValidSignatureAtEpoch_of_signAtEpoch signs
+    rw [memberKey, keyed]
+    exact isValidSyncSignature_getSyncCommitteeMessage version chain made
+  -- The message names the slot and the validator of the duty.
+  unfold getSyncCommitteeMessage at made
+  obtain ⟨signature, signs, made⟩ := bind_ok_iff.mp made
+  simp only [pure, Except.pure, Except.ok.injEq] at made
+  obtain ⟨sameSlot, sameIndex⟩ : message.slot = duty.slot ∧ message.validatorIndex = index := by
+    subst made
+    exact ⟨rfl, rfl⟩
   rw [← sameSlot] at clock keptHeld
   rw [← sameIndex] at memberFound
   rw [validateSyncCommitteeMessage_eq_accept clock headRead

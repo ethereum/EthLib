@@ -1180,7 +1180,7 @@ Not yet released.
   `getBeaconCommittee_setEpochParticipation` (new, `Consensus/Proofs/Transition/Operations.lean`) shows that writing the participation flags of an epoch keeps each beacon committee.
   No existing statement changes.
 
-- In Lean, from Altair, the honest sync committee results of [#7458](https://github.com/ethereum/EthLib/pull/7458) extend across upgrades.
+- In Lean, from Altair, the honest sync committee results of [#7458](https://github.com/ethereum/EthLib/pull/7458) extend across upgrades ([#7710](https://github.com/ethereum/EthLib/pull/7710)).
   The head state can be behind after a missed slot, or on another branch.
   The duty state must read the fork version scheduled for its slot.
   Runs lead to both states from one state that holds the committee of the slot and the validator, and the head state is at most one slot after the message.
@@ -1191,7 +1191,7 @@ Not yet released.
   The run starts from a state that holds the committee of the slot (and, for the subnets, the validator), and ends at most one slot after the slot.
   `mem_syncSubcommitteePubkeys_of_subnet` and `syncSubcommitteePubkeys_length` (new, `Consensus/Proofs/Gossip/SyncCommittee.lean`) show that a key with a seat on the subnet of a subcommittee is a key of that subcommittee, and that a slice has one key per seat.
   The proofs also use `getValidator_pubkey_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) and `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`).
-  Within one fork, `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) and `SigningContextKept.signAtEpoch_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) still give equal domains and signatures.
+  `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) shows that two states that keep the signing context of one state give equal domains.
   See the changes that break callers for the new signature premises.
 
 - In Lean, from Gloas, the state checks of a forkchoice update give no error to the update that a proposer prepares from its own store ([#7454](https://github.com/ethereum/EthLib/pull/7454)).
@@ -9320,17 +9320,19 @@ Not yet released.
 
 ### Changes that break callers
 
-- From Altair, sync committee gossip and selection proofs use the fork version scheduled for the signed slot and the state's genesis validators root.
+- From Altair, sync committee gossip and selection proofs use the fork version scheduled for the signed slot and the state's genesis validators root ([#7710](https://github.com/ethereum/EthLib/pull/7710)).
   This follows [consensus-specs#6110](https://github.com/ethereum/consensus-specs/pull/6110) ahead of the pinned `v1.7.4` fixtures.
   A head still on the previous fork can verify a message or contribution for the new fork when it holds the right committee.
   The committee still comes from the period of the next slot.
   In Lean, use `isValidSyncSignature` in the `_eq`, `_ignored` and `_eq_accept` theorems for `validateSyncCommitteeMessage` and `validateContributionAndProof`.
-  Use `isValidSyncSignature_getSyncCommitteeSelectionProof` in place of `isValidSignatureAtSlot_getSyncCommitteeSelectionProof`.
+  Use `isValidSyncSignature_getSyncCommitteeSelectionProof` in place of `isValidSignatureAtSlot_getSyncCommitteeSelectionProof`: it concludes the gossip check of any state with the same genesis validators root.
   The selection check in `getContributionAndProof_spec` changes with it.
-  `getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot` shows that a validator can prepare the same proof before the upgrade.
-  The construction theorems in `Consensus/Proofs/HonestContributionSignatures.lean` take `syncCommitteeDomain` in place of `getDomain` and use the new signature check.
-  For `validateContributionAndProof_eq_accept_of_getContributionAndProof` and both `_of_runs` results above, supply the duty state's version agreement with the schedule.
-  `syncCommitteeDomain_eq_getDomain` and `isValidSyncSignature_eq_of_versionAt` relate the two checks under that agreement and equal genesis validators roots.
+  `isValidSyncSignature_getSyncCommitteeMessage` and `isValidSyncSignature_getContributionAndProofSignature` replace `isValidSignatureAtSlot_getSyncCommitteeMessage` and `isValidSignatureAtSlot_getContributionAndProofSignature`: they conclude the gossip check of a state with the same genesis validators root, and assume that the signing state reads the scheduled version.
+  `getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot` shows that two states with one genesis validators root give the same proof.
+  `isValidContributionSignature_constructSyncCommitteeContribution` and `validateContributionAndProof_eq_accept_of_construct` take `syncCommitteeDomain` in place of `getDomain` and use the new signature check.
+  For `validateContributionAndProof_eq_accept_of_getContributionAndProof`, `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs` and `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs`, supply the duty state's version agreement with the schedule.
+  The two `_of_runs` theorems take the common, duty and head states at their own forks, with `commonAltair` and `dutyAltair` beside `altair` for the head.
+  `syncCommitteeDomain_eq_getDomain` and `isValidSyncSignature_eq_isValidSignatureAtSlot` relate the two checks under that agreement and equal genesis validators roots.
   For `getSyncCommitteeSelectionProof_eq_of_requestSigningRoot`, supply the same genesis validators root and the scheduled version in the request instead of the state's full fork info.
 - In Lean, from Gloas, the forkchoice update of a proposer passes the state checks when the safe or finalized block is the checkpoint sync anchor ([#7712](https://github.com/ethereum/EthLib/pull/7712)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` and `forkchoiceUpdated_ne_error_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) take `anchored` in place of `pastAnchor`.

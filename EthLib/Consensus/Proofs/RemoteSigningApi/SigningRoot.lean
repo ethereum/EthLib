@@ -15,7 +15,9 @@ public import EthLib.Base.Proofs.Except
 
 The domain that the fork info of a request gives is the domain of a state with that fork info.
 
-For duties that use the fork schedule, the request must give the scheduled version.
+So under the fork info of a state, a request has the root that its duty signs in that state.
+
+A sync selection proof instead needs the version scheduled for its slot in the request.
 -/
 
 @[expose] public section

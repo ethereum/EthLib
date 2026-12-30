@@ -132,7 +132,9 @@ def syncCommitteeDomain (config : Config) (state : BeaconState preset fork)
 def isValidSyncSignature {α : Type} [SszType α] (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (domainType : DomainType) (slot : Slot) (object : α)
     (pubkey : BLSPubkey) (signature : BLSSignature) : Except ForkChoiceError Bool := do
+  -- The domain of the domain type under the fork version scheduled for the slot.
   let domain ← (syncCommitteeDomain config state domainType slot).mapError .accessor
+  -- The key signed the signing root of the object under that domain.
   let signingRoot ← (computeSigningRoot object domain).mapError .ssz
   return checks.verify pubkey (bytesOfVector signingRoot) signature
 
@@ -145,7 +147,7 @@ def isValidContributionSignature (config : Config) (checks : SignatureChecks)
   -- The participants: the keys whose bit is set, in order.
   let participants := (pubkeys.zip contribution.aggregationBits.bits.toList).filterMap
     fun (key, bit) => if bit then some key else none
-  -- The domain of `DOMAIN_SYNC_COMMITTEE` at the epoch of the slot.
+  -- The domain of `DOMAIN_SYNC_COMMITTEE` under the fork version scheduled for the slot.
   let domain ← (syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE
     contribution.slot).mapError .accessor
   let signingRoot ← (computeSigningRoot contribution.beaconBlockRoot domain).mapError .ssz
@@ -181,7 +183,7 @@ def validateSyncCommitteeMessage (config : Config) (checks : SignatureChecks) (s
     "subnet_id is not valid for the validator").andThenM fun _ => do
   -- REJECT unless the validator signed the block root, under `DOMAIN_SYNC_COMMITTEE`.
   --
-  -- The domain is taken at the epoch of the slot.
+  -- The domain uses the fork version scheduled for the slot.
   let valid ← isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE message.slot
     message.beaconBlockRoot validator.pubkey message.signature
   return rejectUnless valid "invalid sync committee message signature"
@@ -240,7 +242,7 @@ def validateContributionAndProof (config : Config) (checks : SignatureChecks) (s
     "aggregator is not a member of the committee").andThenM fun _ => do
   -- REJECT unless the selection proof is the aggregator's signature on the slot and subcommittee.
   --
-  -- The domain is that of `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` at the epoch of the slot.
+  -- The domain of `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` under the version scheduled for the slot.
   let selected ← isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
     contribution.slot (SyncAggregatorSelectionData.mk contribution.slot
       contribution.subcommitteeIndex) aggregator.pubkey proof.selectionProof

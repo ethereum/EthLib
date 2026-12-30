@@ -35,7 +35,7 @@ Each duty signs one object at one epoch:
 - A selection proof signs a slot, at the epoch of the slot.
 - An aggregate and proof is signed at the epoch of the aggregate's slot.
 - A sync committee message signs a block root, at the current epoch.
-- A sync selection proof signs selection data, at the epoch of its slot.
+- A sync selection proof signs selection data, at the fork version scheduled for its slot.
 - A contribution and proof is signed at the epoch of its slot.
 - From Gloas, the data of a payload attestation message is signed at the epoch of its slot.
 - From Gloas, the preferences of a proposer are signed at the fork version of their slot's epoch.
@@ -413,7 +413,7 @@ def getSyncCommitteeMessage (config : Config) (state : BeaconState preset fork) 
   -- The message names the slot of the state, the root and the validator.
   return { slot := state.slot, beaconBlockRoot := blockRoot, validatorIndex, signature }
 
-/-- From Altair: the selection proof of a subcommittee at a slot, in the epoch of the slot. -/
+/-- From Altair: the selection proof of a subcommittee, at the fork version of its slot. -/
 def getSyncCommitteeSelectionProof (config : Config) (state : BeaconState preset fork)
     (slot : Slot) (subcommitteeIndex : UInt64) (key : Signatures.SecretKey) :
     Except ValidatorDutyError BLSSignature := do
