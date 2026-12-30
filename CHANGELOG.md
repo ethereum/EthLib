@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every reachable QUIC TLS 1.3 handshake state keeps its phase and field invariants, and accepted steps follow the phase graph ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
+  `Reachable.invariant`, `clientStep_phase_graph`, `serverStep_phase_graph`, `serverStep_error_of_complete`, `clientRun_length_of_phase`, and `serverRun_length_of_phase` (new) characterize reachable states, transitions, and accepted-input counts.
 - In Lean, two execution nodes from one starting block never disagree on block validity unless Keccak-256 collides ([#7637](https://github.com/ethereum/EthLib/pull/7637)).
   `Reachable.valid_eq_or_collision`, `Reachable.newPayloadStep_not_invalid_or_collision`, and `Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision` (new) prove agreement on judged blocks, payload answers, and updated post-states.
   Each assumes that neither node, after its last step, knows a block under the parent hash of the starting block.
