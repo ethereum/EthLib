@@ -2,19 +2,21 @@ module
 
 public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
-import EthLib.Consensus.Proofs.ForkChoice.BlockStates
-import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
+public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
+import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
 import EthLib.Consensus.Proofs.ForkChoice.Handlers
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+import EthLib.Consensus.Proofs.HonestPtcSeat
 import EthLib.Consensus.Proofs.HonestValidator
-import EthLib.Consensus.Proofs.PayloadTimeliness
-import EthLib.Consensus.Proofs.Transition.PtcKept
-import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
 # Proofs: delivery of timely signed payload votes across honest peers
 
-A signed payload vote from an honest peer reaches every assigned seat within 32 slots.
+From Gloas, an honest member signs its payload vote under the state of its duty.
+
+A peer that is up to date and still in the voted slot then records the vote at each seat.
+
+The block of the duty and the voted block must share the shuffling dependent root of the epoch.
 -/
 
 @[expose] public section
@@ -26,220 +28,136 @@ open EthLib.Cryptography.Bls EthLib.Serialization.Ssz
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- A timely signed payload vote from one branch counts at every seat on another peer. -/
+/-- From Gloas, a peer in the voted slot records an honest member's vote at each of its seats.
+
+Otherwise a search over one root finds two different blocks that the two stores hold there. -/
 theorem payloadAttestation_reaches_peer_seats
-    -- The preset has 32 slots per epoch.
-    (slots : preset.SLOTS_PER_EPOCH.toNat = 32)
-    -- The preset has one epoch of seed lookahead.
-    (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat = 1)
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     {sources : BlockSources preset fork} {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset} {genesis : UInt64}
-    {honest : Set ValidatorIndex}
+    {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset}
+    {genesisTimeMs : UInt64} {honest : Set ValidatorIndex}
     {exec : Execution (honestForkChoice config .bls sources anchorState anchorBlock
-      assignment genesis) honest}
-    -- Every honest validator starts from a forward-reachable store built from the shared anchor.
-    (started : ∀ v ∈ honest,
-      Store.ForwardReachableWith config .bls anchorState anchorBlock (exec.start v))
+      assignment genesisTimeMs) honest}
+    {anchor : Store preset fork}
+    -- The anchor state and block give the anchor store.
+    (initial : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest validator starts from it.
+    (start : ∀ w ∈ honest, exec.start w = anchor)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {gst delay sendStep readStep : ℕ}
     -- The network is partially synchronous with stabilization time `gst` and bound `delay`.
     (sync : exec.PartiallySynchronous gst delay)
-    {u v : ValidatorIndex}
+    {sender receiver : ValidatorIndex}
     -- Both sender and receiver belong to the honest set.
-    (senderHonest : u ∈ honest) (receiverHonest : v ∈ honest)
+    (senderHonest : sender ∈ honest) (receiverHonest : receiver ∈ honest)
     {senderStore receiverStore : Store preset fork}
     -- The sender's store at `sendStep`.
-    (atSend : (exec.world sendStep).state u = senderStore)
+    (atSend : (exec.world sendStep).state sender = senderStore)
     -- The receiver's store at `readStep`.
-    (atRead : (exec.world readStep).state v = receiverStore)
+    (atRead : (exec.world readStep).state receiver = receiverStore)
     -- The read happens at least `delay` after both `sendStep` and stabilization.
     (deliveredBy : max (exec.world sendStep).time gst + delay ≤ (exec.world readStep).time)
     -- The receiver's store has processed every handleable message in its view.
     (upToDate : UpToDate config .bls sources (exec.world readStep).time
-      ((exec.world readStep).view v) receiverStore)
-    {dutyState votedState : BeaconState preset fork} {dutyRoot : Root}
-    {message : PayloadAttestationMessage} {key : Signatures.SecretKey}
-    {sig : BLSSignature} {validator : Validator}
-    -- BLS fast aggregate verification accepts a single signature created with `key`.
-    (blsValid : ∀ bytes, Signatures.sign key bytes = .ok sig →
-      Signatures.fastAggregateVerify #[Signatures.skToPk key] bytes sig = true)
-    -- The message names the sender `u`.
-    (owner : message.validatorIndex = u)
-    -- The sender holds the duty state.
-    (dutyHeld : senderStore.blockStates[dutyRoot]? = some dutyState)
-    -- The receiver holds the voted block's state.
+      ((exec.world readStep).view receiver) receiverStore)
+    {dutyRoot dependent : Root} {dutyHeld dutyState votedState : BeaconState preset fork}
+    {dutySlot : Slot} {message : PayloadAttestationMessage} {key : Signatures.SecretKey}
+    {signature : BLSSignature} {validator : Validator}
+    -- The message names the sender.
+    (owner : message.validatorIndex = sender)
+    -- For the epoch of the vote, the sender's store gives the block `dutyRoot` that root.
+    (dutyDependent : senderStore.getShufflingDependentRoot dutyRoot
+      (computeEpochAtSlot preset message.data.slot) = .ok dependent)
+    -- The receiver's store gives the voted block the same root for that epoch.
+    (votedDependent : receiverStore.getShufflingDependentRoot message.data.beaconBlockRoot
+      (computeEpochAtSlot preset message.data.slot) = .ok dependent)
+    -- The sender's store holds the state `dutyHeld` of the block `dutyRoot`.
+    (dutyFound : senderStore.blockStates[dutyRoot]? = some dutyHeld)
+    -- Empty slots take it to the duty state at `dutySlot`, unless it is there or later already.
+    (dutyRun : lookaheadState config .bls dutyHeld dutySlot = .ok dutyState)
+    -- The receiver's store holds the voted block's state.
     (votedKnown : receiverStore.blockStates[message.data.beaconBlockRoot]? = some votedState)
-    -- Neither store holds a state at or past the next consensus fork.
-    (beforeNextFork : ∀ next ∈ config.nextConsensusFork fork,
-      ∀ (r : Root) (s : BeaconState preset fork),
-        (senderStore.blockStates[r]? = some s ∨ receiverStore.blockStates[r]? = some s) →
-        s.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- The vote targets the voted block's slot.
+    -- The vote is for the slot of the voted block's state.
     (sameSlot : message.data.slot = votedState.slot)
-    -- The voted slot lies within 32 slots of the anchor.
-    (withinWindow : message.data.slot.toNat ≤ anchorState.slot.toNat + 32)
-    -- The receiver's clock is at the voted slot.
+    -- The receiver's clock is in the voted slot.
     (currentSlot : receiverStore.getCurrentSlot config = .ok message.data.slot)
-    -- The duty state assigns `u` to the payload committee of the voted slot.
-    (dutyOk : getPtcAssignment config dutyState gloas
-      (computeEpochAtSlot preset message.data.slot) u = .ok (some message.data.slot))
-    -- The sender signed the message in `dutyState`.
-    (signed : getPayloadAttestationMessageSignature config dutyState message key = .ok sig)
-    -- The sender broadcast the signed message at `sendStep`.
+    -- The duty state assigns the sender to the payload committee of the voted slot.
+    (assigned : getPtcAssignment config dutyState gloas
+      (computeEpochAtSlot preset message.data.slot) sender = .ok (some message.data.slot))
+    -- The sender signs the message under the duty state.
+    (signed : getPayloadAttestationMessageSignature config dutyState message key = .ok signature)
+    -- The sender broadcasts the signed message at `sendStep`.
     (sent : exec.events sendStep =
-      .send u (.payloadAttestation gloas { message with signature := sig }))
-    -- The voted block's state records validator `u`.
-    (registered : getValidator votedState u = .ok validator)
-    -- The recorded public key matches `key`.
+      .send sender (.payloadAttestation gloas { message with signature }))
+    -- The voted block's state holds the sender as `validator`.
+    (registered : getValidator votedState sender = .ok validator)
+    -- Its public key is that of the secret key `key`.
     (matchingKey : validator.pubkey = Signatures.skToPk key) :
-    -- Both states agree on the committee, and the receiver records both vote bits at every seat.
-    ∃ ptc : PayloadTimelinessCommittee preset,
-      getPtc config dutyState gloas message.data.slot = .ok ptc ∧
+    -- The voted state gives the committee `ptc` of the slot, with a seat for the sender.
+    (∃ (ptc : PayloadTimelinessCommittee preset)
+        (timeliness availability : Vector (Option Bool) preset.PTC_SIZE.toNat),
       getPtc config votedState gloas message.data.slot = .ok ptc ∧
-      u ∈ ptc.toList ∧
-      ∃ timeliness availability : Vector (Option Bool) preset.PTC_SIZE.toNat,
-        (receiverStore.payloadTimelinessVote gloas)[message.data.beaconBlockRoot]? =
-          some timeliness ∧
-        (receiverStore.payloadDataAvailabilityVote gloas)[message.data.beaconBlockRoot]? =
-          some availability ∧
-        ∀ j : Fin preset.PTC_SIZE.toNat, ptc.get j = u →
-          timeliness.get j = some message.data.payloadPresent ∧
-          availability.get j = some message.data.blobDataAvailable := by
-  subst atSend atRead
-  subst u
-  have left := exec.forwardReachableWith started sendStep _ senderHonest
-  have right := exec.forwardReachableWith started readStep _ receiverHonest
-  obtain ⟨dutyRun⟩ := left.reachable.nonempty_run_of_blockState left.blockStatesFromParents
-    (fun next h _ _ read => beforeNextFork next h _ _ (.inl read)) dutyHeld
-  obtain ⟨votedRun⟩ := right.reachable.nonempty_run_of_blockState right.blockStatesFromParents
-    (fun next h _ _ read => beforeNextFork next h _ _ (.inr read)) votedKnown
-  have horizon : (computeEpochAtSlot preset message.data.slot).toNat ≤
-      (getCurrentEpoch anchorState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat := by
-    unfold getCurrentEpoch computeEpochAtSlot
-    rw [UInt64.toNat_div, UInt64.toNat_div, slots, lookahead]
-    omega
-  have fits : (getCurrentEpoch votedState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 := by
-    unfold getCurrentEpoch computeEpochAtSlot
-    rw [UInt64.toNat_div, slots, lookahead]
-    have lim := UInt64.toNat_lt votedState.slot
-    omega
-  have window :
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
-    rw [lookahead, slots]
-    omega
-  obtain ⟨_, ⟨seats, read, member⟩, _⟩ := getPtcAssignment_sound dutyOk
-  obtain ⟨_, pos, _⟩ := getPtc_ok read
-  have epoch : getCurrentEpoch votedState = computeEpochAtSlot preset message.data.slot := by
+      ptcPositions ptc sender ≠ [] ∧
+      -- The receiver holds both vote vectors of the voted block.
+      (receiverStore.payloadTimelinessVote gloas)[message.data.beaconBlockRoot]? =
+        some timeliness ∧
+      (receiverStore.payloadDataAvailabilityVote gloas)[message.data.beaconBlockRoot]? =
+        some availability ∧
+      -- Each seat of the sender holds both bits of the vote.
+      ∀ seat ∈ ptcPositions ptc sender,
+        timeliness[seat] = some message.data.payloadPresent ∧
+        availability[seat] = some message.data.blobDataAvailable) ∨
+      -- Or a search over one root finds a collision between the two stores.
+      ∃ root collision, Store.findBlockCollision senderStore receiverStore [root] =
+        some collision := by
+  subst atSend atRead owner
+  obtain ⟨-, ⟨ptc, dutyRead, member⟩, -⟩ := getPtcAssignment_sound assigned
+  -- The voted state is at its own slot, so the lookahead runs no empty slot on it.
+  have votedRun : lookaheadState config .bls votedState votedState.slot = .ok votedState :=
+    lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.le_refl _, rfl⟩)
+  have votedEpoch : getCurrentEpoch votedState = computeEpochAtSlot preset message.data.slot := by
     rw [sameSlot]
     rfl
-  obtain ⟨ptc, ptcOk⟩ := getPtc_exists (config := config) (state := votedState) gloas
-    (slot := message.data.slot) (by omega) fits window (ptcWindowPosition_sound pos).1
-    (by rw [epoch]; omega) (by rw [epoch]; omega)
-  have agreed : ptc = seats :=
-    getPtc_eq_of_chainSteps dutyRun.chainSteps votedRun.chainSteps gloas
-      (dutyGloas := gloas) (lastGloas := gloas) horizon (getPtcAssignment_fits dutyOk)
-      fits window read ptcOk
-  subst seats
-  refine ⟨ptc, read, ptcOk, member, ?_⟩
-  have signedHere :
-      getPayloadAttestationMessageSignature config votedState message key = .ok sig := by
-    have dutyCtx := SigningContextKept.of_chainSteps dutyRun.chainSteps
-    have votedCtx := SigningContextKept.of_chainSteps votedRun.chainSteps
+  -- The shared dependent root gives the voted state the committee of the duty state.
+  obtain ptcOk | collision := exec.getPtc_of_dependentRoot initial start anchorSlot senderHonest
+    receiverHonest dutyDependent votedDependent dutyFound votedKnown dutyRun votedRun dutyRead
+    (by rw [votedEpoch]; omega) (by rw [votedEpoch]; omega)
+  swap
+  · exact .inr collision
+  refine .inl ?_
+  have started : ∀ w ∈ honest,
+      Store.ForwardReachableWith config .bls anchorState anchorBlock (exec.start w) :=
+    fun w honestW => by
+      rw [start w honestW]
+      exact Store.ForwardReachableWith.anchor initial
+  have senderReached := exec.forwardReachableWith started sendStep _ senderHonest
+  have receiverReached := exec.forwardReachableWith started readStep _ receiverHonest
+  -- Both states keep the fork versions and the genesis validators root of the anchor.
+  have dutyContext :=
+    (senderReached.reachable.signingContextKept_blockState dutyFound).trans_lookaheadState
+      dutyRun
+  have votedContext := receiverReached.reachable.signingContextKept_blockState votedKnown
+  -- So the signature is the one under the voted state.
+  have underVoted :
+      getPayloadAttestationMessageSignature config votedState message key = .ok signature := by
     unfold getPayloadAttestationMessageSignature at signed ⊢
     rw [signAtEpoch_eq_of_versionAt (state := dutyState)
-      (by rw [votedCtx.forkVersions, dutyCtx.forkVersions])
-      (votedCtx.genesisValidatorsRoot.trans dutyCtx.genesisValidatorsRoot.symm)]
+      (by rw [votedContext.forkVersions, dutyContext.forkVersions])
+      (votedContext.genesisValidatorsRoot.trans dutyContext.genesisValidatorsRoot.symm)]
     exact signed
+  -- The receiver's handler takes the vote and records it at every seat of the sender.
+  have handled := onPayloadAttestationMessage_getPayloadAttestationMessageSignature votedKnown
+    sameSlot ptcOk member underVoted registered matchingKey currentSlot
+  obtain ⟨after, recorded⟩ := receiverReached.reachable.recordPtcVotes_ok votedKnown gloas
+    (ptcPositions ptc message.validatorIndex)
+  have accepted := handled.trans recorded
+  -- The vote is in the receiver's view, so the up-to-date store is already its result.
   have delivered := exec.mem_view_of_send sync sent senderHonest receiverHonest deliveredBy
-  have reached := right.reachable
-  obtain ⟨block, found⟩ := reached.known_of_blockState votedKnown
-  let root := message.data.beaconBlockRoot
-  have contains : ((exec.world readStep).state v).blocks.contains root := by
-    rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
-    rfl
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp
-    (reached.payloadTimelinessVote_isSome contains gloas)
-  obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp
-    (reached.payloadDataAvailabilityVote_isSome contains gloas)
-  let ps := ptcPositions ptc message.validatorIndex
-  let t' := setPtcVotes t ps message.data.payloadPresent
-  let d' := setPtcVotes d ps message.data.blobDataAvailable
-  have rt : Store.ptcVotes (((exec.world readStep).state v).payloadTimelinessVote gloas) root =
-      .ok t := by
-    unfold Store.ptcVotes
-    rw [ht]
-    rfl
-  have rd : Store.ptcVotes (((exec.world readStep).state v).payloadDataAvailabilityVote gloas)
-      root = .ok d := by
-    unfold Store.ptcVotes
-    rw [hd]
-    rfl
-  let updated : Store preset fork := { (exec.world readStep).state v with
-    payloadTimelinessVote := fun _ =>
-      (((exec.world readStep).state v).payloadTimelinessVote gloas).insert root t'
-    payloadDataAvailabilityVote := fun _ =>
-      (((exec.world readStep).state v).payloadDataAvailabilityVote gloas).insert root d' }
-  have writes : ((exec.world readStep).state v).recordPtcVotes gloas message.data ps =
-      .ok updated := by
-    unfold Store.recordPtcVotes
-    dsimp only [root, ps] at rt rd ⊢
-    simp only [rt, rd, bind, Except.bind, pure, Except.pure]
-    rfl
-  obtain ⟨first, rest, seq⟩ := List.exists_cons_of_ne_nil (show ps ≠ [] from by
-    obtain ⟨idx, bound, seat⟩ := List.getElem_of_mem member
-    let j : Fin preset.PTC_SIZE.toNat := ⟨idx, by simpa using bound⟩
-    exact List.ne_nil_of_mem (show j ∈ ps from mem_ptcPositions.mpr (by simpa [j] using seat)))
-  have verified : isValidIndexedPayloadAttestation config .bls votedState
-      ⟨⟨#[message.validatorIndex], by simpa using Nat.succ_le_of_lt first.pos⟩,
-        message.data, sig⟩ = .ok true := by
-    unfold getPayloadAttestationMessageSignature signAtEpoch at signedHere
-    obtain ⟨domain, domainOk, tail⟩ := bind_ok_iff.mp signedHere
-    obtain ⟨digest, digestOk, signOk⟩ := bind_ok_iff.mp tail
-    rw [mapError_ok_iff] at domainOk digestOk signOk
-    unfold isValidIndexedPayloadAttestation
-    simp only [List.mergeSort_singleton, List.toArray, ne_eq, not_true_eq_false, or_false,
-      reduceCtorEq, ite_false, liftAccessor, liftSsz, domainOk, digestOk, Except.mapError,
-      bind, Except.bind, pure, Except.pure, List.mapM_toArray]
-    simp only [List.mapM_cons, List.mapM_nil, registered, matchingKey, bind, Except.bind, pure,
-      Except.pure, SignatureChecks.bls]
-    exact congrArg Except.ok (blsValid (bytesOfVector digest) signOk)
-  let wire : PayloadAttestationMessage := { message with signature := sig }
-  have check : ((exec.world readStep).state v).validatePtcMessage config .bls votedState wire
-      first.pos = .ok () := by
-    have cur : ((exec.world readStep).state v).getCurrentSlot config = .ok message.data.slot :=
-      currentSlot
-    unfold Store.validatePtcMessage
-    simp only [wire, cur, bind, Except.bind, ne_eq, not_true_eq_false, ite_false,
-      verified, Except.mapError, pure, Except.pure]
-    rfl
-  have action : ((exec.world readStep).state v).onPayloadAttestationMessage config .bls gloas
-      wire false = ((exec.world readStep).state v).recordPtcVotes gloas message.data ps := by
-    have stateOk : ((exec.world readStep).state v).blockState root = .ok votedState := by
-      unfold Store.blockState
-      change ((exec.world readStep).state v).blockStates[root]? = some votedState at votedKnown
-      rw [votedKnown]
-      rfl
-    unfold Store.onPayloadAttestationMessage
-    dsimp only [ps] at seq ⊢
-    dsimp only [root] at stateOk
-    dsimp only [wire] at check
-    rw [sameSlot] at ptcOk
-    simp only [wire, stateOk, sameSlot, ptcOk, seq, check, bind, Except.bind,
-      ne_eq, not_true_eq_false, ↓reduceIte, Except.mapError, List.head?_cons,
-      Option.elim, pure, Except.pure]
-    rfl
-  have fixed : updated = (exec.world readStep).state v :=
-    upToDate.2 updated (.payloadAttestation delivered (action.trans writes))
-  refine ⟨t', d', ?_, ?_, ?_⟩
-  · change (((exec.world readStep).state v).payloadTimelinessVote gloas)[root]? = some t'
-    rw [← fixed]
-    exact Std.TreeMap.getElem?_insert_self
-  · change (((exec.world readStep).state v).payloadDataAvailabilityVote gloas)[root]? = some d'
-    rw [← fixed]
-    exact Std.TreeMap.getElem?_insert_self
-  intro j seat
-  have jMem : j ∈ ps := mem_ptcPositions.mpr seat
-  exact ⟨setPtcVotes_get_of_mem jMem, setPtcVotes_get_of_mem jMem⟩
+  have fixed := upToDate.2 after (.payloadAttestation delivered accepted)
+  subst after
+  exact Store.onPayloadAttestationMessage_votes (message := { message with signature })
+    votedKnown sameSlot accepted
 
 end EthLib.Consensus.Models.Network

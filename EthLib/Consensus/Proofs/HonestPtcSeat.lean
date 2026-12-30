@@ -5,13 +5,13 @@ public import EthLib.Consensus.Gossip.Payload
 public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.Proofs.Transition.Chain
+public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.Gossip.Payload
 import EthLib.Consensus.Proofs.HonestValidator
 import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.PtcKept
-import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
 # Proofs: an honest member of a payload timeliness committee keeps its seat on its chain
@@ -162,7 +162,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned {config : 
     windowFits underBlock found keyed current
 
 /-- Every state of the store keeps the fork versions and genesis validators root of the anchor. -/
-private theorem Store.Reachable.signingContextKept_blockState
+theorem Store.Reachable.signingContextKept_blockState
     {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -174,7 +174,7 @@ private theorem Store.Reachable.signingContextKept_blockState
       parent.trans (signingContextKept_stateTransition moved)) stored
 
 /-- Empty slots keep the fork versions and the genesis validators root. -/
-private theorem SigningContextKept.trans_lookaheadState
+theorem SigningContextKept.trans_lookaheadState
     {config : Config} {checks : SignatureChecks}
     {first held state : BeaconState preset fork} {slot : Slot}
     (kept : SigningContextKept first held)
