@@ -147,11 +147,11 @@ private theorem validPostState_eq_none_of_parent {node : Node} {root hash : Hash
 
 A block valid at this execution node, or another from the same start, stays, or Keccak-256 collides.
 
-The answer is to a payload sent again for a held block; a new block and an update are not covered.
+The answer is to a request whose block has the hash of a held payload; a new block is not covered.
 
 The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
 
-The answering node must hold the block of each held payload, so a syncing node is not covered.
+The answering node must hold each held payload with its parent hash; a syncing node is not covered.
 
 The anchor block must sit at or before the anchor slot.
 
@@ -187,7 +187,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
       (.ok { payloadStatus := status, reason := reason }, next))
     -- That status is invalid.
     (invalid : status.status = .invalid)
-    -- Assume `next` holds each held payload as its block, from Paris on, under a nonzero hash.
+    -- Assume `next` holds each held payload from Paris on, with a nonzero hash and its parent hash.
     (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b →
       (b.body.executionPayload range).blockHash ≠ Vector.replicate 32 0 ∧

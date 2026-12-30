@@ -11,14 +11,14 @@ Not yet released.
 
 - In Lean, prove that an invalid payload answer removes no block known as valid at an execution node ([#7734](https://github.com/ethereum/EthLib/pull/7734)).
   `Node.onInvalidPayload_keeps_valid` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) covers Capella through Fulu, after any steps of `OptimisticStore.Interleaved`; Capella is where the payload always checks its parent hash.
-  When an execution node answers `INVALID` to `engine_newPayload` for the payload of a held block, `Store.onInvalidPayload` removes from a root where the optimistic store also removes, and both removals succeed.
+  When an execution node answers `INVALID` to `engine_newPayload` for a block with the hash of a held payload, `Store.onInvalidPayload` removes from a root where the optimistic store also removes, and both removals succeed.
   That root is the block itself, or a block whose held parent has the payload hash that the answer names, and the node knows its payload as invalid.
   The stores stay interleaved, and the block of the payload leaves.
   Every held block valid at that node, or at any other node from the same starting block, stays.
   Otherwise the two execution nodes hold two blocks under one hash that give a `BlockCollision`.
   It assumes an anchor block at or before the slot of the anchor state, which holds the hash of the anchor payload, so a genesis anchor of default body does not qualify.
   It assumes that the answering node knows the payload of every held block, from Paris on, with a nonzero hash and the parent hash of the beacon payload, so a node still syncing is not covered.
-  The beacon node never recomputes a payload hash, so that parent hash is a sync assumption and not a collision condition.
+  That parent hash assumes that the node agrees with the execution layers that accepted the held payloads, not a collision condition: the steps take any execution layer at import, and the beacon node never recomputes a payload hash.
   A new block whose payload is answered `INVALID`, and an `INVALID` answer to an update, are not covered.
   It assumes that neither execution node knows a block under the parent hash of the starting block.
   `Reachable.full_eq_or_collision` and `Reachable.validPostState_eq_none_or_collision` (new, `Engine/Proofs/Node/Agreement.lean`) give one block per hash, and no valid state for a block invalid in the other node.
