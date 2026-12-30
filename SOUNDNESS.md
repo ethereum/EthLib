@@ -9025,8 +9025,8 @@ It takes the same two premises on the justified block.
 It also assumes that the anchor block is no later than the anchor state, and that neither store holds the parent of the anchor block.
 
 A reachable store holds the block named by each latest vote (`Store.Reachable.votes_held`, `Consensus/Proofs/ForkChoice/VoteOrigins.lean`).
-A tick that sets the clock back keeps both the vote and the block.
-The slot of the vote can then equal the current slot.
+A tick that sets the clock back keeps every latest vote and every block.
+The slot of a vote can then be after the current slot, but its block stays held.
 
 From Gloas, `Store.getHead_eq_of_shared_finalized_of_gloas` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equality of the root and the payload status when both head reads succeed.
 It keeps the store premises above and requires zero proposer boost in both stores.

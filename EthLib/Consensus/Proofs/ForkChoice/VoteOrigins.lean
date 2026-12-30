@@ -9,6 +9,8 @@ public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 Each latest vote of a store with a forward clock is the vote of an attestation.
 
 The facts behind that vote hold in the store, and they outlive the attestation.
+
+Whatever its clock, a reachable store holds the block of each latest vote.
 -/
 
 @[expose] public section
