@@ -1076,7 +1076,7 @@ def fork_choice(
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
     """
-    # A step starts with its kind, followed by the data for that step.
+    # A step starts with its kind, then its data, which is one of these:
     # - the tick in seconds
     # - the SSZ bytes of a block, an attestation, an attester slashing or a PoW block
     # - for "checks", what the read asks
@@ -1114,14 +1114,11 @@ def fork_choice_with_sampling(
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> list[list[StepRead | ForkChoiceError | None]]:
-    """
-    Replay fork choice with the sampling columns of a node at Fulu or Gloas.
-
-    At Fulu, use ("block", (block, columns)).
-    At Gloas, use ("execution_payload_with_columns", envelope, columns).
-    An empty list means the columns are unavailable.
-    For a bid without blobs, use ("execution_payload", envelope).
-    """
+    """Replay fork choice with the sampling columns of a node at Fulu or Gloas."""
+    # At Fulu the columns come as ("block", (block, columns)).
+    # At Gloas they come as ("execution_payload_with_columns", envelope, columns).
+    # An empty list means that the node cannot get the columns.
+    # A bare ("execution_payload", envelope) suffices only for a bid without blobs.
     return _native.consensus_fork_choice_with_sampling(
         node_id,
         custody_group_count,

@@ -581,7 +581,7 @@ def test_sampling_count_rejected_before_replay(fork: str) -> None:
 
 
 def test_sampling_before_fulu() -> None:
-    with raises(consensus.ForkChoiceError, "sampling in block replay needs Fulu") as caught:
+    with raises(consensus.ForkChoiceError, "sampling needs Fulu or later") as caught:
         consensus.fork_choice_with_sampling(0, 4, "minimal", "pectra", b"", b"", [])
     assert caught.value.code == 0
 
@@ -600,7 +600,7 @@ def test_gloas_sampling_without_blobs() -> None:
     inputs: list[consensus.ForkChoiceStep] = [
         ("tick", as_int(steps, 0, "tick")),
         ("block", _read(_ENVELOPE, as_str(steps, 2, "block"))),
-        # An explicit empty list reports an unavailable source even for this bid.
+        # An explicit empty list reports an unavailable source, with or without sampling.
         ("execution_payload_with_columns", envelope, []),
         ("execution_payload", envelope),
     ]
@@ -649,7 +649,8 @@ def test_gloas_envelope_sampling() -> None:
     as_object(payload, "message")["beacon_block_root"] = root
     envelope = consensus.api_ssz("minimal", fork, "SignedExecutionPayloadEnvelope", payload)
 
-    # Node 0 selects these eight columns by the SHA-256 calculation in test_sampling_minimum.
+    # Node 0 selects these groups, as test_sampling_minimum in test_custody.py computes.
+    # The minimal preset has one column per group, with the index of the group.
     columns = consensus.get_data_column_sidecars_from_block(
         "minimal", fork, block, [(cells, proofs)]
     )
@@ -661,6 +662,15 @@ def test_gloas_envelope_sampling() -> None:
     bare: consensus.ForkChoiceStep = ("execution_payload", envelope)
     # The default replay still accepts the original step without any sidecars.
     assert consensus.fork_choice("minimal", fork, state, anchor, [*start, bare], False, config) == [
+        [None],
+        [None],
+        [None],
+    ]
+    # Without a node, the replay checks only the columns that the step supplies.
+    partial: consensus.ForkChoiceStep = ("execution_payload_with_columns", envelope, selected[1:])
+    assert consensus.fork_choice(
+        "minimal", fork, state, anchor, [*start, partial], False, config
+    ) == [
         [None],
         [None],
         [None],
@@ -702,15 +712,27 @@ def test_gloas_envelope_sampling() -> None:
     for result in (missing, complement, no_columns):
         (error,) = result
         assert isinstance(error, consensus.ForkChoiceError) and error.code == 32
+    assert str(missing[0]) == f"the sampled columns of the block {root} are not available"
     for result in (invalid, extra):
         (error,) = result
         assert isinstance(error, consensus.ForkChoiceError) and error.code == 33
+    # An invalid verdict judges the payload of the next envelope, so a complete step still fails.
+    verdict: consensus.ForkChoiceStep = ("payload", ("INVALID", None))
+    judged = [*start, verdict, ("execution_payload_with_columns", envelope, selected), read]
+    _, _, verdict_step, rejected, after_verdict = consensus.fork_choice_with_sampling(
+        0, 4, "minimal", fork, state, anchor, judged, verify=False, config=config
+    )
+    assert verdict_step == [None]
+    (error,) = rejected
+    assert isinstance(error, consensus.ForkChoiceError) and error.code == 10
+    assert "invalidExecutionPayload" in str(error)
     # The full leaf appears only on success. A later failure keeps that verified payload.
     for result, statuses in (
         (after_missing, [0]),
         (after_invalid, [0]),
         (after_success, [0, 1]),
         (after_retry, [0, 1]),
+        (after_verdict, [0]),
     ):
         (store,) = result
         assert isinstance(store, dict) and consensus.is_store_read(store)

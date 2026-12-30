@@ -34,7 +34,7 @@
    "name": "ForkChoiceStep",
    "module": "ethlib.consensus._types",
    "doc":
-   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA Gloas envelope may come alone or with its sampled column sidecars.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
+   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA Gloas envelope may come alone or with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
   {"type":
    "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]",
    "name": "ApiQuery",
@@ -10833,7 +10833,7 @@
       {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "Replay fork choice with the sampling columns of a node at Fulu or Gloas.\n\nAt Fulu, supply columns with the block.\n\nAt Gloas, the step `(\"execution_payload_with_columns\", envelope, columns)` supplies them.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork before Fulu, or a failed selection, fails the call with code 0."},
+   "Replay fork choice with the sampling columns of a node at Fulu or Gloas.\n\nA Fulu block step, or a Gloas `execution_payload_with_columns` step, supplies the columns.\n\nThe node ID and custody group count precede the usual arguments of the replay.\n\nA fork before Fulu, or a failed selection, fails the call with code 0."},
   {"summary":
    "Validate the messages of a topic in turn, against the store of an anchor and later blocks.",
    "signature":

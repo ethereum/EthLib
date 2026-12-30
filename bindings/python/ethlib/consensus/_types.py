@@ -7,7 +7,7 @@ from typing import Literal, TypeAlias, TypedDict
 # A step of a fork choice case: its kind, then its data.
 # A block may come alone, or with the blobs and proofs that the node holds.
 # It may also come with the columns that the node holds.
-# A Gloas envelope may come alone or with its sampled column sidecars.
+# A Gloas envelope may come alone or with the columns that the node holds.
 # A read is one bool, or the three parts that it asks for.
 # A payload verdict is the Engine API status and the latest valid hash, or None.
 ForkChoiceStep: TypeAlias = (

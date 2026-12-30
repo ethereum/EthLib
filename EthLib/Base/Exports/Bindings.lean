@@ -108,7 +108,7 @@ def forkChoiceStepAlias : PythonAlias := ⟨consensusTypesModule, "ForkChoiceSte
   "A step of a fork choice case: its kind, then its data.\n" ++
     "A block may come alone, or with the blobs and proofs that the node holds.\n" ++
     "It may also come with the columns that the node holds.\n" ++
-    "A Gloas envelope may come alone or with its sampled column sidecars.\n" ++
+    "A Gloas envelope may come alone or with the columns that the node holds.\n" ++
     "A read is one bool, or the three parts that it asks for.\n" ++
     "A payload verdict is the Engine API status and the latest valid hash, or None.",
   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | " ++

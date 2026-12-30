@@ -370,7 +370,7 @@ private def replayForNode (args : ForkChoiceArgs)
   let adjust ← match node with
     | none => pure id
     | some (nodeId, count) => do
-      unless .fusaka ≤ fork do rejectArgument none "sampling in block replay needs Fulu"
+      unless .fusaka ≤ fork do rejectArgument none "sampling needs Fulu or later"
       -- An invalid selection is an error of the call, before any step can fail.
       toResult none ((BlockSources.withSampling (fork := fork) config preset nodeId count
         custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
@@ -392,9 +392,7 @@ def forkChoiceWithSampling (args : DataAvailability.NodeID × UInt64 × ForkChoi
 
 /-- Replay fork choice with the sampling columns of a node at Fulu or Gloas.
 
-At Fulu, supply columns with the block.
-
-At Gloas, the step `("execution_payload_with_columns", envelope, columns)` supplies them.
+A Fulu block step, or a Gloas `execution_payload_with_columns` step, supplies the columns.
 
 The node ID and custody group count precede the usual arguments of the replay.
 

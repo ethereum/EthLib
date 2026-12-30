@@ -2376,12 +2376,13 @@ This follows from the construction of the sources, which no theorem states.
 
 The Python function `fork_choice_with_sampling` adds the sampling columns of one node at Fulu and Gloas.
 It selects them once before decoding the anchor and keeps one custody group count for the whole run.
-A failed selection gives error 0.
+A fork before Fulu, or a failed selection, fails the call with code 0.
 An empty selection, possible only under configuration changes, gives the default replay.
 At Fulu the block step supplies the columns.
 At Gloas the step `("execution_payload_with_columns", envelope, columns)` supplies them for that envelope alone.
 An empty list means that the source cannot answer.
 A bare envelope gives a successful answer with no columns, which suffices for a bid without blobs.
+From Gloas, the data check of a block passes without reading the columns supplied with it.
 
 For a Fulu block or a Gloas bid with blobs, the default replay can accept a step that lacks a sampling column of the node.
 With the selection added, the data check rejects that step with error 32 before checking the sidecars.
