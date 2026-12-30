@@ -9340,7 +9340,7 @@ Either a held Fulu block has a zero state root or both states give the same comm
 This includes slots that the search for a duty did not read.
 
 Each history starts at a state held in the same reachable Fulu store, whose anchor block is no later than its state.
-Both runs process slots through the upgrade at the first slot of Gloas with the same signature checks.
+Both runs process slots through the upgrade at the first slot of Gloas, and later blocks, with the same signature checks.
 With nonzero state roots, the root at the last Fulu slot determines the starting state even if several slots were empty.
 If the store has no state at that root, both runs must start at the anchor.
 The upgrade therefore gives both branches the same initial committee window.
