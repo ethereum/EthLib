@@ -87,7 +87,7 @@ The honest block of that proposer, with no attestation, passes the block steps.
 
 Once signed, with its data available, the proposer's own node adds it. -/
 theorem Store.ForwardReachableWith.proposer_can_propose_mainnet
-    -- The fork is Fulu.
+    -- The fork is Fulu or later, before Gloas.
     (fulu : .fusaka ≤ fork) (gloas : fork < .glamsterdam)
     -- The handlers build the store from the anchor with the BLS checks.
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
@@ -171,7 +171,7 @@ theorem Store.ForwardReachableWith.proposer_can_propose_mainnet
           HonestBlock Config.mainnet slotted key vrfSeed block →
           block.body.attestations.data = #[] →
           validator.pubkey = Signatures.skToPk key →
-          -- Its execution part passes after its header, an assumption.
+          -- Assume its execution step passes on the state after its header.
           (∀ headed, processBlockHeader slotted block = .ok headed →
             ∀ bellatrix : .bellatrix ≤ fork, ∃ executed, processBlockExecution Config.mainnet
               .bls sources.engine headed block.body bellatrix = .ok executed) →

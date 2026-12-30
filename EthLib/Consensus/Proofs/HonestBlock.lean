@@ -313,8 +313,9 @@ private theorem validatorIndexOfPubkey_exists {state : BeaconState preset fork}
 
 /-- From Altair before PQ, an empty sync aggregate with the signature at infinity passes. -/
 theorem processSyncAggregate_exists_of_empty [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    -- The configuration `config` and state `state`, and the fork is Altair or later, before PQ.
+    -- The configuration `config`, the signature checks `checks` and the state `state`.
     {config : Config} {checks : SignatureChecks} {state : BeaconState preset fork}
+    -- The fork is Altair or later, before PQ.
     (altair : .altair ≤ fork ∧ fork < .pq)
     -- The sync aggregate `aggregate`.
     {aggregate : SyncAggregate preset}
@@ -333,7 +334,7 @@ theorem processSyncAggregate_exists_of_empty [NeZero preset.SYNC_COMMITTEE_SIZE.
     (within : state.RegistryWithinLimit)
     -- The state has one balance for each validator.
     (matched : BalancesMatch state) :
-    -- The sync aggregate step with the BLS checks passes.
+    -- The sync aggregate step passes, with any signature checks.
     ∃ after, processSyncAggregate config checks state altair aggregate = .ok after := by
   obtain ⟨root, rootOk⟩ := rooted
   obtain ⟨reward, rewardOk⟩ := rewarded
@@ -868,7 +869,7 @@ private theorem processOperationsGloas_honest {checks : SignatureChecks}
 theorem processOperations_honestBlock {checks : SignatureChecks}
     -- The proposer state `state`, and the states `input`, `attested` and `deposited`.
     {state input attested deposited : BeaconState preset fork}
-    -- The secret key `key`, block `block` and parent slot `parentSlot`.
+    -- The secret key `key`, seed `vrfSeed`, block `block` and parent slot `parentSlot`.
     {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
     {parentSlot : Slot}
     -- The block is honest, with its lists other than attestations and deposits empty.
@@ -879,6 +880,7 @@ theorem processOperations_honestBlock {checks : SignatureChecks}
     -- The attestation steps take the state before the operations to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · parentSlot ·) input = .ok attested)
+    -- From PQ, the proof check of the block passes on `attested`.
     (stark : ∀ pq : .pq ≤ fork, processStark config checks attested block.body pq = .ok ())
     -- Before Heze, the deposit steps then take `attested` to `deposited`.
     (depositedOk : ∀ before : fork < .hegota, (block.body.deposits before).data.toList.foldlM

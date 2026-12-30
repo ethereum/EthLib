@@ -13,7 +13,7 @@ A block adds one vote, the end of a voting period empties the votes, and other s
 
 Along any chain from a genesis state, the votes hold at most one for each slot of the period so far.
 
-So the votes before the block of a slot always have room for the vote of that block.
+So before Heze the votes before the block of a slot have room for the vote of that block.
 -/
 
 @[expose] public section
@@ -436,7 +436,9 @@ private theorem eth1DataVotes_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext] at computed
     cases computed
 
-/-- At most one vote for each slot of the voting period before the slot of the state.
+/-- The latest block is at or before the slot of the state.
+
+Its votes hold at most one for each slot of the voting period before the slot of the state.
 
 The slot of the state counts too, once its block is in. -/
 def Eth1DataVotesWithinSlots (forked : ForkedBeaconState preset) : Prop :=
@@ -589,7 +591,10 @@ theorem Eth1DataVotesWithinSlots.of_chain {anchor last : ForkedBeaconState prese
 
 /-- A genesis state is within the bound, with no vote. -/
 theorem eth1DataVotesWithinSlots_of_genesis {genesisState : ForkedBeaconState preset}
-    (genesis : Genesis config checks genesisState) : Eth1DataVotesWithinSlots genesisState := by
+    -- The state is a genesis state.
+    (genesis : Genesis config checks genesisState) :
+    -- Its votes are within the bound.
+    Eth1DataVotesWithinSlots genesisState := by
   have header := genesis_header genesis
   obtain ⟨hash, time, deposits, phase0, initialized⟩ := genesis
   have slot0 : genesisState.state.slot = 0 := by
@@ -622,7 +627,7 @@ theorem eth1DataVotesWithinSlots_of_genesis {genesisState : ForkedBeaconState pr
 
 /-- After a chain from a state within the bound and empty slots, the votes have room for one. -/
 theorem eth1DataVotes_size_lt_of_chain {anchor last ready : ForkedBeaconState preset}
-    -- A voting period has at least one slot.
+    -- A voting period has at least one epoch, and an epoch at least one slot.
     (period : preset.EPOCHS_PER_ETH1_VOTING_PERIOD ≠ 0) (slots : preset.SLOTS_PER_EPOCH ≠ 0)
     -- The votes of the anchor are within the bound.
     (anchorRoom : Eth1DataVotesWithinSlots anchor)
