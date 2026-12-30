@@ -13660,6 +13660,10 @@ These cases of code 500 remain without a theorem:
 - A dependent root can get code 500, by an overflow, at a slot of the state within `SLOTS_PER_HISTORICAL_ROOT` of `2^64`.
   So can a proposer answer for an epoch whose slots pass 64 bits.
 
+`dutiesResponse_attester_eq_of_dependentRoot_eq` (`Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves cross-server agreement for attester duties.
+Two servers reached by chain steps from fresh states before `epoch - 1` that return the same dependent root return identical attester duty envelopes.
+Otherwise, two hashed header or state inputs collide under SHA-256, or one server passed through a state hashing to 32 zero bytes.
+
 Over all the answers, these cases of code 500 remain on an input that a run or the handlers reach:
 
 - The head of the store, which the headers answer without filters, the attestation data answer and, from Gloas, the payload attestation data answer need.

@@ -13,6 +13,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BeaconApi.Committees
 public import EthLib.Consensus.Proofs.BeaconApi.ChainEvents
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
+public import EthLib.Consensus.Proofs.BeaconApi.DutiesAgreement
 public import EthLib.Consensus.Proofs.BeaconApi.DutiesReachable
 public import EthLib.Consensus.Proofs.BeaconApi.Config
 public import EthLib.Consensus.Proofs.BeaconApi.Debug
