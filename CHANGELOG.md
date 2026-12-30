@@ -21,7 +21,7 @@ Not yet released.
   `exists_runFrame_of_processTransaction` (new, `Execution/Proofs/Transactions/DirectCall.lean`) gives the frame and settled storage for direct calls without authorizations.
   It requires Glamsterdam, nonempty code, no delegation and a recipient outside the precompiles.
   `DirectEntry` (new, same file) gives the state at entry to the frame, after the gas purchase and any value transfer.
-  It requires nonempty code, no delegation and a recipient outside the precompiles.
+
 - In Lean, from Electra, when a node accepts a signed aggregate, another node from the same anchor rejects it only for a payload that it marks invalid ([#7670](https://github.com/ethereum/EthLib/pull/7670)).
   `invalidated_of_validateAggregateAndProof_accept_reject` and `Execution.invalidated_of_validateAggregateAndProof_accept_reject_or_collision` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) prove this for any preset, seen keys and clock times.
   The second theorem gives this unless the two nodes' stores hold different blocks at one root.
