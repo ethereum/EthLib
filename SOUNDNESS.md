@@ -3696,8 +3696,10 @@ At the call to the queue, the previous excess plus the count must be below `2^25
 A request with `position` requests ahead of it is in block `position / maxPerBlock` of the run, counted from 0, when the run reaches that block.
 `maxPerBlock` is the per-block cap of the contract ([EIP-7002](https://eips.ethereum.org/EIPS/eip-7002#configuration), [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#configuration)).
 The request list of that block holds its bytes after the records of the `position % maxPerBlock` requests ahead of it in that block.
-The proof reads every path of the deployed code for a caller other than the system address, under any gas meter.
-No path writes the head or a stored record.
+`WithdrawalRequests.framesKeep_recordsAtFront` and `ConsolidationRequests.framesKeep_recordsAtFront` (`Execution/Proofs/Blocks/SystemCall/WithdrawalFrames.lean`, `ConsolidationFrames.lean`) give the step for one call.
+A reader (`QueueReader.lean`) walks every path of the deployed code for a caller other than the system address, for any gas and under any gas meter.
+No path writes the head or a stored record, and the kernel checks the walk.
+The triples `spec_getFee` and `spec_add` of the contract modules need a bound on the fee loop and on the gas, so they do not give this step.
 
 ### SHA-256 precompile
 

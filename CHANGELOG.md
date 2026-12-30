@@ -13,6 +13,9 @@ Not yet released.
   `Execution.Blocks.RequestQueue.request_served_at_block` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows the deployed contract code over a `ChainRunTo` whose blocks meet `QueueBlock`.
   A request with `position` requests ahead of it is in the request list of block `position / maxPerBlock` of the run, when the run reaches it.
   There it follows the records of the `position % maxPerBlock` requests ahead of it in that block.
+  `WithdrawalRequests.framesKeep_recordsAtFront` and `ConsolidationRequests.framesKeep_recordsAtFront` (new, `WithdrawalFrames.lean`, `ConsolidationFrames.lean`) show that each call of the code keeps the waiting records first, for any gas and any meter.
+  A reader in `QueueReader.lean` walks every path of each code, and the kernel checks the walk.
+  `WithdrawalRequests.codeHyp_CODE` and `ConsolidationRequests.codeHyp_CODE` (new) give `CodeHyp` for both codes.
   `RequestQueue.queuedRecords_prefix` (new, `QueueFifo.lean`) keeps the old queued records at the front of a storage that keeps the head and the old record slots and does not lower the tail.
   `ApplyBodyRun.goodAt_withdrawn` (new) keeps a storage invariant through the transactions and withdrawals of a block.
   `WithdrawalRequests.reads_record` and `ConsolidationRequests.reads_record` are now public.
