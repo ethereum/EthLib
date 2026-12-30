@@ -42,6 +42,26 @@ structure ColumnHistory where
   blocks : List (Slot × Root)
   deriving DecidableEq, Repr
 
+/-- The first slot of epoch `max(e - m, f)`, from which a node must keep and serve data columns.
+
+Here `e` is the current epoch, `f` the Fulu epoch, and `m` the minimum number of epochs to serve.
+
+The window is in the Fulu networking specification, §DataColumnSidecarsByRange v1.
+
+It fails when the first slot has no 64-bit value. -/
+def columnRequestWindowStart {preset : Preset} (config : Config) (currentEpoch : Epoch) :
+    Except Base.ArithError Slot :=
+  -- The number `m` is `MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS`.
+  --
+  -- Near genesis, fewer than `m` epochs have passed, and the source would underflow.
+  --
+  -- There `e - m` stops at 0, so the window starts at the Fulu epoch.
+  --
+  -- Before Fulu the source range is empty, and this start lies after the current epoch.
+  let recent := Base.Uint64.saturatingSub currentEpoch
+    config.MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS
+  computeStartSlotAtEpoch preset (max recent config.FULU_FORK_EPOCH)
+
 /-- The answer of a node to a request for data column sidecars by range. -/
 inductive ColumnsByRangeAnswer where
   /-- The sidecars of the response. -/
@@ -84,7 +104,7 @@ The caller gives the slot, root and index of each sidecar that the node holds.
 
 The rule reads no epoch, and never answers ResourceUnavailable.
 
-The source lets the caller leave out the sidecars of blocks before its minimum request epoch. -/
+The source lets the caller skip sidecars before its minimum request epoch, the column window. -/
 def serveColumnsByRoot {preset : Preset} {config : Config} (held : List ResponseSidecar)
     (request : DataColumnSidecarsByRootRequest preset config) : List ResponseSidecar :=
   -- Serve at most one sidecar for each occurrence of a pair in the request.
