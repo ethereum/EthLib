@@ -46,6 +46,15 @@ def builderBalance (state : BeaconState preset fork) (gloas : .glamsterdam ≤ f
   | some builder => builder.balance.toNat
   | none => 0
 
+/-- The balance of a registered builder is its balance on natural numbers. -/
+theorem builderBalance_of_getBuilder {gloas : .glamsterdam ≤ fork} {index : BuilderIndex}
+    {builder : Builder}
+    -- The builder at `index` is `builder`.
+    (found : getBuilder state gloas index = .ok builder) :
+    builderBalance state gloas index = builder.balance.toNat := by
+  unfold builderBalance
+  rw [getBuilder_eq_ok_iff.mp found]
+
 /-- The pending payment at a position, and the payment of no bid past the window. -/
 def paymentAt (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork) (position : Nat) :
     BuilderPendingPayment :=

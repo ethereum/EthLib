@@ -605,7 +605,7 @@ private theorem withdrawals_floor {f : Fork} {s t : BeaconState preset f}
         processWithdrawals_expected (Nat.lt_of_not_le gloas) computed
       exact ⟨expected, expectedOk⟩
   obtain ⟨builders, partials, buildersSweep, sweep, index1, index2, index3, index4, count1,
-    count2, count3, count4, split, -, buildersOk, buildersEmpty, partialsOk, partialsEmpty,
+    count2, count3, count4, split, -, -, buildersOk, buildersEmpty, partialsOk, partialsEmpty,
     buildersSweepOk,
     buildersSweepEmpty, sweepOk⟩ := getExpectedWithdrawals_parts expectedOk
   -- The read of the queue is the part of the expected withdrawals that follows the builders.

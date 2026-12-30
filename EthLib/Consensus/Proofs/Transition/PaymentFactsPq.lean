@@ -97,7 +97,7 @@ theorem paymentAt_upgradeToPq {pre : BeaconState preset .hegota}
 /-- At the upgrade to PQ, a payment that settles has an amount, the quorum and a registry builder.
 
 Its builder did not register. -/
-private theorem settlesAtPq_spec {pre : BeaconState preset .hegota}
+theorem settlesAtPq_spec {pre : BeaconState preset .hegota}
     {registered : Array Cryptography.Bls.BLSPubkey} {quorum : Gwei}
     {payment : BuilderPendingPayment} (settled : settlesAtPq pre registered quorum payment = true) :
     payment.withdrawal.amount ≠ 0 ∧ quorum ≤ payment.weight ∧ ∃ builder,

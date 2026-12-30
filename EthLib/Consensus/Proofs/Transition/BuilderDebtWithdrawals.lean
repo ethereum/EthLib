@@ -22,12 +22,12 @@ variable {preset : Preset} {fork : Base.Fork} {state after : BeaconState preset 
 /-! ## Totals of withdrawals -/
 
 /-- What queued builder withdrawals pay under one withdrawal index. -/
-private def paidUnder (named : ValidatorIndex) (queue : List BuilderPendingWithdrawal) : Nat :=
+def paidUnder (named : ValidatorIndex) (queue : List BuilderPendingWithdrawal) : Nat :=
   (queue.map fun pending => if convertBuilderIndexToValidatorIndex pending.builderIndex = named
     then pending.amount.toNat else 0).sum
 
 /-- What is paid under the index of a builder is what it owes, without aliases that pay. -/
-private theorem paidUnder_eq_owedBy {index : BuilderIndex} :
+theorem paidUnder_eq_owedBy {index : BuilderIndex} :
     ∀ {queue : List BuilderPendingWithdrawal}, (∀ pending ∈ queue,
       convertBuilderIndexToValidatorIndex pending.builderIndex =
         convertBuilderIndexToValidatorIndex index →
@@ -50,7 +50,7 @@ private theorem paidUnder_eq_owedBy {index : BuilderIndex} :
       · simp [same, named]
 
 /-- A queued withdrawal whose index aliases that of a builder is its own or pays nothing. -/
-private theorem BuilderDebtSettled.alias
+theorem BuilderDebtSettled.alias
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     -- The form inside a block holds at `state`.
@@ -86,7 +86,7 @@ private theorem BuilderDebtSettled.alias
 /-! ## The parts of the expected withdrawals -/
 
 /-- The loop of the queued builder withdrawals pays the first entries that it reads. -/
-private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limit : UInt64} :
+theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limit : UInt64} :
     -- The rest `queue`, the `withdrawals` so far, the `next` index and the count `processed`.
     ∀ (queue : List BuilderPendingWithdrawal) (withdrawals : Array Withdrawal)
       (next : WithdrawalIndex) (processed : Nat)
@@ -97,6 +97,8 @@ private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limi
     ∃ read ≤ queue.length,
       -- The count of the result grows by `read`.
       result.processedCount = processed + read ∧
+      -- The result holds `read` more withdrawals.
+      result.withdrawals.size = withdrawals.size + read ∧
       -- Under each withdrawal index, the result pays the first `read` entries on top.
       ∀ named,
       withdrawnFrom result.withdrawals named = withdrawnFrom withdrawals named +
@@ -104,20 +106,21 @@ private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limi
   | [], _, _, _, _, computed => by
     simp only [getBuilderWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at computed
     subst computed
-    exact ⟨0, Nat.le_refl _, rfl, fun _ => by simp [paidUnder]⟩
+    exact ⟨0, Nat.le_refl _, rfl, rfl, fun _ => by simp [paidUnder]⟩
   | pending :: rest, withdrawals, _, processed, _, computed => by
     simp only [getBuilderWithdrawals.loop] at computed
     split at computed
     · simp only [pure, Except.pure, Except.ok.injEq] at computed
       subst computed
-      exact ⟨0, Nat.zero_le _, rfl, fun _ => by simp [paidUnder]⟩
+      exact ⟨0, Nat.zero_le _, rfl, rfl, fun _ => by simp [paidUnder]⟩
     · simp only [bind_ok_iff, liftAccessor_ok] at computed
       obtain ⟨⟨appended, following⟩, appendedOk, loopOk⟩ := computed
       simp only [appendWithdrawal, bind_ok_iff, pure, Except.pure, Except.ok.injEq,
         Prod.mk.injEq] at appendedOk
       obtain ⟨_, _, rfl, rfl⟩ := appendedOk
-      obtain ⟨read, le, count, paid⟩ := getBuilderWithdrawals_loop_paid rest _ _ _ loopOk
-      refine ⟨read + 1, by simpa using le, by omega, fun named => ?_⟩
+      obtain ⟨read, le, count, size, paid⟩ := getBuilderWithdrawals_loop_paid rest _ _ _ loopOk
+      refine ⟨read + 1, by simpa using le, by omega, by rw [size, Array.size_push]; omega,
+        fun named => ?_⟩
       rw [paid, withdrawnFrom_push]
       simp only [paidUnder, List.take_succ_cons, List.map_cons, List.sum_cons]
       omega
@@ -252,9 +255,48 @@ private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withd
         obtain ⟨_, _, rest⟩ := computed
         exact getValidatorsSweepWithdrawals_loop_registry visits _ _ _ _ inside rest
 
+/-- From Electra, each queued partial withdrawal names a validator, never a builder. -/
+theorem getPendingPartialWithdrawals_ne_builder {electra : .pectra ≤ fork}
+    {start : WithdrawalIndex} {prior : Array Withdrawal} {result : WithdrawalsPart}
+    -- The registry of validators holds at most 2^40 entries.
+    (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The queued partial withdrawals after `prior` give `result`.
+    (computed : getPendingPartialWithdrawals state electra start prior = .ok result)
+    (index : BuilderIndex) :
+    -- No withdrawal of `result` names the builder `index`.
+    ∀ withdrawal ∈ result.withdrawals.toList,
+      withdrawal.validatorIndex ≠ convertBuilderIndexToValidatorIndex index := by
+  intro withdrawal listed
+  obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp listed)
+  obtain ⟨pending, -, validator, -, -, same, validatorOk, -⟩ :=
+    getPendingPartialWithdrawals_pays computed k inside
+  refine ne_convertBuilderIndexToValidatorIndex_of_lt ?_ index
+  rw [same]
+  have := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp validatorOk)).1
+  omega
+
+/-- Each withdrawal of the sweep of validators names a validator, never a builder. -/
+theorem getValidatorsSweepWithdrawals_ne_builder {capella : .shapella ≤ fork}
+    {start : WithdrawalIndex} {prior : Array Withdrawal} {result : WithdrawalsPart}
+    -- The registry of validators holds at most 2^40 entries.
+    (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The sweep of validators after `prior` gives `result`.
+    (computed : getValidatorsSweepWithdrawals state capella start prior = .ok result)
+    (index : BuilderIndex) :
+    -- No withdrawal of `result` names the builder `index`.
+    ∀ withdrawal ∈ result.withdrawals.toList,
+      withdrawal.validatorIndex ≠ convertBuilderIndexToValidatorIndex index := by
+  unfold getValidatorsSweepWithdrawals at computed
+  simp only [bind_ok_iff, ensure_ok_iff] at computed
+  obtain ⟨_, _, loopOk⟩ := computed
+  have registry := getValidatorsSweepWithdrawals_loop_registry _ _ _ _ _
+    (fun _ absent => absurd absent (by simp)) loopOk
+  exact fun withdrawal listed => ne_convertBuilderIndexToValidatorIndex_of_lt
+    (by have := registry withdrawal listed; omega) index
+
 /-- The balance of a builder left after some withdrawals is its balance less their total for it.
 -/
-private theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ fork}
+theorem getBuilderBalanceAfterWithdrawals_ok {gloas : .glamsterdam ≤ fork}
     {index : BuilderIndex} {withdrawals : Array Withdrawal} {left : Gwei}
     (computed : getBuilderBalanceAfterWithdrawals state gloas index withdrawals = .ok left) :
     ∃ builder, getBuilder state gloas index = .ok builder ∧
@@ -387,7 +429,7 @@ private theorem getExpectedWithdrawals_builder
         expected.processedBuilderWithdrawalsCount.toNat) := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨builders, partials, swept, sweep, _, index2, index3, _, builderCount, _, sweptCount, _,
-    whole, counted, buildersOk, -, partialsOk, -, sweptOk, -, sweepOk⟩ :=
+    whole, counted, -, buildersOk, -, partialsOk, -, sweptOk, -, sweepOk⟩ :=
     getExpectedWithdrawals_parts expectedOk
   replace buildersOk := buildersOk gloas
   replace partialsOk := partialsOk electra
@@ -400,20 +442,13 @@ private theorem getExpectedWithdrawals_builder
     unfold getBuilderWithdrawals at buildersOk
     simp only [bind_ok_iff, ensure_ok_iff] at buildersOk
     obtain ⟨_, _, _, _, loopOk⟩ := buildersOk
-    obtain ⟨read, -, count, paid⟩ := getBuilderWithdrawals_loop_paid _ _ _ _ loopOk
+    obtain ⟨read, -, count, -, paid⟩ := getBuilderWithdrawals_loop_paid _ _ _ _ loopOk
     simp only at count paid
     subst count
     rw [counted]
     -- The queued partial withdrawals pay validators of the registry, never a builder.
-    have none : withdrawnFrom partials (convertBuilderIndexToValidatorIndex index) = 0 := by
-      refine withdrawnFrom_eq_zero fun withdrawal listed => ?_
-      obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp listed)
-      obtain ⟨pending, -, validator, -, -, same, validatorOk, -⟩ :=
-        getPendingPartialWithdrawals_pays partialsOk k inside
-      refine ne_convertBuilderIndexToValidatorIndex_of_lt ?_ index
-      rw [same]
-      have := (Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp validatorOk)).1
-      omega
+    have none : withdrawnFrom partials (convertBuilderIndexToValidatorIndex index) = 0 :=
+      withdrawnFrom_eq_zero (getPendingPartialWithdrawals_ne_builder validatorsFit partialsOk index)
     have empty : withdrawnFrom #[] (convertBuilderIndexToValidatorIndex index) = 0 := rfl
     rw [withdrawnFrom_append, none, paid, empty, Nat.zero_add, Nat.add_zero]
     simp only [Nat.zero_add]
@@ -421,15 +456,8 @@ private theorem getExpectedWithdrawals_builder
     refine paidUnder_eq_owedBy fun pending listed => ?_
     exact holds.alias buildersFit small pending (List.mem_of_mem_take listed)
   · -- The sweep of validators pays validators of the registry, never a builder.
-    unfold getValidatorsSweepWithdrawals at sweepOk
-    simp only [bind_ok_iff, ensure_ok_iff] at sweepOk
-    obtain ⟨_, _, loopOk⟩ := sweepOk
-    have registry := getValidatorsSweepWithdrawals_loop_registry _ _ _ _ _
-      (fun _ absent => absurd absent (by simp)) loopOk
     have none : withdrawnFrom sweep (convertBuilderIndexToValidatorIndex index) = 0 :=
-      withdrawnFrom_eq_zero fun withdrawal listed =>
-        ne_convertBuilderIndexToValidatorIndex_of_lt
-          (by have := registry withdrawal listed; omega) index
+      withdrawnFrom_eq_zero (getValidatorsSweepWithdrawals_ne_builder validatorsFit sweepOk index)
     rw [whole, withdrawnFrom_append, none, Nat.add_zero]
   · -- The sweep of builders runs only once the queue is read.
     rcases stops with all | full

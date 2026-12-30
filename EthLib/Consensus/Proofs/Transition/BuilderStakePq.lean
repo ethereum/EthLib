@@ -293,11 +293,6 @@ private abbrev owedAndReserved (s : BeaconState preset fork) (gloas : .glamsterd
     BuilderIndex) : ℕ :=
   pendingBuilderTotal s gloas i + lateBidValue s gloas i
 
-private theorem builderBalance_of_getBuilder {b : Builder} (e : getBuilder s gloas i = .ok b) :
-    builderBalance s gloas i = b.balance.toNat := by
-  unfold builderBalance
-  rw [getBuilder_eq_ok_iff.mp e]
-
 /-- The check of a bid reads the keys of its builder and the signing domain only. -/
 private theorem verifyExecutionPayloadBidSignature_congr {m : SignedExecutionPayloadBid preset
     fork} {b b' : Builder}

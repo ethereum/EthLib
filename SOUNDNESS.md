@@ -15525,6 +15525,13 @@ The sweep inside a block runs after the requests of the parent payload, and the 
 The queued withdrawals of builders are not part of that sweep.
 Each of them pays the fee recipient of its entry (`getBuilderWithdrawals_pays`, `Consensus/Proofs/Transition/Withdrawals.lean`).
 
+From Gloas through PQ, `Run.exitedBuilder_paid_of_fullParents` (`Consensus/Proofs/Transition/BuilderExitDeadline.lean`) states that a block of a run debits all the stake of an exited builder.
+This is the sweep inside a block, after the requests of the parent payload.
+It needs `places` times the blocks on full parents to exceed the sum of the final builders, the queued builder withdrawals at the start, the window of pending payments and the bids with a value.
+It assumes a positive payment quorum, at least two slots per epoch, registries within `2 ^ 40`, and `places` places in a payload after the partial withdrawals and the reserved last place.
+One sweep of builders must also visit at least `places` builders.
+It states only what the next payload must carry: a parent payload that never arrives pays nothing.
+
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
 The registry must also be within its limit, and the sum of effective balances below `2^64`.
 Mainnet and minimal have 32 and 8 slots an epoch.
