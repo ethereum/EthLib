@@ -186,11 +186,11 @@ theorem sharedSecret_p256_agree {a b : Vector UInt8 32} {shareA shareB : ByteArr
 /-- The 32-octet coordinate encoding is injective on P-256 field elements. -/
 private theorem coordinate_inj {u v : Secp256r1.Fp} (same : coordinate u = coordinate v) :
     u = v :=
-  -- Every field element is below `p < 256 ^ 32`, so its 32 big-endian octets determine it.
+  -- A field element is below `p`, and `p < 256 ^ 32`, so its 32 big-endian octets determine it.
   Fin.ext (ByteOrder.toBE_inj (Nat.lt_trans u.isLt (by decide))
     (Nat.lt_trans v.isLt (by decide)) same)
 
-/-- A peer share gives the same P-256 secret as a point exactly for that point or its negation. -/
+/-- The peer shares giving the P-256 secret of a point's encoding are those of ±that point. -/
 theorem sharedSecret_p256_eq_iff {a : Vector UInt8 32} {d : Secp256r1.Fn}
     {x y : Secp256r1.Fp} {peer : ByteArray}
     -- The private key reads as a valid nonzero scalar.
@@ -222,15 +222,16 @@ theorem sharedSecret_p256_eq_iff {a : Vector UInt8 32} {d : Secp256r1.Fn}
       (sharedSecret_p256_eq_ok_iff a peer (coordinate X)).mp same
     rw [key] at key'
     cases key'
-    -- Both products have the x-coordinate `X`, so their `y` agree up to sign.
+    -- Equal coordinate octets give the two products one x-coordinate `X`.
     obtain rfl : X = x' := coordinate_inj coordEq
     obtain ⟨qx, qy, rfl, onQ, peerEq⟩ := Secp256r1.Point.decodeUncompressed_eq_some_iff.mp decoded
     have mulRefOn : (Secp256r1.Point.affine X Y).isOnCurve = true :=
       mulRef ▸ Secp256r1.Point.isOnCurve_mul d onCurve
     have mulPeerOn : (Secp256r1.Point.affine X y').isOnCurve = true :=
       mulPeer ▸ Secp256r1.Point.isOnCurve_mul d onQ
-    -- A nonzero scalar is injective on the curve, so the peer point is `P` or `-P`.
+    -- Two curve points with one x-coordinate have y-coordinates equal up to sign.
     rcases Secp256r1.laws.y_eq_or_eq_neg mulRefOn mulPeerOn with rfl | rfl
+    -- A nonzero scalar is injective on the curve, so the peer point is `P` or `-P`.
     · exact Or.inl (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed
         ((Secp256r1.Point.mul_inj nonzero onQ onCurve).mp (mulPeer.trans mulRef.symm))))
     · exact Or.inr (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed
