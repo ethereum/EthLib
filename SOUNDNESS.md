@@ -10218,7 +10218,12 @@ The builder must be active, of the payload builder version, and able to cover th
 The bid must be for the slot of the state, after genesis, and match the state on its parent hash, parent root, RANDAO mix and blob limit, and its block hash must differ from its parent hash.
 The fork version of the state must be the one scheduled for the epoch of the bid, and the epoch must have at least one slot.
 The state after the bid then keeps what the attestations of a block read: a bid with a value records a pending payment of weight zero, so no pending payment gains weight.
-No honest block carries such a bid yet, since an honest block is self-built; joining the two is left to the assembled theorem.
+`processBlock_externalBid_of_pq` (`Consensus/Proofs/HonestBlockExternalBid.lean`) joins that external bid into a PQ block.
+It assumes passing parent payload and withdrawals, with no parent builder exit naming that builder.
+Then pre-operation steps pass, keeping attestation reads, other RANDAO mixes, and the latest bid.
+A positive bid also records a weight-zero pending payment.
+When operations pass on a sized state, the signed block passes and keeps `BuilderDebtCovered`.
+Withdrawals, block operations, and the size of the resulting state remain hypotheses.
 
 `exists_epochContinuation` (`Consensus/Proofs/LivenessContinuation.lean`) builds the continuation of one epoch, from Altair.
 Its run starts at the first slot of the epoch and walks it slot by slot to the last slot.
