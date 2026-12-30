@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment still name exactly the newly slashed validators, each once, when invalid payloads are removed between block imports ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
+  `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks that survive in the final store; the old name is listed under the changes that break callers.
+  `Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor` (same file) proves the attester slashing check for each surviving block other than the anchor.
+  `Store.ReachableWithInvalidPayloads.blockStatesFromParents` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) gives each surviving block the state after it: the anchor state for the anchor block, otherwise a transition from the stored state of its parent.
+  The walk and the state theorems need an anchor block no later than its state.
+
 - In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps ([#7722](https://github.com/ethereum/EthLib/pull/7722), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless two honest stores, or a gossip store and the proposer's store, hold different blocks at one root.
   Each distinct data value needs one timely honest duty vote with checked committees, a held head and a target on the proposer's chain.
@@ -183,10 +189,10 @@ Not yet released.
   `accountable_safety_signed_attestations` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) adds the aggregate signature assumption and attributes both votes of each common voter to its key, unless the signing roots collide.
 
 - In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment name exactly the newly slashed validators, each once ([#7682](https://github.com/ethereum/EthLib/pull/7682)).
-  `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks from the child of the ancestor that a walk returns to the starting node of the walk.
+  `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`, renamed by [#7721](https://github.com/ethereum/EthLib/pull/7721)) proves this for the blocks from the child of the ancestor that a walk returns to the starting node of the walk.
   It takes a reachable store at one fork from Fulu, both stored states and a walk to a slot after which the pause applies.
   The anchor block must be no later than its state.
-  `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (new, same file) proves that each held block other than the anchor passed the attester slashing check of the pause.
+  `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (new, same file, renamed by [#7721](https://github.com/ethereum/EthLib/pull/7721)) proves that each held block other than the anchor passed the attester slashing check of the pause.
   `NewlySlashed` (new, `Consensus/Proofs/Transition/NewlySlashed.lean`) states that a list names each new slashed flag once and that no flag is cleared.
   `NewlySlashed.of_stateTransition` (new, same file) proves it for the proposer slashings of one block without attester slashings.
   `proposerSlashingIndices_nodup_fresh_of_processBlock` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`) proves that the proposer slashings of a valid block name distinct proposers not yet slashed.
@@ -9375,6 +9381,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the EIP-8560 slashing proofs of a store take a history that may remove invalid payloads ([#7721](https://github.com/ethereum/EthLib/pull/7721)).
+  `Store.Reachable.newlySlashed_of_getAncestor` becomes `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor`, and `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` becomes `Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`).
+  Given `reachable : Store.Reachable …`, pass `reachable.reachableWithInvalidPayloads`; the other arguments and the conclusions are unchanged.
 
 - In Lean, the minimum cover theorem of the attestation list now also gives the voters of each input ([#7722](https://github.com/ethereum/EthLib/pull/7722)).
   For each input `a`, `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` concludes `∃ indices, getAttestingIndices first a = .ok indices ∧ (rooted → ∀ index ∈ indices, …)` instead of `rooted → ∀ indices, getAttestingIndices first a = .ok indices → ∀ index ∈ indices, …`, where `rooted` says that the target root matches.

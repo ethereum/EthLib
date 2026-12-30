@@ -3,9 +3,11 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.NewlySlashed
 public import EthLib.Consensus.Proofs.Transition.Trace
+import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
@@ -23,6 +25,8 @@ The walk back from a block to an earlier slot passes through blocks whose states
 With one setting of the signature checks, the state of a checkpoint also runs on.
 
 During the EIP-8560 pause, the proposer slashings of such a walk name each new slashed flag once.
+
+That holds even when the handlers remove invalid payloads between imports.
 -/
 
 @[expose] public section
@@ -857,37 +861,57 @@ The pause leaves proposer slashings in place (§Other Operations).
 -/
 
 /-- A held block other than the anchor passed the slashing check when it entered the store. -/
-theorem Store.Reachable.attesterSlashingsAllowed_of_ne_anchor
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+theorem Store.ReachableWithInvalidPayloads.attesterSlashingsAllowed_of_ne_anchor
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root : Root} {block : BeaconBlock preset fork}
-    (found : store.blocks[root]? = some block) (other : block ≠ anchorBlock) :
+    -- The store holds the block at this root.
+    (found : store.blocks[root]? = some block)
+    -- The block differs from the anchor, which need not have passed admission.
+    (other : block ≠ anchorBlock) :
     attesterSlashingsAllowed config block = true := by
-  refine (Store.ReachableRules.of_maps (P := fun s : Store preset fork => ∀ {root : Root}
-    {block : BeaconBlock preset fork}, s.blocks[root]? = some block → block ≠ anchorBlock →
-      attesterSlashingsAllowed config block = true) ?_ ?_ ?_).reachable reachable found other
-  · intro _ made root block found other
-    obtain ⟨r, -, blocks, -⟩ := getForkchoiceStore_maps made
+  revert found
+  induction reachable with
+  | anchor made =>
+    intro found
+    obtain ⟨_, -, blocks, -⟩ := getForkchoiceStore_maps made
     rw [blocks, getElem?_insert_root] at found
     split at found
     · exact absurd (Option.some.inj found).symm other
     · simp at found
-  · intro _ _ _ _ signed _ _ ih added root block found other
+  | tick _ ticked ih => simpa only [(Store.QuietStep.of_onTick ticked).blocks] using ih
+  | attestation _ attested ih =>
+    simpa only [(Store.QuietStep.of_onAttestation attested).blocks] using ih
+  | attesterSlashing _ slashed ih =>
+    simpa only [(Store.QuietStep.of_onAttesterSlashing slashed).blocks] using ih
+  | payloadAttestation _ voted ih =>
+    simpa only [(Store.QuietStep.of_onPayloadAttestationMessage voted).blocks] using ih
+  | envelope _ accepted ih =>
+    simpa only [(Store.QuietStep.of_onExecutionPayloadEnvelope accepted).blocks] using ih
+  | block _ added ih =>
     -- A known root bypasses validation but leaves every stored block unchanged.
     rcases Store.onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
-    · exact ih found other
+    · exact ih
+    intro found
     rw [run.blocks, getElem?_insert_root] at found
     split at found
     · cases Option.some.inj found
       exact Store.validateOnBlock_attesterSlashingsAllowed run.validOk
-    · exact ih found other
-  · exact fun ih blocks _ _ _ found => ih (blocks ▸ found)
+    · exact ih found
+  | invalidPayload _ removed ih =>
+    -- A removal only drops blocks, so a surviving block was held before.
+    intro found
+    rcases Store.onInvalidPayload_blocks_blockStates removed root with ⟨kept, -⟩ | ⟨dropped, -⟩
+    · exact ih (kept.symm.trans found)
+    · rw [dropped] at found
+      cases found
 
 /-- The root walk lists the traversed blocks in forward order and omits the ancestor. -/
-private theorem Store.Reachable.newlySlashed_walk
+private theorem Store.ReachableWithInvalidPayloads.newlySlashed_walk
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The handlers built the store from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
     {node ancestor : ForkChoiceNode} {slot : Slot} {s t : BeaconState preset fork}
@@ -919,11 +943,12 @@ private theorem Store.Reachable.newlySlashed_walk
   | step node ancestor block parent found above parentFound lower walk ih =>
     have different : block ≠ anchorBlock := by
       rintro rfl
-      exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
+      have le := (reachable.anchor_of_known anchorSlot parentFound).1
+      exact absurd le (UInt64.not_le.mpr lower)
     have empty := attesterSlashings_empty_of_attesterSlashingsAllowed
       (reachable.attesterSlashingsAllowed_of_ne_anchor found different) fulu
       (paused _ (UInt64.not_le.mp above))
-    obtain ⟨_, stored, -, imported⟩ := reachable.blockStatesFromParents found
+    obtain ⟨_, stored, -, imported⟩ := reachable.blockStatesFromParents anchorSlot found
     rw [tip, Option.some.injEq] at stored
     subst stored
     obtain ⟨pre, _, _, signed, -, message, held, transition⟩ := imported different
@@ -966,11 +991,11 @@ private theorem Store.Reachable.newlySlashed_walk
       exact flags.append (.of_stateTransition transition empty)
 
 /-- During the pause the walk's proposer slashings list the newly slashed indices, once each. -/
-theorem Store.Reachable.newlySlashed_of_getAncestor
+theorem Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The handlers built the store from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
     {node ancestor : ForkChoiceNode} {slot : Slot} {s t : BeaconState preset fork}

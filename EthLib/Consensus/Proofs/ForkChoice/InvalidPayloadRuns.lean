@@ -761,6 +761,74 @@ theorem ReachableWithInvalidPayloads.anchor_of_known
 termination_by block.slot.toNat
 decreasing_by exact UInt64.lt_iff_toNat_lt.mp lower
 
+/-- With removals, each surviving block has the state after it, from the state of its parent.
+
+A surviving anchor block has the anchor state instead. -/
+theorem ReachableWithInvalidPayloads.blockStatesFromParents
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : ReachableWithInvalidPayloads config anchorState anchorBlock store) :
+    store.BlockStatesFromParents config (fun _ => True) anchorState anchorBlock := by
+  induction reachable with
+  | anchor made => exact (Reachable.anchor made).blockStatesFromParents
+  | tick _ ticked ih =>
+    have step := QuietStep.of_onTick ticked
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | attestation _ attested ih =>
+    have step := QuietStep.of_onAttestation attested
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | attesterSlashing _ slashed ih =>
+    have step := QuietStep.of_onAttesterSlashing slashed
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | payloadAttestation _ voted ih =>
+    have step := QuietStep.of_onPayloadAttestationMessage voted
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | envelope _ accepted ih =>
+    have step := QuietStep.of_onExecutionPayloadEnvelope accepted
+    simpa only [BlockStatesFromParents, step.blocks, step.blockStates] using ih
+  | block prev added ih =>
+    -- A known root bypasses validation and leaves both maps unchanged.
+    rcases onBlock_cases added with rfl | ⟨_, hashed, fresh, -, ⟨run⟩⟩
+    · exact ih
+    intro root block found
+    rw [run.blocks, getElem?_insert_root] at found
+    split at found
+    · rename_i same
+      cases found
+      obtain ⟨pre, stored, transition⟩ := run.parentState
+      obtain ⟨_, parent⟩ := prev.known_of_blockState stored
+      refine ⟨_, by simp [run.blockStates, same], fun isAnchor => ?_,
+        fun _ => ⟨pre, _, _, _, trivial, rfl,
+          (onBlock_blockStates_of_found added parent).trans stored, transition⟩⟩
+      -- The anchor block already sits at its own root, so a fresh root cannot hold it.
+      obtain ⟨-, r, anchorHashed, anchorFound⟩ := prev.anchor_of_known anchorSlot parent
+      rw [← isAnchor, hashed, Except.ok.injEq] at anchorHashed
+      subst anchorHashed
+      simp [Std.TreeMap.contains_eq_isSome_getElem?, anchorFound] at fresh
+    · -- Inserting a different block keeps both endpoints of the old transition.
+      rw [onBlock_blockStates_of_found added found]
+      obtain ⟨state, held, isAnchor, imported⟩ := ih found
+      refine ⟨state, held, isAnchor, fun other => ?_⟩
+      obtain ⟨pre, checks, engine, signed, ok, message, stored, transition⟩ := imported other
+      obtain ⟨_, parent⟩ := prev.known_of_blockState stored
+      exact ⟨pre, checks, engine, signed, ok, message,
+        (onBlock_blockStates_of_found added parent).trans stored, transition⟩
+  | invalidPayload prev removed ih =>
+    intro root block found
+    -- A surviving child keeps its parent, and each kept root keeps its state.
+    have next := ReachableWithInvalidPayloads.invalidPayload prev removed
+    obtain ⟨blocks, states⟩ := (onInvalidPayload_blocks_blockStates removed root).resolve_right
+      (fun dropped => by simp [found] at dropped)
+    rw [states]
+    obtain ⟨state, held, isAnchor, imported⟩ := ih (blocks.symm.trans found)
+    refine ⟨state, held, isAnchor, fun other => ?_⟩
+    obtain ⟨_, parent, -⟩ := next.parent_of_ne_anchor anchorSlot found other
+    obtain ⟨-, kept⟩ := (onInvalidPayload_blocks_blockStates removed block.parentRoot).resolve_right
+      (fun dropped => by simp [parent] at dropped)
+    rw [kept]
+    exact imported other
+
 /-! ## The hashes of the bids, with removals -/
 
 /-- A removal of an invalid payload keeps the hashes of the bids of the states. -/
