@@ -198,6 +198,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 public import EthLib.Consensus.Proofs.ForkChoice.Ghost
 public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.ForkChoice.Head
+public import EthLib.Consensus.Proofs.ForkChoice.HeadAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.HeadFailure
 public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
 public import EthLib.Consensus.Proofs.ForkChoice.HeadsFromVotes

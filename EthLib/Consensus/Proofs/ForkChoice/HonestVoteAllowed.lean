@@ -166,8 +166,8 @@ theorem HonestVoteData.votingSource_epoch_le_source {store : Store preset fork}
       have := Nat.div_le_div_right (c := preset.SLOTS_PER_EPOCH.toNat) le
       omega
     rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, stepped⟩ | ⟨atOrAfter, -⟩
-    · rcases reachable.unrealizedJustification_origin entry with ⟨epochEq, anchorHeld⟩ |
-          ⟨pre, tip, preHeld, pulled, checkpointEq⟩
+    · rcases reachable.unrealizedJustification_origin entry with ⟨-, epochEq, anchorHeld⟩ |
+          ⟨-, pre, tip, preHeld, pulled, checkpointEq⟩
       · rcases notAnchor with genesis | other
         · rw [epochEq, genesis]
           exact UInt64.le_iff_toNat_le.mpr (Nat.zero_le _)

@@ -108,8 +108,8 @@ private theorem getVotingSource_le
       Option.isSome_iff_exists.mp (reachable.unrealizedJustification_isSome known)
     simp only [entry]
     refine ⟨checkpoint, rfl, ?_⟩
-    rcases reachable.unrealizedJustification_origin entry with ⟨same, anchorHeld⟩ |
-      ⟨state, pulled, stateFound, pulledOk, rfl⟩
+    rcases reachable.unrealizedJustification_origin entry with ⟨-, same, anchorHeld⟩ |
+      ⟨-, state, pulled, stateFound, pulledOk, rfl⟩
     · rw [same]
       exact forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ anchorHeld
     · exact pulledLe stateFound pulledOk

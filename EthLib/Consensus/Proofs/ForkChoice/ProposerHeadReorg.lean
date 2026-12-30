@@ -460,7 +460,7 @@ private theorem checkpoints_of_boundary {anchorState : BeaconState preset fork}
   refine checkpoints_of_le current run ?_ ?_ <;> rw [stateEq]
   all_goals
     rcases reached.reachable.unrealizedJustification_origin checkpointFound with
-      ⟨-, stored⟩ | ⟨state, pulled, stored, pulledOk, -⟩
+      ⟨-, -, stored⟩ | ⟨-, state, pulled, stored, pulledOk, -⟩
   -- On the anchor state, the invariant bounds both epochs by the anchor epoch.
   case refine_1.inl | refine_2.inl =>
     rw [preFound, Option.some.injEq] at stored

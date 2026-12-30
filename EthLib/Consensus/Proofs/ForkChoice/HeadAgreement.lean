@@ -1,0 +1,980 @@
+module
+
+public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
+public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
+public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
+import EthLib.Base.Proofs.MapM
+import EthLib.Consensus.Proofs.ForkChoice.BlockStates
+import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
+import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalTransport
+import EthLib.Consensus.Proofs.ForkChoice.Head
+import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
+import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
+
+/-!
+# Proofs: two quiet honest nodes choose one fork-choice head
+
+Before Gloas, two stores of one anchor choose one head when they agree on what the head rule reads.
+
+Two quiet up-to-date honest nodes do so a delay past GST, or collide.
+
+They must agree on clock, checkpoints, boost and equivocators.
+
+Each vote must match or be seen a delay earlier.
+
+They assume the justified block is on the finalized chain, from the finalized epoch start.
+
+A dishonest voter that the first store does not count as an equivocator votes once per target epoch.
+
+From Gloas the head also reads payload nodes and votes, which these premises leave out.
+-/
+
+@[expose] public section
+
+namespace EthLib.Consensus
+
+section
+
+open EthLib EthLib.Base EthLib.Consensus
+
+variable {preset : Preset} {config : Config} {fork : Fork} {a b : Store preset fork}
+
+/-- Two maps with the same entries under a test list them alike. -/
+private theorem filter_toList {x y : Std.TreeMap Root (BeaconBlock preset fork)}
+    {test : BeaconBlock preset fork → Bool}
+    (same : ∀ (root : Root) (block : BeaconBlock preset fork), test block = true →
+      (x[root]? = some block ↔ y[root]? = some block)) :
+    x.toList.filter (fun p => test p.2) = y.toList.filter (fun p => test p.2) := by
+  have ordered : ∀ z : Std.TreeMap Root (BeaconBlock preset fork),
+      (z.toList.filter (fun p => test p.2)).Pairwise (fun p q => compare p.1 q.1 = .lt) :=
+    fun z => Std.TreeMap.ordered_keys_toList.filter _
+  refine List.Perm.eq_of_pairwise (le := fun p q => compare p.1 q.1 = .lt) ?_
+    (ordered x) (ordered y) ?_
+  · intro p q _ _ pq qp
+    exact absurd (Std.TransCmp.lt_trans pq qp) (by simp)
+  · have nodup : ∀ z : Std.TreeMap Root (BeaconBlock preset fork),
+        (z.toList.filter (fun p => test p.2)).Nodup := fun z =>
+      (ordered z).imp fun {p q} lt eq => by subst eq; simp at lt
+    refine (List.perm_ext_iff_of_nodup (nodup x) (nodup y)).mpr fun ⟨root, block⟩ => ?_
+    simp only [List.mem_filter, Std.TreeMap.mem_toList_iff_getElem?_eq_some]
+    constructor
+    · rintro ⟨held, ok⟩; exact ⟨(same root block ok).mp held, ok⟩
+    · rintro ⟨held, ok⟩; exact ⟨(same root block ok).mpr held, ok⟩
+
+/-- Two stores share the tree above a set of roots. -/
+private structure Shared (config : Config) (fork : Fork) (tree : Root → Prop)
+    (a b : Store preset fork) :
+    Prop where
+  held : ∀ root, tree root → ∃ block, a.blocks[root]? = some block ∧ b.blocks[root]? = some block
+  child : ∀ root, tree root → ∀ (next : Root) (block : BeaconBlock preset fork),
+    block.parentRoot = root →
+    (a.blocks[next]? = some block ↔ b.blocks[next]? = some block)
+  up : ∀ root, tree root → ∀ (next : Root) (block : BeaconBlock preset fork),
+    block.parentRoot = root →
+    a.blocks[next]? = some block → tree next
+  viable : ∀ root, tree root → a.isViableLeaf config { root := root } =
+    b.isViableLeaf config { root := root }
+
+/-- A node of the shared tree has the same children in both stores. -/
+private theorem children_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
+    (before : fork < .glamsterdam) {node : ForkChoiceNode} (inside : tree node.root) :
+    a.getNodeChildren node = b.getNodeChildren node := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  simp only [Store.getNodeChildren, later, false_and, ↓reduceIte]
+  have lists := filter_toList (x := a.blocks) (y := b.blocks)
+    (test := fun block => decide (block.parentRoot = node.root))
+    (fun root block ok => shared.child _ inside root block (of_decide_eq_true ok))
+  exact congrArg (fun l =>
+    (pure (l.map fun p => ({ root := p.1 } : ForkChoiceNode)) :
+      Except ForkChoiceError (List ForkChoiceNode))) lists
+
+/-- The children of a node of the shared tree are in the tree. -/
+private theorem children_tree {tree : Root → Prop} (shared : Shared config fork tree a b)
+    (before : fork < .glamsterdam) {node : ForkChoiceNode} (inside : tree node.root)
+    {children : List ForkChoiceNode} (read : a.getNodeChildren node = .ok children) :
+    ∀ child ∈ children, tree child.root ∧ child = { root := child.root } := by
+  intro child mem
+  obtain ⟨status, block, found, parent⟩ := (Store.mem_getNodeChildren before read).mp mem
+  refine ⟨shared.up _ inside _ _ parent found, ?_⟩
+  cases child
+  simp only at status
+  rw [status]
+
+/-- A node of the shared tree has the same rank in both stores. -/
+private theorem rank_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
+    {node : ForkChoiceNode} (inside : tree node.root) : a.nodeRank node = b.nodeRank node := by
+  obtain ⟨block, left, right⟩ := shared.held _ inside
+  simp only [Store.nodeRank, left, right]
+
+/-- The filtered tree of a shared node is the same in both stores. -/
+private theorem filter_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
+    (before : fork < .glamsterdam) (root : Root) (inside : tree root) :
+    a.filterNodeTree config { root := root } =
+      b.filterNodeTree config { root := root } := by
+  generalize bound : a.nodeRank { root := root } = n
+  induction n using Nat.strong_induction_on generalizing root with
+  | _ n ih =>
+    rw [Store.filterNodeTree, Store.filterNodeTree, ← children_eq shared before inside]
+    cases read : a.getNodeChildren { root := root } with
+    | error fault => rfl
+    | ok children =>
+      have inner := children_tree shared before inside read
+      simp only [bind, Except.bind]
+      by_cases empty : children.isEmpty
+      · simp only [empty, ↓reduceIte, shared.viable root inside]
+      · simp only [empty, Bool.false_eq_true, ↓reduceIte]
+        rw [flatMapM_congr (g := fun child =>
+          if _lower : b.nodeRank child < b.nodeRank { root := root } then
+            b.filterNodeTree config child
+          else throw (.parentSlotNotLower child.root))]
+        intro child mem
+        obtain ⟨kept, form⟩ := inner child mem
+        rw [rank_eq shared kept, rank_eq shared (node := { root := root }) inside]
+        by_cases lower : b.nodeRank child < b.nodeRank { root := root }
+        · simp only [lower, ↓reduceDIte]
+          rw [form]
+          refine ih _ ?_ _ kept rfl
+          rw [← bound, ← form, rank_eq shared kept,
+            rank_eq shared (node := { root := root }) inside]
+          exact lower
+        · simp only [lower, ↓reduceDIte]
+
+/-- The walk to the head is the same in both stores. -/
+private theorem walk_eq {tree : Root → Prop} (shared : Shared config fork tree a b)
+    (before : fork < .glamsterdam) {tally : Except ForkChoiceError VoteTally}
+    (weigh : ∀ root, tree root → a.getWeight config tally { root := root } =
+      b.getWeight config tally { root := root })
+    (nodes : List ForkChoiceNode) (root : Root) (inside : tree root) :
+    a.getHeadFrom config tally nodes { root := root } =
+      b.getHeadFrom config tally nodes { root := root } := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  generalize bound : a.nodeRank { root := root } = n
+  induction n using Nat.strong_induction_on generalizing root with
+  | _ n ih =>
+    have heaviest : a.heaviestChild config tally nodes { root := root } =
+        b.heaviestChild config tally nodes { root := root } := by
+      rw [Store.heaviestChild, Store.heaviestChild, ← children_eq shared before inside]
+      cases read : a.getNodeChildren { root := root } with
+      | error fault => rfl
+      | ok children =>
+        have inner := children_tree shared before inside read
+        simp only [bind, Except.bind]
+        rw [Base.mapM_congr (g := b.weighNode config tally)]
+        intro child mem
+        obtain ⟨kept, form⟩ := inner child (List.mem_of_mem_filter mem)
+        rw [form]
+        simp only [Store.weighNode, Store.tiebreaker, later, ↓reduceDIte, weigh _ kept]
+    rw [Store.getHeadFrom, Store.getHeadFrom, ← heaviest]
+    cases chosen : a.heaviestChild config tally nodes { root := root } with
+    | error fault => rfl
+    | ok result =>
+      cases result with
+      | none => rfl
+      | some child =>
+        obtain ⟨children, weighted, read, weighed, choice⟩ := Store.heaviestChild_eq chosen
+        obtain ⟨_, _, mem, -⟩ := chooseHeaviest_some choice
+        obtain ⟨source, member, pair⟩ := mapM_ok_mem weighed _ mem
+        obtain ⟨rfl, -⟩ := Store.weighNode_ok_iff.mp pair
+        obtain ⟨kept, form⟩ := children_tree shared before inside read _
+          (List.mem_of_mem_filter member)
+        simp only [bind, Except.bind]
+        rw [rank_eq shared kept, rank_eq shared (node := { root := root }) inside]
+        split
+        · rename_i lower
+          simp only at form kept lower
+          rw [form]
+          refine ih _ ?_ _ kept rfl
+          rw [← bound, ← form, rank_eq shared kept,
+            rank_eq shared (node := { root := root }) inside]
+          exact lower
+        · rfl
+
+/-- Two stores that share the tree, the tally and the weights above the justified root agree. -/
+private theorem head_eq {tree : Root → Prop}
+    -- The two stores share the subtree rooted at `tree`.
+    (shared : Shared config fork tree a b)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- Both stores have the same justified checkpoint.
+    (justified : a.justifiedCheckpoint = b.justifiedCheckpoint)
+    -- The justified root lies in the shared subtree.
+    (inside : tree a.justifiedCheckpoint.root)
+    -- Both stores compute the same justified vote tally.
+    (tally : a.justifiedTally = b.justifiedTally)
+    -- Both stores assign the same weight to every root in the shared subtree.
+    (weigh : ∀ root, tree root →
+      a.getWeight config (a.justifiedTally) { root := root } =
+        b.getWeight config (a.justifiedTally) { root := root }) :
+    -- Both stores return the same head result.
+    a.getHead config = b.getHead config := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  simp only [Store.getHead, Store.getFilteredNodeTree, later, false_and, ↓reduceIte,
+    ← justified, ← tally, filter_eq shared before _ inside]
+  congr 1
+  funext nodes
+  exact walk_eq shared before weigh nodes _ inside
+
+end
+
+section
+
+open EthLib EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
+
+variable {preset : Preset} {config : Config} {fork : Fork} {store after : Store preset fork}
+  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+
+/-- Two reachable stores with one block and one state at a root read one voting source epoch. -/
+private theorem source_epoch {a b : Store preset fork} {root : Root}
+    {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    -- The first store is reachable from the anchor.
+    (left : Store.Reachable config anchorState anchorBlock a)
+    -- The second store is reachable from the anchor.
+    (right : Store.Reachable config anchorState anchorBlock b)
+    -- Both stores hold the same block at `root`.
+    (leftBlock : a.blocks[root]? = some block)
+    -- The second store holds that block at `root`.
+    (rightBlock : b.blocks[root]? = some block)
+    -- The first store holds `state` at `root`.
+    (leftState : a.blockStates[root]? = some state)
+    -- The second store holds the same state at `root`.
+    (rightState : b.blockStates[root]? = some state)
+    -- Both stores read the same current store epoch.
+    (clock : a.getCurrentStoreEpoch config = b.getCurrentStoreEpoch config) :
+    -- Both stores read the same voting source epoch for `root`.
+    (a.getVotingSource config root).map (·.epoch) =
+      (b.getVotingSource config root).map (·.epoch) := by
+  obtain ⟨first, firstOk⟩ := Option.isSome_iff_exists.mp
+    (left.unrealizedJustification_isSome (root := root)
+      (by simp [Std.TreeMap.contains_eq_isSome_getElem?, leftBlock]))
+  obtain ⟨second, secondOk⟩ := Option.isSome_iff_exists.mp
+    (right.unrealizedJustification_isSome (root := root)
+      (by simp [Std.TreeMap.contains_eq_isSome_getElem?, rightBlock]))
+  have same : first.epoch = second.epoch := by
+    rcases left.unrealizedJustification_origin firstOk with
+        ⟨at₁, one, -⟩ | ⟨off₁, s₁, p, held₁, run₁, one⟩ <;>
+      rcases right.unrealizedJustification_origin secondOk with
+        ⟨at₂, two, -⟩ | ⟨off₂, s₂, q, held₂, run₂, two⟩
+    · rw [one, two]
+    · exact absurd at₁ off₂
+    · exact absurd at₂ off₁
+    · rw [leftState, Option.some.injEq] at held₁
+      rw [rightState, Option.some.injEq] at held₂
+      subst held₁ held₂
+      rw [run₁, Except.ok.injEq] at run₂
+      rw [one, two, run₂]
+  simp only [Store.getVotingSource, Store.block_ok_iff.mpr leftBlock,
+    Store.block_ok_iff.mpr rightBlock, clock, firstOk, secondOk, leftState,
+    rightState, bind, Except.bind]
+  cases b.getCurrentStoreEpoch config with
+  | error fault => rfl
+  | ok epoch =>
+    dsimp only
+    split
+    · simp [pure, Except.pure, Except.map, same]
+    · rfl
+
+end
+
+section
+
+open EthLib EthLib.Base EthLib.Consensus
+
+variable {preset : Preset} {config : Config} {fork : Fork} {a b store : Store preset fork}
+  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+
+/-- Two stores of one anchor give one ancestor of a shared block, at each slot from the anchor. -/
+private theorem walk_same
+    -- The first store is reachable from the anchor.
+    (left : Store.Reachable config anchorState anchorBlock a)
+    -- The second store is reachable from the anchor.
+    (right : Store.Reachable config anchorState anchorBlock b)
+    -- The anchor block is at or before the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The first store does not hold the parent of the anchor block.
+    (absentLeft : a.blocks[anchorBlock.parentRoot]? = none)
+    -- Both stores agree on every block root they both hold.
+    (agree : ∀ (root : Root) (x y : BeaconBlock preset fork), a.blocks[root]? = some x →
+      b.blocks[root]? = some y → x = y)
+    {node : ForkChoiceNode} {x y : BeaconBlock preset fork}
+    -- The first store holds a block at `node.root`.
+    (heldLeft : a.blocks[node.root]? = some x)
+    -- The second store holds a block at `node.root`.
+    (heldRight : b.blocks[node.root]? = some y)
+    {slot : Slot}
+    -- The target slot is at or after the anchor block slot.
+    (from_ : anchorBlock.slot ≤ slot) :
+    -- Both stores walk from `node` to `slot` and reach the same ancestor node.
+    ∃ visited, a.getAncestor node slot = .ok visited ∧
+      b.getAncestor node slot = .ok visited := by
+  obtain ⟨visited, walk⟩ := Store.getAncestor_ok_of_orphans_le
+    (left.parentsBelow anchorSlot absentLeft) (slot := slot)
+    (fun root block held orphan => by
+      by_cases same : block = anchorBlock
+      · rw [same]; exact from_
+      · obtain ⟨_, known, -⟩ := left.parent_of_ne_anchor anchorSlot held same
+        rw [orphan] at known; cases known) heldLeft
+  exact ⟨visited, walk, Store.getAncestor_of_same_blocks right agree from_ ⟨y, heldRight⟩ walk⟩
+
+/-- Two stores of one anchor answer alike whether a shared block descends from another. -/
+private theorem ancestor_same
+    -- The first store is reachable from the anchor.
+    (left : Store.Reachable config anchorState anchorBlock a)
+    -- The second store is reachable from the anchor.
+    (right : Store.Reachable config anchorState anchorBlock b)
+    -- The anchor block is at or before the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The first store does not hold the parent of the anchor block.
+    (absentLeft : a.blocks[anchorBlock.parentRoot]? = none)
+    -- Both stores agree on every block root they both hold.
+    (agree : ∀ (root : Root) (x y : BeaconBlock preset fork), a.blocks[root]? = some x →
+      b.blocks[root]? = some y → x = y)
+    {node ancestor : ForkChoiceNode} {x y p q : BeaconBlock preset fork}
+    -- The first store holds `node.root`.
+    (heldLeft : a.blocks[node.root]? = some x)
+    -- The second store holds `node.root`.
+    (heldRight : b.blocks[node.root]? = some y)
+    -- The first store holds `ancestor.root`.
+    (aboveLeft : a.blocks[ancestor.root]? = some p)
+    -- The second store holds `ancestor.root`.
+    (aboveRight : b.blocks[ancestor.root]? = some q) :
+    -- Both stores give the same ancestry verdict.
+    a.isAncestor node ancestor = b.isAncestor node ancestor := by
+  obtain rfl := agree _ _ _ aboveLeft aboveRight
+  obtain ⟨visited, one, two⟩ := walk_same left right anchorSlot absentLeft agree
+    heldLeft heldRight (left.anchorSlot_le anchorSlot aboveLeft)
+  simp only [Store.isAncestor, Store.block_ok_iff.mpr aboveLeft,
+    Store.block_ok_iff.mpr aboveRight, bind, Except.bind, one, two]
+
+/-- Two stores agree on whether a validator equivocates and, if it does not, on its latest vote. -/
+def Store.SameVote (a b : Store preset fork) (validator : ValidatorIndex) : Prop :=
+  a.equivocatingIndices.contains validator = b.equivocatingIndices.contains validator ∧
+    (a.equivocatingIndices.contains validator = false →
+      a.latestMessages[validator]? = b.latestMessages[validator]?)
+
+/-- Two stores that count the same votes group them alike. -/
+private theorem group_same (before : fork < .glamsterdam) :
+    ∀ (votes : List (ValidatorIndex × Gwei)) (nodes : List ForkChoiceNode)
+        (sums : Std.TreeMap ForkChoiceNode Nat ForkChoiceNode.compare),
+      (∀ vote ∈ votes, Store.SameVote a b vote.1) →
+      a.groupVotes votes nodes sums = b.groupVotes votes nodes sums
+  | [], _, _, _ => rfl
+  | (index, balance) :: rest, nodes, sums, same => by
+    have next := fun nodes sums => group_same before rest nodes sums
+      (fun vote mem => same vote (List.mem_cons_of_mem _ mem))
+    obtain ⟨known, counted⟩ := same _ List.mem_cons_self
+    dsimp only at known counted
+    rw [Store.groupVotes, Store.groupVotes, ← known]
+    cases skipped : a.equivocatingIndices.contains index with
+    | true =>
+      cases a.latestMessages[index]? <;> cases b.latestMessages[index]? <;> simp [next]
+    | false =>
+      rw [← counted skipped]
+      cases a.latestMessages[index]? with
+      | none => simp [next]
+      | some message =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Store.getSupportedNode_of_lt before, next]
+
+/-- The groups of a tally name roots of counted votes. -/
+private theorem group_root (before : fork < .glamsterdam)
+    {state : BeaconState preset fork} {node : ForkChoiceNode} {weight : Nat}
+    (mem : (node, weight) ∈ (a.tallyVotes state).groups) :
+    ∃ vote ∈ unslashedActiveBalances state, ∃ message, a.latestMessages[vote.1]? = some message ∧
+      a.equivocatingIndices.contains vote.1 = false ∧ node = { root := message.root } := by
+  simp only [Store.tallyVotes, List.mem_map, Prod.mk.injEq] at mem
+  obtain ⟨other, inside, rfl, -⟩ := mem
+  rw [(Store.groupVotes_eq (store := a) (votes := unslashedActiveBalances state) (nodes := [])
+    (sums := ∅)).1] at inside
+  simp only [List.reverse_nil, List.nil_append] at inside
+  have memFilter := List.eraseDups_sublist.subset inside
+  rw [List.mem_filter] at memFilter
+  obtain ⟨vote, voteTake, supp⟩ := List.mem_filterMap.mp memFilter.1
+  have voteMem := (List.takeWhile_prefix _).sublist.subset voteTake
+  cases hmsg : a.latestMessages[vote.1]? with
+  | none => simp [hmsg] at supp
+  | some message =>
+    cases heq : a.equivocatingIndices.contains vote.1 with
+    | true =>
+      simp only [hmsg, heq, ↓reduceIte, Option.bind_some, Option.bind_none] at supp
+      cases supp
+    | false =>
+      simp only [hmsg, heq, Bool.false_eq_true, ↓reduceIte, Option.bind_some,
+        Store.getSupportedNode_of_lt before, Except.toOption, Option.some.injEq] at supp
+      exact ⟨vote, voteMem, message, hmsg, heq, supp.symm⟩
+
+/-- Two stores agreeing on ancestry of voted nodes and boost assign equal node weights. -/
+private theorem weight_same
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {tally : VoteTally} {node : ForkChoiceNode}
+    -- Both stores agree on ancestry for every voted node in the tally.
+    (votes : ∀ group ∈ tally.groups,
+      a.isAncestor group.1 node = b.isAncestor group.1 node)
+    -- Both stores boost the same block root.
+    (boost : a.proposerBoostRoot = b.proposerBoostRoot)
+    -- When boosted, both stores agree on ancestry of the boosted block.
+    (boosted : a.proposerBoostRoot ≠ Vector.replicate 32 0 →
+      a.isAncestor { root := a.proposerBoostRoot } node =
+        b.isAncestor { root := a.proposerBoostRoot } node)
+    -- Both stores compute the same proposer boost score.
+    (score : a.getProposerScore config = b.getProposerScore config) :
+    -- Both stores assign the same weight to `node`.
+    a.getWeight config (.ok tally) node = b.getWeight config (.ok tally) node := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  have scores : a.scoreFromTally tally node = b.scoreFromTally tally node := by
+    unfold Store.scoreFromTally
+    rw [Base.foldlM_congr_mem (g := fun total group => do
+      if ← b.isAncestor group.1 node then return total + group.2
+      return total)]
+    · rintro ⟨supported, weight⟩ mem total
+      simp only [votes _ mem]
+  by_cases none : a.proposerBoostRoot = Vector.replicate 32 0
+  · simp [Store.getWeight, bind, Except.bind, pure, Except.pure, later, scores, ← boost, none]
+  · simp [Store.getWeight, bind, Except.bind, pure, Except.pure, later, scores, ← boost, none,
+      boosted none, score]
+
+end
+
+
+section
+
+open EthLib EthLib.Base EthLib.Consensus EthLib.Consensus.Models.Network
+
+variable {preset : Preset} {config : Config} {fork : Fork} {a b : Store preset fork}
+  {checks : SignatureChecks} {sources : BlockSources preset fork}
+  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+  {assignment : Assignment preset} {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
+  {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
+    genesisTimeMs) J}
+
+/-- A child of a block at or after an epoch start sits after it and reads its checkpoint block. -/
+private theorem read_child {store : Store preset fork}
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at or before the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The store does not hold the parent of the anchor block.
+    (absent : store.blocks[anchorBlock.parentRoot]? = none) {epoch : Epoch} {start : Slot}
+    -- `start` is the first slot of `epoch`.
+    (startOk : computeStartSlotAtEpoch preset epoch = .ok start) {next final : Root}
+    {block parent : BeaconBlock preset fork}
+    -- The store holds the child block.
+    (held : store.blocks[next]? = some block)
+    -- The store holds its parent block.
+    (parentHeld : store.blocks[block.parentRoot]? = some parent)
+    -- The parent sits at or after `start`.
+    (above : start ≤ parent.slot)
+    -- The parent reads `final` as its checkpoint block for `epoch`.
+    (read : store.getCheckpointBlock block.parentRoot epoch = .ok final) :
+    -- The child sits strictly after `start` and reads the same checkpoint block.
+    start < block.slot ∧ store.getCheckpointBlock next epoch = .ok final := by
+  have lower := reachable.parentsBelow anchorSlot absent _ _ _ held parentHeld
+  exact ⟨UInt64.lt_of_le_of_lt above lower,
+    Store.getCheckpointBlock_of_isAncestor (node := { root := next }) parentHeld
+      (Store.isAncestor_pending_parent_of_slot_lt held parentHeld lower) startOk above read⟩
+
+/-- Two honest nodes whose votes of one validator bound each other in rank hold one vote. -/
+private theorem vote_same
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {anchor : Store preset fork}
+    -- The shared anchor store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest node starts from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor) {v u : ValidatorIndex}
+    -- The first node is honest.
+    (hv : v ∈ J)
+    -- The second node is honest.
+    (hu : u ∈ J) {n k : ℕ} {i : ValidatorIndex}
+    -- Any vote of `i` at `v` is dominated in rank by one at `u`.
+    (toU : ∀ message, ((e.world n).state v).latestMessages[i]? = some message →
+      ∃ m' : LatestMessage fork, ((e.world k).state u).latestMessages[i]? = some m' ∧
+        message.rank ≤ m'.rank)
+    -- Any vote of `i` at `u` is dominated in rank by one at `v`.
+    (toV : ∀ message, ((e.world k).state u).latestMessages[i]? = some message →
+      ∃ m' : LatestMessage fork, ((e.world n).state v).latestMessages[i]? = some m' ∧
+        message.rank ≤ m'.rank)
+    -- If `i` is not honest, it signed at most one attestation data per target epoch across views.
+    (single : i ∉ J → ∀ one ∈ (e.world n).view v, ∀ two ∈ (e.world k).view u,
+      ∀ first second : AttestationData,
+        (i, first) ∈ statements config checks anchorState anchorBlock one →
+        (i, second) ∈ statements config checks anchorState anchorBlock two →
+        first.target.epoch = second.target.epoch → first = second) :
+    -- Both stores hold the same latest message for validator `i`.
+    ((e.world n).state v).latestMessages[i]? = ((e.world k).state u).latestMessages[i]? := by
+  cases left : ((e.world n).state v).latestMessages[i]? with
+  | none =>
+    cases right : ((e.world k).state u).latestMessages[i]? with
+    | none => rfl
+    | some message =>
+      obtain ⟨_, held, -⟩ := toV message right
+      rw [left] at held
+      cases held
+  | some message =>
+    obtain ⟨second, right, le⟩ := toU message left
+    obtain ⟨first, held, ge⟩ := toV _ right
+    rw [left, Option.some.injEq] at held
+    subst held
+    have rank : message.rank = second.rank := UInt64.le_antisymm le ge
+    rw [right, Option.some.injEq]
+    by_cases honest : i ∈ J
+    · exact Execution.latest_eq_of_rank_eq slots anchored start hv hu honest left right rank
+    · obtain ⟨x, one, seenOne, sameOne, signedOne, -⟩ :=
+        e.exists_signed_origin_of_latestMessages anchored start hv left
+      obtain ⟨y, two, seenTwo, sameTwo, signedTwo, -⟩ :=
+        e.exists_signed_origin_of_latestMessages anchored start hu right
+      subst sameOne sameTwo
+      have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+      have epoch : x.data.target.epoch = y.data.target.epoch := by
+        simpa [LatestMessage.rank, LatestMessage.ofAttestation, later] using rank
+      have same := single honest one seenOne two seenTwo _ _ signedOne signedTwo epoch
+      simp only [LatestMessage.ofAttestation, same]
+
+end
+
+section
+
+open EthLib EthLib.Base EthLib.Consensus
+
+variable {preset : Preset} {config : Config} {fork : Fork} {a b : Store preset fork}
+  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+
+/-- The tree of a reader: the shared blocks on the finalized chain, from its epoch start on. -/
+private def Tree (fork : Fork) (a b : Store preset fork) (first : Slot) (root : Root) : Prop :=
+  ∃ block, a.blocks[root]? = some block ∧ b.blocks[root]? = some block ∧ first ≤ block.slot ∧
+    a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root ∧
+    b.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root
+
+/-- Two stores with one clock, checkpoints and reads at a root judge it alike as a leaf. -/
+private theorem viable_same {root : Root}
+    -- Both stores read the same voting source epoch for `root`.
+    (source : (a.getVotingSource config root).map (·.epoch) =
+      (b.getVotingSource config root).map (·.epoch))
+    -- Both stores read the same current store epoch.
+    (clock : a.getCurrentStoreEpoch config = b.getCurrentStoreEpoch config)
+    -- Both stores hold the same justified checkpoint.
+    (justified : a.justifiedCheckpoint = b.justifiedCheckpoint)
+    -- Both stores hold the same finalized checkpoint.
+    (finalized : a.finalizedCheckpoint = b.finalizedCheckpoint)
+    -- Both stores read the same finalized checkpoint block from `root`.
+    (read : a.getCheckpointBlock root a.finalizedCheckpoint.epoch =
+      b.getCheckpointBlock root a.finalizedCheckpoint.epoch) :
+    -- Both stores give the same leaf viability result for `root`.
+    a.isViableLeaf config { root := root } =
+      b.isViableLeaf config { root := root } := by
+  simp only [Store.isViableLeaf, ← clock, ← justified, ← finalized, read]
+  cases a.getCurrentStoreEpoch config with
+  | error fault => rfl
+  | ok now =>
+    simp only [bind, Except.bind]
+    cases one : a.getVotingSource config root with
+    | error fault =>
+      cases two : b.getVotingSource config root with
+      | error other =>
+        simp only [one, two, Except.map, Except.error.injEq] at source
+        simp only [source]
+      | ok other => simp [one, two, Except.map] at source
+    | ok first =>
+      cases two : b.getVotingSource config root with
+      | error other => simp [one, two, Except.map] at source
+      | ok other =>
+        simp only [one, two, Except.map, Except.ok.injEq] at source
+        simp only [source]
+
+/-- Two reachable stores sharing blocks above finality, checkpoints and votes choose one head. -/
+theorem Store.getHead_eq_of_shared_finalized
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam)
+    -- The first store is reachable from the anchor.
+    (left : Store.Reachable config anchorState anchorBlock a)
+    -- The second store is reachable from the anchor.
+    (right : Store.Reachable config anchorState anchorBlock b)
+    -- The anchor block is at or before the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The first store does not hold the parent of the anchor block.
+    (absentA : a.blocks[anchorBlock.parentRoot]? = none)
+    -- The second store does not hold the parent of the anchor block.
+    (absentB : b.blocks[anchorBlock.parentRoot]? = none)
+    -- Both stores agree on every block root they both hold.
+    (agree : ∀ (root : Root) (x y : BeaconBlock preset fork), a.blocks[root]? = some x →
+      b.blocks[root]? = some y → x = y)
+    -- Both stores agree on every block state they both hold.
+    (states : ∀ (root : Root) (x y : BeaconState preset fork),
+      a.blockStates[root]? = some x → b.blockStates[root]? = some y → x = y)
+    -- Every block in the first store above the finalized checkpoint is held by the second.
+    (toB : ∀ {root : Root} {block : BeaconBlock preset fork}, a.blocks[root]? = some block →
+      a.getCheckpointBlock root b.finalizedCheckpoint.epoch =
+        .ok b.finalizedCheckpoint.root → b.blocks[root]? = some block ∧
+      b.getCheckpointBlock root b.finalizedCheckpoint.epoch = .ok b.finalizedCheckpoint.root)
+    -- Every block in the second store above the finalized checkpoint is held by the first.
+    (toA : ∀ {root : Root} {block : BeaconBlock preset fork}, b.blocks[root]? = some block →
+      b.getCheckpointBlock root a.finalizedCheckpoint.epoch =
+        .ok a.finalizedCheckpoint.root → a.blocks[root]? = some block ∧
+      a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root)
+    -- Both stores read the same current slot.
+    (clock : a.getCurrentSlot config = b.getCurrentSlot config)
+    -- Both stores hold the same justified checkpoint.
+    (justified : a.justifiedCheckpoint = b.justifiedCheckpoint)
+    -- Both stores hold the same finalized checkpoint.
+    (finalized : a.finalizedCheckpoint = b.finalizedCheckpoint)
+    -- Both stores boost the same block root.
+    (boost : a.proposerBoostRoot = b.proposerBoostRoot)
+    -- An assumption: the justified block lies on the finalized chain.
+    (chain : a.getCheckpointBlock a.justifiedCheckpoint.root a.finalizedCheckpoint.epoch =
+      .ok a.finalizedCheckpoint.root)
+    -- An assumption: the justified block starts no earlier than the finalized epoch.
+    (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
+      computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first → first ≤ block.slot)
+    -- Both stores count the same vote for every voter of the justified checkpoint state.
+    (same : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, Store.SameVote a b voter.1)
+    -- An assumption, not yet derived from reachability.
+    --
+    -- Every latest message in the first store names a held block.
+    (heldA : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
+      ∃ block, a.blocks[message.root]? = some block)
+    -- An assumption, not yet derived from reachability.
+    --
+    -- Every latest message in the second store names a held block.
+    (heldB : ∀ (i : ValidatorIndex) message, b.latestMessages[i]? = some message →
+      ∃ block, b.blocks[message.root]? = some block)
+    -- Both stores agree on the justified checkpoint state when both hold it.
+    (bases : ∀ x y, a.checkpointState a.justifiedCheckpoint = .ok x →
+      b.checkpointState a.justifiedCheckpoint = .ok y → x = y)
+    {headA headB : ForkChoiceNode}
+    -- The first store chooses `headA`.
+    (chosenA : a.getHead config = .ok headA)
+    -- The second store chooses `headB`.
+    (chosenB : b.getHead config = .ok headB) :
+    -- Both stores choose the same head.
+    headA = headB := by
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  have epochs : a.getCurrentStoreEpoch config = b.getCurrentStoreEpoch config := by
+    simp only [Store.getCurrentStoreEpoch, clock]
+  obtain ⟨first, base, startOk, walk, -⟩ :=
+    Store.getCheckpointBlock_walk_root chain
+  have shared : Shared config fork (Tree fork a b first) a b := by
+    have upA : ∀ root, Tree fork a b first root →
+        ∀ (next : Root) (block : BeaconBlock preset fork),
+          block.parentRoot = root → a.blocks[next]? = some block →
+        b.blocks[next]? = some block ∧ Tree fork a b first next := by
+      rintro root ⟨parent, heldLeft, -, above, readLeft, -⟩ next block rfl held
+      obtain ⟨past, read⟩ := read_child left anchorSlot absentA startOk held heldLeft above readLeft
+      have moved := toB held (finalized ▸ read)
+      exact ⟨moved.1, block, held, moved.1, UInt64.le_of_lt past, read, by
+        rw [finalized]; exact moved.2⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rintro root ⟨block, one, two, -⟩
+      exact ⟨block, one, two⟩
+    · intro root inside next block parent
+      refine ⟨fun held => (upA root inside next block parent held).1, fun held => ?_⟩
+      obtain ⟨_, -, heldRight, above, -, readRight⟩ := inside
+      subst parent
+      obtain ⟨-, read⟩ :=
+        read_child right anchorSlot absentB startOk held heldRight above readRight
+      exact (toA held read).1
+    · exact fun root inside next block parent held => (upA root inside next block parent held).2
+    · rintro root ⟨block, one, two, -, readLeft, readRight⟩
+      obtain ⟨x, stateLeft, -⟩ := left.blockStatesFromParents one
+      obtain ⟨y, stateRight, -⟩ := right.blockStatesFromParents two
+      obtain rfl := states root x y stateLeft stateRight
+      exact viable_same (source_epoch left right one two stateLeft stateRight epochs) epochs
+        justified finalized (readLeft.trans readRight.symm)
+  obtain ⟨justifiedBlock, justifiedHeld, -⟩ := Store.getAncestor_ok_cases walk
+  have inside : Tree fork a b first a.justifiedCheckpoint.root := by
+    have moved := toB justifiedHeld (finalized ▸ chain)
+    exact ⟨justifiedBlock, justifiedHeld, moved.1, room _ _ justifiedHeld startOk, chain, by
+      rw [finalized]; exact moved.2⟩
+  have trees := filter_eq shared before _ inside
+  have copyA := chosenA
+  have copyB := chosenB
+  simp only [Store.getHead, Store.getFilteredNodeTree, later, false_and, ↓reduceIte,
+    bind_ok_iff] at copyA copyB
+  obtain ⟨nodes, treeA, walkA⟩ := copyA
+  obtain ⟨nodes', treeB, walkB⟩ := copyB
+  rw [← justified] at treeB walkB
+  obtain rfl := Except.ok.inj (treeA.symm.trans (trees.trans treeB))
+  by_cases lone : ∀ x ∈ nodes, x = { root := a.justifiedCheckpoint.root }
+  · have endA : headA = { root := a.justifiedCheckpoint.root } :=
+      (Store.getHeadFrom_mem walkA).elim id (lone _)
+    have endB : headB = { root := a.justifiedCheckpoint.root } :=
+      (Store.getHeadFrom_mem walkB).elim id (lone _)
+    rw [endA, endB]
+  push Not at lone
+  obtain ⟨other, member, differs⟩ := lone
+  obtain ⟨baseA, baseAOk⟩ := Store.checkpointState_justified_of_getHead treeA chosenA member
+    differs (fun gloas => absurd gloas later)
+  obtain ⟨baseB, baseBOk⟩ := Store.checkpointState_justified_of_getHead
+    (store := b) (by rw [Store.getFilteredNodeTree, ← justified]; exact treeB) chosenB member
+    (by rw [← justified]; exact differs) (fun gloas => absurd gloas later)
+  rw [← justified] at baseBOk
+  obtain rfl := bases _ _ baseAOk baseBOk
+  have tallyA : a.justifiedTally = .ok (a.tallyVotes baseA) := by
+    simp only [Store.justifiedTally, baseAOk, bind, Except.bind, pure, Except.pure]
+  have tallyB : b.justifiedTally = .ok (a.tallyVotes baseA) := by
+    simp only [Store.justifiedTally, ← justified, baseBOk, bind, Except.bind, pure, Except.pure,
+      Store.tallyVotes, group_same before _ [] ∅ (same baseA baseAOk)]
+  refine Except.ok.inj (chosenA.symm.trans (Eq.trans ?_ chosenB))
+  refine head_eq shared before justified inside (tallyA.trans tallyB.symm) ?_
+  rintro root ⟨block, one, two, -⟩
+  rw [tallyA]
+  refine weight_same before ?_ boost ?_ ?_
+  · rintro ⟨node, weight⟩ mem
+    obtain ⟨vote, member, message, held, counted, rfl⟩ := group_root before mem
+    obtain ⟨x, voted⟩ := heldA _ _ held
+    obtain ⟨y, votedB⟩ := heldB _ _ (((same baseA baseAOk vote member).2 counted).symm.trans held)
+    exact ancestor_same left right anchorSlot absentA agree voted votedB one two
+  · intro boosted
+    obtain ⟨x, -, heldBoost, -⟩ := left.proposerBoostRoot_held.resolve_left boosted
+    obtain ⟨y, -, heldBoostB, -⟩ := right.proposerBoostRoot_held.resolve_left (boost ▸ boosted)
+    exact ancestor_same left right anchorSlot absentA agree heldBoost
+      (boost ▸ heldBoostB) one two
+  · simp only [Store.getProposerScore, ← justified, baseAOk, baseBOk]
+
+end
+
+section
+
+open EthLib EthLib.Base EthLib.Consensus EthLib.Consensus.Models.Network
+
+variable {preset : Preset} {config : Config} {fork : Fork}
+  {checks : SignatureChecks} {sources : BlockSources preset fork}
+  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+  {assignment : Assignment preset} {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
+  {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
+    genesisTimeMs) J}
+
+/-- A block that a quiet node holds above the finalized checkpoint is at the other node. -/
+private theorem delivered {GST Δ last : ℕ}
+    -- After GST the network delivers every message within Δ.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- Delayed valid blocks are admitted up to `last`.
+    (admitted : BlocksAdmitted e GST Δ last) {anchor : Store preset fork}
+    -- The anchor store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest node starts from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor state satisfies the transition invariant.
+    (sound : Invariant anchorState)
+    -- The anchor block is at or before the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor block state root is nonzero.
+    (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- Historical roots span at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    {v u : ValidatorIndex}
+    -- The sender is honest.
+    (hv : v ∈ J)
+    -- The receiver is honest.
+    (hu : u ∈ J) {m n k : ℕ}
+    -- The sender added no blocks between `m` and `n`.
+    (quiet : ((e.world n).state v).blocks = ((e.world m).state v).blocks)
+    -- Event `k` is at least one delay after event `m` and GST.
+    (late : max (e.world m).time GST + Δ ≤ (e.world k).time)
+    -- Event `k` falls at or before `last`.
+    (bounded : (e.world k).time ≤ last)
+    -- The receiver is up to date at event `k`.
+    (ready : UpToDate config checks sources (e.world k).time ((e.world k).view u)
+        ((e.world k).state u))
+    -- No honest collision occurs up to `last`.
+    (none : ¬ HonestCollision (e := e) last) {root : Root} {block : BeaconBlock preset fork}
+    -- The sender holds `block` at `root`.
+    (found : ((e.world n).state v).blocks[root]? = some block)
+    -- The block sits above the receiver's finalized checkpoint.
+    (read : ((e.world n).state v).getCheckpointBlock root
+      ((e.world k).state u).finalizedCheckpoint.epoch =
+        .ok ((e.world k).state u).finalizedCheckpoint.root) :
+    -- The receiver holds `block` at `root` and reads the same finalized checkpoint from it.
+    ((e.world k).state u).blocks[root]? = some block ∧
+      ((e.world k).state u).getCheckpointBlock root
+        ((e.world k).state u).finalizedCheckpoint.epoch =
+          .ok ((e.world k).state u).finalizedCheckpoint.root := by
+  have reached := e.reachable_of_start (start u hu ▸ Store.Reachable.anchor anchored) k
+  have known := reached.finalized_known sound anchorSlot positive window nonzero
+  have moved := Store.getCheckpointBlock_of_blocks (fun held => quiet ▸ held) read
+  have arrived := (e.blocks_of_partiallySynchronous sync admitted anchored hv hu (start v hv)
+    (start u hu) late bounded ready known (quiet ▸ found) moved).resolve_right none
+  exact ⟨arrived.1, arrived.2 _ _ (UInt64.le_refl _) moved⟩
+
+/-- Two quiet up-to-date honest nodes that agree on checkpoints choose one head, or collide. -/
+theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
+    -- The fork is before Gloas.
+    (before : fork < .glamsterdam) {GST Δ last : ℕ}
+    -- After GST the network delivers every message within Δ.
+    (sync : e.PartiallySynchronous GST Δ)
+    -- Delayed valid blocks are admitted up to `last`.
+    (admitted : BlocksAdmitted e GST Δ last) {anchor : Store preset fork}
+    -- The shared anchor store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Every honest node starts from the anchor store.
+    (start : ∀ w ∈ J, e.start w = anchor)
+    -- The anchor state satisfies the transition invariant.
+    (sound : Invariant anchorState)
+    -- The anchor block is at or before the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor block state root is nonzero.
+    (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- Historical roots span at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    {v u : ValidatorIndex}
+    -- The first node is honest.
+    (hv : v ∈ J)
+    -- The second node is honest.
+    (hu : u ∈ J) {m n k : ℕ}
+    {wm wn wk : World ValidatorIndex (Message preset fork) (Store preset fork)}
+    -- World at event `m`.
+    (atM : e.world m = wm)
+    -- World at event `n`.
+    (atN : e.world n = wn)
+    -- World at event `k`.
+    (atK : e.world k = wk)
+    -- Events `n` and `k` come at least one delay after event `m` and after GST.
+    (late : max wm.time GST + Δ ≤ min wn.time wk.time)
+    -- Both events `n` and `k` fall at or before `last`.
+    (bound : max wn.time wk.time ≤ last)
+    {a b : Store preset fork}
+    -- Store of the first node at event `n`.
+    (atV : wn.state v = a)
+    -- Store of the second node at event `k`.
+    (atU : wk.state u = b)
+    -- The first node is up to date at event `n`.
+    (readyV : UpToDate config checks sources wn.time (wn.view v) a)
+    -- The second node is up to date at event `k`.
+    (readyU : UpToDate config checks sources wk.time (wk.view u) b)
+    -- The first node added no block since event `m`.
+    (quietV : a.blocks = (wm.state v).blocks)
+    -- The second node added no block since event `m`.
+    (quietU : b.blocks = (wm.state u).blocks)
+    -- The first node does not hold the parent of the anchor block.
+    (absentV : a.blocks[anchorBlock.parentRoot]? = none)
+    -- The second node does not hold the parent of the anchor block.
+    (absentU : b.blocks[anchorBlock.parentRoot]? = none)
+    -- Both stores read the same current slot.
+    (clock : a.getCurrentSlot config = b.getCurrentSlot config)
+    -- Both stores hold the same justified checkpoint.
+    (justified : a.justifiedCheckpoint = b.justifiedCheckpoint)
+    -- Both stores hold the same finalized checkpoint.
+    (finalized : a.finalizedCheckpoint = b.finalizedCheckpoint)
+    -- Both stores boost the same block root.
+    (boost : a.proposerBoostRoot = b.proposerBoostRoot)
+    -- An assumption: the justified block lies on the finalized chain.
+    (chain : a.getCheckpointBlock a.justifiedCheckpoint.root
+      a.finalizedCheckpoint.epoch =
+        .ok a.finalizedCheckpoint.root)
+    -- An assumption: the justified block starts no earlier than the finalized epoch.
+    (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
+      computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
+      first ≤ block.slot)
+    -- Both stores agree on which voters of the justified checkpoint state equivocate.
+    (slashed : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 =
+        b.equivocatingIndices.contains voter.1)
+    -- Each other voter has one vote in both stores, or each took it from one seen by `m`.
+    --
+    -- The other store accepts that vote.
+    (votes : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 = false →
+      a.latestMessages[voter.1]? = b.latestMessages[voter.1]? ∨
+      ∀ x y w, (x = a ∧ y = b ∧ w = v ∨ x = b ∧ y = a ∧ w = u) →
+        ∀ message, x.latestMessages[voter.1]? = some message →
+          ∃ attestation indexed after, .attestation attestation ∈ wm.view w ∧
+            message = LatestMessage.ofAttestation attestation ∧
+            y.onAttestation config checks attestation false = .ok after ∧
+            ReadsAttestation config checks y attestation indexed ∧
+            voter.1 ∈ indexed.attestingIndices.data.toList)
+    -- An assumption on each dishonest voter that the first store does not count as an equivocator.
+    --
+    -- It signs no two votes for one target epoch, across the two views.
+    (single : ∀ i ∉ J, a.equivocatingIndices.contains i = false →
+      ∀ one ∈ wn.view v, ∀ two ∈ wk.view u, ∀ first second : AttestationData,
+        (i, first) ∈ statements config checks anchorState anchorBlock one →
+        (i, second) ∈ statements config checks anchorState anchorBlock two →
+        first.target.epoch = second.target.epoch → first = second)
+    {headV headU : ForkChoiceNode}
+    -- The first node chooses `headV`.
+    (chosenV : a.getHead config = .ok headV)
+    -- The second node chooses `headU`.
+    (chosenU : b.getHead config = .ok headU) :
+    -- Both nodes choose the same head, or two honest stores collide on a block root.
+    headV = headU ∨ HonestCollision (e := e) last := by
+  subst atM atN atK atV atU
+  obtain ⟨lateV, lateU⟩ := le_min_iff.mp late
+  obtain ⟨boundV, boundU⟩ := max_le_iff.mp bound
+  replace votes := fun base baseOk voter member known =>
+    (votes base baseOk voter member known).imp_right fun both =>
+      And.intro (both _ _ _ (.inl ⟨rfl, rfl, rfl⟩)) (both _ _ _ (.inr ⟨rfl, rfl, rfl⟩))
+  by_cases none : HonestCollision (e := e) last
+  · exact .inr none
+  refine .inl ?_
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  have agree := (e.blocksAgree_or_collision last).resolve_right none v hv u hu n k boundV boundU
+  have reachV := e.reachable_of_start (start v hv ▸ Store.Reachable.anchor anchored) n
+  have reachU := e.reachable_of_start (start u hu ▸ Store.Reachable.anchor anchored) k
+  -- The vote messages of the two views reach each other.
+  have crossU : ∀ {x}, x ∈ (e.world m).view v → x ∈ (e.world k).view u := fun seen =>
+    sync.2.2 m k (by
+      by_contra! back
+      have : (e.world k).time ≤ (e.world m).time := e.monotone_time (Nat.le_of_lt back)
+      have := sync.1
+      have := le_max_left (e.world m).time GST
+      omega) v hv u hu _ seen lateU
+  have crossV : ∀ {x}, x ∈ (e.world m).view u → x ∈ (e.world n).view v := fun seen =>
+    sync.2.2 m n (by
+      by_contra! back
+      have : (e.world n).time ≤ (e.world m).time := e.monotone_time (Nat.le_of_lt back)
+      have := sync.1
+      have := le_max_left (e.world m).time GST
+      omega) u hu v hv _ seen lateV
+  have same : ∀ base, ((e.world n).state v).checkpointState
+      ((e.world n).state v).justifiedCheckpoint = .ok base → ∀ voter ∈ unslashedActiveBalances base,
+        Store.SameVote ((e.world n).state v) ((e.world k).state u) voter.1 := by
+    intro base baseOk voter member
+    refine ⟨slashed base baseOk voter member, fun counted => ?_⟩
+    rcases votes base baseOk voter member counted with old | ⟨toU, toV⟩
+    · exact old
+    have countedU := (slashed base baseOk voter member).symm.trans counted
+    refine vote_same slots before anchored start hv hu ?_ ?_
+      (fun outside => single voter.1 outside counted)
+    · intro message held
+      obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toU message held
+      exact readyU.recorded (crossU seen) taken reads voter (by simpa using countedU)
+    · intro message held
+      obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toV message held
+      exact readyV.recorded (crossV seen) taken reads voter (by simpa using counted)
+  have held : ∀ {w : ValidatorIndex} {j : ℕ}, w ∈ J → ∀ (i : ValidatorIndex) message,
+      ((e.world j).state w).latestMessages[i]? = some message →
+        ∃ block, ((e.world j).state w).blocks[message.root]? = some block := by
+    intro w j hw i message found
+    obtain ⟨_, _, _, rfl, -, origin⟩ :=
+      e.exists_signed_origin_of_latestMessages anchored start hw found
+    obtain ⟨block, read, -⟩ := origin.voted
+    exact ⟨block, read⟩
+  have stored : ∀ {s : Store preset fork} {target : Checkpoint} {x : BeaconState preset fork},
+      s.checkpointState target = .ok x →
+        s.storeTargetCheckpointState config checks target = .ok s := by
+    intro s target x read
+    have entry := Store.checkpointState_ok_iff.mp read
+    simp [Store.storeTargetCheckpointState, Std.TreeMap.contains_eq_isSome_getElem?, entry, pure,
+      Except.pure]
+  refine Store.getHead_eq_of_shared_finalized before reachV reachU anchorSlot absentV absentU
+    agree ?_
+    (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
+      positive window hv hu quietV lateU boundU readyU none found read)
+    (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
+      positive window hu hv quietU lateV boundV readyV none found read) clock justified
+    finalized boost chain room same (held hv) (held hu) ?_ chosenV chosenU
+  · intro root x y first second
+    exact e.blockStates_eq anchored (start v hv) (start u hu) agree first second
+  · intro x y first second
+    exact (e.targetStates_eq_or_collision anchored start hv hu boundV boundU (stored first) first
+      (stored second) second).resolve_right none
+
+end
+
+end EthLib.Consensus

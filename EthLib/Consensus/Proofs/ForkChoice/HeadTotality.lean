@@ -277,17 +277,14 @@ theorem computePulledUpTip_boost {root : Root} {after : Store preset fork}
   split at pulled <;> simp only [pure, Except.pure, Except.ok.injEq] at pulled <;> subst pulled <;>
     simp [updateCheckpoints_boost, updateUnrealizedCheckpoints_boost]
 
-/-- The boosted root of a reachable store is zero, or a held block whose parent is held.
-
-The anchor store has none, a new slot drops it, and a block can only boost itself.
-
-A new block's parent is held, since the store holds its state.
-
-The other handlers keep the boost and the blocks. -/
-private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
+/-- The boosted root of a reachable store is zero, or a held block whose parent is held. -/
+theorem Reachable.proposerBoostRoot_held {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork}
+    -- The store is reachable from the anchor.
     (reachable : Reachable config anchorState anchorBlock store) :
+    -- The boosted root is zero.
     store.proposerBoostRoot = Vector.replicate 32 0 ∨
+      -- Or the store holds its block and the parent of that block.
       ∃ block parent, store.blocks[store.proposerBoostRoot]? = some block ∧
         store.blocks[block.parentRoot]? = some parent := by
   -- Same boost and same blocks keep the property.
@@ -301,6 +298,7 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     intro s s' boost blocks holds
     rw [boost, blocks]; exact holds
   induction reachable with
+  -- The anchor store boosts no block.
   | anchor made =>
     left
     obtain ⟨anchorRoot, timeMs, stateRoot, blockRoot, time⟩ := reads_of_getForkchoiceStore made
@@ -308,6 +306,7 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
       pure, Except.pure] at made
     subst made
     rfl
+  -- A new slot keeps the boost or drops it.
   | tick _ ticked ih =>
     obtain ⟨tickSlot, caught, -, caughtUp, last⟩ := onTick_ok ticked
     have caughtHolds := tickToSlot_preserves (P := fun s : Store preset fork =>
@@ -320,6 +319,7 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     rcases onTickPerSlot_boost last with same | zero
     · exact keep same (onTickPerSlot_frame last).2.2.2.1 caughtHolds
     · exact .inl zero
+  -- A block can only boost itself, and its parent is held since the store holds its state.
   | @block s a c src sg prior added ih =>
     rcases onBlock_cases added with rfl | ⟨blockRoot, -, known, -, ⟨run⟩⟩
     · exact ih
@@ -353,6 +353,7 @@ private theorem Reachable.boostHeld {anchorState : BeaconState preset fork}
     · right
       obtain ⟨p', parentHeld'⟩ := kept parentFound
       exact ⟨sg.message, p', by simp [inserted], parentHeld'⟩
+  -- The other handlers keep the boost and the blocks.
   | attestation _ attested ih =>
     exact keep (onAttestation_boost attested) (onAttestation_frame attested).2.1 ih
   | attesterSlashing _ slashed ih =>
@@ -403,7 +404,8 @@ theorem getWeight_exists
   · exact ⟨votes, by simp [getWeight, notGloas, zero, scoreOk, bind, Except.bind, pure,
       Except.pure]⟩
   -- The boosted root is zero or a held block, so its walk succeeds too.
-  obtain ⟨boostBlock, -, boostFound, -⟩ := forward.reachable.boostHeld.resolve_left zero
+  obtain ⟨boostBlock, -, boostFound, -⟩ :=
+    forward.reachable.proposerBoostRoot_held.resolve_left zero
   obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le
     (forward.reachable.parentsBelow anchorSlot unknown) found
     (fun _ _ f orphan => forward.reachable.orphans_le anchorSlot f orphan found)
@@ -978,7 +980,7 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
   have boosted : store.proposerBoostRoot = Vector.replicate 32 0 ∨ ∃ boostBlock,
       store.block store.proposerBoostRoot = .ok boostBlock ∧
         ∃ parent, store.block boostBlock.parentRoot = .ok parent := by
-    rcases reachable.boostHeld with zero | ⟨boostBlock, parent, held, parentHeld⟩
+    rcases reachable.proposerBoostRoot_held with zero | ⟨boostBlock, parent, held, parentHeld⟩
     · exact .inl zero
     · exact .inr ⟨boostBlock, block_ok_iff.mpr held, parent, block_ok_iff.mpr parentHeld⟩
   unfold shouldExtendPayload
@@ -1223,7 +1225,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
     (registered : ActiveEquivocatorsRegistered store state) :
     -- Whether the boost applies is computed without error.
     ∃ apply, store.shouldApplyProposerBoost config gloas = .ok apply := by
-  rcases forward.reachable.boostHeld with zero | ⟨block, parent, found, parentFound⟩
+  rcases forward.reachable.proposerBoostRoot_held with zero | ⟨block, parent, found, parentFound⟩
   · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
   · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
@@ -1323,7 +1325,7 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
   split
   · exact ⟨_, rfl⟩
   -- The boost applies only to a boosted block, which the store holds.
-  rcases forward.reachable.boostHeld with zero | ⟨boostBlock, -, boostFound, -⟩
+  rcases forward.reachable.proposerBoostRoot_held with zero | ⟨boostBlock, -, boostFound, -⟩
   · rw [shouldApplyProposerBoost_of_zero gloas zero, Except.ok.injEq] at applyOk
     subst applyOk
     simp_all
