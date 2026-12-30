@@ -19,8 +19,6 @@ After GAS, the call under the state gas meter asks for more gas, by exactly its 
 
 A CALL with value to an absent account pays the new account before the cap, reservoir first.
 
-After its child halts exceptionally, a repaid caller loses only execution gas.
-
 Sources: the cap of [EIP-150][eip150] and the reservoir of [EIP-8037][eip8037].
 
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -917,11 +915,13 @@ theorem AsksMore.eq {low : Evm fork Nat} {high : Evm fork StateGasMeter} (h : As
 
 /-! ## CALL with value to an absent account
 
-[EIP-8038][price] prices the transfer to a dead account under [EIP-161][dead].
+[EIP-8038][price] prices the value at an account write plus the stipend.
+
+To a dead account under [EIP-161][dead], the value also costs state gas.
 
 [EIP-7928][read] requires the first gas check before the target read.
 
-[EIP-8037][new] charges the account before the cap of the [Yellow Paper][yp], Appendix H.2.
+[EIP-8037][new] charges the account before the cap of CALL in the [Yellow Paper][yp], Appendix H.2.
 
 A [halt][halt] restores the child's reservoir before the caller refills that charge.
 
@@ -996,7 +996,7 @@ theorem callStep_value_of_absent
       -- A shortage here fails before the account read.
       if evm.gas.gasLeft < price then callStep .call evm = .error .outOfGas
       else
-        -- A later halt keeps the read and the warm address.
+        -- A failed state charge halts the frame but keeps the read and the warm address.
         let read := { evm with
           stack, state := evm.state.recordAccountRead to
           substate := { evm.substate with
@@ -1029,7 +1029,7 @@ theorem callStep_value_of_absent
             newAccountExecutionGas := 0, newAccountStateGas := NEW_ACCOUNT_STATE_GAS
             requestedGas := g.toNat, grantedGas := grant, stipend := CALL_STIPEND
             returnedReservoir := none }) ∧
-          -- After a child halts exceptionally, a repaid caller loses only execution gas.
+          -- With no spill or no reservoir, the caller of a halted child loses only execution gas.
           (evm.gas.Repaid → ∀ child e,
             processMessage fork msg caller.state caller.substate.child = .ok child →
             child.val.error = some e → e ≠ .revert →
