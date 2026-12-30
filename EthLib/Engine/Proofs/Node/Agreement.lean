@@ -2,19 +2,25 @@ module
 
 public import EthLib.Engine.Proofs.Node.Ancestry
 public import EthLib.Execution.Proofs.Blocks.Roots
+import all EthLib.Engine.Proofs.Node.Ancestry
+import all EthLib.Engine.Proofs.Node.Grounded
 import all EthLib.Engine.Proofs.Node.Proposal
 import EthLib.Execution.Proofs.Blocks.Header
 
 /-!
-# Proofs: two execution nodes from one start never disagree on a block
+# Proofs: two execution nodes from one starting block never disagree on a block
 
-Two nodes reached from one anchor agree on every valid block that both judge.
+Every block valid in one node and judged in the other is the same block in both.
 
-A payload that one node answers valid is never answered invalid by the other.
+No request to any version of [`engine_newPayload`][v1] is valid at one node, invalid at another.
 
-A forkchoice update to a known valid block yields the same post-state in the other node.
+An update of the second node to a block it knows, valid in the first, gives the first's state.
 
-Otherwise the two nodes hold two blocks under one hash that collide under Keccak-256.
+Otherwise both nodes know one hash as two blocks whose encodings collide under Keccak-256.
+
+It assumes that neither node knows a block under the parent hash of the starting block.
+
+[v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_newpayloadv1
 -/
 
 @[expose] public section
@@ -26,7 +32,6 @@ open EthLib.Execution.Blocks
 open EthLib.Execution.Transactions (Transaction encodeTransaction)
 open EthLib.Cryptography.Hash (IsCollision)
 open EthLib.Cryptography.Hash.Keccak (keccak256)
-open EthLib.Cryptography.Kzg (TrustedSetup)
 open EthLib.Serialization.Rlp (Codec)
 
 private abbrev AnyBlock := (fork : Fork) × Block fork Transaction
@@ -39,11 +44,6 @@ private theorem Keeps.trans {a b c : Node} (h : Keeps a b) (k : Keeps b c) : Kee
   ⟨fun hb ha => k.lookup (h.lookup hb ha) ha, fun hn => h.lookup_eq_none (k.lookup_eq_none hn),
     k.config.trans h.config⟩
 
-private theorem keeps_of_blocks (hb : later.blocks = node.blocks)
-    (hc : later.config = node.config) :
-    Keeps node later :=
-  ⟨fun h _ => by rw [hb]; exact h, fun h => by rw [hb] at h; exact h, hc⟩
-
 /-- The hash is new, or that of a block whose validity is still open. -/
 private def Fresh (node : Node) (hash : Hash32) : Prop :=
   ∀ c, node.blocks[hash]? = some c → c.validity.isAccepted = true
@@ -51,21 +51,6 @@ private def Fresh (node : Node) (hash : Hash32) : Prop :=
 private theorem recorded (node : Node) (hash : Hash32) (b : KnownBlock) :
     (node.recordBlock hash b).blocks[hash]? = some b := by
   simp only [Node.recordBlock, Std.TreeMap.getElem?_insert_self]
-
-private theorem keeps_recordBlock {b : KnownBlock} (fresh : Fresh node hash) :
-    Keeps node (node.recordBlock hash b) := by
-  refine ⟨fun {x c} hc ha => ?_, fun {x} hn => ?_, rfl⟩
-  · have hne : x ≠ hash := by
-      rintro rfl
-      rw [fresh c hc] at ha
-      cases ha
-    rw [recordBlock_lookup_of_ne _ _ hne]
-    exact hc
-  · by_cases hne : x = hash
-    · subst hne
-      rw [recorded] at hn
-      cases hn
-    · rwa [recordBlock_lookup_of_ne _ _ hne] at hn
 
 /-! ## Why a block is known as invalid -/
 
@@ -196,14 +181,9 @@ private structure Sound (root : Hash32) (start node : Node) : Prop where
 private theorem Sound.of_blocks (h : Sound root start node) (hb : later.blocks = node.blocks)
     (hc : later.config = node.config) (ht : later.transition = node.transition) :
     Sound root start later := by
-  have k := keeps_of_blocks hb hc
-  refine ⟨Keeps.trans h.base k, ⟨fun x b post hx hv => ?_⟩, fun x b v p hx hv => ?_,
+  have k := keeps_of_blocks_eq hb hc
+  refine ⟨Keeps.trans h.base k, h.parents.of_blocks_eq hb, fun x b v p hx hv => ?_,
     fun x b hx hv => ?_, fun x b post hx hv => ?_⟩
-  · rw [hb] at hx
-    have hs : ∀ y, later.validPostState y = node.validPostState y := fun y => by
-      simp only [validPostState, hb]
-    simp only [hs]
-    exact h.parents.parent x b post hx hv
   · rw [hb] at hx ⊢
     rw [hc]
     exact h.accepted x b v p hx hv
@@ -232,18 +212,9 @@ private theorem Sound.recordBlock {b : KnownBlock}
     -- The updated node satisfies the soundness invariant.
     Sound root start (node.recordBlock hash b) := by
   have k : Keeps node (node.recordBlock hash b) := keeps_recordBlock fresh
-  refine ⟨Keeps.trans h.base k, ⟨fun x c post hx hv => ?_⟩, fun x c v p hx hv => ?_,
-    fun x c hx hv => ?_, fun x c post hx hv => ?_⟩
-  · by_cases hne : x = hash
-    · subst hne
-      rw [recorded] at hx
-      cases hx
-      obtain ⟨-, -, -, s, hs⟩ := valid post hv
-      exact .inl ⟨s, k.validPostState hs⟩
-    · rw [recordBlock_lookup_of_ne _ _ hne] at hx
-      rcases h.parents.parent x c post hx hv with ⟨s, hs⟩ | hr
-      · exact .inl ⟨s, k.validPostState hs⟩
-      · exact .inr hr
+  refine ⟨Keeps.trans h.base k,
+    h.parents.recordBlock fresh fun post hv => .inl (valid post hv).2.2.2,
+    fun x c v p hx hv => ?_, fun x c hx hv => ?_, fun x c post hx hv => ?_⟩
   · by_cases hne : x = hash
     · subst hne
       rw [recorded] at hx
@@ -387,89 +358,6 @@ private theorem Sound.newPayloadStep (h : Sound root start node) :
 
 /-! ## The validation of a chain -/
 
-private theorem validateChain_of_closed {S : List Hash32}
-    (hS : ∀ y ∈ S, ∃ c, node.blocks[y]? = some c ∧ c.validity.isAccepted = true ∧
-      c.full.2.header.parentHash ∈ S) :
-    ∀ fuel x, x ∈ S → node.validateChain fuel x = node := by
-  intro fuel
-  induction fuel with
-  | zero => intro x _; rfl
-  | succ fuel ih =>
-    intro x hx
-    obtain ⟨⟨blk, pow, v⟩, hk, ha, hp⟩ := hS x hx
-    cases v with
-    | valid post => cases ha
-    | invalid => cases ha
-    | accepted v' p' =>
-      obtain ⟨⟨blk', pow', w⟩, hk', ha', -⟩ := hS _ hp
-      cases w with
-      | valid post => cases ha'
-      | invalid => cases ha'
-      | accepted w' q' =>
-        simp only at hp hk'
-        simp only [Node.validateChain, hk, ih _ hp, hk']
-
-private theorem validateChain_lookup_or_cycle {y : Hash32} {c : KnownBlock}
-    (hy : node.blocks[y]? = some c) :
-    ∀ fuel x, (node.validateChain fuel x).blocks[y]? = some c ∨
-      ∃ S : List Hash32, x ∈ S ∧ y ∈ S ∧ ∀ z ∈ S, z = y ∨ ∃ d, node.blocks[z]? = some d ∧
-        d.validity.isAccepted = true ∧ d.full.2.header.parentHash ∈ S := by
-  intro fuel
-  induction fuel with
-  | zero => exact fun _ => .inl hy
-  | succ fuel ih =>
-    intro x
-    by_cases hxy : x = y
-    · subst hxy
-      exact .inr ⟨[x], List.mem_singleton_self _, List.mem_singleton_self _, fun z hz =>
-        .inl (List.mem_singleton.mp hz)⟩
-    cases hx : node.blocks[x]? with
-    | none => exact .inl (by simp only [Node.validateChain, hx]; exact hy)
-    | some b =>
-      obtain ⟨blk, pow, v⟩ := b
-      cases v with
-      | valid post => exact .inl (by simp only [Node.validateChain, hx]; exact hy)
-      | invalid => exact .inl (by simp only [Node.validateChain, hx]; exact hy)
-      | accepted v' p' =>
-        rcases ih blk.2.header.parentHash with hl | ⟨S, hq, hyS, hS⟩
-        · have hne : y ≠ x := fun h => hxy h.symm
-          refine .inl ?_
-          cases hp : (node.validateChain fuel blk.2.header.parentHash).blocks[
-              blk.2.header.parentHash]? with
-          | none =>
-            simp only [Node.validateChain, hx, hp]
-            exact hl
-          | some q =>
-            obtain ⟨blk', pow', w⟩ := q
-            cases w with
-            | valid post =>
-              simp only [Node.validateChain, hx, hp]
-              rw [executeOn_lookup_of_ne _ _ _ _ _ hne, hl]
-            | invalid =>
-              simp only [Node.validateChain, hx, hp]
-              rw [recordBlock_lookup_of_ne _ _ hne, hl]
-            | accepted w' q' =>
-              simp only [Node.validateChain, hx, hp]
-              exact hl
-        · refine .inr ⟨x :: S, List.mem_cons_self, List.mem_cons_of_mem _ hyS, fun z hz => ?_⟩
-          rcases List.mem_cons.mp hz with rfl | hz
-          · exact .inr ⟨_, hx, rfl, List.mem_cons_of_mem _ hq⟩
-          · rcases hS z hz with h | ⟨d, hd, ha, hp⟩
-            · exact .inl h
-            · exact .inr ⟨d, hd, ha, List.mem_cons_of_mem _ hp⟩
-
-private theorem validateChain_lookup_accepted {c : KnownBlock} (hk : node.blocks[hash]? = some c)
-    (ha : c.validity.isAccepted = true) (fuel : Nat) :
-    (node.validateChain fuel c.full.2.header.parentHash).blocks[hash]? = some c := by
-  rcases validateChain_lookup_or_cycle hk fuel c.full.2.header.parentHash with
-    hl | ⟨S, hp, hS, hClosed⟩
-  · exact hl
-  · rw [validateChain_of_closed (fun z hz => ?_) fuel _ hp]
-    · exact hk
-    · rcases hClosed z hz with rfl | h
-      · exact ⟨c, hk, ha, hp⟩
-      · exact h
-
 private theorem Sound.validateChain (h : Sound root start node) (fuel : Nat) (hash : Hash32) :
     Sound root start (node.validateChain fuel hash) := by
   induction fuel generalizing hash with
@@ -535,72 +423,34 @@ private theorem Sound.forkchoiceUpdatedStep (h : Sound root start node) :
   (h.validateHead (version := version) (params := params)).of_blocks
     (update_shape _ _ _).1 (update_shape _ _ _).2.1 (update_shape _ _ _).2.2
 
-
 private theorem sound_of_ofAnchor {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}
     (h : Node.ofAnchor config transition anchor post total = some node) :
     Sound anchor.header.parentHash node node := by
   have shape : ∀ (x : Hash32) b, node.blocks[x]? = some b → b.validity = .valid post := by
-    unfold ofAnchor at h
-    cases hh : anchor.header.hash with
-    | error e => simp [hh, Except.toOption] at h
-    | ok y =>
-      cases hc : commitsToEmptyBody anchor with
-      | false => simp [hh, hc, Except.toOption] at h
-      | true =>
-        simp only [hh, hc, Except.toOption] at h
-        by_cases hp : anchor.fork < .paris
-        · by_cases hd : anchor.header.difficulty ≤ total
-          · simp only [hp, hd, ↓reduceIte, Option.bind_eq_bind, Option.bind_some,
-              Option.pure_def, Option.some.injEq] at h
-            subst h
-            exact fun x b hb => by cases ByHash.eq_of_getElem?_insert_empty hb; rfl
-          · simp [hp, hd] at h
-        · simp only [hp, ↓reduceIte, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-            Option.some.injEq] at h
-          subst h
-          exact fun x b hb => by cases ByHash.eq_of_getElem?_insert_empty hb; rfl
+    obtain ⟨_, _, hb, -⟩ := blocks_of_ofAnchor h
+    intro x b hx
+    rw [hb] at hx
+    cases ByHash.eq_of_getElem?_insert_empty hx
+    rfl
   refine ⟨Keeps.refl _, validParents_of_ofAnchor h, fun x b v p hb hv => ?_, fun x b hb hv => ?_,
     fun x b s hb hv => ⟨[x], .anchor hb hv⟩⟩
   · rw [shape x b hb] at hv; cases hv
   · rw [shape x b hb] at hv; cases hv
 
-/-- A build keeps the transition configuration. -/
-private theorem Sound.reach (h : Sound root start node) (hc : node.Consistent)
-    (hr : Reachable node later) :
-    Sound root start later ∧ later.Consistent ∧ later.transition = node.transition := by
+/-- Every node that the steps reach keeps the invariant. -/
+private theorem Sound.reach (h : Sound root start node) (hr : Reachable node later) :
+    Sound root start later := by
   induction hr with
-  | refl => exact ⟨h, hc, rfl⟩
-  | newPayload version params _ ih =>
-    exact ⟨ih.1.newPayloadStep, ih.2.1.newPayloadStep,
-      (newPayloadStep_transition _ _ _).trans ih.2.2⟩
-  | forkchoiceUpdated version params _ ih =>
-    exact ⟨ih.1.forkchoiceUpdatedStep, ih.2.1.forkchoiceUpdatedStep,
-      (forkchoiceUpdatedStep_transition _ _ _).trans ih.2.2⟩
+  | refl => exact h
+  | newPayload _ _ _ ih => exact ih.newPayloadStep
+  | forkchoiceUpdated _ _ _ ih => exact ih.forkchoiceUpdatedStep
   | @forkchoiceUpdatedBuild n builder version params _ ih =>
-    have hs := ih.1.forkchoiceUpdatedStep (version := version) (params := params)
-    have hn := ih.2.1.forkchoiceUpdatedStep (version := version) (params := params)
-    have ht := (forkchoiceUpdatedStep_transition n version params).trans ih.2.2
-    rcases hA : n.forkchoiceUpdatedStep version params with ⟨answer, next⟩
-    rw [hA] at hs hn ht
-    cases answer with
-    | error e =>
-      simp only [forkchoiceUpdatedBuildStep, hA]
-      exact ⟨hs, hn, ht⟩
-    | ok r =>
-      obtain ⟨status, oid⟩ := r
-      cases oid with
-      | none =>
-        simp only [forkchoiceUpdatedBuildStep, hA]
-        exact ⟨hs, hn, ht⟩
-      | some id =>
-        simp only [forkchoiceUpdatedBuildStep, hA]
-        obtain ⟨hb, hc, -⟩ := storeBuild_keeps next builder version params id
-        have hT := storeBuild_transition next builder version params id
-        exact ⟨hs.of_blocks hb hc hT, fun x b hx => hn x b (by rw [← hb]; exact hx),
-          hT.trans ht⟩
-  | getPayload setup version id _ ih => exact ih
-  | adoptCustody columns _ ih => exact ⟨ih.1.of_blocks rfl rfl rfl, ih.2.1, ih.2.2⟩
+    obtain ⟨hb, hc, -⟩ := forkchoiceUpdatedBuildStep_keeps n builder version params
+    exact ih.forkchoiceUpdatedStep.of_blocks hb hc
+      (forkchoiceUpdatedBuildStep_transition n builder version params)
+  | getPayload _ _ _ _ ih => exact ih
+  | adoptCustody _ _ ih => exact ih.of_blocks rfl rfl rfl
 
 /-! ## One hash, one block -/
 
@@ -647,24 +497,53 @@ private theorem number_time {f g : Fork} {a : Header f} {b : Header g} {bytes : 
   exact ⟨Codec.toItem_injective same.2.2.2.2.2.2.2.2.1,
     Codec.toItem_injective same.2.2.2.2.2.2.2.2.2.2.2.1⟩
 
-/-- Two blocks of one hash differ: their headers, transactions or withdrawals give a collision. -/
-private def Clash (a b : AnyBlock) : Prop :=
-  (∃ x y, Codec.encode a.2.header = .ok x ∧ Codec.encode b.2.header = .ok y ∧
-    IsCollision keccak256 (x, y)) ∨
-  (∃ values₁ values₂ pair, a.2.transactions.mapM encodeTransaction = .ok values₁ ∧
-    b.2.transactions.mapM encodeTransaction = .ok values₂ ∧
-    findIndexedCollision keccak256 values₁ values₂ = some pair ∧ IsCollision keccak256 pair) ∨
-  ∃ (ha : .shapella ≤ a.1) (hb : .shapella ≤ b.1) (values₁ values₂ : List ByteArray)
-    (pair : ByteArray × ByteArray), (a.2.withdrawals ha).mapM Codec.encode = .ok values₁ ∧
-    (b.2.withdrawals hb).mapM Codec.encode = .ok values₂ ∧
-    findIndexedCollision keccak256 values₁ values₂ = some pair ∧ IsCollision keccak256 pair
+/-- The headers, transactions or withdrawals of two blocks give a Keccak-256 collision. -/
+def BlockCollision (b c : KnownBlock) : Prop :=
+  -- The encodings of the two headers collide under Keccak-256,
+  (∃ x y, Codec.encode b.full.2.header = .ok x ∧ Codec.encode c.full.2.header = .ok y ∧
+      IsCollision keccak256 (x, y)) ∨
+    -- or a pair from the transaction tries collides,
+    (∃ xs ys pair, b.full.2.transactions.mapM encodeTransaction = .ok xs ∧
+      c.full.2.transactions.mapM encodeTransaction = .ok ys ∧
+      findIndexedCollision keccak256 xs ys = some pair ∧ IsCollision keccak256 pair) ∨
+    -- or a pair from the withdrawal tries collides.
+    ∃ (h : .shapella ≤ b.full.1) (h' : .shapella ≤ c.full.1) (xs ys : List ByteArray)
+      (pair : ByteArray × ByteArray), (b.full.2.withdrawals h).mapM Codec.encode = .ok xs ∧
+      (c.full.2.withdrawals h').mapM Codec.encode = .ok ys ∧
+      findIndexedCollision keccak256 xs ys = some pair ∧ IsCollision keccak256 pair
 
+/-- A block gives no collision with itself, so the collision case of a theorem can fail. -/
+theorem not_blockCollision_self (b : KnownBlock) : ¬ BlockCollision b b := by
+  rintro (⟨x, y, hx, hy, hne, -⟩ | ⟨xs, ys, pair, hx, hy, found, -⟩ |
+    ⟨h, h', xs, ys, pair, hx, hy, found, -⟩)
+  · rw [hx] at hy
+    cases hy
+    exact hne rfl
+  · rw [hx] at hy
+    cases hy
+    cases (findIndexedCollision_self keccak256 xs).symm.trans found
+  · rw [hx] at hy
+    cases hy
+    cases (findIndexedCollision_self keccak256 xs).symm.trans found
+
+/-- Two checked blocks of one hash are equal, or they give a collision. -/
 private theorem same_or_clash {config : ChainConfig} {v w : Nat} {p q : Lean.Json}
     {a : CheckedBlock v} {b : CheckedBlock w}
-    (ha : checkNewPayload config v p = .ok (.ok a)) (hb : checkNewPayload config w q = .ok (.ok b))
-    (hashA : a.block.header.hash = .ok hash) (hashB : b.block.header.hash = .ok hash) :
+    -- The first request passes the checks before execution, as the block `a`.
+    (ha : checkNewPayload config v p = .ok (.ok a))
+    -- The second request passes them, as the block `b`.
+    (hb : checkNewPayload config w q = .ok (.ok b))
+    -- The first block has the hash `hash`.
+    (hashA : a.block.header.hash = .ok hash)
+    -- The second block has the same hash.
+    (hashB : b.block.header.hash = .ok hash)
+    -- The entries around the blocks, which the collision does not read.
+    {pow pow' : Option (Nat × Nat)} {validity validity' : Validity} :
+    -- The two blocks are equal,
     (⟨a.fork, a.block⟩ : AnyBlock) = ⟨b.fork, b.block⟩ ∨
-      Clash ⟨a.fork, a.block⟩ ⟨b.fork, b.block⟩ := by
+      -- or they give a Keccak-256 collision.
+      BlockCollision { full := ⟨a.fork, a.block⟩, powTotalDifficulty := pow, validity := validity }
+        { full := ⟨b.fork, b.block⟩, powTotalDifficulty := pow', validity := validity' } := by
   obtain ⟨activeA, ommersA, txA, wA⟩ := checked_shape ha
   obtain ⟨activeB, ommersB, txB, wB⟩ := checked_shape hb
   obtain ⟨x, encA, kA⟩ := Header.hash_eq_ok_iff.mp hashA
@@ -906,67 +785,34 @@ private theorem validateChain_full (node : Node) (fuel : Nat) (hash : Hash32) :
   | zero => exact fun x c hc => ⟨c, hc, rfl⟩
   | succ fuel ih =>
     intro x c hc
-    cases hx : node.blocks[hash]? with
-    | none =>
-      simp only [Node.validateChain, hx] at hc
-      exact ⟨c, hc, rfl⟩
-    | some b =>
-      obtain ⟨blk, pow, v⟩ := b
-      cases v with
-      | valid post =>
-        simp only [Node.validateChain, hx] at hc
-        exact ⟨c, hc, rfl⟩
-      | invalid =>
-        simp only [Node.validateChain, hx] at hc
-        exact ⟨c, hc, rfl⟩
-      | accepted v' p' =>
-        have before := ih blk.2.header.parentHash
-        have put (d : KnownBlock) (hd : d.full = blk)
-            (h : ((node.validateChain fuel blk.2.header.parentHash).recordBlock hash d).blocks[x]? =
-              some c) : ∃ b, node.blocks[x]? = some b ∧ b.full = c.full := by
-          by_cases hne : x = hash
-          · subst hne
-            rw [recorded] at h
-            cases h
-            exact ⟨_, hx, hd.symm⟩
-          · rw [recordBlock_lookup_of_ne _ _ hne] at h
-            exact before x c h
-        cases hp : (node.validateChain fuel blk.2.header.parentHash).blocks[
-            blk.2.header.parentHash]? with
-        | none =>
-          simp only [Node.validateChain, hx, hp] at hc
-          exact before x c hc
-        | some q =>
-          obtain ⟨blk', pow', w⟩ := q
-          cases w with
-          | accepted w' q' =>
-            simp only [Node.validateChain, hx, hp] at hc
-            exact before x c hc
-          | invalid =>
-            simp only [Node.validateChain, hx, hp] at hc
-            exact put _ rfl hc
-          | valid post =>
-            simp only [Node.validateChain, hx, hp] at hc
-            cases hRun : newPayloadOnChain
-                (node.validateChain fuel blk.2.header.parentHash).transition
-                ((node.validateChain fuel blk.2.header.parentHash).totalDifficulty
-                  blk.2.header.parentHash)
-                ((node.validateChain fuel blk.2.header.parentHash).chainAt
-                  blk.2.header.parentHash post) v' p' with
-            | error e =>
-              simp only [Node.executeOn, hRun] at hc
-              exact before x c hc
-            | ok answer =>
-              cases hi : answer.imported with
-              | some payload =>
-                simp only [Node.executeOn, hRun, Node.recordExecution, hi] at hc
-                exact put _ rfl hc
-              | none =>
-                by_cases hs : answer.payloadStatus.status = .invalid
-                · simp only [Node.executeOn, hRun, Node.recordExecution, hi, hs, ite_true] at hc
-                  exact put _ rfl hc
-                · simp only [Node.executeOn, hRun, Node.recordExecution, hi, hs, ite_false] at hc
-                  exact before x c hc
+    simp only [Node.validateChain] at hc
+    split at hc
+    · rename_i block pow v p hx
+      have before := ih block.2.header.parentHash
+      -- Validation records only the block itself, with its own body.
+      have put {d : KnownBlock} (hd : d.full = block)
+          (h : ((node.validateChain fuel block.2.header.parentHash).recordBlock hash d).blocks[
+            x]? = some c) : ∃ b, node.blocks[x]? = some b ∧ b.full = c.full := by
+        by_cases hne : x = hash
+        · subst hne
+          rw [recorded] at h
+          cases h
+          exact ⟨_, hx, hd.symm⟩
+        · rw [recordBlock_lookup_of_ne _ _ hne] at h
+          exact before x c h
+      split at hc
+      · simp only [Node.executeOn] at hc
+        split at hc
+        · exact before x c hc
+        · simp only [Node.recordExecution] at hc
+          split at hc
+          · exact put rfl hc
+          · split at hc
+            · exact put rfl hc
+            · exact before x c hc
+      · exact put rfl hc
+      · exact before x c hc
+    · exact ⟨c, hc, rfl⟩
 
 private theorem Pair.validateChain (p : Pair root start one two) (fuel : Nat) (hash : Hash32) :
     Pair root start one (two.validateChain fuel hash) where
@@ -1010,7 +856,8 @@ private theorem executeOn_valid {block : AnyBlock} {s after : Execution.State.St
         { payloadStatus :=
             { status := .valid, latestValidHash := block.2.header.hash.toOption }
           reason := none },
-        node.recordBlock hash ⟨block, none, .valid after⟩) := by
+        node.recordBlock hash
+          { full := block, powTotalDifficulty := none, validity := .valid after }) := by
   obtain ⟨checked, hCheck, rfl⟩ := asked
   have last := recentTo_getLast? hq
   have answer := newPayloadOnChain_of_stateTransition_ok
@@ -1142,7 +989,7 @@ private theorem Sound.origin (h : Sound root start node) {b : KnownBlock}
 private theorem one_block (left : Sound root start one) (right : Sound root start two)
     (hOne : one.Consistent) (hTwo : two.Consistent) (hc : two.config = one.config)
     {b c : KnownBlock} (hb : one.blocks[hash]? = some b) (hd : two.blocks[hash]? = some c) :
-    b.full = c.full ∨ Clash b.full c.full := by
+    b.full = c.full ∨ BlockCollision b c := by
   have fromStart (h : ∃ d s, start.blocks[hash]? = some d ∧ d.validity = .valid s) :
       b.full = c.full := by
     obtain ⟨d, s, hs, hv⟩ := h
@@ -1167,113 +1014,21 @@ private theorem one_block (left : Sound root start one) (right : Sound root star
   subst fullX fullY
   exact same_or_clash askedX askedY hashX hashY
 
-/-- A payload that passed the checks and is answered invalid is known as invalid afterwards. -/
-private theorem known_invalid {checked : CheckedBlock version} {status : PayloadStatus}
-    {reason : Option PayloadError} {next : Node}
-    -- The payload passes pre-execution checks.
-    (hCheck : checkNewPayload node.config version params = .ok (.ok checked))
-    -- The block header hashes to `hash`.
-    (hHash : checked.block.header.hash = .ok hash)
-    -- The node handles the payload request.
-    (h : node.newPayloadStep version params =
-      (.ok { payloadStatus := status, reason := reason }, next))
-    -- The node answers invalid.
-    (hi : status.status = .invalid) :
-    -- The resulting node records `hash` as invalid.
-    ∃ c, next.blocks[hash]? = some c ∧ c.validity = .invalid := by
-  have run (fresh : Fresh node hash) :
-      ∃ c, next.blocks[hash]? = some c ∧ c.validity = .invalid := by
-    rw [newPayloadStep_of_fresh hCheck hHash fresh] at h
-    cases hp : node.blocks[checked.block.header.parentHash]? with
-    | none =>
-      simp only [Node.newPayloadOnParent, hp, Prod.mk.injEq, Except.ok.injEq,
-        NewPayloadAnswer.mk.injEq] at h
-      obtain ⟨⟨rfl, -⟩, -⟩ := h
-      cases hi
-    | some b =>
-      obtain ⟨blk, pow, v⟩ := b
-      cases v with
-      | accepted v' p' =>
-        simp only [Node.newPayloadOnParent, hp, Prod.mk.injEq, Except.ok.injEq,
-          NewPayloadAnswer.mk.injEq] at h
-        obtain ⟨⟨rfl, -⟩, -⟩ := h
-        cases hi
-      | invalid =>
-        simp only [Node.newPayloadOnParent, hp, Prod.mk.injEq] at h
-        obtain ⟨-, rfl⟩ := h
-        exact ⟨_, recorded _ _ _, rfl⟩
-      | valid post =>
-        by_cases hh : checked.block.header.parentHash = node.forkchoice.headBlockHash
-        · simp only [Node.newPayloadOnParent, hp, ite_eq_left hh] at h
-          cases hRun : newPayloadOnChain node.transition
-              (node.totalDifficulty checked.block.header.parentHash)
-              (node.chainAt checked.block.header.parentHash post) version params with
-          | error e =>
-            simp only [Node.executeOn, hRun, Prod.mk.injEq] at h
-            cases h.1
-          | ok answer =>
-            obtain ⟨st, re, im⟩ := answer
-            simp only [Node.executeOn, hRun, NewPayloadOnChainAnswer.toAnswer, Prod.mk.injEq,
-              Except.ok.injEq, NewPayloadAnswer.mk.injEq] at h
-            obtain ⟨⟨rfl, -⟩, rfl⟩ := h
-            cases im with
-            | some payload =>
-              have := (of_newPayloadOnChain_some hRun).1
-              simp_all
-            | none =>
-              simp only [Node.recordExecution, hi, ite_true]
-              exact ⟨_, recorded _ _ _, rfl⟩
-        · simp only [Node.newPayloadOnParent, hp, ite_eq_right hh, Prod.mk.injEq, Except.ok.injEq,
-            NewPayloadAnswer.mk.injEq] at h
-          obtain ⟨⟨rfl, -⟩, -⟩ := h
-          cases hi
-  cases hk : node.blocks[hash]? with
-  | none => exact run fun c hc => by rw [hk] at hc; cases hc
-  | some b =>
-    obtain ⟨blk, pow, v⟩ := b
-    cases v with
-    | accepted v' p' => exact run (fresh_of hk rfl)
-    | valid post =>
-      rw [newPayloadStep_of_known_valid hCheck hHash hk rfl] at h
-      simp only [Prod.mk.injEq, Except.ok.injEq, NewPayloadAnswer.mk.injEq] at h
-      obtain ⟨⟨rfl, -⟩, -⟩ := h
-      cases hi
-    | invalid =>
-      simp only [Node.newPayloadStep, hCheck, hHash, hk, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      exact ⟨_, hk, rfl⟩
-
-
 /-! ## Two nodes never disagree on a block -/
 
-/-- Two known blocks share a Keccak-256 collision in header encoding or a trie. -/
-def BlockCollision (b c : KnownBlock) : Prop :=
-  -- The encodings of the two headers collide under Keccak-256,
-  (∃ x y, Codec.encode b.full.2.header = .ok x ∧ Codec.encode c.full.2.header = .ok y ∧
-      IsCollision keccak256 (x, y)) ∨
-    -- or a pair from the transaction tries collides,
-    (∃ xs ys pair, b.full.2.transactions.mapM encodeTransaction = .ok xs ∧
-      c.full.2.transactions.mapM encodeTransaction = .ok ys ∧
-      findIndexedCollision keccak256 xs ys = some pair ∧ IsCollision keccak256 pair) ∨
-    -- or a pair from the withdrawal tries collides.
-    ∃ (h : .shapella ≤ b.full.1) (h' : .shapella ≤ c.full.1) (xs ys : List ByteArray)
-      (pair : ByteArray × ByteArray), (b.full.2.withdrawals h).mapM Codec.encode = .ok xs ∧
-      (c.full.2.withdrawals h').mapM Codec.encode = .ok ys ∧
-      findIndexedCollision keccak256 xs ys = some pair ∧ IsCollision keccak256 pair
-
-/-- Two nodes from one anchor either agree or hold colliding blocks under one hash. -/
+/-- Two nodes from one starting block either agree or hold colliding blocks under one hash. -/
 private theorem pair_or_collision {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}
     {start one two : Node}
-    -- Both nodes start from one anchor block.
+    -- Both nodes start from one block.
     (starts : Node.ofAnchor config transition anchor post total = some start)
-    -- The first node is reached through Engine API steps.
+    -- The first node is reached from the start by the steps of a node.
     (reachedOne : Reachable start one)
-    -- The second node is reached through Engine API steps.
+    -- The second node is reached from the start by the steps of a node.
     (reachedTwo : Reachable start two)
-    -- The first node knows no block under the anchor parent hash.
+    -- Assumed: the first node knows no block under the parent hash of the starting block.
     (unknownOne : one.blocks[anchor.header.parentHash]? = none)
-    -- The second node knows no block under the anchor parent hash.
+    -- Assumed: the second node knows no block under the parent hash of the starting block.
     (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
     -- Either the pair invariant holds,
     Pair anchor.header.parentHash start one two ∨
@@ -1282,13 +1037,16 @@ private theorem pair_or_collision {config : ChainConfig} {transition : Transitio
         two.blocks[hash]? = some c ∧ BlockCollision b c := by
   have sound := sound_of_ofAnchor starts
   have named := consistent_of_ofAnchor starts
-  obtain ⟨left, cOne, tOne⟩ := sound.reach named reachedOne
-  obtain ⟨right, cTwo, tTwo⟩ := sound.reach named reachedTwo
+  have left := sound.reach reachedOne
+  have right := sound.reach reachedTwo
+  have cOne := reachedOne.consistent named
+  have cTwo := reachedTwo.consistent named
   have hc : two.config = one.config := reachedTwo.config.trans reachedOne.config.symm
   by_cases clash : ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
-      two.blocks[hash]? = some c ∧ Clash b.full c.full
+      two.blocks[hash]? = some c ∧ BlockCollision b c
   · exact .inr clash
-  exact .inl ⟨sound.parents, left, right, cOne, hc, tTwo.trans tOne.symm, unknownOne, unknownTwo,
+  exact .inl ⟨sound.parents, left, right, cOne, hc,
+    reachedTwo.transition.trans reachedOne.transition.symm, unknownOne, unknownTwo,
     fun hash b c hb hd => (one_block left right cOne cTwo hc hb hd).resolve_right
       fun h => clash ⟨hash, b, c, hb, hd, h⟩⟩
 
@@ -1296,13 +1054,13 @@ private theorem pair_or_collision {config : ChainConfig} {transition : Transitio
 theorem Reachable.valid_eq_or_collision {config : ChainConfig}
     {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
     {total : Nat} {start one two : Node}
-    -- Both nodes start from one anchor block.
+    -- Both nodes start from one block.
     (starts : Node.ofAnchor config transition anchor post total = some start)
-    -- Both nodes reach their states through Engine API calls.
+    -- Both nodes are reached from the start by the steps of a node.
     (reachedOne : Reachable start one) (reachedTwo : Reachable start two)
-    -- The first node knows no block under the anchor parent hash.
+    -- Assumed: the first node knows no block under the parent hash of the starting block.
     (unknownOne : one.blocks[anchor.header.parentHash]? = none)
-    -- The second node knows no block under the anchor parent hash.
+    -- Assumed: the second node knows no block under the parent hash of the starting block.
     (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
     -- Every valid block of the first node that the second has judged is identical in both,
     (∀ (hash : Hash32) (b c : KnownBlock) (after : Execution.State.State),
@@ -1322,15 +1080,15 @@ theorem Reachable.valid_eq_or_collision {config : ChainConfig}
     rfl
   · exact .inr clash
 
-/-- A payload valid in one node is never invalid in another, or Keccak-256 collides. -/
+/-- A request answered valid by one node is never invalid at another, or Keccak-256 collides. -/
 theorem Reachable.newPayloadStep_not_invalid_or_collision {config : ChainConfig}
     {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
     {total : Nat} {start one two next other : Node} {version : Nat} {params : Lean.Json}
     {status : PayloadStatus} {reason : Option PayloadError}
     {reply : Except EngineError NewPayloadAnswer}
-    -- Both nodes start from one anchor block.
+    -- Both nodes start from one block.
     (starts : Node.ofAnchor config transition anchor post total = some start)
-    -- Both nodes reach their states through Engine API calls.
+    -- Both nodes are reached from the start by the steps of a node.
     (reachedOne : Reachable start one) (reachedTwo : Reachable start two)
     -- The first node receives the payload request and produces `next`.
     (first : one.newPayloadStep version params =
@@ -1339,9 +1097,9 @@ theorem Reachable.newPayloadStep_not_invalid_or_collision {config : ChainConfig}
     (valid : status.status = .valid)
     -- The second node receives the same payload request and produces `other`.
     (second : two.newPayloadStep version params = (reply, other))
-    -- The first resulting node knows no block under the anchor parent hash.
+    -- Assumed: `next` knows no block under the parent hash of the starting block.
     (unknownOne : next.blocks[anchor.header.parentHash]? = none)
-    -- The second resulting node knows no block under the anchor parent hash.
+    -- Assumed: `other` knows no block under the parent hash of the starting block.
     (unknownTwo : other.blocks[anchor.header.parentHash]? = none) :
     -- The second node does not answer invalid or invalid block hash,
     (∀ answer, reply = .ok answer → answer.payloadStatus.status ≠ .invalid ∧
@@ -1385,7 +1143,8 @@ theorem Reachable.newPayloadStep_not_invalid_or_collision {config : ChainConfig}
           obtain ⟨st, re⟩ := answer
           subst ha
           refine ⟨fun hi => ?_, fun hi => ?_⟩
-          · obtain ⟨c, hd, hcv⟩ := known_invalid (by rw [configs]; exact hCheck) hHash second hi
+          · obtain ⟨c, hd, hcv⟩ :=
+              newPayloadStep_invalid_known (by rw [configs]; exact hCheck) hHash second hi
             have := same hash b c after hb hv hd (by simp [hcv, Validity.isAccepted])
             subst this
             rw [hv] at hcv
@@ -1397,19 +1156,19 @@ theorem Reachable.newPayloadStep_not_invalid_or_collision {config : ChainConfig}
             cases valid
   · exact .inr clash
 
-/-- Updating a node to a known block valid in another node yields the same state, or a collision. -/
+/-- An update to a known block valid in another node gives its post-state there, or a collision. -/
 theorem Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision {config : ChainConfig}
     {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
     {total : Nat} {start one two : Node} {hash : Hash32} {after : Execution.State.State}
     {version : Nat} {params : Lean.Json} {state : ForkchoiceState}
     {attributes : Option Lean.Json}
-    -- Both nodes start from one anchor block.
+    -- Both nodes start from one block.
     (starts : Node.ofAnchor config transition anchor post total = some start)
-    -- Both nodes reach their states through Engine API calls.
+    -- Both nodes are reached from the start by the steps of a node.
     (reachedOne : Reachable start one) (reachedTwo : Reachable start two)
-    -- The first node knows no block under the anchor parent hash.
+    -- Assumed: the first node knows no block under the parent hash of the starting block.
     (unknownOne : one.blocks[anchor.header.parentHash]? = none)
-    -- The second node knows no block under the anchor parent hash.
+    -- Assumed: the second node knows no block under the parent hash of the starting block.
     (unknownTwo : two.blocks[anchor.header.parentHash]? = none)
     -- The first node knows `hash` as valid with `after`.
     (hValid : one.validPostState hash = some after)
