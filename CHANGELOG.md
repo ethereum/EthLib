@@ -9,8 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when the parent base fee is at most eight times the gas target, and by at least 1 when it is at least that ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
+  `calculateBaseFeePerGas_le_add_sub` and `calculateBaseFeePerGas_add_sub_le` (new, `Execution/Proofs/Fees/BaseFee.lean`) add these steps up over a range of gas used.
+  `calculateBaseFeePerGas_strictMono_iff` (new) shows that the next base fee determines the gas used of the parent exactly in the second case.
+  `calculateBaseFeePerGas_interval_surjective_iff` and `calculateBaseFeePerGas_interval_strictMono_iff` (new) decide from the two end fees of a range of gas used whether the next base fee takes every integer value between them, and whether it strictly rises on the range.
 - In Lean, the two endpoint fees of a gas-use interval decide exact EIP-1559 fee coverage and unique gas reconstruction ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
-  `calculateBaseFeePerGas_interval_surjective_iff` and `calculateBaseFeePerGas_interval_strictMono_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) characterize when `calculateBaseFeePerGas` hits every integer fee in the endpoint range and when it is strictly increasing on `[lo, hi]`.
 - In Lean, Casper FFG accountable safety on two branches from `x` can charge slashed validators only for the weight they lose or gain ([#7687](https://github.com/ethereum/EthLib/pull/7687), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) counts twice each loss and once each gain of the validators slashed at the state of the weight, and `change_le_stateDrift_add_slashedChange` (new, same file) adds it to the drift.
   A slashed reference validator that stays active at the same effective balance adds zero; `slashedChange_add_three_mul_stake_eq` (new, same file) gives the exact saving over the whole-balance charge.
