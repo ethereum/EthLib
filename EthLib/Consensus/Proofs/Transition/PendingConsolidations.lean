@@ -1339,10 +1339,15 @@ private theorem PendingApart.consolidations {electra : .pectra ≤ fork}
   exact kept
 
 /-- Two different pubkeys found in the registry are at two different indices. -/
-private theorem consolidationRequest_indices_ne {state : BeaconState preset fork}
-    {p q : Cryptography.Bls.BLSPubkey} {i j : UInt64} (differ : p ≠ q)
+theorem consolidationRequest_indices_ne {state : BeaconState preset fork}
+    {p q : Cryptography.Bls.BLSPubkey} {i j : UInt64}
+    -- The two pubkeys differ.
+    (differ : p ≠ q)
+    -- The registry search finds the first pubkey at index `i`.
     (foundA : (findValidatorByPubkey state p).map (·.val) = some i.toNat)
+    -- The registry search finds the second pubkey at index `j`.
     (foundB : (findValidatorByPubkey state q).map (·.val) = some j.toNat) :
+    -- The two indices differ.
     i ≠ j := by
   intro same
   subst same

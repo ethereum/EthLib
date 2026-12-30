@@ -8,7 +8,9 @@ public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
 
 Under EIP-7251, an accepted consolidation request sets the source exit epoch and queues the pair.
 
-From an empty queue with positive withdrawability delay, every observed source keeps an exit.
+An entry is observed when it sits in the consolidation queue of some state of the run.
+
+From an empty queue and a positive withdrawability delay, each observed source has an exit epoch.
 
 Across all queues of a run, each source has at most one target and no path forms a cycle.
 -/
@@ -25,30 +27,30 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 variable {f g : Fork} {s t u : BeaconState preset f}
 
 /-- A validator has an assigned exit epoch in the registry. -/
-private def ConsolidationAssigned (a : BeaconState preset f) (i : ValidatorIndex) : Prop :=
+private def ExitAssigned (a : BeaconState preset f) (i : ValidatorIndex) : Prop :=
   ∃ v, a.validators.data[i.toNat]? = some v ∧ v.exitEpoch ≠ FAR_FUTURE_EPOCH
 
-private theorem ConsolidationAssigned.carry {b : BeaconState preset g} {i : ValidatorIndex}
-    (old : ConsolidationAssigned s i) (life : RegistryLifecycle s b) :
-    ConsolidationAssigned b i := by
-  obtain ⟨v, read, set⟩ := old
+private theorem ExitAssigned.carry {b : BeaconState preset g} {i : ValidatorIndex}
+    (old : ExitAssigned s i) (life : RegistryLifecycle s b) :
+    ExitAssigned b i := by
+  obtain ⟨v, read, assigned⟩ := old
   obtain ⟨w, found, vl⟩ := life.validators _ v read
-  exact ⟨w, found, by rw [vl.exitEpoch set]; exact set⟩
+  exact ⟨w, found, by rw [vl.exitEpoch assigned]; exact assigned⟩
 
-private theorem ConsolidationAssigned.ne {i j : ValidatorIndex} {v : Validator}
-    (old : ConsolidationAssigned s i)
+private theorem ExitAssigned.ne {i j : ValidatorIndex} {v : Validator}
+    (old : ExitAssigned s i)
     (read : s.validators.data[j.toNat]? = some v) (free : v.exitEpoch = FAR_FUTURE_EPOCH) :
     i ≠ j := by
   rintro rfl
-  obtain ⟨w, found, set⟩ := old
+  obtain ⟨w, found, assigned⟩ := old
   obtain rfl : w = v := Option.some.inj (found.symm.trans read)
-  exact set free
+  exact assigned free
 
 /-- Every observed source has an exit and a unique edge, and every edge increases a rank. -/
 private def ConsolidationHistorySound (a : BeaconState preset f)
     (es : List PendingConsolidation) : Prop :=
   ∃ (edge : ValidatorIndex → PendingConsolidation) (rank : ValidatorIndex → Nat),
-    ∀ c ∈ es, ConsolidationAssigned a c.sourceIndex ∧ edge c.sourceIndex = c ∧
+    ∀ c ∈ es, ExitAssigned a c.sourceIndex ∧ edge c.sourceIndex = c ∧
       rank c.sourceIndex < rank c.targetIndex
 
 private theorem ConsolidationHistorySound.carry {b : BeaconState preset g}
@@ -57,15 +59,15 @@ private theorem ConsolidationHistorySound.carry {b : BeaconState preset g}
     ConsolidationHistorySound b ds := by
   obtain ⟨edge, rank, good⟩ := old
   refine ⟨edge, rank, fun c mem => ?_⟩
-  obtain ⟨set, rest⟩ := good c (sub mem)
-  exact ⟨set.carry life, rest⟩
+  obtain ⟨assigned, rest⟩ := good c (sub mem)
+  exact ⟨assigned.carry life, rest⟩
 
 /-- Only the target needs a larger rank because no old edge leaves either endpoint. -/
 private theorem ConsolidationHistorySound.push {es : List PendingConsolidation}
     {i j : ValidatorIndex}
     (old : ConsolidationHistorySound s es) (life : RegistryLifecycle s t)
-    (set : ConsolidationAssigned t i)
-    (fresh : ∀ k, ConsolidationAssigned s k → k ≠ i ∧ k ≠ j) (apart : i ≠ j) :
+    (assigned : ExitAssigned t i)
+    (fresh : ∀ k, ExitAssigned s k → k ≠ i ∧ k ≠ j) (apart : i ≠ j) :
     ConsolidationHistorySound t (es ++ [{ sourceIndex := i, targetIndex := j }]) := by
   obtain ⟨edge, rank, good⟩ := old
   refine ⟨fun k => if k = i then { sourceIndex := i, targetIndex := j } else edge k,
@@ -78,7 +80,7 @@ private theorem ConsolidationHistorySound.push {es : List PendingConsolidation}
     · simp only [right, ↓reduceIte]
       split <;> omega
   · rw [List.mem_singleton.mp last]
-    refine ⟨set, by simp, ?_⟩
+    refine ⟨assigned, by simp, ?_⟩
     simp only [apart, ↓reduceIte]
     omega
 
@@ -118,21 +120,14 @@ private theorem request (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.
     ⟨i, source, j, target, accepted, queued⟩
   · exact refl _
   · exact frame (.compounding switched) life
-  · -- At a shared index the two key searches would have read the same public key.
-    have apart : i ≠ j := by
-      rintro rfl
-      obtain ⟨a, left, ha⟩ := Option.map_eq_some_iff.mp accepted.sourceFirst
-      obtain ⟨b, right, hb⟩ := Option.map_eq_some_iff.mp accepted.targetFirst
-      obtain rfl : a = b := Fin.ext (ha.trans hb.symm)
-      unfold findValidatorByPubkey at left right
-      have key := beq_iff_eq.mp (Array.findFinIdx?_eq_some_iff.mp left).1
-      have other := beq_iff_eq.mp (Array.findFinIdx?_eq_some_iff.mp right).1
-      exact accepted.different (key.symm.trans other)
-    obtain ⟨_, _, _, _, _, set, _, _, write, same, queue⟩ := queueConsolidation_queued delay queued
-    have exit : ConsolidationAssigned t i := by
-      unfold ConsolidationAssigned
+  · have apart : i ≠ j :=
+      consolidationRequest_indices_ne accepted.different accepted.sourceFirst accepted.targetFirst
+    obtain ⟨_, _, _, _, _, assigned, _, _, write, same, queue⟩ :=
+      queueConsolidation_queued delay queued
+    have exit : ExitAssigned t i := by
+      unfold ExitAssigned
       rw [same]
-      exact ⟨_, getValidator_eq_ok_iff.mp (getValidator_setValidator_self write), set⟩
+      exact ⟨_, getValidator_eq_ok_iff.mp (getValidator_setValidator_self write), assigned⟩
     intro es h
     have grew : fundingSources t = fundingSources s ++ [{ sourceIndex := i, targetIndex := j }] :=
       by simpa only [fundingSources_of_electra electra] using queue
@@ -144,7 +139,7 @@ private theorem request (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.
 variable (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
 
 include delay in
-/-- The block and the parent payload run these three request lists in the same order. -/
+/-- Deposit, then withdrawal, then consolidation requests keep the history sound, as in a block. -/
 private theorem requests {electra : .pectra ≤ f} {a b : BeaconState preset f}
     {ds : List DepositRequest} {ws : List WithdrawalRequest} {cs : List ConsolidationRequest}
     (dep : ds.foldlM (processDepositRequest · electra ·) s = .ok a)
@@ -173,7 +168,7 @@ private theorem parent {gloas : .glamsterdam ≤ f} {body : BeaconBlockBody pres
     have left := fold (fun _ _ _ done => by
       obtain ⟨_, _, rfl⟩ := processBuilderExitRequest_builders done
       exact fun _ h => h) exits
-    -- The availability and bid writes affect neither the queue nor the registry.
+    -- The availability bits and the latest block hash touch neither the queue nor the registry.
     exact (start.trans (requests delay dep withdraw con)).trans (added.trans left)
 
 include delay in
@@ -258,18 +253,22 @@ end ConsolidationHistoryKeeps
 
 variable {first last : ForkedBeaconState preset}
 
+/-- The entries of the consolidation queues of all states of a run, in order. -/
+def Run.consolidationHistory (run : Run config checks first last) : List PendingConsolidation :=
+  run.states.flatMap fun x => fundingSources x.state
+
 open ConsolidationHistoryKeeps (step) in
 private theorem consolidationHistory_sound (run : Run config checks first last)
     (empty : fundingSources first.state = [])
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
-    ConsolidationHistorySound last.state (run.states.flatMap fun x => fundingSources x.state) := by
+    ConsolidationHistorySound last.state run.consolidationHistory := by
   induction run with
   | nil =>
     refine ⟨fun i => { sourceIndex := i, targetIndex := i }, fun _ => 0, ?_⟩
-    simp [Run.states, empty]
+    simp [Run.consolidationHistory, Run.states, empty]
   | @snoc middle last pre move ih =>
-    simp only [Run.states, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil]
+    simp only [Run.consolidationHistory, Run.states, List.flatMap_append, List.flatMap_cons,
+      List.flatMap_nil, List.append_nil]
     apply step delay move _
     -- The queue before the step is already in the history of the prefix.
     have seen : middle ∈ pre.states := by cases pre <;> simp [Run.states]
@@ -277,61 +276,60 @@ private theorem consolidationHistory_sound (run : Run config checks first last)
     exact List.append_subset.mpr ⟨fun _ h => h, fun _ h => List.mem_flatMap.mpr ⟨_, seen, h⟩⟩
 
 /-- Every consolidation source observed along a run keeps an assigned exit in the final state. -/
-theorem Run.consolidationHistory_source_exited
-    -- The beacon-chain run across all fork upgrades.
+theorem Run.consolidationHistory_source_exitAssigned
+    -- A beacon-chain run, which may cross fork upgrades.
     (run : Run config checks first last)
     -- The initial consolidation queue is empty, as at genesis.
     (empty : fundingSources first.state = [])
-    -- Positive withdrawability delay keeps computed exit epochs below the unassigned sentinel.
+    -- A positive delay rules out a far-future exit: exit plus delay must fit in 64 bits.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- An entry observed in the pending consolidation queue of some state along the run.
-    {c : PendingConsolidation} (mem : c ∈ run.states.flatMap fun x => fundingSources x.state) :
+    -- An entry observed in the consolidation queue of some state along the run.
+    {c : PendingConsolidation} (mem : c ∈ run.consolidationHistory) :
     -- The final registry records an assigned exit epoch for the source validator.
     ∃ v, last.state.validators.data[c.sourceIndex.toNat]? = some v ∧
       v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
   obtain ⟨_, _, good⟩ := consolidationHistory_sound run empty delay
   exact (good c mem).1
 
-/-- Across all pending consolidation queues observed along a run, each source has one target. -/
+/-- Across all consolidation queues observed along a run, each source has at most one target. -/
 theorem Run.consolidationHistory_target_unique
-    -- The beacon-chain run across all fork upgrades.
+    -- A beacon-chain run, which may cross fork upgrades.
     (run : Run config checks first last)
     -- The initial consolidation queue is empty, as at genesis.
     (empty : fundingSources first.state = [])
-    -- Positive withdrawability delay keeps computed exit epochs below the unassigned sentinel.
+    -- A positive delay rules out a far-future exit: exit plus delay must fit in 64 bits.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- Two entries `c` and `d`.
     {c d : PendingConsolidation}
-    -- The first entry was observed in a pending consolidation queue along the run.
-    (memC : c ∈ run.states.flatMap fun x => fundingSources x.state)
-    -- The second entry was observed in a pending consolidation queue along the run.
-    (memD : d ∈ run.states.flatMap fun x => fundingSources x.state)
+    -- The first entry was observed in a consolidation queue along the run.
+    (memC : c ∈ run.consolidationHistory)
+    -- The second entry was observed in a consolidation queue along the run.
+    (memD : d ∈ run.consolidationHistory)
     -- Both entries share the same source validator index.
-    (sameSource : d.sourceIndex = c.sourceIndex) :
+    (sameSource : c.sourceIndex = d.sourceIndex) :
     -- The two observed consolidation entries are identical.
-    d = c := by
+    c = d := by
   obtain ⟨edge, _, good⟩ := consolidationHistory_sound run empty delay
-  exact (good d memD).2.1.symm.trans ((congrArg edge sameSource).trans (good c memC).2.1)
+  exact (good c memC).2.1.symm.trans ((congrArg edge sameSource).trans (good d memD).2.1)
 
-/-- Across all pending consolidation queues observed along a run, no path leads back to a source. -/
+/-- No path of observed consolidations leads from the target of an entry back to its source. -/
 theorem Run.consolidationHistory_acyclic
-    -- The beacon-chain run across all fork upgrades.
+    -- A beacon-chain run, which may cross fork upgrades.
     (run : Run config checks first last)
     -- The initial consolidation queue is empty, as at genesis.
     (empty : fundingSources first.state = [])
-    -- Positive withdrawability delay keeps computed exit epochs below the unassigned sentinel.
+    -- A positive delay rules out a far-future exit: exit plus delay must fit in 64 bits.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- An entry observed in the pending consolidation queue of some state along the run.
-    {c : PendingConsolidation} (mem : c ∈ run.states.flatMap fun x => fundingSources x.state) :
+    -- An entry observed in the consolidation queue of some state along the run.
+    {c : PendingConsolidation} (mem : c ∈ run.consolidationHistory) :
     -- No path of observed consolidations (including length zero) leads from target back to source.
     ¬ Relation.ReflTransGen
-        (fun i j => { sourceIndex := i, targetIndex := j } ∈
-          run.states.flatMap fun x => fundingSources x.state)
+        (fun i j => { sourceIndex := i, targetIndex := j } ∈ run.consolidationHistory)
         c.targetIndex c.sourceIndex := by
   obtain ⟨_, rank, good⟩ := consolidationHistory_sound run empty delay
   have mono {i j : ValidatorIndex}
       (path : Relation.ReflTransGen
-        (fun a b => { sourceIndex := a, targetIndex := b } ∈
-          run.states.flatMap fun x => fundingSources x.state) i j) :
+        (fun a b => { sourceIndex := a, targetIndex := b } ∈ run.consolidationHistory) i j) :
       rank i ≤ rank j := by
     induction path with
     | refl => exact Nat.le_refl _

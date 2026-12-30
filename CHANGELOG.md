@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the pending consolidations seen in the states of a beacon-chain run give each source at most one target and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
+  `Run.consolidationHistory` (new, `Consensus/Proofs/Transition/ConsolidationHistory.lean`) lists the entries of the consolidation queues of all states of a run.
+  `Run.consolidationHistory_source_exitAssigned`, `Run.consolidationHistory_target_unique` and `Run.consolidationHistory_acyclic` (new, same file) take a run that starts with an empty consolidation queue, under a configuration with a positive withdrawability delay.
+  Every listed source keeps an assigned exit epoch in the final state.
+  Each source has at most one target across all queues of the run, not only within one queue.
+  No path of listed consolidations leads back from the target of an entry to its source.
+  `consolidationRequest_indices_ne` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) is now public.
 - In Lean, two reachable fork choice stores can measure accountable safety from a common block after their anchor ([#7692](https://github.com/ethereum/EthLib/pull/7692)).
   The finalized block of one store and the justified or unrealized justified block of the other must descend from that block, and the first store must hold its state.
   When the finalized epoch is at most the justified epoch, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (new, `Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) gives a read of the finalized root from the justified block, the stake bound from the common state or hash evidence, or a SHA-256 collision of the two stores at the common root.
@@ -91,10 +98,6 @@ Not yet released.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
   It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
   At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
-- In Lean, validator consolidations observed across a beacon-chain run have one target per source and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
-  `Run.consolidationHistory_source_exited`, `Run.consolidationHistory_target_unique`, and `Run.consolidationHistory_acyclic` (new, `Consensus/Proofs/Transition/ConsolidationHistory.lean`) take a run starting from an empty consolidation queue with positive withdrawability delay.
-  Every observed source keeps an assigned exit epoch in the final state, and each source has at most one target across all queues of the run.
-  No path of observed consolidations leads back from a target to its source.
 
 - In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
