@@ -682,7 +682,7 @@ private theorem OpenFrame.OrderedLogsMatch.addCall {o : OpenFrame} {logs more : 
     Array.toList_append, Array.size_append, List.range'_append_1]
   exact ⟨pos.addCall (child.logPositionsOrdered_iff.mpr valid), trivial, trivial⟩
 
-/-- The end of a failed child clears the entire subtree, as its caller discards its logs. -/
+/-- A closed child keeps its ordered logs on success, and its subtree reports none on failure. -/
 private theorem orderedLogsMatch_close {fork : Fork} {Meter : Type} [GasMeter Meter]
     {o : OpenFrame} {child : Evm fork Meter}
     (h : child.error = none → o.OrderedLogsMatch child.substate.logs) :
@@ -1522,16 +1522,18 @@ private theorem orderedLogsMatch_of_run {fork : Fork} {config : CallTracerConfig
       List.getLast?_singleton, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
       OpenFrame.OrderedLogsMatch, OrderedLogsMatch, first] using order full
 
-/-- Interleaving a full [call trace][schema] by position recovers every receipt log in order.
+/-- Before Glamsterdam, a [call trace][schema] with logs and all frames gives the receipt logs.
+
+Interleaving each root's logs with its children by position recovers them in order.
 
 [schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml#L123-L186 -/
 theorem callTraceBlock_orderedLogs {config : CallTracerConfig} {chainConfig : ChainConfig}
     {chain : BlockChain} {checkSeal : Bool} {record : BlockRecord} {traces : List CallFrame}
     {infos : List ReceiptInfo}
     -- The block precedes the transfer logs of EIP-7708.
-    (before : record.fork < .glamsterdam)
+    (preGlamsterdam : record.fork < .glamsterdam)
     -- The trace includes logs and every child frame.
-    (logs : config.withLog = true) (children : config.onlyTopCall = false)
+    (withLogs : config.withLog = true) (allFrames : config.onlyTopCall = false)
     -- The receipts come from the execution of this block on the chain.
     (hfollows : ChainView.Follows chain checkSeal record)
     -- Tracing the block succeeds.
@@ -1553,7 +1555,7 @@ theorem callTraceBlock_orderedLogs {config : CallTracerConfig} {chainConfig : Ch
   intro i hi hj
   obtain ⟨_, _, _, run, -, trace, first, contents, indices⟩ :=
     callTraceBlock_log_run hfollows htraces hinfos hi hj
-  have reported := orderedLogsMatch_of_run ⟨before, logs, children⟩ run trace
+  have reported := orderedLogsMatch_of_run ⟨preGlamsterdam, withLogs, allFrames⟩ run trace
   rw [CallFrame.logPositionsOrdered_iff, CallFrame.orderedLogs_eq, contents, indices, first,
     Array.length_toList, ← List.range'_eq_map_range]
   exact reported

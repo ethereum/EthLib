@@ -19,8 +19,6 @@ That needs the system address to end with nonce 0 and no code.
 
 Code that runs there could write a log that reads as a transfer log.
 
-Before Glamsterdam, a step that sends no message writes a log only by LOG0 to LOG4.
-
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 -/
 
@@ -115,7 +113,7 @@ private theorem MovesLogged.append {a b : TransactionState} {passed : Array Log}
   rw [Array.toList_append, loggedTo_append, loggedFrom_append]
   omega
 
-/-! ## The moves that a step records -/
+/-! ## The logs and moves of a step -/
 
 /-- Whether the logs of two frames record the same moves of ether. -/
 private def SameMoves (a b : Evm fork Meter) : Prop :=
@@ -235,7 +233,7 @@ theorem logs_of_step_child {evm caller : Evm fork Meter} {message : Message fork
 /-- Before Glamsterdam, a step that sends no message keeps the logs or appends one by LOG. -/
 theorem logs_of_step_next {evm after : Evm fork Meter}
     -- The fork precedes the transfer logs of EIP-7708.
-    (before : fork < .glamsterdam)
+    (preGlamsterdam : fork < .glamsterdam)
     -- The step gives the next frame.
     (h : step fork evm = .ok (.next after)) :
     -- Either the logs are unchanged,
@@ -254,7 +252,7 @@ theorem logs_of_step_next {evm after : Evm fork Meter}
     · exact .inr ⟨⟨within, n, decoded⟩, log, written⟩
     · obtain ⟨_, -, _, -, paid, -, -, ⟨_, finished⟩ | ⟨_, rfl⟩⟩ := selfdestructStep_eq_ok hd
       · left
-        rw [finishSelfdestruct_logs finished, pushTransferLog_of_lt before, paid.logs]
+        rw [finishSelfdestruct_logs finished, pushTransferLog_of_lt preGlamsterdam, paid.logs]
       · exact .inl paid.logs
   · exact .inl (logs_messageInstruction hcall h)
 

@@ -117,7 +117,7 @@ theorem orderedLogsOf_addCall (h : LogPositionsOrderedOf logs calls) (child : Ca
     exact fun eq => Nat.ne_of_lt (Nat.lt_succ_of_le (h.2.1 l hl)) (eq_of_beq eq)
   simp [orderedLogsOf, interleaveLogs, List.zipIdx_append, List.append_assoc, empty]
 
-/-- Dropping the logs of a failed frame leaves no log at any position in its subtree. -/
+/-- Dropping the logs of a frame leaves no log at any position in its subtree. -/
 theorem CallFrame.orderedLogs_dropLogs (frame : CallFrame) : frame.dropLogs.orderedLogs = [] := by
   rw [CallFrame.orderedLogs_eq, CallFrame.dropLogs]
   simp only [orderedLogsOf, interleaveLogs, List.filter_nil, List.nil_append, List.append_nil,
