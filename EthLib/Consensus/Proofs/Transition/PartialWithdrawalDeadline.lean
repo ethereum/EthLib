@@ -1284,7 +1284,9 @@ private theorem Step.le_partialWithdrawalCapacity_of_onFullParent (gloas : .glam
 
 /-- Full parents leave places for partials after the builder queue and epoch payments.
 
-With `L` places per full parent, the cap `P` of the sweep loses at most `L - P` per `P` offered. -/
+A full parent has `L` places, one below the payload limit.
+
+The sweep cap `P` loses at most `L - P` of them per `P` places offered. -/
 private theorem Run.mul_fullParentCount_add_builderBacklog_le (gloas : .glamsterdam ≤ fork)
     -- The sweep reads at least one pending partial.
     (sweep : 0 < p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
@@ -1358,7 +1360,9 @@ private theorem Run.mul_fullParentCount_add_builderBacklog_le (gloas : .glamster
 
 /-- A due entry is read once the full parents outweigh the builder queue, epochs and position.
 
-The cap `P` of the sweep also costs up to `L - P` places for every `P` entries ahead. -/
+The sweep cap `P` also costs up to `L - P` places for every `P` entries ahead.
+
+Here `L` is one below the payload limit. -/
 theorem pendingPartialWithdrawal_processed_of_fullParentCount
     -- The starting state comes from genesis deposits.
     {g : ForkedBeaconState p} (genesis : Genesis c K g)
