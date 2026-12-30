@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, when a node accepts a signed aggregate, another node from the same anchor rejects it only for a payload that it marks invalid ([#7670](https://github.com/ethereum/EthLib/pull/7670)).
+  `invalidated_of_validateAggregateAndProof_accept_reject` and `Execution.invalidated_of_validateAggregateAndProof_accept_reject_or_collision` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) prove this for any preset, seen keys and clock times.
+  The second theorem gives this unless the two nodes' stores hold different blocks at one root.
+  Rejection then requires Gloas, data index 1 and a payload that the receiver's store has verified but its status input marks invalid.
+  Both theorems assume that the target epoch starts at or after the anchor block.
+  `attestationPayloadOutcome_eq_reject` (new, `Consensus/Proofs/Gossip/Attestation.lean`) gives the exact rejection cases of the payload checks from Gloas.
+
 - In Lean, from Gloas, an up-to-date honest node in the voted slot records a delivered payload vote of an honest member at each seat of that member ([#7673](https://github.com/ethereum/EthLib/pull/7673)).
   `Models.Network.Execution.payloadAttestation_reaches_peer_seats` (new, `Consensus/Proofs/PtcDelivery.lean`) proves this under partial synchrony when the block of the duty and the voted block share one dependent root, unless the two stores hold different blocks at one root.
   `Store.Reachable.onPayloadAttestationMessage_of_dutyStore` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that a store takes a member's vote signed under the state of a block in another store from the same anchor, perhaps after empty slots.

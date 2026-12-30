@@ -9457,6 +9457,18 @@ Both theorems assume that the target epoch starts at or after the anchor block.
 From Gloas, for a vote of index 1, they also assume that the receiver has not invalidated the voted payload.
 The statuses of payloads are inputs of each node, outside the network model.
 
+From Electra, `invalidated_of_validateAggregateAndProof_accept_reject` (same file) takes a signed aggregate that one store accepts and another reachable store rejects, under the same agreement on blocks and on the voted block's state.
+The two stores may have different heads, clocks and records of seen messages.
+Both read the voted block's state at the target epoch, so the proof replays the committee, the aggregator selection, membership and the three signature checks with the same results.
+The rejection then needs Gloas, data index 1, a payload that the receiver's store has verified, and a receiver status input that marks it invalid.
+`Execution.invalidated_of_validateAggregateAndProof_accept_reject_or_collision` lifts this to any two nodes of one fork-choice execution started from one anchor, unless their two stores hold different blocks at one root.
+Both theorems assume that the target epoch starts at or after the anchor block.
+In the model every node imports blocks with the same block sources, so a disagreement between execution clients appears only through the status inputs.
+`attestationPayloadOutcome_eq_reject` (`Consensus/Proofs/Gossip/Attestation.lean`) gives the two rejection cases of the payload checks from Gloas: a vote in the slot of its block with a nonzero index, and a verified payload marked invalid.
+The receiver can still ignore the aggregate.
+It does so, for example, for a covering aggregate already seen, a missing voted block, the clock, a different finalized checkpoint, or a payload that is unverified or optimistic.
+Validation can also return an error.
+
 From Electra, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) takes a signed aggregate that gossip accepts with BLS checks.
 The wire handler `Store.onAttestation` accepts its attestation once the store clock is past the vote's slot, while the target epoch is current or previous.
 Gossip does not check that the voted block is no later than the vote, so the theorem assumes it; the handler rejects such a vote.
