@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
+  `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it.
+  At each epoch transition, the chain has its timely source and target flags whenever it is eligible.
+  No pending consolidation then has it as its source.
+  In each block, each seat of the current sync committee with its key has its bit set.
+  It stays unslashed and does not switch to compounding.
+  `Run.chargedWithdrawals_address` (new, same file) states that each withdrawal a run charges to a validator goes to the address in its credentials at that block.
+  `processEpoch_balanceNotLowered_of_voted` (new, `Consensus/Proofs/Transition/InactivityLeakVoter.lean`) covers one epoch from Altair, in a leak or not.
+  It lowers no balance of an unslashed validator with the timely source and target flags.
+  The leak voter epoch bound now uses it.
+  `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers no balance of a validator whose seats have their bit set.
+  `upgradeNext_balances_of_electra` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) replaces a private copy in `DirectSafety/ExitedBalance.lean`, and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) becomes public.
+
 - In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `stateBeforeOperations_externalBid_of_pq_le` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
   `stateBeforeOperations_of_bidStep` (new, `Consensus/Proofs/HonestBlockInput.lean`) gives the steps for any bid that passes.

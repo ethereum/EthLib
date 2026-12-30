@@ -655,34 +655,6 @@ private theorem slotKept_processEpoch (electra : .pectra ≤ f) (invariant : Inv
     v w read readW (UInt64.le_of_lt retired.exited) retired.unslashed retired.withdrawable
   exact ⟨⟨w, readW, unslashed, exitEpoch, withdrawableEpoch, fun _ => credentials⟩, queue', low⟩
 
-/-- An upgrade from Electra to Heze keeps the balances. -/
-private theorem balances_upgradeNext_of_electra {x : ForkedBeaconState p}
-    {y : {y : ForkedBeaconState p // x.fork < y.fork}} (electra : .pectra ≤ x.fork)
-    (ok : upgradeNext c K x = .ok y) (early : y.val.fork < .pq) :
-    y.val.state.balances.data = x.state.balances.data := by
-  obtain ⟨f, s⟩ := x
-  change .pectra ≤ f at electra
-  cases f
-  case pectra =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    exact (upgradeToFulu_spec upgraded).2.1
-  case fusaka =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    exact (upgradeToGloas_spec upgraded).2.1
-  case glamsterdam =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, upgraded, rfl⟩ := ok
-    cases upgraded
-    rfl
-  case hegota =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-    obtain ⟨_, _, rfl⟩ := ok
-    exact absurd early (Nat.lt_irrefl _)
-  case pq => exact absurd (Nat.lt_trans y.2 early) (Nat.lt_irrefl _)
-  all_goals first | exact absurd electra (by decide) | cases ok
-
 private theorem notConsolidating_upgradeNext {x : ForkedBeaconState p}
     {y : {y : ForkedBeaconState p // x.fork < y.fork}} {i : ValidatorIndex}
     (ok : upgradeNext c K x = .ok y) (queue : NotConsolidating i x.state) :
@@ -726,7 +698,7 @@ private theorem slotKept_advanceSlotAcross {x y : ForkedBeaconState p} (electra 
     SlotKept i v ⟨f, s⟩ z) (fun {a b} ⟨electraA, kept⟩ upgradeOk within =>
       ⟨Nat.le_trans electraA (Nat.le_of_lt b.2), ?_⟩)
     (forked := ⟨f, run.result⟩) ⟨electra, epoched⟩ upgrades (.inl early)).2
-  have balances := balances_upgradeNext_of_electra electraA upgradeOk within
+  have balances := upgradeNext_balances_of_electra electraA upgradeOk within
   refine ⟨by rw [upgradeNext_validators_of_electra electraA upgradeOk within]; exact kept.found,
     notConsolidating_upgradeNext upgradeOk kept.queue, Nat.le_trans kept.low (Nat.le_of_eq ?_)⟩
   simp only [actualBalanceAt, balances]

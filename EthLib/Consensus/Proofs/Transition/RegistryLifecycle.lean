@@ -696,7 +696,7 @@ theorem registryLifecycle_processExecutionRequests {body : BeaconBlockBody prese
 /-! ## Withdrawals -/
 
 /-- Withdrawals change balances and withdrawal bookkeeping, never the validators. -/
-private theorem processWithdrawals_validators {capella : .shapella ≤ fork}
+theorem processWithdrawals_validators {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) :
     after.validators = state.validators := by

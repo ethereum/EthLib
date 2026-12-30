@@ -762,9 +762,36 @@ private theorem syncRewards_ge {reward proposerReward index : Nat} {chosen : Val
   fun members balance => (syncRewards_bounds (reward := reward)
     (proposerReward := proposerReward) (index := index) (chosen := chosen) members balance).2
 
+/-- From Altair to Heze, a sync aggregate lowers no balance of a validator whose seats signed. -/
+theorem balanceRises_processSyncAggregate_of_signed
+    -- The fork is Altair or later, and before PQ.
+    {altair : .altair ≤ fork ∧ fork < .pq}
+    {aggregate : SyncAggregate preset}
+    -- The sync aggregate takes `state` to `after`.
+    (computed : processSyncAggregate config checks state altair aggregate = .ok after)
+    -- The validator at `index` is `validator`.
+    {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
+    -- Each member with the key of the validator has its bit set.
+    (signed : ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
+      aggregate.syncCommitteeBits.bits.toArray).toList,
+      member.1 = validator.pubkey → member.2 = true) :
+    -- The balance at `index` does not fall.
+    BalanceRises index state after := by
+  obtain ⟨_, _, members, chosen, -, -, membersOk, -, balances⟩ :=
+    processSyncAggregate_balance computed
+  have elsewhere := signers_elsewhere (bit := false) membersOk found
+    fun member inside unset same => by
+      rw [signed member inside same] at unset
+      cases unset
+  intro earlier atIndex
+  obtain ⟨final, atFinal, value⟩ := balances index earlier atIndex
+  refine ⟨final, atFinal, UInt64.le_iff_toNat_le.mpr ?_⟩
+  rw [value]
+  exact syncRewards_ge _ _ elsewhere
+
 /-- The sync aggregate keeps a balance from falling. -/
 private theorem rise_processSyncAggregate
-    -- The fork is Altair or later.
+    -- The fork is Altair or later, and before PQ.
     {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     -- The sync aggregate takes `state` to `after`.
@@ -777,19 +804,9 @@ private theorem rise_processSyncAggregate
       member.1 = validator.pubkey → member.2 = true) :
     -- The balance at `index` does not fall, and the validator keeps its key and cap.
     Rise index state after := by
-  obtain ⟨_, _, members, chosen, -, -, membersOk, -, balances⟩ :=
-    processSyncAggregate_balance computed
-  have elsewhere := signers_elsewhere (bit := false) membersOk found
-    fun member inside unset same => by
-      rw [signed member inside same] at unset
-      cases unset
-  refine ⟨fun earlier atIndex => ?_, fun old atOld => ?_⟩
-  · obtain ⟨final, atFinal, value⟩ := balances index earlier atIndex
-    refine ⟨final, atFinal, UInt64.le_iff_toNat_le.mpr ?_⟩
-    rw [value]
-    exact syncRewards_ge _ _ elsewhere
-  · obtain ⟨_, rfl⟩ := processSyncAggregate_eq computed
-    exact ⟨old, atOld, rfl, rfl⟩
+  refine ⟨balanceRises_processSyncAggregate_of_signed computed found signed, fun old atOld => ?_⟩
+  obtain ⟨_, rfl⟩ := processSyncAggregate_eq computed
+  exact ⟨old, atOld, rfl, rfl⟩
 
 /-- A successful block keeps the capped balance of a validator that does not act against it. -/
 theorem cappedNotLowered_processBlock {block : BeaconBlock preset fork}
