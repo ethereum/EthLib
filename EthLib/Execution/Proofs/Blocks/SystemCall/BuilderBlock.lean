@@ -12,7 +12,7 @@ public import EthLib.Execution.Proofs.Blocks.Transition
 
 The [withdrawal][withdrawal] and [consolidation][consolidation] calls leave both queues intact.
 
-Each builder call adds its nonempty [row][row] and leaves the other queue intact.
+Each builder call adds its nonempty [row][row] and leaves the other queue as it found it.
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
 [withdrawal]: https://eips.ethereum.org/EIPS/eip-7002#system-call
@@ -147,14 +147,14 @@ private theorem store_result (run : ApplyBodyRun config env block start override
 theorem ApplyBodyRun.builderQueues
     -- The successful Glamsterdam body.
     (run : ApplyBodyRun config env block start overrides)
-    -- The installed withdrawal contract has bounded counters.
-    (w : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
-    -- The installed consolidation contract has bounded counters.
-    (c : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
-    -- The builder deposit queue meets the same conditions.
-    (d : Kind.deposit.contract.Ready run.withdrawn.blockState)
-    -- The builder exit queue meets them at the same point.
-    (e : Kind.exit.contract.Ready run.withdrawn.blockState)
+    -- After withdrawals, the withdrawal contract has its code and bounded counters.
+    (withdrawalReady : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
+    -- So does the consolidation contract.
+    (consolidationReady : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
+    -- So does the builder deposit contract.
+    (depositReady : Kind.deposit.contract.Ready run.withdrawn.blockState)
+    -- So does the builder exit contract.
+    (exitReady : Kind.exit.contract.Ready run.withdrawn.blockState)
     -- The slots of all live builder records fit.
     (slots : ∀ k : Kind,
       firstSlot k.width (k.contract.store run.withdrawn.blockState 3).toNat ≤ 2 ^ 256) :
@@ -186,23 +186,23 @@ theorem ApplyBodyRun.builderQueues
   have endRead : four = read := Except.ok.inj last
   subst four
   obtain ⟨wr, keepW, _⟩ := read_queue WITHDRAWAL_REQUEST hw
-    (WithdrawalRequests.systemCall_dequeue (by decide) w.installed w.bounded)
+    (WithdrawalRequests.systemCall_dequeue (by decide) withdrawalReady.installed withdrawalReady.bounded)
   obtain ⟨cs, cr⟩ := keepW CONSOLIDATION_REQUEST (by decide)
   obtain ⟨dr, dk⟩ := keepW Kind.deposit.contract (by decide)
   obtain ⟨er, ek⟩ := keepW Kind.exit.contract (by decide)
   -- The consolidation call sees the original queue and preserves both builder queues.
-  have c1 := cr c
+  have c1 := cr consolidationReady
   obtain ⟨crow, keepC, _⟩ := read_queue CONSOLIDATION_REQUEST hc
     (ConsolidationRequests.systemCall_dequeue (by decide) c1.installed c1.bounded)
   obtain ⟨ds, dc⟩ := keepC Kind.deposit.contract (by decide)
   obtain ⟨es, ec⟩ := keepC Kind.exit.contract (by decide)
-  have d2 := dc (dk d)
+  have d2 := dc (dk depositReady)
   have dstore := ds.trans dr
   obtain ⟨drow, keepD, deposit⟩ := read_queue Kind.deposit.contract hd
     (BuilderDeposits.systemCall_dequeue (by decide) d2.installed d2.bounded (by decide))
   -- The deposit call preserves the exit queue, and the exit call keeps the deposit suffix.
   obtain ⟨et, ed⟩ := keepD Kind.exit.contract (by decide)
-  have e3 := ed (ec (ek e))
+  have e3 := ed (ec (ek exitReady))
   have estore := et.trans (es.trans er)
   obtain ⟨erow, keepE, exitCall⟩ := read_queue Kind.exit.contract he
     (BuilderExits.systemCall_dequeue (by decide) e3.installed e3.bounded (by decide))

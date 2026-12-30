@@ -3480,10 +3480,12 @@ The withdrawal and consolidation calls preserve both builder queues.
 The deposit call preserves the exit queue, and the exit call preserves the remaining deposits.
 
 `getExecutionRequests_of_applyBodyRun` (`Engine/Proofs/BuilderRequests.lean`) assumes that the bytes for types `0x00` to `0x02` decode and that the live builder records encode the supplied inputs of the required sizes.
+EthLib does not prove these three decoding assumptions; they are expected to hold for every block, since the records of each type have one fixed width.
 Under the mainnet limits the block's rows decode to those three lists, up to 64 builder deposits and up to 16 builder exits, each in queue order.
 An empty list contributes no row.
 The output state holds exactly the two suffixes.
-For a paid submission from that storage under the frame and slot bounds above, `BuilderQueue.Submission.queued` puts the new record after the suffix.
+For a paid submission from a storage whose live records are that suffix, `BuilderQueue.Submission.queued` puts the new record after it.
+It also needs the head at most the tail and room in storage for one more record.
 The proofs do not establish transaction inclusion, signature validity or builder registration.
 
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.

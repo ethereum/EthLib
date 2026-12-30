@@ -95,9 +95,10 @@ Not yet released.
   `getExecutionRequests_builderRows` (new, same file) reads a deposit list and an exit list that decode as the two builder rows, omitting each empty one, for any preset.
   The proofs use the storage links and surviving submissions of `BuilderQueue.Run`.
 
-- In Lean, a successful Glamsterdam block body returns the oldest 64 builder deposits and 16 builder exits, or all of either queue if shorter.
-  `ApplyBodyRun.builderQueues` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) links both calls to the same state after withdrawals, given the four contracts' code and queue bounds.
-  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs and the decoding of the three earlier request types.
+- In Lean, a successful Glamsterdam block body returns the oldest builder deposits and exits, up to the caps of 64 and 16 of [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants) ([#7658](https://github.com/ethereum/EthLib/pull/7658)).
+  `ApplyBodyRun.builderQueues` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) links both calls to the same state after withdrawals.
+  It takes the four contracts' code and counter bounds (`RequestQueue.QueueContract.Ready`, new, same file) and room in storage for the live builder records.
+  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs (`BuilderQueue.Live`, new, same file) and the decoding of the three earlier request types.
   It gives the typed lists in order under the mainnet limits and both remaining queues in the output state.
   `getExecutionRequests_rows` (new, same file) reads all five types for any preset, omitting each empty row.
 
