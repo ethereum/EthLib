@@ -2338,6 +2338,14 @@ On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 co
 These theorems assume that the search for groups succeeds within its fuel, which hashes the node ID.
 `getSamplingColumns_mainnet_all` shows that it does, for any ID and fuel, for a node that custodies all 128 groups; no theorem shows it for fewer groups.
 
+`samplingSubnetPlan` (`Consensus/Proofs/Gossip/SamplingSubnets.lean`) builds data column subnets directly from the selected custody groups.
+Assume positive custody group and subnet counts and a successful `getSamplingColumns` call.
+`samplingSubnetPlan_nodup` and `samplingSubnetPlan_covers` show the plan has no duplicates and covers every sampled column under `computeSubnetForDataColumnSidecar`.
+`coversSampledColumns_iff_subset_plan`, `samplingSubnetPlan_length_le_of_covers`, and `samplingSubnetPlan_perm_iff` show every cover contains the plan.
+Shortest covers are exactly its permutations.
+`samplingSubnetPlan_length_of_period_le` gives the closed-form count when each group spans a full period.
+`samplingSubnetPlan_eq_groups_of_aligned` shows the plan equals the selected groups when group and subnet counts match and each group holds a column.
+
 If `SAMPLES_PER_SLOT < NUMBER_OF_CUSTODY_GROUPS`, the fuel that finds the sampling columns suffices to find the custody columns (`exists_getCustodyColumns_eq_ok_of_getSamplingColumns`).
 When sampling asks for all groups, this bound forces custody to ask for all groups too.
 Both searches then return all groups without hashing.

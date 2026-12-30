@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, compute a shortest list of PeerDAS data column gossip subnets directly from the sampled custody groups ([#7727](https://github.com/ethereum/EthLib/pull/7727)).
+  `DataAvailability.samplingSubnetPlan` and `DataAvailability.CoversSampledColumns` (new, `Consensus/Proofs/Gossip/SamplingSubnets.lean`) define the subnet plan and coverage over `computeSubnetForDataColumnSidecar`.
+  `DataAvailability.samplingSubnetPlan_nodup`, `samplingSubnetPlan_covers`, `coversSampledColumns_iff_subset_plan`, `samplingSubnetPlan_length_le_of_covers`, and `samplingSubnetPlan_perm_iff` (new, same file) prove optimality.
+  For positive group and subnet counts and successful `getSamplingColumns`, every cover contains the plan and shortest covers are its permutations.
+  `DataAvailability.samplingSubnetPlan_length_of_period_le` (new, same file) gives the closed-form length when each group spans a full period.
+  `DataAvailability.samplingSubnetPlan_eq_groups_of_aligned` (new, same file) shows the plan equals the selected groups when group and subnet counts match.
+
 - In Lean, before Gloas, two consecutive agreed epoch starts with included honest quorums finalize the first checkpoint ([#7723](https://github.com/ethereum/EthLib/pull/7723)).
   `Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` (new, `Consensus/Proofs/ForkChoice/HonestFinalization.lean`) takes a block at the first slot of an epoch under every up-to-date honest head at that slot's deadline.
   While the block stays viable and the honest votes outweigh the others, every honest vote of the epoch sent by the time bound targets it, with the justified checkpoint of the block's state as its source.
