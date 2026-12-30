@@ -40,24 +40,6 @@ private theorem known_of_state (reach : Store.ReachableAt c x b s)
   rw [Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
   exact reach.known_of_blockState hs
 
-private theorem recordPtcVotes_exists (g : .glamsterdam ≤ f) (reach : Store.ReachableAt c x b s)
-    (data : PayloadAttestationData) (known : s.blocks.contains data.beaconBlockRoot)
-    (ps : List (Fin (ptcSize p f).toNat)) : ∃ t, s.recordPtcVotes data ps = .ok t := by
-  obtain ⟨tv, ht⟩ := Option.isSome_iff_exists.mp (reach.payloadTimelinessVote_isSome known g)
-  obtain ⟨av, ha⟩ := Option.isSome_iff_exists.mp (reach.payloadDataAvailabilityVote_isSome known g)
-  -- A committee position fits both arrays, even when a member holds several positions.
-  have sets (v : Array (Option Bool)) (value : Bool) (h : v.size = (ptcSize p f).toNat) :
-      ∃ out, setPtcVotes data.beaconBlockRoot v value (ps.map Fin.val) = .ok out := by
-    apply setPtcVotes_exists_ok_iff.mpr
-    intro j hj
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hj
-    exact h.symm ▸ i.isLt
-  obtain ⟨_, st⟩ := sets tv data.payloadPresent (reach.votesSized g _ _ (.inl ht))
-  obtain ⟨_, sa⟩ := sets av data.blobDataAvailable (reach.votesSized g _ _ (.inr ha))
-  simp only [Store.recordPtcVotes, Store.ptcVotes, ht, ha, bind, Except.bind, pure, Except.pure,
-    st, sa]
-  exact ⟨_, rfl⟩
-
 private theorem readSeat_of_upToDate (da : Bool) (reach : Store.ReachableAt c x b s)
     (ready : UpToDate c z a l V s) (hs : s.blockStates[r]? = some ⟨f, B⟩)
     (seats : getPtc c B g B.slot = .ok C) (i : Fin (ptcSize p f).toNat)
@@ -69,7 +51,7 @@ private theorem readSeat_of_upToDate (da : Bool) (reach : Store.ReachableAt c x 
   have mem : i ∈ ptcPositions C m.validatorIndex := mem_ptcPositions.mpr member.symm
   -- The handler checks the first position, but its bound only says the committee is nonempty.
   have ok : ∃ t, s.onPayloadAttestationMessage c z g m false = .ok t := by
-    obtain ⟨t, recorded⟩ := recordPtcVotes_exists g reach m.data (known_of_state reach hs)
+    obtain ⟨t, recorded⟩ := reach.recordPtcVotes_exists_ok g m.data (known_of_state reach hs)
       (ptcPositions C m.validatorIndex)
     cases ps : ptcPositions C m.validatorIndex with
     | nil => simp [ps] at mem
