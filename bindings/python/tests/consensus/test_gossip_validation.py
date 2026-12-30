@@ -66,7 +66,6 @@ ARCHIVES = {
 # A bid case can send proposer preferences before the bid.
 MESSAGE_TOPICS = {
     "proposer_preferences": "proposer_preferences",
-    "execution_payload_envelope": "execution_payload",
 }
 
 # The statuses of a payload, as the specification numbers them.

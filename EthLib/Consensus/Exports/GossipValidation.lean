@@ -156,8 +156,9 @@ def importGossipEnvelope {preset : Preset} {fork : Fork} (store : Store preset f
 
 A failed or a pending block joins the known blocks only, and a block already held stays as it is.
 
-Another block also gets its state, by the state transition of the state of its parent, and moves
-the checkpoints of the store as a block handler would.
+Another block also gets its state, by the state transition of the state of its parent.
+
+That block moves the checkpoints of the store as the block handler does.
 
 It is timely unless the case marks it late, for the deadline of the committee too from Gloas.
 
@@ -340,7 +341,7 @@ def validatePartialInputs {preset : Preset} {fork : Fork} (config : Config)
 
 The blocks move the checkpoints of the store.
 
-An optional checkpoint then replaces the finalized checkpoint, in the store and in each state. -/
+An optional checkpoint then replaces the finalized checkpoint, in the store and each block state. -/
 def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
     (anchorState anchorBlock : ByteArray) (blocks : List GossipBlockInput)
     (finalized : Option (UInt64 × Root)) : Result (Store preset fork × PayloadStatuses) := do

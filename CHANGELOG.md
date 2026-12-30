@@ -8951,7 +8951,7 @@ Not yet released.
 
 - In Lean and the Python bindings, the store that gossip and the Beacon API build from supplied blocks now advances its justified and finalized checkpoints ([#7647](https://github.com/ethereum/EthLib/pull/7647)).
   After a successful transition, `importGossipBlock` (`Consensus/Exports/GossipValidation.lean`) takes each checkpoint whose epoch increased and records the unrealized checkpoints of the block.
-  After the imports, `gossipCaseStore` caches the state of the justified checkpoint, which the weights of the head read.
+  After the imports, `gossipCaseStore` caches the state of the justified checkpoint, which the weights of the head read, and `apiPostOf` (`Consensus/Exports/BeaconApiPost.lean`) caches it again after each tick.
   In `consensus.gossip_validation` and `consensus.api_post`, the outcome of a message can change against the later checkpoints.
   The optional `finalized` argument still overrides the finalized checkpoint after all imports.
 - In Python, `consensus.fork_choice_with_sampling` now accepts every fork from Fulu on, Gloas included ([#7645](https://github.com/ethereum/EthLib/pull/7645)).

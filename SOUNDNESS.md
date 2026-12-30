@@ -7545,7 +7545,7 @@ The signatures in committee order must aggregate successfully to a point other t
 
 Under these conditions one bounded list, with one joined entry per group, can cover the pool exactly when the number of groups is at most `MAX_ATTESTATIONS_ELECTRA`.
 Each entry of the minimum list keeps its group's data and exactly the voters that the state reads from the group.
-Gloas makes the list progressive but keeps this limit ([consensus-specs v1.7.3, Gloas `Attestations`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/gloas/beacon-chain.md#modified-attestations)).
+Gloas makes the list progressive but keeps this limit ([consensus-specs v1.7.4, Gloas `Attestations`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/beacon-chain.md#modified-attestations)).
 On mainnet a slot has at most 64 committees ([`MAX_COMMITTEES_PER_SLOT`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/phase0/beacon-chain.md#L589)).
 When each has at most `MAX_VALIDATORS_PER_COMMITTEE` members, the bits of all of them fit one entry for the same data.
 The limit is 8 ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)), so eight distinct data values fit, but nine cannot fit even with a common target.
@@ -9294,10 +9294,12 @@ It also shows that the contributions name distinct subcommittees below the numbe
 The [gossip cases](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/tests/formats/networking/gossip_validation.md#condition) derive finality from the blocks after the anchor.
 For gossip and Beacon API requests, `importGossipBlock` (`Consensus/Exports/GossipValidation.lean`) takes the justified and finalized checkpoints of each successful transition when their respective epochs increase.
 It then records the unrealized checkpoints of the block, as `on_block` does.
-The store clock starts at the anchor, so these move the justified and finalized checkpoints only when a request moves the clock into a later epoch.
+The store clock stays at the anchor slot during the imports, so an unrealized checkpoint becomes realized only when a Beacon API request moves the clock into a later epoch.
+After such a tick the Beacon API store also caches the state of the justified checkpoint.
+Gossip validation never moves the store clock.
 A failed or pending block supplies no state.
 After the imports, `gossipCaseStore` caches the state of the justified checkpoint for the weights that choose the head.
-This constructs the store for the cases without replaying the votes in the blocks through fork choice.
+This constructs the store for the cases without ticking the clock to the slot of each block and without replaying the votes in the blocks through fork choice.
 Callers can still override the finalized checkpoint after the imports, but the pinned cases supply no override.
 
 `validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) read the voted block's state, advanced to the target epoch (`Store.blockStateAtEpoch`), after the clock and target checks.
