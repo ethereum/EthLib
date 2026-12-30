@@ -270,6 +270,13 @@ Not yet released.
   `getPtc_eq_error_of_lt_previousEpoch` (new, same file) shows that a slot earlier than the previous epoch fails with `ptcSlotOutOfRange`.
   `fits_of_processPtcWindow` (now public, moved from `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives the 64-bit bounds that a successful shift checks.
 
+- In Lean, callers can show that the execution blocks in a Gloas withdrawal ledger run consecutively.
+  `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
+  `VerifiedParents.consecutive` (new, same file) gives each block the state returned by the preceding transition.
+  It requires a fresh `VALID` answer to each selected envelope's `engine_newPayloadV5` request in one history from an execution anchor.
+  The final node must know no block under the parent hash of that anchor.
+  `Node.stateTransition_of_fresh_valid` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) identifies the block and state that a fresh valid answer records.
+
 - In Lean, from Gloas, the withdrawal accounting along a branch of the fork choice store takes its signed run and verified envelopes from the handlers ([#7593](https://github.com/ethereum/EthLib/pull/7593), part of [#6515](https://github.com/ethereum/EthLib/issues/6515)).
   `GloasHistory.withdrawal_accounting` (new, `Engine/Proofs/WithdrawalRun.lean`) applies `VerifiedParents.withdrawal_accounting` to the branch from a held node back to an ancestor other than the anchor.
   `GloasHistory` (new, same file) records successful handlers without payload removals.

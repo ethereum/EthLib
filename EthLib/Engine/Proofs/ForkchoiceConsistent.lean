@@ -56,22 +56,33 @@ def AnsweredValid (node : Node) (payload : Consensus.ExecutionPayload preset for
     -- The node is reached from the node after the step.
     Reachable after node
 
-/-- A node holds each payload with a `VALID` answer before it, on the parent that it names. -/
-theorem AnsweredValid.holds_payload_and_parent (bellatrix : .bellatrix ≤ fork) {node : Node}
-    {payload : Consensus.ExecutionPayload preset fork}
-    -- The node comes after a `VALID` answer to the payload.
-    (answered : AnsweredValid node payload) :
-    -- The node holds the payload, with its parent hash.
-    (node.payloadTree[payload.blockHash]?).map (·.parentHash) = some payload.parentHash ∧
-      -- It holds the parent too.
-      (node.payloadTree[payload.parentHash]?).isSome := by
-  obtain ⟨earlier, later, request, params, answer, rfl, json, new, stepped, valid, reached⟩ :=
-    answered
-  have step := congrArg Prod.fst stepped
-  have after : (earlier.newPayloadStep (newPayloadVersion fork) params).2 = later :=
-    congrArg Prod.snd stepped
-  rw [← after] at reached
-  replace step : (earlier.newPayloadStep (newPayloadVersion fork) params).1 = .ok answer := step
+/-- A fresh valid answer records the checked block and the result of running it on its parent. -/
+theorem stateTransition_of_fresh_valid
+    -- A request and the nodes on either side of its call.
+    {earlier later : Node} {request : Consensus.NewPayloadRequest preset fork}
+    {params : Lean.Json} {answer : NewPayloadAnswer}
+    -- The fork has execution payloads.
+    (bellatrix : .bellatrix ≤ fork)
+    -- The parameters encode the whole request.
+    (json : newPayloadRequestJson request = some params)
+    -- The node knows the payload at most as accepted.
+    (new : ∀ b, earlier.blocks[request.executionPayload.blockHash]? = some b →
+      b.validity.isAccepted = true)
+    -- The call gives this answer and the next node.
+    (step : earlier.newPayloadStep (newPayloadVersion fork) params = (.ok answer, later))
+    -- The answer is valid.
+    (valid : answer.payloadStatus.status = .valid) :
+    -- The checks give the block of this request.
+    ∃ checked, checkNewPayload earlier.config (newPayloadVersion fork) params = .ok (.ok checked) ∧
+      -- The node knows the parent as valid with this state.
+      ∃ pre post, earlier.validPostState request.executionPayload.parentHash = some pre ∧
+        -- The transition on that state gives the state after the payload.
+        Execution.Blocks.stateTransition
+          (earlier.chainAt request.executionPayload.parentHash pre) checked.block false = .ok post ∧
+        -- The step stores that block with that state.
+        later.blocks[request.executionPayload.blockHash]? =
+          some { full := ⟨checked.fork, checked.block⟩, powTotalDifficulty := none,
+                 validity := .valid post } := by
   cases check : checkNewPayload earlier.config (newPayloadVersion fork) params with
   | error e =>
     rw [newPayloadStep_of_checkNewPayload_error check] at step
@@ -86,57 +97,66 @@ theorem AnsweredValid.holds_payload_and_parent (bellatrix : .bellatrix ≤ fork)
       cases valid
   | ok checked =>
   obtain ⟨parentEq, hash⟩ := header_of_checkNewPayload bellatrix json check
-  obtain ⟨-, post, known⟩ := validPostState_of_newPayloadStep
-    (status := answer.payloadStatus) (reason := answer.reason) check hash (Prod.ext step rfl) valid
-  obtain ⟨b, found, validity⟩ := validPostState_eq_some_iff.mp known
-  -- The step ran the payload on its valid parent, and recorded it.
-  have recorded : ∃ p : KnownBlock,
-      earlier.blocks[checked.block.header.parentHash]? = some p ∧ p.validity.isAccepted = false ∧
-        b.toRecentBlock.header.parentHash = checked.block.header.parentHash := by
-    rw [newPayloadStep_of_fresh check hash new] at found step
-    cases parentFound : earlier.blocks[checked.block.header.parentHash]? with
-    | none =>
-      simp only [newPayloadOnParent, parentFound, Except.ok.injEq] at step
-      subst step
-      cases valid
-    | some p =>
-      obtain ⟨full, pow, v⟩ := p
-      cases v with
-      | invalid | accepted =>
-        simp only [newPayloadOnParent, parentFound, Except.ok.injEq] at step
-        subst step
-        cases valid
-      | valid parentPost =>
-        refine ⟨_, rfl, rfl, ?_⟩
-        by_cases head : checked.block.header.parentHash = earlier.forkchoice.headBlockHash
-        · simp only [newPayloadOnParent, parentFound, ite_eq_left_of_eq_true _ _ (eq_true head),
-            executeOn] at found step
-          split at step
-          · cases step
-          · rename_i onChain ran
-            simp only [ran, recordExecution] at found
-            split at found
-            · simp only [recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at found
-              subst found
-              rfl
-            · split at found
-              · simp only [recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq]
-                  at found
-                subst found
-                cases validity
-              · have accepted := new _ found
-                rw [validity] at accepted
-                cases accepted
-        · simp only [newPayloadOnParent, parentFound, head, ↓reduceIte, Except.ok.injEq] at step
-          subst step
-          cases valid
-  obtain ⟨p, parentFound, settled, names⟩ := recorded
+  refine ⟨checked, rfl, ?_⟩
+  rw [newPayloadStep_of_fresh check hash new] at step
+  -- Only a valid parent at the head can give a fresh valid answer.
+  cases found : earlier.blocks[checked.block.header.parentHash]? with
+  | none =>
+    simp only [newPayloadOnParent, found, Prod.mk.injEq, Except.ok.injEq] at step
+    obtain ⟨rfl, -⟩ := step
+    cases valid
+  | some b =>
+  obtain ⟨full, pow, v⟩ := b
+  cases v with
+  | invalid | accepted =>
+    simp only [newPayloadOnParent, found, Prod.mk.injEq, Except.ok.injEq] at step
+    obtain ⟨rfl, -⟩ := step
+    cases valid
+  | valid pre =>
+  by_cases head : checked.block.header.parentHash = earlier.forkchoice.headBlockHash
+  · simp only [newPayloadOnParent, found, ite_eq_left_of_eq_true _ _ (eq_true head),
+      executeOn] at step
+    split at step
+    · cases step
+    · rename_i onChain ran
+      obtain ⟨status, reason, imported⟩ := onChain
+      simp only [Prod.mk.injEq, Except.ok.injEq] at step
+      obtain ⟨rfl, rfl⟩ := step
+      -- The imported state came from the same checked block.
+      obtain ⟨_, post, rfl⟩ := (valid_iff_of_newPayloadOnChain ran).mp valid
+      obtain ⟨-, other, checkedAgain, passed, -⟩ := of_newPayloadOnChain_some ran
+      change checkNewPayload earlier.config _ _ = _ at checkedAgain
+      rw [check, Except.ok.injEq, Except.ok.injEq] at checkedAgain
+      subst other
+      rw [← parentEq]
+      refine ⟨pre, post, validPostState_eq_some_iff.mpr ⟨_, found, rfl⟩, passed, ?_⟩
+      simp [recordExecution, recordBlock]
+  · simp only [newPayloadOnParent, found, head, ↓reduceIte, Prod.mk.injEq, Except.ok.injEq] at step
+    obtain ⟨rfl, -⟩ := step
+    cases valid
+
+/-- A node holds each payload with a `VALID` answer before it, on the parent that it names. -/
+theorem AnsweredValid.holds_payload_and_parent (bellatrix : .bellatrix ≤ fork) {node : Node}
+    {payload : Consensus.ExecutionPayload preset fork}
+    -- The node comes after a `VALID` answer to the payload.
+    (answered : AnsweredValid node payload) :
+    -- The node holds the payload, with its parent hash.
+    (node.payloadTree[payload.blockHash]?).map (·.parentHash) = some payload.parentHash ∧
+      -- It holds the parent too.
+      (node.payloadTree[payload.parentHash]?).isSome := by
+  obtain ⟨earlier, later, request, params, answer, rfl, json, new, stepped, valid, reached⟩ :=
+    answered
+  obtain ⟨checked, check, pre, post, parent, -, recorded⟩ :=
+    stateTransition_of_fresh_valid bellatrix json new stepped valid
+  obtain ⟨p, found, validity⟩ := validPostState_eq_some_iff.mp parent
+  have settled : p.validity.isAccepted = false := by simp [validity, Validity.isAccepted]
   have parentLater := newPayloadStep_lookup (version := newPayloadVersion fork) (params := params)
-    parentFound settled
+    found settled
+  rw [stepped] at parentLater
   refine ⟨?_, ?_⟩
-  · rw [payloadTree_lookup, reached.lookup found (by simp [validity, Validity.isAccepted])]
-    exact congrArg some (names.trans parentEq)
-  · rw [payloadTree_lookup, ← parentEq, reached.lookup parentLater settled]
+  · rw [payloadTree_lookup, reached.lookup recorded rfl]
+    exact congrArg some (header_of_checkNewPayload bellatrix json check).1
+  · rw [payloadTree_lookup, reached.lookup parentLater settled]
     rfl
 
 end EthLib.Engine.Node
