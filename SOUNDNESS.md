@@ -7388,7 +7388,7 @@ After one tick to a later slot of the same or the next epoch, that store accepts
 It assumes a current slot before the next fork and within 6500 epochs of the first epoch of the chain, which is at most 2^40.
 It assumes the facts of a chain at the anchor state with the mainnet start, step and a budget of `2^57` Gwei.
 The anchor block starts an epoch, is at the slot of its state, has a header that its state records, and has a parent that the store does not hold.
-On the chains to held states it assumes block limits and the mainnet allowance, and on their empty slots signer balances and ending random draws.
+It assumes block limits on held blocks after the anchor and the mainnet allowance on the chains to held states, and signer balances and ending random draws on their empty slots.
 It also assumes a held justified state, a committee that fits an attestation, and no held block with a zero state root.
 It covers only the voter's own store after one tick, not other receivers or later events.
 

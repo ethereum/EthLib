@@ -191,7 +191,8 @@ private theorem walk_of_read
     -- The slot `query` is not before the anchor state.
     (later : anchorState.slot ≤ query) :
     -- The walk from `root` back to `query` reaches `readRoot`.
-    (·.root) <$> store.getAncestor fork { root, payloadStatus := .pending } query = .ok readRoot := by
+    (·.root) <$> store.getAncestor fork { root, payloadStatus := .pending } query =
+      .ok readRoot := by
   have reachable := reached.reachable
   obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
   obtain ⟨block, rfl⟩ := reachable.block_of_fork found
@@ -831,7 +832,7 @@ variable {fork : Fork} {store : Store Preset.mainnet}
 
 /-- On mainnet from Electra before Gloas, a validator on duty can vote.
 
-The head and the data of the vote exist, and a secret key of the registry builds the vote.
+The head and the data of the vote exist, and a key whose public key is registered builds it.
 
 Its signature of the data must not be the point at infinity.
 
@@ -878,7 +879,7 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     -- The store holds that state at the fork.
     (justifiedHeld :
       store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, justified⟩)
-    -- The anchor state records the header of the anchor block.
+    -- The anchor state records the header of the anchor block, with a zero state root.
     (tied : ∃ bodyRoot, SszType.hashTreeRoot anchorBlock.body = .ok bodyRoot ∧
       anchorState.latestBlockHeader =
         { slot := anchorBlock.slot, proposerIndex := anchorBlock.proposerIndex,
@@ -886,7 +887,7 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     -- No held block has a zero state root.
     (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock Preset.mainnet),
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0) :
-    -- The store has a head, and the state of the head goes to the current slot.
+    -- There are a head, its block, its state, and that state at the current slot.
     ∃ (head : ForkChoiceNode) (headBlock : ForkedBeaconBlock Preset.mainnet)
       (headState state : BeaconState Preset.mainnet fork),
       -- The store has a head, and the state of the head goes to the current slot.
