@@ -718,7 +718,12 @@ def test_gloas_envelope_sampling() -> None:
         assert isinstance(error, consensus.ForkChoiceError) and error.code == 33
     # An invalid verdict judges the payload of the next envelope, so a complete step still fails.
     verdict: consensus.ForkChoiceStep = ("payload", ("INVALID", None))
-    judged = [*start, verdict, ("execution_payload_with_columns", envelope, selected), read]
+    judged: list[consensus.ForkChoiceStep] = [
+        *start,
+        verdict,
+        ("execution_payload_with_columns", envelope, selected),
+        read,
+    ]
     _, _, verdict_step, rejected, after_verdict = consensus.fork_choice_with_sampling(
         0, 4, "minimal", fork, state, anchor, judged, verify=False, config=config
     )
