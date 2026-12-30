@@ -8704,7 +8704,7 @@ The bound counts validators, not pending deposits: from Gloas a payload's deposi
 On mainnet the room of genesis reads `v + 528 H + 512 <= 2^40` for `v` validators at genesis and a horizon of `H` epochs (`genesisRegistryRoom_mainnet_iff`).
 A genesis registry of at most `2^20` validators leaves room for every horizon up to 2082406399 epochs, about 25,000 years at 12-second slots (`genesisRegistryRoom_mainnet`).
 For the call endpoint, whose room runs through the epoch after the horizon, that horizon is 2082406398 epochs.
-`Config.mainnet` schedules Gloas at epoch 505600, as consensus-specs `v1.7.3` does, so these premises matter on mainnet from that epoch.
+`Config.mainnet` schedules Gloas at epoch 505600, as consensus-specs `v1.7.4` does, so these premises matter on mainnet from that epoch.
 `anchorRegistryRoom_of_run` works from any first state of a run, not only a deposited genesis.
 A caller with a run to the same anchor, at least one slot per epoch, the bound on the anchor's epoch and the matching room at the first state can supply `room` to any theorem that takes it.
 Some theorems that take `room` have no such run in their own statements, such as `registryWithinLimit_of_anchorRoom`, `Run.registryWithinLimit_of_room`, `Store.ForwardReachable.registriesWithinLimit_of_room`, `Execution.heldState_registry_small`, `Execution.honestRegistries_of_room` and `Execution.isAncestor_getHead_of_duty_epoch`.
@@ -9110,8 +9110,7 @@ No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
 Gossip validation of the message reads the validator, the committee and the signature in the state of the block that the message names, as the handler does.
-This follows [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/42b5c82bcd57cf2389b2232025c243144b9fa9b0/specs/gloas/p2p-interface.md#new-payload_attestation_message), merged at `42b5c82bcd`, which no release includes yet.
-That commit reads `state = store.block_states[data.beacon_block_root]`; `v1.7.3` reads the state of the head.
+This follows [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-payload_attestation_message) in the pinned release `v1.7.4`.
 `exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (`Consensus/Proofs/Gossip/Payload.lean`) reads the seat of an accepted message in that state.
 Within one store at one fork, `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) covers a block whose chain has the dependent root of the duty.
 From Gloas, gossip then accepts a message signed under the state of the duty exactly when two checks pass.
@@ -9265,7 +9264,7 @@ It is also at least the validator custody minimum, whenever that minimum is at m
 So the sum succeeds exactly when it is below `2^64` (`sumEffectiveBalances_eq_ok_iff`), and otherwise the error is overflow.
 A repeated index counts again.
 An index outside the registry adds nothing.
-That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.3` includes.
+That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.4` includes.
 Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
 `getValidatorsCustodyRequirement_perm` shows that the order of the validators changes neither the requirement nor its error.
 `advertiseCustody` gives the metadata and the status of a node after it computes its custody requirement at a slot.
@@ -9292,14 +9291,20 @@ They are exactly the bits that its contributions set, each at the seat of its su
 When the signatures of the contributions aggregate to the point at infinity, the sync aggregate sets no bit instead, with that point as its signature.
 It also shows that the contributions name distinct subcommittees below the number of subnets.
 
+The [gossip cases](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/tests/formats/networking/gossip_validation.md#condition) derive finality from the blocks after the anchor.
+For gossip and Beacon API requests, `importGossipBlock` (`Consensus/Exports/GossipValidation.lean`) takes the justified and finalized checkpoints of each successful transition when their respective epochs increase.
+A failed or pending block supplies no state.
+After the imports, `gossipCaseStore` caches the state of the justified checkpoint for the weights that choose the head.
+This constructs the store for the cases without replaying the votes in the blocks through fork choice.
+Callers can still override the finalized checkpoint after the imports, but the pinned cases supply no override.
+
 `validateBeaconAttestation`, `validateSingleAttestation` and `validateAggregateInCommittee` (`Consensus/Gossip/Attestation.lean`) read the voted block's state, advanced to the target epoch (`Store.blockStateAtEpoch`), after the clock and target checks.
 In that state they reject a committee index that is not below its count of committees for the target epoch.
 The two vote topics also reject a subnet that is not the one of the committee by that count.
 They read the committee, its members and the signatures in the same state.
-These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/42b5c82bcd57cf2389b2232025c243144b9fa9b0/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id), merged at `42b5c82bcd`, which no release includes yet.
-`v1.7.3` reads the head state before the clock.
+These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) in the pinned release `v1.7.4`.
 
-From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/e75c6b02bfc5502a7319a587a47bbe0904556f26/specs/gloas/p2p-interface.md#execution_payload_bid) specifies.
+From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
 A valid envelope on its own topic does not count, and the seen keys keep no payload.
 EthLib's store drops a payload that the engine later finds invalid, and those built on it, while consensus-specs keeps them, so EthLib then ignores a bid on such a payload.
@@ -9314,7 +9319,6 @@ Every check reads that one state: the shuffle of the epoch of the slot, the comm
 The network aggregates share one data, and each names exactly one committee of its slot, with one aggregation bit per member of it.
 `validateAggregateAndProof` checks each aggregate alone: it rejects an aggregate that names other than one committee or has other than one bit per member of it.
 It reads that committee in the state of the voted block, advanced to the start of the target epoch when the block is earlier (`Store.blockStateAtEpoch`).
-consensus-specs reads it in the head state instead; EthLib reads the voted block's state, so that the committee is the vote's own on its branch.
 From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) takes that state as the state of the theorem.
 Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
@@ -9362,7 +9366,7 @@ The attestation step then accepts the on-chain aggregate, or one of those gossip
 In reachable stores each block sits at its own hash tree root, so the second case is a hash collision (`Store.findBlockCollision_valid`, `Consensus/Proofs/ForkChoice/SharedAncestry.lean`).
 It reads `Store.ForwardReachableWith.blockStates_eq_or_collision` (`Consensus/Proofs/ForkChoice/StoreAgreement.lean`): two stores from one anchor with one setting of the signature checks hold one state for a root that both have a state for, or they hold different blocks at one root.
 It derives the state of the vote, the target of the voted block and, from Gloas, the index of a same-slot vote from what gossip accepted.
-The state of the vote is the one EthLib's gossip reads, the voted block's state advanced to the target epoch, not the head state that consensus-specs reads, as above.
+The state of the vote is the voted block's state advanced to the target epoch.
 From Gloas, for a vote with a nonzero index, it assumes that the anchor state keeps the transition invariant and does not hash to the zero root, and that the vote is after the anchor state's slot.
 The bounds on the state of the block, its source checkpoint and the mix ring stay premises, and the vote and its inclusion are at one fork.
 It does not cover stores from different anchors, or stores that remove blocks whose payloads the engine later finds invalid.
@@ -11479,7 +11483,8 @@ The relation of signatures is an argument; the theorems say who signed only when
 From Fulu, EIP-8560 pauses attester slashings from `ATTESTER_SLASHINGS_DISABLED_EPOCH`, 501248 on mainnet and `FAR_FUTURE_EPOCH` on minimal (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End; the Fulu fork choice specification, §Configs).
 `Store.validateOnBlock` fails on a block of that epoch or later whose body holds an attester slashing (`validateOnBlock_attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/Handlers.lean`).
 The block topic rejects such a block, after it ignores a block of an already seen slot and proposer (`validateBeaconBlock_eq`, `validateGloasBeaconBlock_eq`, `Consensus/Proofs/Gossip/Block.lean`).
-So no new block that the store validates from that epoch applies an attester slashing.
+The check uses the epoch of the block's slot.
+A block from before activation can still carry an attester slashing when it arrives after activation.
 A block whose root the store already holds passes `onBlock` without being validated again, so the statement covers only new blocks.
 
 The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, before any other check (`validateAttesterSlashing_of_closed`, `Consensus/Proofs/Gossip/Operations.lean`).
@@ -13693,7 +13698,7 @@ A sync committee subscription with a seat outside the committee is refused with 
 Take a duty state and another state, both reached by chain steps from one state at which activity of the duty epoch is fixed.
 `AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
 The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
-This applies to gossip when its head state is reached in that way, which no theorem shows for a store.
+This applies to gossip when the voted block's state advanced to the target epoch is reached in that way, which no theorem shows for a store.
 `SyncCommitteeSubscription.subnetsAt_of_syncDuties` (same file) covers the subnets of a subscription built from a sync duty, before its end epoch.
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.
 The subscription then gives the subnets that gossip computes at that slot, as the same list in the same order.
@@ -13708,8 +13713,8 @@ That rejection of the whole request is EthLib's choice, since the source gives n
 Otherwise the answer lists the subnet and slot of each aggregator in subscription order.
 `computeSubnetForAttestation_of_lt_committeeCountOf` (same file) shows that, with a nonzero subnet count, a committee index below a committee count gives the subnet formula without overflow.
 `aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
-It assumes that the duty and head states descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
-The answer then lists the gossip subnet at the head and the slot of each selected duty, in duty order, with repeated pairs kept.
+It assumes that the duty state and the state used for gossip descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
+The answer then lists the gossip subnet and the slot of each selected duty, in duty order, with repeated pairs kept.
 `syncAggregatingSelections` has no theorem.
 No test checks these definitions against a client, since no vector exists for them.
 
@@ -14224,7 +14229,7 @@ Through Fulu, `preferLocalV3` is the rule of the v3 endpoint, and `preferLocalV3
 From Gloas, the containers of the builder configuration of the v4 endpoint are in `Consensus/Containers/BuilderConfig.lean`, with the terms that each gives to a bid.
 `selectPayload` first drops each bid that does not fit the proposer (`bidEligible`).
 A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target, by `isGasLimitTargetCompatible`.
-The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6` on, and the tests pin `v1.7.3`.
+The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6` on, and the tests pin `v1.7.4`.
 It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
@@ -14518,7 +14523,8 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool.py`) sub
 It checks that the object fails exactly when gossip does not accept it, with the reason of the case.
 It leaves out the cases whose reason is a wrong subnet, since the node picks the subnet itself, and the cases that send objects of another topic.
 No case submits a sync committee message from a validator with no seat; only the theorems above cover it.
-Every case of the bid topic also sends the envelopes of payloads, so those cases run in the suite of the publish endpoints.
+The pool suite checks a bid sent without proposer preferences.
+The publish suite also checks sequences that send preferences before a bid.
 
 The GET pool endpoints list the objects of the operations pool of the node, which the caller gives (`Consensus/BeaconApi/Pool.lean`).
 `mem_selectPoolAttestations` (`Consensus/Proofs/BeaconApi/Pool.lean`) shows that the attestations answer lists an attestation exactly when the pool holds it and it matches each filter that is present.
@@ -18272,6 +18278,6 @@ The setup raises three separate assumptions, and each use of KZG relies on a dif
 
 A client that tests against the vectors trusts whatever produced their expected values.
 `tests/generators.toml` names that program for each pinned set, where a record names one, and A1 says what a match with each kind of program shows.
-The KZG vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte, and the `eth_*` BLS vectors match the general vectors of `v1.7.3`.
+The KZG vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte, and the `eth_*` BLS vectors match the general vectors of `v1.7.4`.
 The other BLS vectors match `ethereum/bls12-381-tests` `v0.1.2`, and the hash-to-curve vectors come from RFC 9380.
 `v1.7.0-alpha.12` was the last release before consensus-specs removed its KZG specification, in ethereum/consensus-specs#5398.

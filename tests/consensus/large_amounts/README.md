@@ -34,8 +34,8 @@ The test functions in `generator/large_amounts/` run on the executable specifica
 The specification writes each case in the format of its operations and epoch processing tests.
 
 - Repository: [`ethereum/consensus-specs`](https://github.com/ethereum/consensus-specs)
-- Release: `v1.7.3`
-- Commit: `f6c5571616b2e22b1975a7da6757a026f909c49b`
+- Release: `v1.7.4`
+- Commit: `6d0669e6a6c7a5b985a95e518f4e991a412422cd`
 
 In a checkout of that commit, link the generator in as a test package, build the specification and run the tests with reference output.
 Below, `$ETHLIB` is the root of an EthLib checkout and `$OUT` an empty directory.

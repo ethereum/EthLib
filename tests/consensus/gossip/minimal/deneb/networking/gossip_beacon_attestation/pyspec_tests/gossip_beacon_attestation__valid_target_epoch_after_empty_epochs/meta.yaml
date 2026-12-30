@@ -1,0 +1,11 @@
+topic: beacon_attestation
+blocks:
+- {block: 
+    block_0x4ec4291b4093239db1cc3f54141579def42012be60398989d24f0884685a6942}
+- {block: 
+    block_0xcd60f3c42582a5420ac18dd2d054e7fb974f01d4c96644e350d7fe38f5de64ce}
+messages:
+- {subnet_id: 0, current_time_ms: 144500, message: 
+    attestation_0xff0bde092982a46d729c7425a437494b5ff51b8b4bc190b35cf91ee0ff0ff194,
+  expected: valid}
+bls_setting: 1

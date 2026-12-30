@@ -8949,6 +8949,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and the Python bindings, the store that gossip and the Beacon API build from supplied blocks now advances its justified and finalized checkpoints.
+  After a successful transition, `importGossipBlock` (`Consensus/Exports/GossipValidation.lean`) takes each checkpoint whose epoch increased.
+  In `consensus.gossip_validation` and `consensus.api_post`, a message that passed against the anchor can now fail against the later checkpoint.
+  The optional `finalized` argument still overrides the finalized checkpoint after all imports.
 - In Python, `consensus.fork_choice_with_sampling` now accepts every fork from Fulu on, Gloas included ([#7645](https://github.com/ethereum/EthLib/pull/7645)).
   Use `("execution_payload_with_columns", envelope, columns)` to supply a signed envelope and its column sidecars in SSZ.
   For a bid with blobs, a missing sampling column gives error 32.

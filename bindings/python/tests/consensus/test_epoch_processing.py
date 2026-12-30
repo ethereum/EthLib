@@ -141,8 +141,8 @@ MINIMAL_ONLY = {"sync_committee_updates"}
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.3/minimal",
-    "mainnet": "consensus-specs/v1.7.3/mainnet",
+    "minimal": "consensus-specs/v1.7.4/minimal",
+    "mainnet": "consensus-specs/v1.7.4/mainnet",
 }
 
 

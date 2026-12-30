@@ -2,10 +2,28 @@ topic: beacon_block
 blocks:
 - {block: 
     block_0x4ec4291b4093239db1cc3f54141579def42012be60398989d24f0884685a6942}
-finalized_checkpoint: {epoch: 1, block: 
-    block_0x4ec4291b4093239db1cc3f54141579def42012be60398989d24f0884685a6942}
+- {block: 
+    block_0xf0e0501121504fc788c7c01fb4ab80adcd211988877f96313e2ea18d84bc1deb}
+- {block: 
+    block_0xa083f840bb0affe60bf764e8dc85ece4364927ec54de1b9630aea412e94a2d25}
+- {block: 
+    block_0xa92125eeb5cc8d0287cb474f8a773d51d72795a9cd113cd5eea11453565ae8b3}
+- {block: 
+    block_0x76bd3aa4bc94d4f50001480c36584400d8f821f8e451ff32740b8e791704f74a}
+- {block: 
+    block_0x624fd97d151b05035d2df0a6c2c2187993e255a2067e8a3f077f534546aebc6a}
+- {block: 
+    block_0xa53adbc9478f239bc1702fcdd549efeed14e2db3dd4db208fe23885903eda6fe}
+- {block: 
+    block_0xc2aafafb20acaaac8181f1d65df77c0608e458eeadf1762a4b66a375d8782ec9}
+- {block: 
+    block_0x2d81da7b1bf443fe77460515c1177b333974add10f180b13f057d7845c30e82b}
+- {block: 
+    block_0x442d564a88e3ea28f01854bf23ac0886cbd51858d4ab989ccdad66f97359d5b1}
+- {block: 
+    block_0x836211d967890ede8b8ac038b348ea2755d3d9bb2b91894658c9f75fc88c5925}
 messages:
-- {current_time_ms: 48500, message: 
-    block_0x137880c2aca936e21b72c8ad7c8013c99c2ddcddff33abb6ab3872d521b818f8, 
+- {current_time_ms: 198500, message: 
+    block_0xab78eebc040eff0bac6ecd5658c9d7a557b2837f6b62a891f14018dff7867a5a, 
     expected: ignore, reason: block is not from a slot greater than the latest 
     finalized slot}

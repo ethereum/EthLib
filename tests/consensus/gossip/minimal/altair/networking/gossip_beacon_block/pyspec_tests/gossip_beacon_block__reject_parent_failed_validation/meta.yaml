@@ -3,9 +3,9 @@ blocks:
 - {block: 
     block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
 - {block: 
-    block_0xcc32911aa541e9edc858bc9e62dfeb34bff074b4012c79e71efc8b8367228796, 
+    block_0x79dbe54d3ccd5c7a54919dfcb628a8919d61a7c99be793c764829e8ef1d1fb90, 
     failed: true}
 messages:
 - {current_time_ms: 12500, message: 
-    block_0xc885f0fb82a6fdfa30c6099beab7e78c53df7e391aae69d122e055094067d74a, 
+    block_0x168a356452d6626cccfd682c1b29a190538f3e6950cec7f256f9814f336403b7, 
     expected: reject, reason: block's parent is invalid}

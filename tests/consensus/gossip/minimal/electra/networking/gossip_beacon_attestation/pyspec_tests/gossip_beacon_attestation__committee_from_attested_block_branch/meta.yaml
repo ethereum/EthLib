@@ -1,0 +1,26 @@
+topic: beacon_attestation
+blocks:
+- {block: 
+    block_0x7be303c94a52d4652667fae459f1c5f2744e523ffc2e5abab45bac690feaa714}
+- {block: 
+    block_0x3b4ed438d3911ebb3b55437b256cde3dc4f6b544489653bf0496ebfe71ee92e9}
+- {block: 
+    block_0xf35cdd5d68dcfb0988831221b5e8dad41ef9a041f11a441c228c1aafa950f648}
+- {block: 
+    block_0xef82c0198b96c2b3f5952930e2502dd88f58a8d04932f2eb389007a683783999}
+- {block: 
+    block_0x6173e5d6f3762d41286979491c1d810eb694b8ddd9dc9abd226ceb34c12ca0f6}
+messages:
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    single_attestation_0x933f2c262c2760de146859c757be6093f1ce180caac5e4d5643cfb3c475de32e,
+  expected: reject, reason: attester is not a member of the committee}
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    single_attestation_0x9481f49041874551a402882b17f7870be5d6f6dbf87c155b3102e59ddf1bacbd,
+  expected: reject, reason: attester is not a member of the committee}
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    single_attestation_0x0c5b7b9e7ea5571575aabde34c51f84fa9f9f092a1ccaaa792fb91035d665487,
+  expected: valid}
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    single_attestation_0x0597af8566d3d2f02b0fc36b7662249e1cb47c70b9d6974b60d29e40f2367277,
+  expected: valid}
+bls_setting: 1

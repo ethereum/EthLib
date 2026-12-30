@@ -3,11 +3,11 @@ blocks:
 - {block: 
     block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
 - {block: 
-    block_0xe6d21d299e0272c7bac63fdf5b950e1a3a7ee9e8cb752beb8dd226c23688a235, 
+    block_0xb32bfd8135ce5ff460b23676b3a019d996b57e6f88ce3562d7074022549d0658, 
     payload: 
-    execution_payload_envelope_0x31d79982b6b1c7cc59f4a0ccf985df7d68cbbd2e99750bbcd2ca265d7d60d686,
+    execution_payload_envelope_0xa317ae13e173dde4c61a04b8e74b95a3f897a3d7b581ddaf820a777d0f6cc05f,
   payload_status: VALID}
 messages:
 - {current_time_ms: 12500, message: 
-    aggregate_0x15fdb0d95046c3dcaf571c264a2a79fabab1f7fb08b68461d90d2aa786cddd9b,
+    aggregate_0x4c77b99f0458cedf1e4bef8af495114efe464e8cb8ad69184a7384ed160fd629,
   expected: valid}

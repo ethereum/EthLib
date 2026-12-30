@@ -1,0 +1,30 @@
+topic: execution_payload_bid
+blocks:
+- {block: 
+    block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
+- {block: 
+    block_0x1aa444c13eddd42c4d51cbe7ea0145ab5e8400255b90a6772f5ea83f4050b9e5}
+- {block: 
+    block_0x95dd223422b268d0c878a38380a20f08a6cec65906b389091a5069481461fdff}
+- {block: 
+    block_0x0b4c84f6bead84466366fd2fba10f105bfff16acb3662df7f0a75359916e0dd5}
+- {block: 
+    block_0x6abb888a4f630c33a10f20a72f550f6e0c919d37ae6225cc49b68d86a6861fc6}
+- {block: 
+    block_0xad82ac929d6af7e0f9e0c9f7c8888852a312a12d025db174dcf9434a4d84557c}
+- {block: 
+    block_0x61b47822ae122ae703183b8a03721d1da2c451581282a4597b0de21e44228fbf}
+- {block: 
+    block_0x1cfddd5cf86d917efcbc3fd3448d26fc448bf9edbe39fc0e79b2f39f8ad516bb}
+- {block: 
+    block_0x0db1553b0731c01c2d7ff068ae1b6493264b7b4a3203894f5e94f63db5ae1ce5}
+- {block: 
+    block_0x44f17e3756df21d526025d3a2ff6974ad14c3a4e160a1c7aac57f9787d0d3847}
+messages:
+- {current_time_ms: 192050, message: 
+    proposer_preferences_0x0fd84de2b30c688b9fcb3b05d8b2b23fd6fbbd607c91bf43c4d4779043f40b7a,
+  expected: valid}
+- {current_time_ms: 196540, message: 
+    execution_payload_bid_0x533287ee70f1e7ab51154c8182dd50f3180b36f6a5b4339de483d67c501ee6da,
+  expected: ignore, reason: bid's parent block hash is not a verified execution 
+    payload}

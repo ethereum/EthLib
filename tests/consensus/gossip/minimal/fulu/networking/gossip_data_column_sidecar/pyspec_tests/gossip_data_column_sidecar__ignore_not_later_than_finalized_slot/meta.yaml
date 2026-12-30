@@ -2,10 +2,28 @@ topic: data_column_sidecar
 blocks:
 - {block: 
     block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
-finalized_checkpoint: {epoch: 1, block: 
-    block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
+- {block: 
+    block_0xfc6d3402136e3a46e47f37954126767a45155a4fbb924f01ec3e2cce7e8090dc}
+- {block: 
+    block_0x2988a65dbcc8603d945e0dc02277b88847fe869f4e49a1f431ddb314d772c153}
+- {block: 
+    block_0x98a34da4c45857a46ba76aa30693cd00cb531742cbd86822e188d1466862c27c}
+- {block: 
+    block_0x4ebbc9cb7b5a481901c25fc255b8f454d0d1a8115223ce85028134ddd17a9631}
+- {block: 
+    block_0x145fb2672531bb38fc69c42ab5bd1502861957a743e252ac150a6a972c55f1e7}
+- {block: 
+    block_0x57a8ae0d69863e0b2ae63e0b175840bc1a830a181364f2bf7056cd6e65c27231}
+- {block: 
+    block_0xb5003fdacafbe167b729d5868c9f200cb553449f70a34bebe8939d1eeee46336}
+- {block: 
+    block_0x34c2c75f733575c836542bdfae542ff802800d31807061238f7a3d3ac1e1d615}
+- {block: 
+    block_0x89ebe72dfaa7671e1bdaa46331f1e2942eb0ae7c9b7f274d60e7f4780fb627f1}
+- {block: 
+    block_0x632cecc98297b77e6d2484411f8f0b8476c76d83111e717bce33fedda8f670a7}
 messages:
-- {subnet_id: 0, current_time_ms: 48500, message: 
-    data_column_sidecar_0xda0619c23dcaf001bc472455343364061b09ebc16f971d8823de2386761359b7,
+- {subnet_id: 0, current_time_ms: 198500, message: 
+    data_column_sidecar_0x72f6aea281df67a7dd177666fcebbd6ecd811186aeb1cbc668b0d0894ebcc6a7,
   expected: ignore, reason: sidecar is not from a slot greater than the latest 
     finalized slot}

@@ -38,7 +38,7 @@ TOPIC_ENDPOINTS = {
 }
 
 # The handlers whose cases go through the endpoints: the two publish topics and the bid topic.
-# Every bid case also sends envelopes, which only the publish endpoint takes.
+# A bid case can use both the preferences and the bid endpoints.
 HANDLERS = (
     "gossip_beacon_block",
     "gossip_execution_payload_envelope",
@@ -92,7 +92,7 @@ def test_case(preset: str, fork: str, case: Path) -> None:
         # The publish endpoints take the gossip level; the pool endpoints take no level.
         level = "gossip" if endpoint in PUBLISH.values() else None
         requests.append((time, endpoint, item, level))
-    store = case_store(preset, fork, case, meta)
+    store = case_store(preset, case, meta)
     with gossip_input(
         len(requests),
         lambda: consensus.api_post(name=preset, fork=FORKS[fork], requests=[], **store),
@@ -130,7 +130,7 @@ def _valid_block() -> tuple[int, bytes, CaseStore]:
     return (
         message.get("current_time_ms", 0),
         read(case, message["message"]),
-        case_store("minimal", "capella", case, meta),
+        case_store("minimal", case, meta),
     )
 
 
@@ -237,7 +237,7 @@ def test_valid_envelope_is_integrated(level: str) -> None:
         name="minimal",
         fork=FORKS["gloas"],
         requests=[request, request],
-        **case_store("minimal", "gloas", case, meta),
+        **case_store("minimal", case, meta),
     )
     reason = "already seen envelope for this block root from this builder"
     assert [(status, failures) for status, failures, _ in answers] == [

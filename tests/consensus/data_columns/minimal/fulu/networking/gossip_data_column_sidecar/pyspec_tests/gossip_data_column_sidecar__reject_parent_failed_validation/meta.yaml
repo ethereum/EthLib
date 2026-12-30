@@ -3,9 +3,9 @@ blocks:
 - {block: 
     block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
 - {block: 
-    block_0x1e155f972a4148105b29a7e46f7456505c596e7dbdb7fe24e84770fa323b0d5b, 
+    block_0xdb691cae399170ebd5b35bbf459c7d24a5e0b486a6b12631b49faa1f53bce015, 
     failed: true}
 messages:
 - {subnet_id: 0, current_time_ms: 12500, message: 
-    data_column_sidecar_0x10c04457cb88245ea0e536c79e550690a93cacd2bf5dc97d5c5e16b51bc80799,
+    data_column_sidecar_0xe0b8701b279f42e9236171b84eb21407399e3fb81657d69af46cb5d7163f5186,
   expected: reject, reason: sidecar's parent failed validation}

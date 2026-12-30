@@ -1,0 +1,26 @@
+topic: beacon_aggregate_and_proof
+blocks:
+- {block: 
+    block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
+- {block: 
+    block_0xcc32911aa541e9edc858bc9e62dfeb34bff074b4012c79e71efc8b8367228796}
+- {block: 
+    block_0x2d975cbebf31e010588c30cb4bd14c2e68cfaa0633a252caaba37d87b6e090a2}
+- {block: 
+    block_0x6b392d8d707f9159f0d1334c4d93a5b6dbbcaf27b758017e11ffbb5b92f22abd}
+- {block: 
+    block_0x31c67e60ba55a900e0f41180127cfe979f1c6c10fabad6cefdba46c22e94ea2c}
+messages:
+- {current_time_ms: 96500, message: 
+    aggregate_0x6c6649244a8eb10ca05fb987b80c8c53bea655e1d23872c69955fd18fd259c48,
+  expected: reject, reason: aggregator is not a member of the committee}
+- {current_time_ms: 96500, message: 
+    aggregate_0x32c620e08810238d8209cebf85a9e321a4bb48bce53ceae619debd48589b78ab,
+  expected: reject, reason: aggregator is not a member of the committee}
+- {current_time_ms: 96500, message: 
+    aggregate_0x75eebd84d18fa0e23b93a0b47ef8b10d7c55b087f1d2a42aa6b77b95e209b89b,
+  expected: valid}
+- {current_time_ms: 96500, message: 
+    aggregate_0xcf19db453a212c6b81b9718e27cc65d4793eaa48ea893c8dcf1fcaf219b80228,
+  expected: valid}
+bls_setting: 1

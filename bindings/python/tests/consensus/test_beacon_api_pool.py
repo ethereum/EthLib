@@ -66,7 +66,7 @@ WRONG_SUBNET = {"attestation is for wrong subnet", "subnet_id is not valid for t
 
 def _submits(meta: GossipMeta) -> bool:
     """Whether a case sends only objects of its own topic, and expects no wrong subnet."""
-    # A message of another topic has no pool endpoint here.
+    # The publish tests send mixed sequences to the endpoint of each message.
     return all(
         message.get("reason") not in WRONG_SUBNET
         and MESSAGE_TOPICS.get(message["message"].rsplit("_0x", 1)[0], meta["topic"])
@@ -113,10 +113,9 @@ def event(preset: str, fork: str, handler: str, data: bytes) -> list[tuple[str, 
 
 
 def test_every_endpoint_has_cases() -> None:
-    """Each pool endpoint but the bid endpoint is exercised by a vendored gossip case."""
-    # Every bid case also sends the envelopes of payloads, which no pool endpoint takes.
+    """Each pool endpoint is exercised by a vendored gossip case."""
     handlers: set[str] = {case.parts[-3] for _, _, case in _vendored_cases()}
-    assert handlers == set(ENDPOINTS) - {"gossip_execution_payload_bid"}
+    assert handlers == set(ENDPOINTS)
 
 
 @pytest.mark.parametrize("preset, fork, case", _cases())
@@ -130,7 +129,7 @@ def test_case(preset: str, fork: str, case: Path) -> None:
     ]
     answers = parsed(
         consensus.api_post(
-            name=preset, fork=FORKS[fork], requests=requests, **case_store(preset, fork, case, meta)
+            name=preset, fork=FORKS[fork], requests=requests, **case_store(preset, case, meta)
         )
     )
     handler = case.parts[-3]
@@ -156,7 +155,7 @@ def test_list_reports_each_failure() -> None:
             requests=[
                 (message.get("current_time_ms", 0), "bls_to_execution_changes", [change] * 3)
             ],
-            **case_store("minimal", "capella", case, meta),
+            **case_store("minimal", case, meta),
         )
     )
     reason = "already seen BLS to execution change for this validator"
@@ -183,7 +182,7 @@ def test_far_future_attestation() -> None:
             name="minimal",
             fork=FORKS["deneb"],
             requests=[(message.get("current_time_ms", 0), "attestations", [item])],
-            **case_store("minimal", "deneb", case, meta),
+            **case_store("minimal", case, meta),
         )
     )
     assert answers == [(400, [(0, "attestation slot is from a future slot")], [])]
@@ -204,7 +203,7 @@ def test_list_events_follow_positions() -> None:
             requests=[
                 (message.get("current_time_ms", 0), "bls_to_execution_changes", [unknown, change])
             ],
-            **case_store("minimal", "capella", case, meta),
+            **case_store("minimal", case, meta),
         )
     )
     [(status, failures, events)] = answers
@@ -230,7 +229,7 @@ def test_one_object_per_request(endpoint: str, message: str, count: int) -> None
             name="minimal",
             fork=FORKS["capella"],
             requests=[(0, endpoint, [b""] * count)],
-            **case_store("minimal", "capella", case, meta),
+            **case_store("minimal", case, meta),
         )
     assert info.value.code == 0
 
@@ -261,7 +260,7 @@ def test_endpoint_refused(endpoint: str, items: list[bytes], message: str) -> No
             name="minimal",
             fork=FORKS["phase0"],
             requests=[(0, endpoint, items)],
-            **case_store("minimal", "phase0", case, meta),
+            **case_store("minimal", case, meta),
         )
     assert info.value.code == 0
 
@@ -276,6 +275,6 @@ def test_one_bid_per_request() -> None:
             name="minimal",
             fork=FORKS["gloas"],
             requests=[(0, "execution_payload_bids", [])],
-            **case_store("minimal", "gloas", case, meta),
+            **case_store("minimal", case, meta),
         )
     assert info.value.code == 0

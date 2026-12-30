@@ -2,16 +2,34 @@ topic: partial_data_column_sidecar
 blocks:
 - {block: 
     block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
+- {block: 
+    block_0xfc6d3402136e3a46e47f37954126767a45155a4fbb924f01ec3e2cce7e8090dc}
+- {block: 
+    block_0x2988a65dbcc8603d945e0dc02277b88847fe869f4e49a1f431ddb314d772c153}
+- {block: 
+    block_0x98a34da4c45857a46ba76aa30693cd00cb531742cbd86822e188d1466862c27c}
+- {block: 
+    block_0x4ebbc9cb7b5a481901c25fc255b8f454d0d1a8115223ce85028134ddd17a9631}
+- {block: 
+    block_0x145fb2672531bb38fc69c42ab5bd1502861957a743e252ac150a6a972c55f1e7}
+- {block: 
+    block_0x57a8ae0d69863e0b2ae63e0b175840bc1a830a181364f2bf7056cd6e65c27231}
+- {block: 
+    block_0xb5003fdacafbe167b729d5868c9f200cb553449f70a34bebe8939d1eeee46336}
+- {block: 
+    block_0x34c2c75f733575c836542bdfae542ff802800d31807061238f7a3d3ac1e1d615}
+- {block: 
+    block_0x89ebe72dfaa7671e1bdaa46331f1e2942eb0ae7c9b7f274d60e7f4780fb627f1}
+- {block: 
+    block_0x632cecc98297b77e6d2484411f8f0b8476c76d83111e717bce33fedda8f670a7}
 seen_partial_data_column_headers:
-- block_root: '0x5493272c170987a172347ce93579224b65cad808c78d9f8616e926bdbb5a7e47'
+- block_root: '0xe88ccb32a5de5e7ca8c8c438035e1540467afe073e7c51be6d792372bd43f4cb'
   header: 
-    partial_data_column_header_0xdc2cc17391a3720febd3d791b9885ad4af4dc37351183257031f4d60323766fb
-finalized_checkpoint: {epoch: 1, block: 
-    block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
+    partial_data_column_header_0x744b87bc590324eb3055cfaacf3375cf2d7a56b896bf9692bfa30afc24ee3223
 messages:
 - {group_id: 
-    partial_data_column_group_id_0x5493272c170987a172347ce93579224b65cad808c78d9f8616e926bdbb5a7e47,
-  column_index: 0, current_time_ms: 48500, message: 
+    partial_data_column_group_id_0xe88ccb32a5de5e7ca8c8c438035e1540467afe073e7c51be6d792372bd43f4cb,
+  column_index: 0, current_time_ms: 198500, message: 
     partial_data_column_sidecar_0x2ee4a1235f711271310f7b0b94f3b7c357e22cd8de43a16abb46c4563ba255aa,
   expected: ignore, reason: corresponding header is not from a slot greater than
     the latest finalized slot}
