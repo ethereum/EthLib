@@ -17,6 +17,7 @@ Not yet released.
   The block must follow the anchor, and honest stores must agree on shared blocks through the vote and the observation of the block state.
   `Store.ForwardReachableWith.relation_of_checkpointLookahead` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) carries a relation from the checkpoint state at the epoch start to the state used for voting.
   No existing statement changes.
+
 - In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender ([#7654](https://github.com/ethereum/EthLib/pull/7654)).
   `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
   The store clock must be at the slot of every vote, and the anchor block at the slot of the anchor state.
