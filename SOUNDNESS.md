@@ -10316,10 +10316,10 @@ From Gloas, take a store that the handlers build and apply any list of invalid p
 Fork choice can then compute a head exactly when the store still holds the justified block.
 `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that each removal succeeds and the justified checkpoint stays the same.
 The roots may be any roots, and an unknown root removes nothing.
-A Gloas `onInvalidPayload` that succeeds removes nothing or runs one such removal, from the block that it takes as the first invalid one.
+A Gloas `onInvalidPayload` that succeeds removes nothing or runs one such removal, from the block that it takes as the first invalid one (`Store.onInvalidPayload_eq`).
 Histories that import blocks after a removal, as `OptimisticStore.Interleaved` allows, are not covered.
 
-Removing the justified block's own payload keeps its empty node, as the Gloas optimistic sync guide asks.
+Removing the justified block's own payload keeps its empty node, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
 Removing an ancestor's payload can drop the justified block itself, in which case even the tree cannot be built.
 The Bellatrix optimistic sync guide requires that a node can remove blocks from fork choice ("Fork Choice"), and lets it exit when the justified checkpoint becomes invalid ("Re-Orgs").
 If the tree builds but has no viable nodes, the head is the empty node of the justified block.
@@ -10328,7 +10328,7 @@ The handlers must have built the initial store without setting the clock back.
 The anchor state must satisfy the state invariant.
 The anchor block must be at the first slot of an epoch and no later than the anchor state.
 The store must lack the anchor's parent and hold the state of its justified checkpoint.
-The configuration must meet the bounds of `getHead_exists_of_gloas`.
+The configuration must meet the bounds of `Store.getHead_exists_of_gloas`.
 The validator registries of the justified state and each held block state must be within the preset's registry limit.
 The justified registry must include every known equivocator active in a held block's state at the epoch of that block.
 Each set of validators active in the justified state or known to equivocate must weigh at most `2 * 10^17` Gwei in that state.
