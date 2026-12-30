@@ -4177,14 +4177,14 @@ It does not show which accounts a given contract or transaction reads, such as t
 
 `ApplyBodyRun.queueMetadata` (`Execution/Proofs/Blocks/AccessListQueues.lean`) gives the exact reads and changes in the list that a successful Glamsterdam body builds.
 It covers slots 0 to 3 of the withdrawal and consolidation queues.
-The four slots hold the excess, the count, the head and the tail.
-`WithdrawalRequests.systemCall_reads_metadata` and `ConsolidationRequests.systemCall_reads_metadata` derive the reads from the deployed bytecode.
+The four slots hold the excess, the count, the head and the tail ([EIP-7002](https://eips.ethereum.org/EIPS/eip-7002#configuration), [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#configuration)).
+`WithdrawalRequests.systemCall_reads_metadata` (`Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean`) and `ConsolidationRequests.systemCall_reads_metadata` (`Execution/Proofs/Blocks/SystemCall/ConsolidationRequests.lean`) derive the reads from the deployed bytecode.
 All four request contracts must have their specified code and bounded counters after withdrawals.
 The two builder calls run at the same index, and other code there could change the queue slots.
 The head must be at most the tail and the previous excess plus the count must fit in 256 bits.
-The previous excess counts as zero when the stored word is the inhibitor `2^256 - 1`.
+The previous excess counts as zero when the stored word is the inhibitor `2^256 - 1`, `EXCESS_INHIBITOR` in both EIPs.
 
-The [storage rule of EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage) compares the final word with its value before the index.
+The [storage rule of EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage) compares each write with the word before the index, and the list keeps the result of the last write.
 The withdrawals share that index and write no storage, so the theorem compares with the word after the transactions.
 A change records the new word at index `n + 1` for `n` transactions, even when the new word is zero.
 The list keeps all earlier changes.

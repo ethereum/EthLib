@@ -14,7 +14,7 @@ Not yet released.
   The post-execution index must fit in 32 bits.
   Each slot keeps its earlier changes, and gains its new word at that index when the call changes the word.
   A slot with no changes anywhere in the block appears once among the reads.
-  `WithdrawalRequests.systemCall_reads_metadata` and `ConsolidationRequests.systemCall_reads_metadata` (new, `Execution/Proofs/Blocks/SystemCall/`) prove that each system call reads the four slots.
+  `WithdrawalRequests.systemCall_reads_metadata` and `ConsolidationRequests.systemCall_reads_metadata` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) prove that each system call reads the four slots.
 - In Lean, callers can prove where CREATE and CREATE2 stop before a child starts under `StateGasMeter` from Glamsterdam ([#7714](https://github.com/ethereum/EthLib/pull/7714)).
   `createStep_of_stack` (new, `Execution/Proofs/Evm/Logic/Create.lean`) reduces both instructions to the static check, the execution charge and the creation with its operands, under any meter.
   `createStep_eq_error_of_gasLeft_lt` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the error when execution gas alone falls short of the price.

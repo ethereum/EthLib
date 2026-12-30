@@ -484,7 +484,7 @@ theorem spec_excess
     Spec fork (At code message (o + 29) [x] M g S ss returnData) fun evm =>
       -- The stopped frame holds the read of the excess.
       U256.toBeBytes 0 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
-      -- The stopped frame holds the read of the count.
+      -- It also holds the read of the count.
       U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
       -- It has no error, and returns `size` bytes of memory for each request taken.
       Returned message.currentTarget M (mul (BitVec.ofNat 256 size) x).toNat
@@ -577,7 +577,7 @@ theorem spec_head
         BitVec.ofNat 256 (numDequeued max r), r 2, r 3] M g S ss returnData) fun evm =>
       -- The stopped frame holds the read of the excess.
       U256.toBeBytes 0 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
-      -- The stopped frame holds the read of the count.
+      -- It also holds the read of the count.
       U256.toBeBytes 1 ∈ evm.state.storageReads.getD message.currentTarget ∅ ∧
       -- It returns `size` bytes of memory per request taken, and holds the storage after the call.
       Returned message.currentTarget M (size * numDequeued max r) (afterDequeue max target r)

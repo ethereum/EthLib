@@ -111,7 +111,7 @@ private theorem spec_dequeue_then {system wsys wstart rest : Nat}
     {Q : Evm fork Nat → Prop}
     -- The rest of the code meets it from each state at the loop head.
     (hrest : ∀ (ss : Substate) (g : Nat) (r : U256 → U256),
-      -- The two loads keep all storage values.
+      -- The storage of the contract reads as `r`, which the two loads keep.
       storageOf state message.currentTarget = r →
       -- The gas covers the budget of the remaining code.
       rest * storageGasScale fork ≤ g →

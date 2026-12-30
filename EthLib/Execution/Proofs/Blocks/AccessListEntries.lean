@@ -6,7 +6,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 /-!
 # Proofs: the reads and changes of one storage key in a built block access list
 
-A named key with no [changes][storage] appears once among the reads.
+A key that the builder saw read or written, with no [changes][storage], appears once as a read.
 
 Otherwise only its changes appear, in [strict order][order] of position.
 

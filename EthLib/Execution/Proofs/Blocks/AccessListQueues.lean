@@ -11,11 +11,13 @@ import EthLib.Execution.Proofs.Transactions.Refund
 /-!
 # Proofs: request queue metadata in a Glamsterdam block access list
 
-The [post-execution calls][calls] read the excess, count, head and tail of each queue.
+The withdrawal and consolidation [calls][calls] read the excess, count, head and tail of each queue.
 
-The [storage rule][storage] compares the final word with the word after the transactions.
+The [storage rule][storage] compares each write with the word before the post-execution index.
 
-The withdrawals share the post-execution index with the calls, and write no storage.
+The withdrawals share that index and write no storage.
+
+So the final word is compared with the word after the transactions.
 
 [calls]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative
 [storage]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage
@@ -34,7 +36,7 @@ open ConsolidationRequests (CONSOLIDATION_REQUEST)
 
 /-! ## A change to zero at a contract comes from a write -/
 
--- A frame with no child cannot wipe the storage of an account with a nonce or code.
+-- An account with a nonce or code and uncleared storage keeps both.
 private def NoWipe (a : Address) (s t : TransactionState) : Prop :=
   HasNonceOrCode s a → a ∉ s.storageClears → HasNonceOrCode t a ∧ a ∉ t.storageClears
 
@@ -146,9 +148,7 @@ private theorem unwritten {b : BlockState} {tx : TransactionState} {a : Address}
 
 /-! ## The shared post-execution position -/
 
--- The current position holds the net change since the end of the transactions.
---
--- If a simulation wraps its index, an unchanged word needs a free position.
+-- At the index `p`, the builder holds the net change since `prev`, if no earlier change used `p`.
 private structure Tracked (prev : BodyState) (p : BlockAccessIndex) (q : QueueContract)
     (slot : U256) (body : BodyState) : Prop where
   pos : body.accessListBuilder.blockAccessIndex = p
@@ -355,7 +355,7 @@ theorem ApplyBodyRun.queueMetadata
   · obtain ⟨same, track⟩ := after_withdrawals run consolidationReady
     obtain ⟨eq, ready⟩ := wc.keeps CONSOLIDATION_REQUEST (by decide)
     have c1 := ready consolidationReady
-    -- The consolidation call starts after the withdrawal queue has drained.
+    -- The withdrawal call leaves the storage and code of the consolidation queue unchanged.
     have recorded := ((track slot).other wc (by decide)).dequeue (eq.trans same) c1 cc
       (ConsolidationRequests.dequeues (by decide)) (by decide)
       (fun ran => ConsolidationRequests.systemCall_reads_metadata (by decide)

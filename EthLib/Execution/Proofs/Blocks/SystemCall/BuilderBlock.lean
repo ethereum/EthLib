@@ -57,7 +57,7 @@ private theorem store_join {body next : BodyState} {tx : TransactionState}
 
 variable {env : BlockEnvironment .glamsterdam}
 
-/-- A queue returns its oldest records and the block incorporates the writes of that same call. -/
+/-- A queue call returns its oldest records, writes only the queue's storage, and joins the body. -/
 def RequestQueue.QueueContract.Joined (c : QueueContract) (env : BlockEnvironment .glamsterdam)
     (body next : BodyState) : Prop :=
   ∃ out, systemCall env body.blockState c.entry.address .empty = .ok out ∧
