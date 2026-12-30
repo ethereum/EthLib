@@ -9555,7 +9555,7 @@ A sync committee message or contribution that the sender's store accepts is neve
 The receiver may still ignore it, or fail with an error.
 The message or contribution need not come from an honest validator.
 The two heads may be on two branches, but their walks back to one slot must reach the same block.
-The slot of the message must be in the sync committee period of that block's state or in the next one.
+The slot after the signed slot must be at most one sync committee period past that block's state.
 Both theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
 Runs from the shared state keep the committee keys, the indices of its members and the genesis validators root that gossip reads in each head state.
 

@@ -10,7 +10,11 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Altair, an honest node never rejects a sync committee message or contribution that another honest node accepts ([#7716](https://github.com/ethereum/EthLib/pull/7716)).
-  `Models.Network.Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and `Models.Network.Execution.validateContributionAndProof_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) take two nodes started from one anchor, whose heads may be on two branches.
+  `Models.Network.Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and `Models.Network.Execution.validateContributionAndProof_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) take two honest nodes started from one anchor.
+  The only exception is a search over one root that finds two different blocks in the two stores.
+  The two heads may be on two branches, but their walks back to one slot must reach one block.
+  The slot after the signed slot must be at most one sync committee period past that block's state.
+  The theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
   The walks back from the two heads must reach one block, and the slot must be in the sync committee period of that block's state or the next one.
   The other conclusion is that a search over one root finds two different blocks in the two stores.
   They assume a run to the anchor state from a genesis state, and no upgrade due at a state that either store holds.
