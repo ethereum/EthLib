@@ -9,6 +9,7 @@ import EthLib.Consensus.Proofs.Transition.ForkBoundary
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 import EthLib.Consensus.Proofs.Transition.ValidatorRoom
 import EthLib.Consensus.Proofs.Containers.State
+import Batteries.Data.UInt
 
 /-!
 # Proofs: the states of a store run on along its chains of blocks
@@ -533,6 +534,86 @@ private theorem growth_trans {a b c ea eb ec perEpoch : ℕ} (first : ea ≤ eb)
     congr 1
     omega
   omega
+
+/-- A relation kept by slots and blocks links the boundary state to the advanced block state. -/
+theorem Store.ForwardReachableWith.relation_of_checkpointLookahead {checks : SignatureChecks}
+    -- A relation `R` between two beacon states.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation `R` is reflexive.
+    (refl : ∀ s, R s s)
+    -- The relation `R` is transitive.
+    (trans : ∀ {s m t}, R s m → R m t → R s t)
+    -- Each state transition that checks the state root relates its input to its output.
+    (edge : ∀ {s t : BeaconState preset fork} {checks' : SignatureChecks}
+      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
+      stateTransition config checks' engine s signed true = .ok t → R s t)
+    -- Slots processed to at most the block's slot give a state related to the transition's output.
+    (fromPrefix : ∀ {s mid t : BeaconState preset fork} {middle : Slot}
+      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
+      processSlots config checks s middle = .ok mid → middle ≤ signed.message.slot →
+      stateTransition config checks engine s signed true = .ok t → R mid t)
+    -- Each run of slot processing relates its input to its output.
+    (slots : ∀ {s t : BeaconState preset fork} {slot : Slot},
+      processSlots config checks s slot = .ok t → R s t)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers build the store from the anchor with one setting of the signature checks.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork}
+    {start target : Slot} {base source after : BeaconState preset fork}
+    -- In the chain of `root`, the checkpoint block of the checkpoint epoch is the checkpoint root.
+    (walk : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
+    -- The store holds the block `block` at `root`.
+    (found : store.blocks[root]? = some block)
+    -- The checkpoint epoch starts at the slot `start`.
+    (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
+    -- That start is at most the later of the block's slot and `target`.
+    (bound : start ≤ max block.slot target)
+    -- The store holds the state `base` at the checkpoint root.
+    (baseFound : store.blockStates[checkpoint.root]? = some base)
+    -- The store holds the state `source` at `root`.
+    (sourceFound : store.blockStates[root]? = some source)
+    -- The lookahead of `source` at `target` is the state `after`.
+    (advanced : lookaheadState config checks source target = .ok after) :
+    -- The lookahead of `base` at the start is a state `boundary`.
+    ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
+      -- The relation `R` holds from `boundary` to `after`.
+      R boundary after := by
+  -- Either the first later block or the lookahead itself supplies the slots up to the boundary.
+  by_cases atBlock : start ≤ block.slot
+  · obtain ⟨boundary, boundaryOk, related⟩ := reached.relation_of_checkpointPrefix R refl trans
+      edge fromPrefix anchorSlot walk found startOk atBlock baseFound sourceFound
+    refine ⟨boundary, boundaryOk, trans related ?_⟩
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · exact slots advanced
+    · exact refl _
+  have below : block.slot < start := UInt64.not_le.mp atBlock
+  have rootEq : root = checkpoint.root := by
+    simpa [Store.getCheckpointBlock, startOk, Except.mapError,
+      Store.getAncestor_of_le (node := ⟨root, .pending⟩) found (UInt64.le_of_lt below),
+      bind, Except.bind,
+      pure, Except.pure] using walk
+  rw [rootEq, baseFound, Option.some.injEq] at sourceFound
+  subst source
+  have targetBound : start ≤ target := by
+    have := UInt64.le_iff_toNat_le.mp bound
+    have := UInt64.lt_iff_toNat_lt.mp below
+    simp only [UInt64.toNat_max] at *
+    exact UInt64.le_iff_toNat_le.mpr (by omega)
+  by_cases before : base.slot < start
+  · have advancing : base.slot < target := UInt64.lt_of_lt_of_le before targetBound
+    have slotsOk : processSlots config checks base target = .ok after := by
+      rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slotsOk⟩ | ⟨late, -⟩
+      · exact slotsOk
+      · exact absurd advancing (UInt64.not_lt.mpr late)
+    rcases UInt64.lt_or_eq_of_le targetBound with strict | rfl
+    · obtain ⟨boundary, boundaryOk, rest⟩ := processSlots_split before strict slotsOk
+      exact ⟨boundary, lookaheadState_eq_ok_iff.mpr (.inl ⟨before, boundaryOk⟩), slots rest⟩
+    · exact ⟨after, advanced, refl _⟩
+  · refine ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp before, rfl⟩), ?_⟩
+    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
+    · exact slots advanced
+    · exact refl _
 
 /-- From Gloas, the registry of a reachable store grows only by its epochs of pending deposits. -/
 theorem Store.Reachable.validators_size_le_of_gloas

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, an honest vote can target a block before the first slot of its epoch ([#7653](https://github.com/ethereum/EthLib/pull/7653), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  Every up-to-date honest head in the covered interval must descend from that block.
+  `HonestHeadsSkip` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalStatements.lean`) excludes a later block on any of those chains through the first slot.
+  `HonestVoteData.link_of_checkpoint` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) gives the target and the source after processing any empty slots up to the first slot.
+  `VoteAt.link_of_checkpoint` (new, `Consensus/Proofs/ForkChoice/AnchoredVote.lean`) also identifies the sole signer in that state for a vote sent at its deadline.
+  The block must follow the anchor, and honest stores must agree on shared blocks through the vote and the observation of the block state.
+  `Store.ForwardReachableWith.relation_of_checkpointLookahead` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) carries a relation from the checkpoint state at the epoch start to the state used for voting.
+  No existing statement changes.
+
 - In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender ([#7654](https://github.com/ethereum/EthLib/pull/7654)).
   `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
   The store clock must be at the slot of every vote, and the anchor block at the slot of the anchor state.

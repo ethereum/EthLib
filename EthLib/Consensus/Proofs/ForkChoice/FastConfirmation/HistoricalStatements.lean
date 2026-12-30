@@ -495,6 +495,21 @@ theorem honestHeadsCover_mono {root : Root} {first first' last last' : ℕ}
     (upper : last' ≤ last) : HonestHeadsCover (e := e) root first' last' :=
   fun earlier low high => cover earlier (lower.trans low) (Nat.lt_of_lt_of_le high upper)
 
+/-- In the interval, no up-to-date honest head has an ancestor in slots `(blockSlot, boundary]`. -/
+def HonestHeadsSkip (blockSlot boundary : Slot) (first last : Nat) : Prop :=
+  ∀ a ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time < last →
+    UpToDate config checks sources (e.world k).time ((e.world k).view a) ((e.world k).state a) →
+    ∀ head, ((e.world k).state a).getHead config = .ok head →
+    ∀ r (block : BeaconBlock preset fork), ((e.world k).state a).blocks[r]? = some block →
+      ((e.world k).state a).isAncestor { root := head.root } { root := r } = .ok true →
+      block.slot ≤ boundary → block.slot ≤ blockSlot
+
+omit [DecidablePred (· ∈ J)] in
+/-- When the block slot is the boundary, no slots lie between them to exclude. -/
+theorem HonestHeadsSkip.refl {slot : Slot} {first last : Nat} :
+    HonestHeadsSkip (e := e) slot slot first last :=
+  fun _ _ _ _ _ _ _ _ _ _ _ _ le => le
+
 /-- Every up-to-date honest store holds the root at every time of the interval. -/
 def HonestHoldsFrom (root : Root) (first last : Nat) : Prop :=
   ∀ w ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time ≤ last →

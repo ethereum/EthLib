@@ -7492,10 +7492,31 @@ Finality under synchrony starts from the votes of an anchored epoch ([#6516](htt
 An honest vote cast as its duty allows inside that stretch, at a slot of an epoch whose first slot is after the anchor block, then has the target `(e, C)` when the block that its voter's store holds at `C` is at that first slot.
 Its source is the current justified checkpoint of the state of `C` in the voter's store.
 The target needs no premise on the target root: the voter's head descends from `C`, so it is not the anchor block, and `HonestVoteData.target_read_of_ne_anchor` (`Consensus/Proofs/ForkChoice/VoteDelivery.lean`) reads its history with no held-root premise.
-The source holds since no epoch step runs from `C` to the vote: `Store.Reachable.currentJustified_of_isAncestor` and `processSlots_currentJustified` (`Consensus/Proofs/ForkChoice/BlockStates.lean`).
-The cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
+No epoch step runs from that block to the vote, so neither the later blocks nor the slots between them change the source.
+For a block at the first slot, the cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
 The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
-`C` must sit at the first slot of `e`, where Gasper lets the boundary block of an epoch sit at an earlier slot; an epoch whose first proposer misses its slot is never anchored.
+
+If a chain skips the first slot `s` of epoch `e`, its boundary block can differ from that of another chain ([Gasper, §4.1](https://arxiv.org/pdf/2003.03052v3#page=11)).
+For example, on the minimal preset, with 8 slots per epoch ([consensus-specs v1.7.4, `presets/minimal/phase0.yaml`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/presets/minimal/phase0.yaml)), two heads at slot 17 can both descend from the block `C` at slot 15.
+A vote at slot 17 on a chain with a block at slot 16 targets that block for epoch 2.
+A vote on the other chain targets `C` if that chain skips slot 16.
+So `HonestVoteData.link_of_checkpoint` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes both the cover and a condition on the slots of those chains.
+`HonestHeadsSkip` requires that no such chain have a block after `C` through `s`.
+With `C` after the anchor and at or before `s`, the target is `(e, C)`.
+The source is the current justified checkpoint of the state of `C` advanced to `s`.
+In this example the advance does not matter.
+The epoch step from slot 15 to 16 leaves the checkpoints unchanged: the spec skips justification while the current epoch is at most 1 ([consensus-specs v1.7.4, Justification and finalization](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/beacon-chain.md#justification-and-finalization)).
+With `C` at slot 23 and slot 24 empty, the step from slot 23 to 24 can justify a checkpoint, and a vote at slot 25 has that new source and the target `(3, C)`.
+
+`VoteAt.link_of_checkpoint` (`Consensus/Proofs/ForkChoice/AnchoredVote.lean`) also shows that this advanced state reads the honest voter alone in the attestation it sends.
+The vote must go out at its deadline within the slot and the covered interval.
+An honest store must observe the state of `C`.
+The honest stores start from one anchor with the block and state at the same slot.
+They must hold blocks with nonzero state roots and encounter no collision through the vote and the observation.
+These results assume the cover and the skip on the head chains.
+The skip is a second assumption: no theorem derives it, and a block at the first slot on top of `C` that an up-to-date honest store sees breaks it.
+The confirmation and inclusion results below still require a block at the first slot.
+So an epoch whose first proposer misses its slot is never anchored.
 
 A call of the fast confirmation rule can supply the later part of the cover.
 Take a call by an honest validator in epoch `e` that confirms `C`, or a block of `e` that descends from `C`.
