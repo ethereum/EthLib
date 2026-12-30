@@ -13,7 +13,7 @@ On mainnet at Electra, Fulu or Gloas, a reachable store's block handler finishes
 
 At Gloas, the handler's step that records the block's payload committee votes also succeeds.
 
-From Electra to Heze, on any preset, a proposer's block computed on the head passes those checks.
+From Electra on, on any preset, a proposer's block computed on the head passes those checks.
 -/
 
 @[expose] public section
@@ -412,14 +412,85 @@ end Steps
 
 section Public
 
+/-- A slot in the epochs of a fork is before the first slot of the next scheduled fork. -/
+theorem Config.lt_nextConsensusFork_of_consensusForkAtEpoch {preset : Preset} {config : Config}
+    {fork : Fork} {current : Slot}
+    -- An epoch has a slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The epoch of the slot is in the fork.
+    (atFork : config.consensusForkAtEpoch (computeEpochAtSlot preset current) = fork) :
+    -- The slot is before the first slot of the next consensus fork, if one is scheduled.
+    ∀ next ∈ config.nextConsensusFork fork,
+      current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+  rintro ⟨next, first⟩ scheduled
+  obtain ⟨later, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
+  refine Nat.lt_of_not_le fun reached => absurd later (Nat.not_lt_of_le ?_)
+  rw [← atFork]
+  refine Config.le_consensusForkAtEpoch starts (UInt64.le_iff_toNat_le.mpr ?_)
+  rw [computeEpochAtSlot, UInt64.toNat_div]
+  exact (Nat.le_div_iff_mul_le positive).mpr reached
+
+/-- From Electra, a block on a held state passes the checks of the store that it reads. -/
+theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config : Config}
+    {checks : SignatureChecks} {store : Store preset}
+    -- The fork is a consensus fork from Electra.
+    (electra : .pectra ≤ fork) (consensus : fork.consensus = fork)
+    {parent : Root} {pre after : BeaconState preset fork}
+    -- The store holds the state `pre` of the parent block.
+    (held : store.blockStates[parent]? = some ⟨fork, pre⟩)
+    {current : Slot}
+    -- The store reads its current slot `current`.
+    (currentOk : store.getCurrentSlot config = .ok current)
+    -- The current slot is before the next scheduled consensus fork.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    {finalSlot : Slot}
+    -- The finalized epoch starts at `finalSlot`.
+    (finalOk : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalSlot)
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {root : Root}
+    -- The block names the parent block.
+    (onParent : signed.message.parentRoot = parent)
+    -- The block is not from the future, and it is after the start of the finalized epoch.
+    (notFuture : signed.message.slot ≤ current) (notOld : finalSlot < signed.message.slot)
+    -- The chain of the parent goes through the finalized checkpoint.
+    (finalRead : store.getCheckpointBlock fork parent store.finalizedCheckpoint.epoch =
+      .ok store.finalizedCheckpoint.root)
+    -- The block passes the parent payload check, which reads the parent only from Gloas.
+    (payload : store.validateParentPayload signed.message = .ok ())
+    -- The block passes the data availability check.
+    (available : validateDataAvailability config sources signed.message root = .ok ())
+    -- The block passes the attester slashing check.
+    (allowed : attesterSlashingsAllowed config signed.message = true)
+    -- The state transition accepts the block on the parent state, giving `after`.
+    (accepted : stateTransition config checks sources.engine pre signed true = .ok after) :
+    -- The store's block validation accepts the block, with the state `after`.
+    store.validateOnBlock config checks sources signed root = .ok after := by
+  have forked : store.forkedBlockState parent = .ok ⟨fork, pre⟩ :=
+    Store.forkedBlockState_ok_iff.mpr held
+  have across : stateTransitionAcross config checks sources.engine ⟨fork, pre⟩ signed true =
+      .ok after := by
+    rw [stateTransitionAcross_of_before consensus fun next scheduled =>
+      (UInt64.le_iff_toNat_le.mp notFuture).trans_lt (early next scheduled)]
+    exact accepted
+  have notBellatrix : fork ≠ .bellatrix := by
+    rintro rfl
+    exact absurd electra (by decide)
+  have notLater : ¬ current < signed.message.slot := UInt64.not_lt.mpr notFuture
+  have notBefore : ¬ signed.message.slot ≤ finalSlot := UInt64.not_le.mpr notOld
+  unfold Store.validateOnBlock
+  simp only [onParent, forked, payload, currentOk, notLater, finalOk, notBefore, finalRead,
+    available, allowed, across, notBellatrix, bind, Except.bind, pure, Except.pure,
+    Except.mapError, ne_eq, not_true_eq_false, ↓reduceIte, ↓reduceDIte]
+
 /-- A block that its proposer computes on the head passes the checks of its own store. -/
 theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
-    {preset : Preset} {fork : Fork} {config : Config} {store : Store preset}
+    {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
+    {store : Store preset}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    -- The fork is a consensus fork from Electra, before PQ, whose blocks carry BLS signatures.
-    (electra : .pectra ≤ fork) (before : fork < .pq) (consensus : fork.consensus = fork)
-    -- The store is forward-reachable from the anchor with BLS signature checks.
-    (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
+    -- The fork is a consensus fork from Electra.
+    (electra : .pectra ≤ fork) (consensus : fork.consensus = fork)
+    -- The store is forward-reachable from the anchor with the signature checks `checks`.
+    (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor state has the properties that each valid block keeps.
     (sound : Invariant anchorState)
     -- Slots have positive duration.
@@ -449,12 +520,12 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     (onHead : block.parentRoot = head.root) (inSlot : block.slot = current)
     {stateRoot : Root}
     -- Computing the new state root succeeds with `stateRoot`.
-    (computed : computeNewStateRoot config .bls sources.engine pre block = .ok stateRoot)
+    (computed : computeNewStateRoot config checks sources.engine pre block = .ok stateRoot)
     {signature : Until .pq fork Cryptography.Bls.BLSSignature}
     {xmssSignature : Since .pq fork Cryptography.Xmss.XMSSSignature}
     -- The proposer's signature verifies on the slotted pre-state.
-    (signed : ∀ slotted, processSlots config .bls pre block.slot = .ok slotted →
-      verifyBlockSignature config .bls slotted
+    (signed : ∀ slotted, processSlots config checks pre block.slot = .ok slotted →
+      verifyBlockSignature config checks slotted
         { message := { block with stateRoot }, signature, xmssSignature } = .ok true)
     -- From Gloas, a block that builds on the full payload of its parent finds it verified.
     (parentVerified : .glamsterdam ≤ fork → ∀ parent, store.blocks[head.root]? = some parent →
@@ -466,7 +537,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     -- The block satisfies the attester-slashing pause check.
     (allowed : attesterSlashingsAllowed config { block with stateRoot } = true) :
     -- The store's block validation accepts the proposed block.
-    ∃ state, store.validateOnBlock config .bls sources
+    ∃ state, store.validateOnBlock config checks sources
       { message := { block with stateRoot }, signature, xmssSignature } root = .ok state := by
   obtain ⟨state, transitioned, -⟩ := stateTransition_of_computeNewStateRoot computed signed
   refine ⟨state, ?_⟩
@@ -504,8 +575,6 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     computeStartSlotAtEpoch_ok_iff.mpr ⟨by have := current.toNat_lt; omega, startNat⟩
   have checkpoint := (Store.getHead_finalized headOk viable).resolve_left past
   have held := Store.blockState_ok_iff.mp preFound
-  have forked : store.forkedBlockState head.root = .ok ⟨fork, pre⟩ :=
-    Store.forkedBlockState_ok_iff.mpr held
   -- From Gloas the check reads the parent, which is the head.
   have payloadOk : store.validateParentPayload { block with stateRoot } = .ok () := by
     by_cases gloas : .glamsterdam ≤ fork
@@ -517,31 +586,12 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
       rw [parentIsHead]
       exact parentVerified gloas parent parentFound full
     · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
-  have across : stateTransitionAcross config .bls sources.engine ⟨fork, pre⟩
-      { message := { block with stateRoot }, signature, xmssSignature } true = .ok state := by
-    rw [stateTransitionAcross_of_before consensus fun next scheduled => by
-      dsimp only
-      rw [inSlot]
-      exact early next scheduled]
-    exact transitioned
-  have notBellatrix : fork ≠ .bellatrix := by
-    rintro rfl
-    exact absurd electra (by decide)
-  have notFuture : ¬ current < block.slot := by
-    rw [inSlot]
-    exact UInt64.lt_irrefl _
-  have notOld : ¬ block.slot ≤ start := by
-    rw [inSlot, UInt64.le_iff_toNat_le, startNat]
-    omega
-  have parentEq : ({ block with stateRoot } : BeaconBlock preset fork).parentRoot = head.root :=
-    onHead
-  have slotEq : ({ block with stateRoot } : BeaconBlock preset fork).slot = block.slot := rfl
-  generalize ({ block with stateRoot } : BeaconBlock preset fork) = message at *
-  unfold Store.validateOnBlock
-  simp only [parentEq, slotEq, forked, payloadOk, currentOk, notFuture, startOk, notOld,
-    checkpoint, available, allowed, across, notBellatrix,
-    bind, Except.bind, pure, Except.pure, Except.mapError, ne_eq,
-    not_true_eq_false, ↓reduceIte, ↓reduceDIte]
+  refine Store.validateOnBlock_of_checks electra consensus held currentOk early startOk onHead
+    (UInt64.le_of_eq inSlot) (UInt64.lt_iff_toNat_lt.mpr ?_) checkpoint payloadOk available
+    allowed transitioned
+  dsimp only
+  rw [inSlot, startNat]
+  omega
 
 /-- On mainnet from Electra to Gloas, a reachable store's block handler finishes a checked block.
 
@@ -639,16 +689,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
       show Config.mainnet.HEZE_FORK_EPOCH = FAR_FUTURE_EPOCH from rfl, below, ite_false]
     repeat' split
     all_goals decide
-  -- The current slot is before the next fork, which has not started at the current epoch.
-  have early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
-      current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat := by
-    rintro ⟨next, first⟩ scheduled
-    obtain ⟨later, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
-    refine Nat.lt_of_not_le fun reached => absurd later (Nat.not_lt_of_le ?_)
-    rw [← atFork]
-    refine Config.le_consensusForkAtEpoch starts (UInt64.le_iff_toNat_le.mpr ?_)
-    rw [computeEpochAtSlot, UInt64.toNat_div]
-    exact (Nat.le_div_iff_mul_le (by decide)).mpr reached
+  have early := Config.lt_nextConsensusFork_of_consensusForkAtEpoch (by decide) atFork
   have forward := reached.forwardReachable
   have reachable := reached.reachable
   have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide

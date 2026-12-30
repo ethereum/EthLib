@@ -7445,13 +7445,38 @@ The proposer boost walks back from the block and the head to the shuffling depen
 In the specification that walk raises at the anchor, whose parent the store does not hold, so `on_block` raises for every new block in the anchor's epoch and the next.
 No theorem here proves that failure.
 
-`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset at Electra, Fulu, Gloas or Heze that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
+`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) covers a block computed by its proposer on the head.
+For any preset and signature checks, at Electra or a later consensus fork, the block passes `validateOnBlock` in the proposer's own store.
 The block is at the current slot, after the anchor state and before the next consensus fork.
 The anchor state has the properties that each valid block keeps, and the filtered node tree is not empty.
 It assumes the proposer's signature, the data availability and the attester slashing pause.
 From Gloas it also assumes that a block built on the full payload of its parent finds that payload verified, as the check of the parent's payload requires.
 It also assumes a finalized epoch other than the genesis epoch, where the head filter skips the finalized block.
 So it does not cover a store anchored at genesis before its first finalization.
+
+`getForkchoiceStore_replays_chain_mainnet` (`Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) chains block admission across a mainnet replay at Electra or Fulu.
+Starting from an anchor via `getForkchoiceStore` and `onTick`, it feeds a valid chain of `n` blocks to `onBlock`.
+After each block, it feeds the block attestations to `onAttestation` and skips refused votes.
+It does not feed the attester slashings of the blocks to the store.
+Every block succeeds in turn, leaving the store with every block, the final state and its justified checkpoint state.
+The store then has a head, which is the anchor block or a block of the chain.
+Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
+Otherwise a root of the chain is the parent root of the anchor block, or a block, the anchor included, has a zero state root.
+In the first case, the anchor hashes to its own parent root, or a chain block hashes to that root.
+The statement does not tie that root to any block.
+Each block carries the root of its state, so the second case names a state that hashes to zero.
+The clock stays at one slot, at or after every block and two epochs or more after a non-genesis anchor.
+That slot is at most 6500 epochs after the first epoch.
+The anchor block starts an epoch, and the anchor state is its state before any later slot.
+It assumes the mainnet bounds of a chain run, data availability, the EIP-8560 check and the block limits.
+It assumes a total active balance above one and a half increments.
+For each target epoch, it assumes a group of validators.
+Outside the group, the unslashed active validators hold less than two thirds of the total active balance.
+For target epochs after the anchor epoch, each vote of that group in a block has the target root that the block's state records.
+It also names a chain block at or before its own block, with a slot at or before the vote slot.
+That block is the target, or its state is in the target epoch or later.
+It also assumes that each target flag of the anchor state comes from a vote for the link of its epoch.
+It assumes that the tick does not move the clock backward and that the first epoch is at most 2^40.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.

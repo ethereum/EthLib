@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove a mainnet node replays a valid chain at Electra or Fulu to a head ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
+  `getForkchoiceStore_replays_chain_mainnet` (new, `Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) starts from `getForkchoiceStore` and `onTick` at Electra or Fulu.
+  It proves `onBlock` accepts every block of a valid chain in turn, while the replay skips votes that `onAttestation` refuses.
+  At the end, the store holds every block, the final state and its justified checkpoint state.
+  Its head is the anchor block or a block of the chain.
+  Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
+  Otherwise a root of the chain is the parent root of the anchor, or a block, the anchor included, has a zero state root.
+  `findBlockRootCollision` (new) comes with `findBlockRootCollision_valid` and `findBlockRootCollision_of_nodup`.
+  `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts a block from Electra on, for any signature checks, from the facts that the checks read.
+  `Config.lt_nextConsensusFork_of_consensusForkAtEpoch` (new, same file) puts a slot of a fork before the next scheduled fork.
+  `Store.ForwardReachableWith.runAndSigningKept_target_to_duty` and `Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) become public.
+
 - In Lean on the PQ branch, the block admission proofs reach Gloas: on mainnet the block handler of a reachable store finishes every checked block within the mainnet bounds ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) now covers Electra through Gloas.
   At Gloas, `onBlock` also replays the payload committee votes of the block.
@@ -8690,6 +8702,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the proposer's block check takes any signature checks and drops its PQ bound ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) no longer takes the hypothesis that the fork is before PQ.
 
 - In Lean on the PQ branch, the block of the honest proposer in the liveness theorems may carry the requests of a full parent payload from PQ ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
   `ProposalConditions.complete` (changed, `Consensus/Proofs/LivenessBlock.lean`) no longer asks, from PQ, for a block with no parent request.
