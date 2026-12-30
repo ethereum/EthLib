@@ -7449,6 +7449,11 @@ It assumes the proposer's signature, the data availability and the attester slas
 It also assumes a finalized epoch other than the genesis epoch, where the head filter skips the finalized block.
 So it does not cover a store anchored at genesis before its first finalization.
 
+`Store.ForwardReachableWith.onBlock_exists_mainnet_gloas` (same file) extends block admission to mainnet at Gloas.
+For every checked block, `onBlock` succeeds, including recording the payload timeliness committee votes that the block carries.
+It adds the Gloas head assumptions of `Store.ForwardReachableWith.gloas_vote_data_mainnet`: sized empty-slot states and registered active equivocators.
+`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot_gloas` (same file) proves validation for a proposer block on any preset from Gloas onward, taking the parent payload check as a premise.
+
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.
 Then honest heads descend from the block from the next slot through `final`, a time after every attestation deadline of the epoch.

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove a Gloas mainnet store takes every valid block and records its payload committee votes ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
+  `Store.ForwardReachableWith.onBlock_exists_mainnet_gloas` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves `onBlock` succeeds for each checked block at Gloas on mainnet, including `recordBlockPtcVotes`.
+  It takes the mainnet chain bounds, sized empty-slot states, registered active equivocators, anchor window, and stake bound.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot_gloas` (new, same file) proves a proposer block computed on the head passes `validateOnBlock` from Gloas onward on any preset.
+
 - In Lean on the PQ branch, from Gloas, honest attesters and payload committee members get their votes accepted ([#7719](https://github.com/ethereum/EthLib/pull/7719)).
   `Store.ReachableAt.ptc_member_message_accepted` (new, `Consensus/Proofs/BeaconApi/GloasDutiesVote.lean`) works for any preset, from Gloas before PQ.
   It proves that a payload timeliness committee member of a held block of the current slot signs its message, and its store accepts it.
