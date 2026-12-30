@@ -497,6 +497,93 @@ theorem invariant_justified_of_chainStep {forked after : ForkedBeaconState prese
     have frame := frame_processBlock blockOk
     exact ⟨frame.invariant holds, early.of_frame frame, separated.of_frame frame⟩
 
+/-- A step keeps participation backed when the votes also hold those of its block. -/
+theorem votedParticipation_chainStep
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The seed lookahead leaves room in the buffer of RANDAO mixes.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    {forked after : ForkedBeaconState preset}
+    -- In the first two epochs the justified checkpoints agree.
+    (early : JustifiedEarly forked.state)
+    -- Both kinds of participation come from the given votes before the step.
+    (backed : PendingVoted attested forked.state ∧ TargetFlagsVoted attested forked.state)
+    -- The votes hold those of any block between the two states.
+    (appliedVotes : blockStepVotes config checks forked after ⊆ attested)
+    -- The step is a step of a chain from `forked` to `after`.
+    (step : ChainStep config checks forked after) :
+    -- Both kinds of participation still come from the given votes.
+    PendingVoted attested after.state ∧ TargetFlagsVoted attested after.state := by
+  cases step with
+  | slot computed =>
+    exact (votedParticipation_advanceSlotAcross positive window apart early
+      backed.2 backed.1 computed).symm
+  | @block _ pre _ engine signed validateResult applied =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have sub : blockVotes pre signed.message ⊆ attested := fun _ member =>
+      appliedVotes ⟨engine, signed, validateResult, _, rfl, applied, member⟩
+    exact (votedParticipation_processBlock apart backed.2 backed.1 sub
+      run.processedOk).symm
+
+/-- A step keeps the properties of a chain when the votes back participation after it. -/
+theorem SlackChainInvariant.of_participation
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    {forked after : ForkedBeaconState preset}
+    -- The state before the step has the properties.
+    (holds : SlackChainInvariant V U W genesis attested block forked)
+    -- The step meets the stake bound and orders the recorded roots.
+    (bounds : SlackStepBounds block forked after)
+    -- At an epoch boundary the weights and sets match both recent epochs.
+    (sets : after.state.slot ≠ forked.state.slot →
+      (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 → ∀ current : Bool,
+        TargetSetsMatch V U W block forked.state
+          (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state))
+    -- The pending attestations and target flags after this step come from the chosen votes.
+    (backed : PendingVoted attested after.state ∧ TargetFlagsVoted attested after.state)
+    -- The step is a step of a chain from `forked` to `after`.
+    (step : ChainStep config checks forked after) :
+    -- The state after the step has the properties.
+    SlackChainInvariant V U W genesis attested block after := by
+  obtain ⟨invariant, early, separated⟩ :=
+    invariant_justified_of_chainStep holds.invariant holds.early holds.separated step
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    have moved := advanceSlotAcross_slot_ne computed
+    obtain ⟨previousKept, currentKept⟩ := processUpgrades_justified upgraded
+    have slack := advanceSlot_slackJustifiedCheckpoints window holds.flagsVoted
+      holds.pendingVoted (bounds.large moved) block subset_rfl
+      holds.invariant.settled
+      holds.separated (fun ne => by
+        obtain ⟨recent | recent, -, boundary⟩ :=
+          advanceSlot_getBlockRoot_currentJustified_of_ne window advancedOk ne
+        · rw [recent]
+          exact sets moved boundary false
+        · rw [recent]
+          exact sets moved boundary true)
+      -- Each justified block is in the chain of the block of its recent epoch.
+      (fun _ => holds.roots.le_of_getBlockRoot) holds.slack advancedOk
+    refine ⟨invariant, early, separated, backed.2, backed.1,
+      RootsAbove.of_chainStep positive window holds.roots bounds.links (.slot computed), ?_⟩
+    · unfold SlackJustifiedCheckpoints
+      rw [previousKept, currentKept]
+      exact slack
+  | @block _ pre _ engine signed validateResult applied =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := run.processedOk
+    have frame := frame_processBlock blockOk
+    refine ⟨invariant, early, separated, backed.2, backed.1,
+      RootsAbove.of_chainStep positive window holds.roots bounds.links
+        (.block engine signed validateResult applied), ?_⟩
+    unfold SlackJustifiedCheckpoints
+    rw [frame.previousJustified, frame.currentJustified]
+    exact holds.slack
+
 /-- One step of a chain keeps the properties of its states. -/
 theorem SlackChainInvariant.of_chainStep
     -- An epoch has at least one slot.
@@ -513,47 +600,10 @@ theorem SlackChainInvariant.of_chainStep
     -- The step is a step of a chain from `forked` to `after`.
     (step : ChainStep config checks forked after) :
     -- The state after the step has the properties.
-    SlackChainInvariant V U W genesis attested block after := by
-  obtain ⟨invariant, early, separated⟩ :=
-    invariant_justified_of_chainStep holds.invariant holds.early holds.separated step
-  cases step with
-  | slot computed =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    have moved := advanceSlotAcross_slot_ne computed
-    obtain ⟨previousKept, currentKept⟩ := processUpgrades_justified upgraded
-    obtain ⟨flags, pending⟩ := votedParticipation_advanceSlotAcross positive window apart
-      holds.early holds.flagsVoted holds.pendingVoted computed
-    have slack := advanceSlot_slackJustifiedCheckpoints window holds.flagsVoted
-      holds.pendingVoted (hypotheses.large moved) block subset_rfl
-      holds.invariant.settled
-      holds.separated (fun ne => by
-        obtain ⟨recent | recent, -, boundary⟩ :=
-          advanceSlot_getBlockRoot_currentJustified_of_ne window advancedOk ne
-        · rw [recent]
-          exact hypotheses.sets moved boundary false
-        · rw [recent]
-          exact hypotheses.sets moved boundary true)
-      -- Each justified block is in the chain of the block of its recent epoch.
-      (fun _ => holds.roots.le_of_getBlockRoot) holds.slack advancedOk
-    refine ⟨invariant, early, separated, flags, pending,
-      RootsAbove.of_chainStep positive window holds.roots hypotheses.links (.slot computed), ?_⟩
-    · unfold SlackJustifiedCheckpoints
-      rw [previousKept, currentKept]
-      exact slack
-  | @block _ pre _ engine signed validateResult applied =>
-    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
-    have blockOk := run.processedOk
-    have frame := frame_processBlock blockOk
-    have sub : blockVotes pre signed.message ⊆ attested := fun vote member =>
-      hypotheses.applied ⟨engine, signed, validateResult, _, rfl, applied, member⟩
-    obtain ⟨flags, pending⟩ :=
-      votedParticipation_processBlock apart holds.flagsVoted holds.pendingVoted sub blockOk
-    refine ⟨invariant, early, separated, flags, pending,
-      RootsAbove.of_chainStep positive window holds.roots hypotheses.links
-        (.block engine signed validateResult applied), ?_⟩
-    unfold SlackJustifiedCheckpoints
-    rw [frame.previousJustified, frame.currentJustified]
-    exact holds.slack
+    SlackChainInvariant V U W genesis attested block after :=
+  holds.of_participation positive window hypotheses.toSlackStepBounds hypotheses.sets
+    (votedParticipation_chainStep positive window apart holds.early
+      ⟨holds.pendingVoted, holds.flagsVoted⟩ hypotheses.applied step) step
 
 /-- A chain keeps the properties of its states, from its first state to its last.
 

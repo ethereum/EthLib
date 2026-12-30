@@ -56,6 +56,64 @@ structure SlackFinalityInvariant (V U : Models.Ffg.Checkpoint β → Finset Vali
   finalized : SlackFinalized V U W genesis (ffgVotes block attested)
     (forked.state.finalizedCheckpoint.toFfg block)
 
+/-- A step keeps finality when the votes back participation in the next state. -/
+theorem SlackFinalityInvariant.of_participation
+    -- An epoch must have at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of roots must cover three epochs, as both presets do.
+    (window : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    {forked after : ForkedBeaconState preset}
+    -- The state `forked` has the properties of the states of a chain, with finality.
+    (holds : SlackFinalityInvariant V U W genesis attested block forked)
+    -- The step meets the stake bound and orders the recorded roots.
+    (bounds : SlackStepBounds block forked after)
+    -- At an epoch boundary the weights and sets match both recent epochs.
+    (sets : after.state.slot ≠ forked.state.slot →
+      (forked.state.slot + 1) % preset.SLOTS_PER_EPOCH = 0 → ∀ current : Bool,
+        TargetSetsMatch V U W block forked.state
+          (if current then getCurrentEpoch forked.state else getPreviousEpoch forked.state))
+    -- The pending attestations and target flags after this step come from the chosen votes.
+    (backed : PendingVoted attested after.state ∧ TargetFlagsVoted attested after.state)
+    -- One step of the chain goes from `forked` to `after`.
+    (step : ChainStep config checks forked after) :
+    -- The state `after` has those properties too.
+    SlackFinalityInvariant V U W genesis attested block after := by
+  have base := holds.toSlackChainInvariant.of_participation positive (by omega) bounds sets
+    backed step
+  cases step with
+  | slot computed =>
+    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+    -- The upgrades keep the slot, the roots, the bits and the three checkpoints.
+    have slot := processUpgrades_slot upgraded
+    have roots := processUpgrades_blockRoots upgraded
+    have bitsEq := processUpgrades_justificationBits upgraded
+    obtain ⟨previous, current⟩ := processUpgrades_justified upgraded
+    have finalizedEq := (processUpgrades_invariant
+      (advanceSlot_invariant holds.invariant advancedOk).1 upgraded).2
+    have moved := advanceSlotAcross_slot_ne computed
+    obtain ⟨bits, finalized⟩ := advanceSlot_slackBits window holds.flagsVoted
+      holds.pendingVoted (bounds.large moved) block subset_rfl holds.invariant.settled
+      holds.separated (sets moved) holds.roots holds.links holds.slack holds.bits
+      holds.finalized advancedOk
+    have currentEq : getCurrentEpoch after.state = getCurrentEpoch advanced := by
+      simp only [getCurrentEpoch, slot]
+    refine ⟨base, bounds.links, ?_, ?_⟩
+    · rw [currentEq]
+      exact bits.congr slot roots bitsEq previous current
+    · rw [finalizedEq]
+      exact finalized
+  | @block _ pre post engine signed validateResult applied =>
+    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
+    have blockOk := run.processedOk
+    have frame := frame_processBlock blockOk
+    have currentEq : getCurrentEpoch run.result = getCurrentEpoch pre := frame.epochs.1
+    refine ⟨base, bounds.links, ?_, ?_⟩
+    · rw [currentEq]
+      exact holds.bits.congr frame.slot (processBlock_blockRoots blockOk) frame.justificationBits
+        frame.previousJustified frame.currentJustified
+    · rw [frame.finalized]
+      exact holds.finalized
+
 /-- One step of a chain keeps the properties of its states, with finality. -/
 theorem SlackFinalityInvariant.of_chainStep
     -- An epoch must have at least one slot.
@@ -72,41 +130,10 @@ theorem SlackFinalityInvariant.of_chainStep
     -- One step of the chain goes from `forked` to `after`.
     (step : ChainStep config checks forked after) :
     -- The state `after` has those properties too.
-    SlackFinalityInvariant V U W genesis attested block after := by
-  have base := holds.toSlackChainInvariant.of_chainStep positive (by omega) apart hypotheses step
-  cases step with
-  | slot computed =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    -- The upgrades keep the slot, the roots, the bits and the three checkpoints.
-    have slot := processUpgrades_slot upgraded
-    have roots := processUpgrades_blockRoots upgraded
-    have bitsEq := processUpgrades_justificationBits upgraded
-    obtain ⟨previous, current⟩ := processUpgrades_justified upgraded
-    have finalizedEq := (processUpgrades_invariant
-      (advanceSlot_invariant holds.invariant advancedOk).1 upgraded).2
-    have moved := advanceSlotAcross_slot_ne computed
-    obtain ⟨bits, finalized⟩ := advanceSlot_slackBits window holds.flagsVoted
-      holds.pendingVoted (hypotheses.large moved) block subset_rfl holds.invariant.settled
-      holds.separated (hypotheses.sets moved) holds.roots holds.links holds.slack holds.bits
-      holds.finalized advancedOk
-    have currentEq : getCurrentEpoch after.state = getCurrentEpoch advanced := by
-      simp only [getCurrentEpoch, slot]
-    refine ⟨base, hypotheses.links, ?_, ?_⟩
-    · rw [currentEq]
-      exact bits.congr slot roots bitsEq previous current
-    · rw [finalizedEq]
-      exact finalized
-  | @block _ pre post engine signed validateResult applied =>
-    obtain ⟨run, rfl⟩ := applySignedBlock_steps applied
-    have blockOk := run.processedOk
-    have frame := frame_processBlock blockOk
-    have currentEq : getCurrentEpoch run.result = getCurrentEpoch pre := frame.epochs.1
-    refine ⟨base, hypotheses.links, ?_, ?_⟩
-    · rw [currentEq]
-      exact holds.bits.congr frame.slot (processBlock_blockRoots blockOk) frame.justificationBits
-        frame.previousJustified frame.currentJustified
-    · rw [frame.finalized]
-      exact holds.finalized
+    SlackFinalityInvariant V U W genesis attested block after :=
+  holds.of_participation positive window hypotheses.toSlackStepBounds hypotheses.sets
+    (votedParticipation_chainStep positive (by omega) apart holds.early
+      ⟨holds.pendingVoted, holds.flagsVoted⟩ hypotheses.applied step) step
 
 /-- The genesis state has the properties of the states of a chain, with finality. -/
 theorem initializeBeaconStateFromEth1_slackFinalityInvariant {fork : Fork}

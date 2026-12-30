@@ -579,6 +579,34 @@ theorem exists_forkedSets_of_split
     (fun c a b late => False.elim (by have := fixed c a b; omega))
     (fun c a b late => False.elim (Nat.not_lt_of_le (fixed c a b) late)))
 
+/-- A slashable FFG index already at `x` gives conflicting votes under its key there. -/
+theorem slashable_of_ffgVotes {β : Type*} {block : Root → β}
+    -- Both full runs start with the same validated prefix.
+    (shared : Run config checks g x) (toLeft : Run config checks x left)
+    (toRight : Run config checks x right)
+    {index : ValidatorIndex} {v : Validator}
+    -- The reference registry already holds this validator at the index.
+    (found : x.state.validators.data[index.toNat]? = some v)
+    -- Two votes from the applied blocks violate an FFG slashing condition.
+    (broken : Models.Ffg.Slashable (ffgVotes block (shared.append toLeft).votes ∪
+      ffgVotes block (shared.append toRight).votes) index) :
+    -- The two runs accepted slashable attestation data under the reference key.
+    Slashable (shared.append toLeft) (shared.append toRight) v.pubkey := by
+  -- Recover both data values before interpreting either index as a public key.
+  unfold ffgVotes at broken
+  rw [← Set.image_union] at broken
+  obtain ⟨a, b, first, second, conflict⟩ := exists_isSlashableAttestationData_of_slashable broken
+  have accept {y} (tail : Run config checks x y) {data}
+      (voted : (index, data) ∈ (shared.append tail).votes) :
+      (shared.append tail).Accepted v.pubkey data := by
+    -- Each suffix preserves the key at this position, even for a vote in the shared prefix.
+    obtain ⟨current, atEnd, same⟩ := validators_getElem?_of_validatorKeys_prefix
+      (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1 found
+    rw [← same]
+    exact selected_vote_key (shared.append tail) index data current atEnd voted
+  exact ⟨a, b, first.imp (accept toLeft) (accept toRight),
+    second.imp (accept toLeft) (accept toRight), conflict⟩
+
 section RecordedSafety
 
 variable
@@ -624,7 +652,7 @@ variable
     (to_high : max left.state.finalizedCheckpoint.epoch.toNat
       right.state.finalizedCheckpoint.epoch.toNat ≤ high)
     {exitCap cap big inherited rise : Nat}
-    -- Assume the left branch meets the caller bounds of the window other than the slashed one.
+    -- Assume the left branch meets the caller bounds of the window.
     (leftBounds : RunWindowQueueBounds config checks toLeft
       (min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
       (max left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat)
@@ -639,8 +667,12 @@ include genesis twoSlots maxLookahead parameters caps aligned split leftFinal ri
   largeLeft largeRight guard to_high leftBounds rightBounds
 
 open scoped Classical in
-/-- Branches split at the slot of `x` bound its stake with the largest slashed change. -/
-theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
+/-- **Branches split at the slot of `x` bound its stake in the recorded order, or hashes fail.**
+
+The error charges the largest slashed change, which is at most the charge of slashing counts.
+
+The order, the conflict, the sets, the start of the window and the withdrawal delay are derived. -/
+theorem accountable_safety_slack_of_forked_runs_recorded :
     -- The left full run from genesis.
     let L := shared.append toLeft
     -- The right full run from genesis.
@@ -676,13 +708,13 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
           (fun c => L.checkpointWeights (toRecordedRoot S) c ∪
             R.checkpointWeights (toRecordedRoot S) c)
           (toRecordedRoot S (Vector.replicate 32 0))
-          (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes) l ∧
+          (ffgVotes (toRecordedRoot S) L.votes ∪ ffgVotes (toRecordedRoot S) R.votes) l ∧
         -- So is `r`.
         Models.Ffg.SlackJustified V U
           (fun c => L.checkpointWeights (toRecordedRoot S) c ∪
             R.checkpointWeights (toRecordedRoot S) c)
           (toRecordedRoot S (Vector.replicate 32 0))
-          (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes) r ∧
+          (ffgVotes (toRecordedRoot S) L.votes ∪ ffgVotes (toRecordedRoot S) R.votes) r ∧
         -- A branch weighs each of `l` and `r`, which fixes its sets.
         (L.checkpointWeights (toRecordedRoot S) l ∪
           R.checkpointWeights (toRecordedRoot S) l).Nonempty ∧
@@ -692,7 +724,7 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
         Models.stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
           3 * Models.stake (fun i => balanceAt x.state i.toNat)
             ({v ∈ V l ∩ V r | Models.Ffg.Slashable
-              (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes)
+              (ffgVotes (toRecordedRoot S) L.votes ∪ ffgVotes (toRecordedRoot S) R.votes)
                 v} ∩ unslashedSetAt x.state) +
           -- The error is the drift, the larger correction and twice the queue terms.
           2 * (Apriori.forkDrift (config := config) x high +
@@ -737,9 +769,8 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
     obtain ⟨-, -, -, -, -, -, -, -, -, two, -⟩ := guard
     omega
   obtain ⟨l, r, lowL, highL, lowR, highR, justL, justR, weighL, weighR, bound⟩ :=
-    accountable_safety_slack_of_forked_runs_slashedChange (block := toRecordedRoot S)
-      shared toLeft toRight genesis electra twoSlots maxLookahead
-      (by have := parameters.roots; omega) parameters.lookahead parameters caps aligned
+    accountable_safety_slack_of_forked_runs (block := toRecordedRoot S)
+      shared toLeft toRight genesis electra twoSlots maxLookahead parameters caps aligned
       (fun step member => ⟨largeLeft step member,
         fun _ link => toRecordedRoot_le_of_contains (.inl member) link⟩)
       (fun step member => ⟨largeRight step member,
@@ -758,83 +789,6 @@ theorem accountable_safety_slack_of_forked_runs_recorded_slashedChange :
     forkedRunsSlashedChange_le_slashingCount shared toLeft toRight genesis caps delay from_x
   exact .inr ⟨le, V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
     weighed lowL weighL, weighed lowR weighR, bound⟩
-
-open scoped Classical in
-/-- **Branches split at the slot of `x` bound its stake in the recorded order, or hashes fail.**
-
-It is the bound with slashing counts, in that order.
-
-The order, the conflict, the sets, the start of the window and the withdrawal delay are derived. -/
-theorem accountable_safety_slack_of_forked_runs_recorded :
-    -- The left full run from genesis.
-    let L := shared.append toLeft
-    -- The right full run from genesis.
-    let R := shared.append toRight
-    -- The states of both runs, whose recorded links order the roots.
-    let S := L.states ++ R.states
-    -- Either SHA-256 collides in a header root, or a header or state of the runs has root zero,
-    HashEvidence (L.hashObjects ++ R.hashObjects) ∨
-    -- or maps `V` and `U` give each checkpoint that a branch weighs the active sets of that branch,
-    ∃ V U : Models.Ffg.Checkpoint (RecordedRoot S) → Finset ValidatorIndex,
-      (∀ c, (L.checkpointWeights (toRecordedRoot S) c).Nonempty →
-        V c = activeSetAt left.state c.epoch ∧ U c = activeSetAt left.state (c.epoch + 1)) ∧
-      (∀ c, (R.checkpointWeights (toRecordedRoot S) c).Nonempty →
-        V c = activeSetAt right.state c.epoch ∧ U c = activeSetAt right.state (c.epoch + 1)) ∧
-      -- and two checkpoints `l` and `r` exist; the epoch of `l` lies between the finalized epochs.
-      ∃ l r : Models.Ffg.Checkpoint (RecordedRoot S),
-        min left.state.finalizedCheckpoint.epoch.toNat
-            right.state.finalizedCheckpoint.epoch.toNat ≤ l.epoch ∧
-        l.epoch ≤ max left.state.finalizedCheckpoint.epoch.toNat
-          right.state.finalizedCheckpoint.epoch.toNat ∧
-        -- The epoch of `r` lies between the finalized epochs.
-        min left.state.finalizedCheckpoint.epoch.toNat
-            right.state.finalizedCheckpoint.epoch.toNat ≤ r.epoch ∧
-        r.epoch ≤ max left.state.finalizedCheckpoint.epoch.toNat
-          right.state.finalizedCheckpoint.epoch.toNat ∧
-        -- `l` is slack-justified with the weights and votes of both branches together.
-        Models.Ffg.SlackJustified V U
-          (fun c => L.checkpointWeights (toRecordedRoot S) c ∪
-            R.checkpointWeights (toRecordedRoot S) c)
-          (toRecordedRoot S (Vector.replicate 32 0))
-          (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes) l ∧
-        -- So is `r`.
-        Models.Ffg.SlackJustified V U
-          (fun c => L.checkpointWeights (toRecordedRoot S) c ∪
-            R.checkpointWeights (toRecordedRoot S) c)
-          (toRecordedRoot S (Vector.replicate 32 0))
-          (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes) r ∧
-        -- A branch weighs each of `l` and `r`, which fixes its sets.
-        (L.checkpointWeights (toRecordedRoot S) l ∪
-          R.checkpointWeights (toRecordedRoot S) l).Nonempty ∧
-        (L.checkpointWeights (toRecordedRoot S) r ∪
-          R.checkpointWeights (toRecordedRoot S) r).Nonempty ∧
-        -- The unslashed stake of `x` is at most 3 times their slashable stake plus twice the error.
-        Models.stake (fun i => balanceAt x.state i.toNat) (unslashedSetAt x.state) ≤
-          3 * Models.stake (fun i => balanceAt x.state i.toNat)
-            ({v ∈ V l ∩ V r | Models.Ffg.Slashable
-              (ffgVotes (toRecordedRoot S) L.stepVotes ∪ ffgVotes (toRecordedRoot S) R.stepVotes)
-                v} ∩ unslashedSetAt x.state) +
-          -- The error is the drift, the slashed charge, and twice the queue terms.
-          2 * (Apriori.forkDrift (config := config) x high +
-            -- The slashed charge counts three times the slashings of the branch with more of them.
-            (3 * max toLeft.slashingCount toRight.slashingCount +
-              -- It adds the keys slashed and active at `x`, each at the largest effective balance.
-              (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *
-                preset.largestEffectiveBalance +
-            2 * (max (exitCap + big) (x.state.exitBalanceToConsume electra).toNat +
-              max (cap + big) (x.state.consolidationBalanceToConsume electra).toNat +
-              inherited + rise)) := by
-  intro L R S
-  rcases accountable_safety_slack_of_forked_runs_recorded_slashedChange shared toLeft toRight
-      genesis electra twoSlots maxLookahead parameters caps aligned split leftFinal rightFinal
-      largeLeft largeRight guard to_high leftBounds rightBounds with
-    evidence | ⟨le, V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
-      weighL, weighR, bound⟩
-  · exact .inl evidence
-  · refine .inr ⟨V, U, leftSets, rightSets, l, r, lowL, highL, lowR, highR, justL, justR,
-      weighL, weighR, ?_⟩
-    dsimp only [S, L, R]
-    omega
 
 end RecordedSafety
 
