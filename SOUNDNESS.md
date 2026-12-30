@@ -4412,11 +4412,11 @@ An eligible account has a hash at or above the starting hash, even when the star
 
 A node that keeps accounts and slots under their hashes can answer the same request with `accountRangeOfFlatState` (`Execution/Network/SnapServing.lean`).
 `FlatState.accountsByHash` (`Execution/Network/SnapFlatState.lean`) reads the accounts in hash order and rebuilds their storage roots from the nonzero words.
-Take a state for which `findFlatCollision` with an empty block access list finds no pair.
+For every state and every request, the two servers agree on the byte cut and the exact list of proof nodes (`accountRangeOfFlatState_ofState`, `Execution/Proofs/Network/SnapServing.lean`).
+The only exception is a Keccak-256 collision that `findFlatCollision` with an empty block access list returns.
 The search checks the addresses with accounts or storage.
 At each address it checks the slot keys, including keys with zero words.
-The flat form of that state gives the same ordered slim accounts (`FlatState.accountsByHash_ofState`, `Execution/Proofs/Network/SnapServing.lean`).
-So for every request the two servers agree on the byte cut and the exact list of proof nodes (`accountRangeOfFlatState_ofState`, same file).
+When it finds no pair, the flat form of the state gives the same ordered slim accounts (`FlatState.accountsByHash_ofState`, same file).
 With a different root both send the empty reply.
 The flat server gives an answer to every request from every flat state (`accountRangeOfFlatState_ok`, same file).
 

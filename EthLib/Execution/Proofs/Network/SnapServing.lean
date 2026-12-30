@@ -638,18 +638,22 @@ theorem accountRangeOfFlatState_congr {held flat : FlatState}
   rw [accountRangeOfFlatState, accountRangeOfFlatState, FlatState.stateRoot_congr accounts words,
     FlatState.accountsByHash_congr accounts words]
 
-/-- With distinct address and slot hashes, the flat and the state server send the same reply. -/
-theorem accountRangeOfFlatState_ofState {state : State}
-    -- The search checks addresses and the slot keys at each address.
-    (search : findFlatCollision state [] = none)
+/-- The flat and the state server send the same reply unless the search returns a collision. -/
+theorem accountRangeOfFlatState_ofState (state : State)
     -- Take any request, including a request for another root.
     (root start limit : Hash32) (bytes : Nat) :
     -- The flat form gives the same accounts and proof nodes, or fails with the same error.
     accountRangeOfFlatState (FlatState.ofState state) root start limit bytes =
-      accountRangeOfState state root start limit bytes := by
-  rcases FlatState.stateRoot_ofState state with same | ⟨_, found, -⟩
-  · rw [accountRangeOfFlatState, accountRangeOfState, same, FlatState.accountsByHash_ofState search]
-  · simp [search] at found
+      accountRangeOfState state root start limit bytes ∨
+      -- The search checks addresses and the slot keys at each address.
+      ∃ pair, findFlatCollision state [] = some pair ∧ IsCollision keccak256 pair := by
+  cases search : findFlatCollision state [] with
+  | some pair => exact .inr ⟨pair, rfl, findFlatCollision_valid search⟩
+  | none =>
+    obtain same | ⟨_, found, -⟩ := FlatState.stateRoot_ofState state
+    · exact .inl (by rw [accountRangeOfFlatState, accountRangeOfState, same,
+        FlatState.accountsByHash_ofState search])
+    · simp [search] at found
 
 /-- A node gives an answer to every request, from every flat state. -/
 theorem accountRangeOfFlatState_ok (flat : FlatState)

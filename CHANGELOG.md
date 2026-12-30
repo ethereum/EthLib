@@ -8715,7 +8715,7 @@ Not yet released.
 - In Lean, a node on snap/1 or snap/2 can answer GetAccountRange from its flat state without the original addresses or slot keys ([#7678](https://github.com/ethereum/EthLib/pull/7678)).
   `FlatState.accountsByHash` (new, `Execution/Network/SnapFlatState.lean`) rebuilds each storage root and lists the slim accounts in hash order.
   `accountRangeOfFlatState` (new, `Execution/Network/SnapServing.lean`) uses the same byte cut and boundary proof as `accountRangeOfState`.
-  If `findFlatCollision state []` finds no pair, the state and its flat form give identical accounts and proof nodes for every request (`accountRangeOfFlatState_ofState`, new, `Execution/Proofs/Network/SnapServing.lean`).
+  A state and its flat form give identical accounts and proof nodes for every request, unless `findFlatCollision state []` returns a Keccak-256 collision (`accountRangeOfFlatState_ofState`, new, `Execution/Proofs/Network/SnapServing.lean`).
   The reply depends only on the accounts and the words at those accounts, with missing words read as zero (`accountRangeOfFlatState_congr`, new, same file).
   The node answers every request from every flat state (`accountRangeOfFlatState_ok`, new, same file).
   Both servers share the byte cut and the proof of `accountRangeOfAccounts` (new, `Execution/Network/SnapServing.lean`).
