@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can prove that cached payload timeliness committee (PTC) duties for the Gloas fork epoch still hold against a head event in that epoch ([#7718](https://github.com/ethereum/EthLib/pull/7718)).
+  The check compares the successful answer's root with the event's `next_epoch_dependent_root`.
+  On a match, `chainEvents_ptc_duties_at_fork` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) gives the same committee in both states for each slot of that epoch.
+  The exception is a held Fulu block with a zero state root.
+  The caller supplies both histories: they start in one reachable Fulu store and run through the upgrade, possibly after missed slots.
+  No store that spans the upgrade is built.
+  The anchor block must be no later than its state, and the head state must be at the event slot.
+  The duty state's last lookahead epoch and the PTC window length in slots must fit in 64 bits.
+  `processSlotsAcross_to_forkStart` (new, `Consensus/Proofs/Transition/ForkBoundary.lean`) splits slot processing up to the first slot of the next fork into the old fork's slots and the upgrades.
+  `ptcDuties_ok_near` (`Consensus/Proofs/BeaconApi/Duties.lean`) is now public and also bounds the state's epoch by the requested epoch plus one.
+  No existing public statement changes.
 - In Lean, from Altair, an honest node never rejects a sync committee message or contribution that another honest node accepts ([#7716](https://github.com/ethereum/EthLib/pull/7716)).
   `Models.Network.Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and `Models.Network.Execution.validateContributionAndProof_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/SyncCommitteePortability.lean`) take two honest nodes started from one anchor.
   The only exception is a search over one root that finds two different blocks in the two stores.
@@ -1147,14 +1158,6 @@ Not yet released.
 
 - In Lean, the IPv4 text reader accepts text as a four-byte address exactly when the text is that address in dotted decimal, each byte without a leading zero (`parseIpv4_eq_some_iff`, new, `Networking/Proofs/Encoding/IpAddress.lean`) ([#7480](https://github.com/ethereum/EthLib/pull/7480)).
   No existing statement changes.
-
-- In Lean, a validator client can check cached payload timeliness committee (PTC) duties for the Gloas fork epoch against a head event in that epoch.
-  Compare the successful answer's root with the event's `next_epoch_dependent_root`.
-  On a match, `chainEvents_ptc_duties_at_fork` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) gives the same committee in both states for each slot of that epoch.
-  The exception is a held Fulu block with a zero state root.
-  The two histories start in one reachable Fulu store and run through the upgrade, possibly after missed slots.
-  The anchor block must be no later than its state, and the head state must be at the event slot.
-  The duty state's last lookahead epoch and the PTC window length in slots must fit in 64 bits.
 
 - In Lean, from Gloas and within one fork, when a head event matches the root of PTC duties for its own epoch or the next, after the Gloas fork epoch, the head state keeps each committee that the duty state gives ([#7478](https://github.com/ethereum/EthLib/pull/7478)).
   `chainEvents_ptc_duties_of_matching_root` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) proves that the store then finds the answer's root from both the duty block and the head block.

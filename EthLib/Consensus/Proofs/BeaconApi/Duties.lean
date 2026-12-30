@@ -2019,17 +2019,20 @@ theorem dutiesResponse_attester_error_code {config : Config} {state : BeaconStat
   rcases dutiesResponse_attester_error slotsFit seedRoom room few committeeRoom rounds failed with
     rfl | rfl | ⟨_, -, rfl⟩ <;> rfl
 
-/-- From Gloas, PTC duties that succeed come from an epoch at most the next one. -/
-private theorem ptcDuties_ok_near {config : Config} {state : BeaconState preset fork}
+/-- From Gloas, PTC duties that succeed are for the previous, current or next epoch. -/
+theorem ptcDuties_ok_near {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {indices : List ValidatorIndex}
     {duties : List PtcDuty} (computed : ptcDuties config state gloas epoch indices = .ok duties) :
-    epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
+    -- The state is at most one epoch past the requested epoch.
+    (getCurrentEpoch state).toNat ≤ epoch.toNat + 1 ∧
+      -- The requested epoch is at most one epoch past the state.
+      epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 := by
   rw [ptcDuties_eq] at computed
   split at computed
   · cases computed
   split at computed
   · rename_i window
-    exact window.2.1
+    exact ⟨window.1, window.2.1⟩
   · cases computed
 
 /-- A PTC answer that computes its duties has an epoch whose first slot fits in 64 bits.
@@ -2079,7 +2082,7 @@ private theorem dependentRoot_ptc_error {config : Config} {state : BeaconState p
     error = invalidEpoch epoch := by
   split at failed
   · exact dependentRoot_error (by simpa using ptcDuties_ok_fits computed) room failed
-  · exact dependentRoot_next_error (ptcDuties_ok_near computed) room failed
+  · exact dependentRoot_next_error (ptcDuties_ok_near computed).2 room failed
 
 /-- A PTC duty fails at an index that names no validator, or at its PTC assignment. -/
 private theorem ptcDuty_error {config : Config} {state : BeaconState preset fork}

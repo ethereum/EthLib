@@ -193,6 +193,50 @@ theorem processSlotsAcross_ok_iff {forked after : ForkedBeaconState preset} {slo
   exact ⟨fun ⟨_, later, advanced⟩ => ⟨later, advanced⟩,
     fun ⟨later, advanced⟩ => ⟨(), later, advanced⟩⟩
 
+/-- Slots up to the first slot of the next fork run in the old fork, then the upgrades apply. -/
+theorem processSlotsAcross_to_forkStart {fork next : Fork} {epoch : Epoch}
+    {state : BeaconState preset fork} {after : ForkedBeaconState preset} {start : Slot}
+    -- The fork schedule puts the next fork at this epoch.
+    (scheduled : config.nextConsensusFork fork = some (next, epoch))
+    -- The target is the first slot of that epoch.
+    (started : computeStartSlotAtEpoch preset epoch = .ok start)
+    -- The run reaches the target across the fork boundary.
+    (run : processSlotsAcross config checks { fork := fork, state := state } start = .ok after) :
+    -- The slots run in the old fork up to the target.
+    ∃ pre, processSlots config checks state start = .ok pre ∧
+      -- The upgrades due at the target then give the result.
+      processUpgrades config checks { fork := fork, state := pre } = .ok after := by
+  obtain ⟨later, steps⟩ := processSlotsAcross_ok_iff.mp run
+  have lt : state.slot.toNat < start.toNat := UInt64.lt_iff_toNat_lt.mp later
+  generalize countEq : start.toNat - state.slot.toNat = count at *
+  suffices ∃ pre, advanceSlots config checks count state = .ok pre ∧
+      processUpgrades config checks { fork := fork, state := pre } = .ok after by
+    obtain ⟨pre, slots, upgraded⟩ := this
+    exact ⟨pre, processSlots_ok_iff.mpr ⟨later, by rwa [countEq]⟩, upgraded⟩
+  clear run later
+  induction count generalizing state with
+  | zero => omega
+  | succ n ih =>
+    cases n with
+    | zero =>
+      -- The final step runs the old slot first and then upgrades its result.
+      obtain ⟨reached, last, rest⟩ := bind_ok_iff.mp steps
+      cases show reached = _ from Except.ok.inj rest
+      obtain ⟨pre, advanced, upgraded⟩ := bind_ok_iff.mp last
+      exact ⟨pre, bind_ok_iff.mpr ⟨pre, advanced, rfl⟩, upgraded⟩
+    | succ n =>
+      -- Earlier steps cannot reach the scheduled upgrade.
+      rw [advanceSlotsAcross, advanceSlotAcross_of_before (fun scheduledFork due => by
+        rw [scheduled, Option.mem_def, Option.some.injEq] at due
+        subst scheduledFork
+        rw [← (computeStartSlotAtEpoch_ok_iff.mp started).2]
+        omega)] at steps
+      obtain ⟨reached, advanced, rest⟩ := bind_ok_iff.mp steps
+      obtain ⟨stepped, one, rfl⟩ := map_ok_iff.mp advanced
+      have moved := advanceSlot_slot one
+      obtain ⟨pre, slots, upgraded⟩ := ih (state := stepped) (by omega) (by omega) rest
+      exact ⟨pre, bind_ok_iff.mpr ⟨stepped, one, slots⟩, upgraded⟩
+
 /-- A valid block ran on the state of its own fork, advanced to its slot. -/
 theorem stateTransitionAcross_ok {fork : Fork} {engine : ExecutionEngine preset fork}
     {forked : ForkedBeaconState preset} {signed : SignedBeaconBlock preset fork}

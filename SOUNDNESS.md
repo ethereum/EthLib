@@ -9333,8 +9333,8 @@ With an anchor state from `GLOAS_FORK_EPOCH` on, the epoch after the fork epoch 
 At the fork epoch itself the API reads the root one epoch later than the store's walk, so the theorem does not cover it.
 For a head in that epoch and duties answered from its state, `chainEvents_ptc_root_at_fork` shows that the answer carries the next-epoch root of the event.
 
-For a cached answer for the Gloas fork epoch, compare its root with the `next_epoch_dependent_root` of a head event in that epoch ([`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L22-L27)).
-The current-epoch field looks back one epoch too far to account for changes to effective balances in the last Fulu epoch.
+For a cached answer for the Gloas fork epoch, compare its root with the `next_epoch_dependent_root` of a head event in that epoch ([`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L23-L27)).
+The current-epoch field reads a root one epoch too early to reflect changes to effective balances in the last Fulu epoch.
 On a match, `chainEvents_ptc_duties_at_fork` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) gives two cases.
 Either a held Fulu block has a zero state root or both states give the same committee for each slot of the fork epoch.
 This includes slots that the search for a duty did not read.
