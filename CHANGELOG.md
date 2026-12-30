@@ -318,6 +318,12 @@ Not yet released.
   It needs no bound on the product of the list size and the count, and `eq_of_mem_computeCommittee` now follows from it.
   `getBlockRootAtSlot_of_chainSteps` (new, `Consensus/Proofs/Transition/RootLinks.lean`) keeps the roots before the starting slot along chain steps, and `RunKept.of_chainSteps` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) gives `RunKept` for chain steps within one fork.
 
+- In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps (part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless blocks collide.
+  Each distinct data value needs one timely honest duty vote with checked committees, a held head and a target on the proposer's chain.
+  The result assumes delivery, gossip acceptance, a successful block prefix and room for rewards and pending payments.
+  `CoversPool.getAttestingIndices_ok` (new, `Consensus/Proofs/VoteInclusion.lean`) shows that the state can read the signers of each input.
+
 - In Lean, from Electra, the attestation steps at an honest proposer's advanced state accept honest votes whose target lies on its chain ([#7665](https://github.com/ethereum/EthLib/pull/7665), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `Execution.foldlM_processAttestation_of_honest_votes` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that folding `processAttestation` over honest duty votes from honest nodes' own stores succeeds and sets each voter's target flag, unless two honest stores hold different blocks at one root.
   The advanced state must come at least the minimum inclusion delay after each vote, and within one epoch after its target epoch.

@@ -534,6 +534,28 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## A minimum list of aggregates accepted at different stores -/
 
+/-- The state of a cover can read the signers of each input aggregate from Electra. -/
+theorem Models.Network.CoversPool.getAttestingIndices_ok
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
+    {state : BeaconState preset fork} {view : Set (Message preset fork)}
+    {pool : List (Attestation preset fork)} {body : Attestations preset fork}
+    -- The list covers the delivered aggregates.
+    (covers : CoversPool state view pool body)
+    -- The aggregate belongs to the pool.
+    {a : Attestation preset fork} (member : a ∈ pool) :
+    -- Its committee and its bits give a list of signers.
+    ∃ indices, getAttestingIndices state a = .ok indices := by
+  obtain ⟨_, _, _, received, joins, _⟩ := covers a member
+  -- Each delivered input names one committee and has one bit per seat.
+  unfold JoinsVotes at joins
+  simp only [dite_eq_left electra] at joins
+  obtain ⟨index, committee, named, found, sized⟩ := joins.2.1 a received
+  obtain ⟨here, read⟩ := committeeAttesters_ok sized
+  refine ⟨sortedSet here, ?_⟩
+  simp only [getAttestingIndices_of_electra electra, named, committeesAttesters, found,
+    bind, Except.bind, read, pure, Except.pure, List.append_nil]
+
 /-- Conditions on one vote at the start of a block's attestation list. -/
 structure Store.VoteInclusionConditions (config : Config) (store : Store preset fork)
     (anchorState first : BeaconState preset fork) (parentRoot : Root) (data : AttestationData) :
