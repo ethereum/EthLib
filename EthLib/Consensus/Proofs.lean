@@ -433,6 +433,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderDebtGrowth
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtOperations
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtSlots
 public import EthLib.Consensus.Proofs.Transition.BuilderDebtWithdrawals
+public import EthLib.Consensus.Proofs.Transition.BuilderExitDeadline
 public import EthLib.Consensus.Proofs.Transition.BuilderKeys
 public import EthLib.Consensus.Proofs.Transition.BuilderPayments
 public import EthLib.Consensus.Proofs.Transition.BuilderQueueThroughPq

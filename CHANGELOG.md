@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove an exited builder is paid out within a bounded number of full-parent blocks from Gloas through PQ ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
+  `Run.exitedBuilder_paid_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderExitDeadline.lean`) covers any genesis-reachable run from Gloas onward.
+  The preset needs a positive payment quorum and at least two slots per epoch, and both registries must fit in `2 ^ 40`.
+  Partial withdrawals must leave `places` payload slots, and one sweep must visit at least `places` builders.
+  Once `places` times the full-parent count exceeds the final builders, initial open payments, and nonzero bids, a block drains the builder's balance to zero.
+  Each expected withdrawal goes to its execution address or settles a queued bid payment.
+  Its execution address gets at least its starting balance, minus open PQ bid debt if the run starts at PQ or later.
+
 - In Lean on the PQ branch, prove a mainnet node replays a valid chain at Electra or Fulu to a head ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
   `getForkchoiceStore_replays_chain_mainnet` (new, `Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) starts from `getForkchoiceStore` and `onTick` at Electra or Fulu.
   It proves `onBlock` accepts every block of a valid chain in turn, while the replay skips votes that `onAttestation` refuses.
