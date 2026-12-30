@@ -30,3 +30,4 @@ They build in the `Proofs` Lake library, which the library code does not depend 
 
 So nothing here is linked into the Python extension.
 -/
+public import EthLib.Execution.Proofs.Blocks.MixedBatchReplay
