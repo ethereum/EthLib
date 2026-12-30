@@ -3595,6 +3595,11 @@ The rules of a call that adds a request to the contracts of EIP-7002 and EIP-725
 A charge of state gas lowers the reservoir first and then the gas left, and a refill raises them, while the counter ignores refills.
 `Logic.Costs.covered` (`Logic/MeterCost.lean`) turns a cost under one counter into the same bound on the sum of the execution gas and the reservoir.
 `WithdrawalRequests.costs_add_covered` gives that bound for a call that adds a withdrawal request.
+
+`RequestQueue.request_served_at_block_or_unclean` (`Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) extends EIP-7002 and EIP-7251 queue guarantees to full block runs from Pectra until before Hegota.
+For any queued request with `position` entries ahead of it, no transaction or system call can drop, modify, or overtake it.
+Block `position / queue.maxPerBlock` returns the request byte-for-byte at offset `record.size * (position % queue.maxPerBlock)`.
+The only exception is a frame that produces a code-hash collision, calls the queue from `SYSTEM_ADDRESS`, or reaches tail counter `2^250`.
 `Logic.HoareUnder.meterCovers` and `Logic.SpecUnder.covered` lift a triple with messages, under an assumption on the frames that end messages under each meter.
 The assumption under the state gas meter must give the one under one counter, for a frame that ends a covering message, seen under one counter with its gas capped by that message.
 

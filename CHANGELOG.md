@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Pectra until before Hegota, a queued EIP-7002 or EIP-7251 request is served in order at its expected block ([#7726](https://github.com/ethereum/EthLib/pull/7726)).
+  `Execution.Blocks.RequestQueue.request_served_at_block_or_unclean` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) proves this over the deployed contract bytecode across any `ChainRunTo`.
+  A request with `position` entries ahead of it appears byte-for-byte in block `position / queue.maxPerBlock` at offset `record.size * (position % queue.maxPerBlock)`.
+  The only exception is a frame that collides with the contract code hash, calls the queue from `SYSTEM_ADDRESS`, or reaches tail counter `2^250`.
+
 - In Lean, before Gloas, a node started by checkpoint sync agrees with an older node on finality, head, and attestation data ([#7724](https://github.com/ethereum/EthLib/pull/7724)).
   `BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.
   The new store starts at an epoch-boundary block on the old store's finalized chain after the old anchor epoch, from the state that the old store holds for that block.
