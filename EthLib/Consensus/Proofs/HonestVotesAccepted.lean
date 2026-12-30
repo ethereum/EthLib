@@ -143,7 +143,7 @@ private theorem Follows.recent_source {target other : BeaconState preset fork}
     (follows : Follows target other) {data : AttestationData}
     -- The vote targets the epoch of the first state.
     (epoch : data.target.epoch = getCurrentEpoch target)
-    -- Justification runs at the end of that epoch.
+    -- That epoch is past the first two, so the epoch step runs justification.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch target)
     -- The voter reads its source at the target.
     (source : data.source = target.currentJustifiedCheckpoint)
@@ -912,8 +912,9 @@ theorem Execution.foldlM_processAttestation_of_honest_cover
     (fun data member => (each data member).1) roots wide (by rwa [frame.slot, slot])
     increment scaled holds participation paid registered room
   rcases result with ⟨after, folded, flags⟩ | collision
-  · exact .inl ⟨after, folded, fun a member =>
-      flags a member (each a.data (List.mem_map_of_mem member)).2⟩
+  · refine .inl ⟨after, folded, fun a member => ?_⟩
+    obtain ⟨indices, read, flagged⟩ := flags a member
+    exact ⟨indices, read, flagged (each a.data (List.mem_map_of_mem member)).2⟩
   · exact .inr (.inr collision)
 
 end EthLib.Consensus.Models.Network

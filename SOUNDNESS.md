@@ -9827,8 +9827,8 @@ The state must have a proposer in its registry, participation lists of the right
 The budget must leave room for a proposer reward per entry and the reward bound for all validators.
 
 Under these conditions the attestation steps succeed in the order of the body, or a gossip store for an input and the proposer's store hold different blocks at one root.
-Take an input whose target root matches the state after slashings.
-The state after slashings gives its list of voters, and after the last step each of them has the timely target flag in the participation list of its target epoch.
+The state after slashings gives the list of voters of each input.
+If the input's target root matches that state, each of its voters has the timely target flag in the participation list of its target epoch after the last step.
 The theorem says nothing of the source and head flags, and leaves the proposer's choice, the rest of block validation and finality open.
 
 `Execution.foldlM_processAttestation_of_honest_votes` (`Consensus/Proofs/HonestVotesAccepted.lean`) derives the vote conditions of the attestation step from the network model, from Electra.
@@ -9836,7 +9836,8 @@ An honest proposer advances the state of a block of its store, other than the an
 The attestation steps then accept, in order, honest duty votes whose target checkpoint lies on the chain of that block, unless two honest stores hold different blocks at one root.
 Each voter then has the timely target flag in the participation list of its target epoch.
 The steps run on the advanced state, not on the state after the earlier operations of a block, and the list may be longer than the 8 entries of a block body ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/electra/beacon-chain.md#max-operations-per-block)).
-So this theorem alone does not show that a block holds the votes; the next theorem joins it to a block's operations through a minimum cover.
+So this theorem does not show that a block holds the votes.
+The next theorem treats aggregates in a block's operations whose data come from such votes.
 The votes are the one-signer votes that honest validators send, not aggregates, and the theorem stays at one fork, so a vote before an upgrade and an inclusion after it are outside it.
 Each vote must pass the committee check at the state of its target in the voter's store, since a vote of the model fixes only its data and its one signer, not its bits.
 The target epoch must be past the first two, where the epoch step does not run justification.
@@ -9849,7 +9850,7 @@ The preset bounds of the theorem hold for the [mainnet preset](https://github.co
 The theorem says nothing of the source and head flags.
 
 `Execution.foldlM_processAttestation_of_honest_cover` (`Consensus/Proofs/HonestVotesAccepted.lean`) applies the minimum cover theorem above to aggregates whose data come from those duty votes, after both sets of slashings.
-The honest proposer holds the parent and the head of each vote.
+The honest proposer holds the parent, which is not the anchor block, and the head of each vote.
 Each distinct value of the full attestation data, and so each entry of the block, needs one honest duty vote with those data.
 The vote must meet the committee, timing and chain conditions above, including a target past epoch 1.
 The prefix preserves the slot, both justified checkpoints and the history of block roots.

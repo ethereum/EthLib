@@ -643,15 +643,14 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     -- All attestation steps succeed with the parent slot read before the header update.
     (∃ after, inclusion.body.attestations.data.toList.foldlM
       (processAttestation config .bls · advanced.latestBlockHeader.slot ·) first = .ok after ∧
-      -- Take any input aggregate whose target root matches the state after slashings.
+      -- Each input aggregate has its attesters at the state after slashings.
       ∀ a ∈ signedAggregates.map (·.message.aggregate),
-        getBlockRoot first a.data.target.epoch = .ok a.data.target.root →
-        -- Its attesters have a value at the state after slashings.
         ∃ indices, getAttestingIndices first a = .ok indices ∧
-          -- Every one of them has the target flag of that epoch after the list.
-          ∀ index ∈ indices, TargetFlagAt (recentParticipation after
-            (Nat.le_trans (by decide) electra) (a.data.target.epoch == getCurrentEpoch first))
-            index.toNat) ∨
+          -- If its target root matches that state, each attester has the target flag at the end.
+          (getBlockRoot first a.data.target.epoch = .ok a.data.target.root →
+            ∀ index ∈ indices, TargetFlagAt (recentParticipation after
+              (Nat.le_trans (by decide) electra) (a.data.target.epoch == getCurrentEpoch first))
+              index.toNat)) ∨
     -- Or a gossip store and the proposer's store hold different blocks at one root.
     ∃ signed ∈ signedAggregates, ∃ root collision,
       Store.findBlockCollision (gossipStore signed) store [root] = some collision := by
@@ -707,9 +706,9 @@ theorem Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool
     first 0 (DiffersByAttestationWrites.refl first) [] rfl
     (by rwa [Nat.zero_mul, Nat.add_zero]) participation
     paid (by simpa only [Nat.zero_add, entries, Array.length_toList] using room)
-  refine ⟨after, folded, fun a member rooted => ?_⟩
+  refine ⟨after, folded, fun a member => ?_⟩
   obtain ⟨indices, read⟩ := covers.exists_getAttestingIndices electra member
-  refine ⟨indices, read, fun index inside => ?_⟩
+  refine ⟨indices, read, fun rooted index inside => ?_⟩
   -- Coverage transfers the final flag of the joined entry to each input voter.
   obtain ⟨entry, listed, same, _, _, _, voters, computed, members⟩ := covers a member
   have included := (members index).mpr
