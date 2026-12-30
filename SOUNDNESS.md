@@ -7404,6 +7404,18 @@ It assumes block limits on held blocks after the anchor and the mainnet allowanc
 It also assumes a held justified state, a committee that fits an attestation, and no held block with a zero state root.
 It covers only the voter's own store after one tick, not other receivers or later events.
 
+`Store.ForwardReachableWith.gloas_vote_data_mainnet` (`Consensus/Proofs/BeaconApi/GloasVoteData.lean`) covers the vote-data endpoints on mainnet at Gloas.
+It reads one store built by the handlers from the anchor with BLS checks.
+Each held state advances through empty slots up to the current slot, and the store has a head.
+Neither attestation data nor payload attestation data fails with code 500.
+It assumes a current slot within 6500 epochs of the first epoch, which is at most 2^40.
+It assumes `ChainHolds` at the anchor state with the mainnet start, step, and a budget of `2^57` Gwei.
+The anchor block starts an epoch, is at its state's slot, has a nonzero state root, and has an unknown parent.
+It assumes mainnet block limits on held blocks and the mainnet allowance on chains to held states.
+It also assumes bounded signers, ending draws, and sized states on empty slots.
+It also assumes a held justified state whose chain keeps earlier finalized checkpoints.
+The theorem excludes code 500 only; later slots or missing parameters can still return client error codes.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.

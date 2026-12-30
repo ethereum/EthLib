@@ -21,6 +21,9 @@ Not yet released.
   The leak voter epoch bound now uses it.
   `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers no balance of a validator whose seats have their bit set.
   `upgradeNext_balances_of_electra` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) replaces a private copy in `DirectSafety/ExitedBalance.lean`, and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) becomes public.
+- In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).
+  `Store.ForwardReachableWith.gloas_vote_data_mainnet` (new, `Consensus/Proofs/BeaconApi/GloasVoteData.lean`) proves that each held state advances through empty slots up to the current slot.
+  It also proves the store has a head, and neither `produceAttestationData` nor `producePayloadAttestationData` fails with code 500.
 
 - In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `stateBeforeOperations_externalBid_of_pq_le` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
