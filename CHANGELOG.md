@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, an up-to-date honest node in the voted slot records a delivered payload vote of an honest member at each seat of that member ([#7673](https://github.com/ethereum/EthLib/pull/7673)).
+  `Models.Network.Execution.payloadAttestation_reaches_peer_seats` (new, `Consensus/Proofs/PtcDelivery.lean`) proves this under partial synchrony when the block of the duty and the voted block share one dependent root, unless the two stores hold different blocks at one root.
+  `Store.Reachable.onPayloadAttestationMessage_of_dutyStore` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that a store takes a member's vote signed under the state of a block in another store from the same anchor, perhaps after empty slots.
 - In Lean, from Gloas, an up-to-date honest node in the voted slot records a timely payload vote of an honest member at each of its seats ([#7673](https://github.com/ethereum/EthLib/pull/7673)).
   `Models.Network.payloadAttestation_reaches_peer_seats` (new, `Consensus/Proofs/PtcDelivery.lean`) proves this under partial synchrony when the block of the duty and the voted block share one dependent root, unless the two stores hold different blocks at one root.
   `Store.Reachable.signingContextKept_blockState` and `SigningContextKept.trans_lookaheadState` (`Consensus/Proofs/HonestPtcSeat.lean`) are now public.

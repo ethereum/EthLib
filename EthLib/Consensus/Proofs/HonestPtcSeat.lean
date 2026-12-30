@@ -5,13 +5,13 @@ public import EthLib.Consensus.Gossip.Payload
 public import EthLib.Consensus.HonestValidator
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.Proofs.Transition.Chain
-public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.Gossip.Payload
 import EthLib.Consensus.Proofs.HonestValidator
 import EthLib.Consensus.Proofs.PayloadTimeliness
 import EthLib.Consensus.Proofs.Transition.PtcKept
+import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
 # Proofs: an honest member of a payload timeliness committee keeps its seat on its chain
@@ -162,7 +162,7 @@ theorem onPayloadAttestationMessage_of_getPtcAssignment_of_dutySigned {config : 
     windowFits underBlock found keyed current
 
 /-- Every state of the store keeps the fork versions and genesis validators root of the anchor. -/
-theorem Store.Reachable.signingContextKept_blockState
+private theorem Store.Reachable.signingContextKept_blockState
     {config : Config} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (reachable : Store.Reachable config anchorState anchorBlock store)
@@ -174,7 +174,7 @@ theorem Store.Reachable.signingContextKept_blockState
       parent.trans (signingContextKept_stateTransition moved)) stored
 
 /-- Empty slots keep the fork versions and the genesis validators root. -/
-theorem SigningContextKept.trans_lookaheadState
+private theorem SigningContextKept.trans_lookaheadState
     {config : Config} {checks : SignatureChecks}
     {first held state : BeaconState preset fork} {slot : Slot}
     (kept : SigningContextKept first held)
@@ -183,6 +183,67 @@ theorem SigningContextKept.trans_lookaheadState
   rcases lookaheadState_eq_ok_iff.mp run with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
   · exact kept.trans (signingContextKept_processSlots slotsOk)
   · exact kept
+
+/-- From Gloas, a store takes a seated member's message signed under a state of a second store.
+
+That state follows a block of the second store, perhaps after empty slots.
+
+The second store may be the first one, and both come from one anchor. -/
+theorem Store.Reachable.onPayloadAttestationMessage_of_dutyStore
+    {config : Config} {checks : SignatureChecks} {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} {dutyStore store : Store preset fork}
+    -- The handlers build the store of the duty from the anchor.
+    (dutyReached : Store.Reachable config anchorState anchorBlock dutyStore)
+    -- The handlers build the receiving store from the same anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    {dutyRoot : Root} {dutyHeld duty state : BeaconState preset fork} {dutySlot : Slot}
+    {message : PayloadAttestationMessage} {key : Signatures.SecretKey}
+    {signature : BLSSignature} {ptc : PayloadTimelinessCommittee preset} {validator : Validator}
+    -- The store of the duty holds the state `dutyHeld` of the block `dutyRoot`.
+    (dutyFound : dutyStore.blockStates[dutyRoot]? = some dutyHeld)
+    -- Empty slots take `dutyHeld` to `duty` at `dutySlot`, unless it is there or later already.
+    (dutyRun : lookaheadState config checks dutyHeld dutySlot = .ok duty)
+    -- The receiving store holds the state `state` of the block that the message names.
+    (known : store.blockStates[message.data.beaconBlockRoot]? = some state)
+    -- That block state is at the slot of the message.
+    (atSlot : message.data.slot = state.slot)
+    -- The block state gives the slot the committee `ptc`.
+    (seated : getPtc config state gloas message.data.slot = .ok ptc)
+    -- The validator of the message has a seat in it.
+    (member : message.validatorIndex ∈ ptc.toList)
+    -- The validator signs under the state of its duty.
+    (signed : getPayloadAttestationMessageSignature config duty message key = .ok signature)
+    -- The block state holds the validator at the index of the message.
+    (found : getValidator state message.validatorIndex = .ok validator)
+    -- The public key of the validator is that of the secret key `key`.
+    (keyed : validator.pubkey = Signatures.skToPk key)
+    -- The message is for the current slot.
+    (current : store.getCurrentSlot config = .ok message.data.slot) :
+    -- There is a store `after` that records the votes at each position of the validator.
+    ∃ after : Store preset fork,
+      store.recordPtcVotes gloas message.data (ptcPositions ptc message.validatorIndex) =
+        .ok after ∧
+      -- The handler accepts the signed message and returns that store.
+      store.onPayloadAttestationMessage config .bls gloas { message with signature } false =
+        .ok after := by
+  -- The store holds both kinds of votes for the block, so recording them succeeds.
+  obtain ⟨after, recorded⟩ :=
+    reachable.recordPtcVotes_ok known gloas (ptcPositions ptc message.validatorIndex)
+  refine ⟨after, recorded, .trans ?_ recorded⟩
+  refine onPayloadAttestationMessage_getPayloadAttestationMessageSignature known
+    atSlot seated member ?_ found keyed current
+  -- Both states keep the fork versions and the genesis validators root of the anchor.
+  have blockContext := reachable.signingContextKept_blockState known
+  have dutyContext := (dutyReached.signingContextKept_blockState dutyFound).trans_lookaheadState
+    dutyRun
+  -- So the signature is the one under the state of the block.
+  unfold getPayloadAttestationMessageSignature at signed ⊢
+  rw [signAtEpoch_eq_of_versionAt (state := duty)
+    (by rw [blockContext.forkVersions, dutyContext.forkVersions])
+    (blockContext.genesisValidatorsRoot.trans dutyContext.genesisValidatorsRoot.symm)]
+  exact signed
 
 /-- From Gloas, within one fork, the handler accepts a member's message for another branch.
 
@@ -247,22 +308,11 @@ theorem Store.ForwardReachableWith.onPayloadAttestationMessage_of_getPtcAssignme
   -- The dependent root gives both states one committee for the slot.
   have ptcOk := reached.getPtc_of_dependentRoot anchorSlot dutyDependent blockDependent dutyFound
     known dutyRun blockRun dutyRead (by rw [blockEpoch]; omega) (by rw [blockEpoch]; omega)
-  -- The store holds both kinds of votes for the block, so recording them succeeds.
-  obtain ⟨after, recorded⟩ :=
-    reached.reachable.recordPtcVotes_ok known gloas (ptcPositions ptc message.validatorIndex)
-  refine ⟨ptc, after, ptcOk, recorded, .trans ?_ recorded⟩
-  refine onPayloadAttestationMessage_getPayloadAttestationMessageSignature known
-    atSlot ptcOk member ?_ found keyed current
-  -- Both states keep the fork versions and the genesis validators root of the anchor.
-  have blockContext := reached.reachable.signingContextKept_blockState known
-  have dutyContext :=
-    (reached.reachable.signingContextKept_blockState dutyFound).trans_lookaheadState dutyRun
-  -- So the signature is the one under the state of the block.
-  unfold getPayloadAttestationMessageSignature at signed ⊢
-  rw [signAtEpoch_eq_of_versionAt (state := duty)
-    (by rw [blockContext.forkVersions, dutyContext.forkVersions])
-    (blockContext.genesisValidatorsRoot.trans dutyContext.genesisValidatorsRoot.symm)]
-  exact signed
+  -- The sender's store is the receiving store, so the signature moves to the block state.
+  obtain ⟨after, recorded, handled⟩ :=
+    reached.reachable.onPayloadAttestationMessage_of_dutyStore reached.reachable dutyFound dutyRun
+      known atSlot ptcOk member signed found keyed current
+  exact ⟨ptc, after, ptcOk, recorded, handled⟩
 
 /-- From Gloas, gossip checks an honest payload vote under the block that it names.
 

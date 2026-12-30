@@ -5,40 +5,42 @@ public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
 public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
 import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
 import EthLib.Consensus.Proofs.ForkChoice.Handlers
-import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.HonestPtcSeat
 import EthLib.Consensus.Proofs.HonestValidator
 
 /-!
-# Proofs: delivery of timely signed payload votes across honest peers
+# Proofs: delivery of signed payload votes across honest peers
 
-From Gloas, an honest member signs its payload vote under the state of its duty.
-
-A peer that is up to date and still in the voted slot then records the vote at each seat.
+From Gloas, take a payload vote that an honest member signs under the state of its duty and sends.
 
 The block of the duty and the voted block must share the shuffling dependent root of the epoch.
+
+An up-to-date peer still in the voted slot then records the delivered vote at each seat.
+
+Otherwise the two stores hold different blocks at one root.
 -/
 
 @[expose] public section
 
 namespace EthLib.Consensus.Models.Network
 
-open EthLib EthLib.Base EthLib.Consensus
-open EthLib.Cryptography.Bls EthLib.Serialization.Ssz
+open Base Cryptography.Bls
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config}
 
-/-- From Gloas, a peer in the voted slot records an honest member's vote at each of its seats.
+/-- From Gloas, an up-to-date honest peer in the voted slot records an honest member's vote.
+
+It records the vote at each seat of the member.
 
 Otherwise a search over one root finds two different blocks that the two stores hold there. -/
-theorem payloadAttestation_reaches_peer_seats
+theorem Execution.payloadAttestation_reaches_peer_seats
     -- The fork is Gloas or later.
     {gloas : .glamsterdam ≤ fork}
     {sources : BlockSources preset fork} {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset}
     {genesisTimeMs : UInt64} {honest : Set ValidatorIndex}
-    {exec : Execution (honestForkChoice config .bls sources anchorState anchorBlock
-      assignment genesisTimeMs) honest}
+    (exec : Execution (honestForkChoice config .bls sources anchorState anchorBlock
+      assignment genesisTimeMs) honest)
     {anchor : Store preset fork}
     -- The anchor state and block give the anchor store.
     (initial : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -49,25 +51,25 @@ theorem payloadAttestation_reaches_peer_seats
     {gst delay sendStep readStep : ℕ}
     -- The network is partially synchronous with stabilization time `gst` and bound `delay`.
     (sync : exec.PartiallySynchronous gst delay)
-    {sender receiver : ValidatorIndex}
-    -- Both sender and receiver belong to the honest set.
-    (senderHonest : sender ∈ honest) (receiverHonest : receiver ∈ honest)
+    {message : PayloadAttestationMessage} {receiver : ValidatorIndex}
+    -- The validator of the message is honest.
+    (senderHonest : message.validatorIndex ∈ honest)
+    -- The receiver is honest.
+    (receiverHonest : receiver ∈ honest)
     {senderStore receiverStore : Store preset fork}
     -- The sender's store at `sendStep`.
-    (atSend : (exec.world sendStep).state sender = senderStore)
+    (atSend : (exec.world sendStep).state message.validatorIndex = senderStore)
     -- The receiver's store at `readStep`.
     (atRead : (exec.world readStep).state receiver = receiverStore)
-    -- The read happens at least `delay` after both `sendStep` and stabilization.
+    -- The read comes at least `delay` after the later of the send and `gst`.
     (deliveredBy : max (exec.world sendStep).time gst + delay ≤ (exec.world readStep).time)
-    -- The receiver's store has processed every handleable message in its view.
+    -- The receiver's clock shows the read time, and no move with its view changes its store.
     (upToDate : UpToDate config .bls sources (exec.world readStep).time
       ((exec.world readStep).view receiver) receiverStore)
     {dutyRoot dependent : Root} {dutyHeld dutyState votedState : BeaconState preset fork}
-    {dutySlot : Slot} {message : PayloadAttestationMessage} {key : Signatures.SecretKey}
-    {signature : BLSSignature} {validator : Validator}
-    -- The message names the sender.
-    (owner : message.validatorIndex = sender)
-    -- For the epoch of the vote, the sender's store gives the block `dutyRoot` that root.
+    {dutySlot : Slot} {key : Signatures.SecretKey} {signature : BLSSignature}
+    {validator : Validator}
+    -- For the vote's epoch, the sender's store gives the block `dutyRoot` the root `dependent`.
     (dutyDependent : senderStore.getShufflingDependentRoot dutyRoot
       (computeEpochAtSlot preset message.data.slot) = .ok dependent)
     -- The receiver's store gives the voted block the same root for that epoch.
@@ -83,36 +85,37 @@ theorem payloadAttestation_reaches_peer_seats
     (sameSlot : message.data.slot = votedState.slot)
     -- The receiver's clock is in the voted slot.
     (currentSlot : receiverStore.getCurrentSlot config = .ok message.data.slot)
-    -- The duty state assigns the sender to the payload committee of the voted slot.
+    -- The duty state assigns the validator to the payload committee of the voted slot.
     (assigned : getPtcAssignment config dutyState gloas
-      (computeEpochAtSlot preset message.data.slot) sender = .ok (some message.data.slot))
-    -- The sender signs the message under the duty state.
+      (computeEpochAtSlot preset message.data.slot) message.validatorIndex =
+        .ok (some message.data.slot))
+    -- The validator signs the message under the duty state.
     (signed : getPayloadAttestationMessageSignature config dutyState message key = .ok signature)
-    -- The sender broadcasts the signed message at `sendStep`.
+    -- The validator sends the signed message at `sendStep`.
     (sent : exec.events sendStep =
-      .send sender (.payloadAttestation gloas { message with signature }))
-    -- The voted block's state holds the sender as `validator`.
-    (registered : getValidator votedState sender = .ok validator)
+      .send message.validatorIndex (.payloadAttestation gloas { message with signature }))
+    -- The voted block's state holds the validator as `validator`.
+    (registered : getValidator votedState message.validatorIndex = .ok validator)
     -- Its public key is that of the secret key `key`.
     (matchingKey : validator.pubkey = Signatures.skToPk key) :
-    -- The voted state gives the committee `ptc` of the slot, with a seat for the sender.
+    -- The voted state gives the committee `ptc` of the slot, with a seat for the validator.
     (∃ (ptc : PayloadTimelinessCommittee preset)
         (timeliness availability : Vector (Option Bool) preset.PTC_SIZE.toNat),
       getPtc config votedState gloas message.data.slot = .ok ptc ∧
-      ptcPositions ptc sender ≠ [] ∧
+      ptcPositions ptc message.validatorIndex ≠ [] ∧
       -- The receiver holds both vote vectors of the voted block.
       (receiverStore.payloadTimelinessVote gloas)[message.data.beaconBlockRoot]? =
         some timeliness ∧
       (receiverStore.payloadDataAvailabilityVote gloas)[message.data.beaconBlockRoot]? =
         some availability ∧
-      -- Each seat of the sender holds both bits of the vote.
-      ∀ seat ∈ ptcPositions ptc sender,
+      -- Each seat of the validator holds both bits of the vote.
+      ∀ seat ∈ ptcPositions ptc message.validatorIndex,
         timeliness[seat] = some message.data.payloadPresent ∧
         availability[seat] = some message.data.blobDataAvailable) ∨
-      -- Or a search over one root finds a collision between the two stores.
+      -- Or a search over one root names a collision between the two stores.
       ∃ root collision, Store.findBlockCollision senderStore receiverStore [root] =
         some collision := by
-  subst atSend atRead owner
+  subst atSend atRead
   obtain ⟨-, ⟨ptc, dutyRead, member⟩, -⟩ := getPtcAssignment_sound assigned
   -- The voted state is at its own slot, so the lookahead runs no empty slot on it.
   have votedRun : lookaheadState config .bls votedState votedState.slot = .ok votedState :=
@@ -132,27 +135,12 @@ theorem payloadAttestation_reaches_peer_seats
     fun w honestW => by
       rw [start w honestW]
       exact Store.ForwardReachableWith.anchor initial
+  -- The receiver's handler takes the vote and records it at every seat of the validator.
   have senderReached := exec.forwardReachableWith started sendStep _ senderHonest
   have receiverReached := exec.forwardReachableWith started readStep _ receiverHonest
-  -- Both states keep the fork versions and the genesis validators root of the anchor.
-  have dutyContext :=
-    (senderReached.reachable.signingContextKept_blockState dutyFound).trans_lookaheadState
-      dutyRun
-  have votedContext := receiverReached.reachable.signingContextKept_blockState votedKnown
-  -- So the signature is the one under the voted state.
-  have underVoted :
-      getPayloadAttestationMessageSignature config votedState message key = .ok signature := by
-    unfold getPayloadAttestationMessageSignature at signed ⊢
-    rw [signAtEpoch_eq_of_versionAt (state := dutyState)
-      (by rw [votedContext.forkVersions, dutyContext.forkVersions])
-      (votedContext.genesisValidatorsRoot.trans dutyContext.genesisValidatorsRoot.symm)]
-    exact signed
-  -- The receiver's handler takes the vote and records it at every seat of the sender.
-  have handled := onPayloadAttestationMessage_getPayloadAttestationMessageSignature votedKnown
-    sameSlot ptcOk member underVoted registered matchingKey currentSlot
-  obtain ⟨after, recorded⟩ := receiverReached.reachable.recordPtcVotes_ok votedKnown gloas
-    (ptcPositions ptc message.validatorIndex)
-  have accepted := handled.trans recorded
+  obtain ⟨after, recorded, accepted⟩ :=
+    senderReached.reachable.onPayloadAttestationMessage_of_dutyStore receiverReached.reachable
+      dutyFound dutyRun votedKnown sameSlot ptcOk member signed registered matchingKey currentSlot
   -- The vote is in the receiver's view, so the up-to-date store is already its result.
   have delivered := exec.mem_view_of_send sync sent senderHonest receiverHonest deliveredBy
   have fixed := upToDate.2 after (.payloadAttestation delivered accepted)

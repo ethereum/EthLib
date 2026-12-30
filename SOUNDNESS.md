@@ -9219,14 +9219,18 @@ If the block at that root is at or after the dependent slot, each such head in o
 No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
-`Models.Network.payloadAttestation_reaches_peer_seats` (`Consensus/Proofs/PtcDelivery.lean`) carries a payload vote from one honest node to another.
-The sender signs the vote under the state of its duty and sends it, and the receiver reads after the delay that partial synchrony bounds.
-The receiver must be up to date, and its store must give the voted block the dependent root that the sender's store gives the block of the duty.
-Then the receiver records both bits of the vote at each seat of the sender, or a search over one root finds different blocks in the two stores.
-The theorem assumes the duty, the signature and the send, and does not derive them from the honest sends.
+`Execution.payloadAttestation_reaches_peer_seats` (`Consensus/Proofs/PtcDelivery.lean`) carries a payload vote from one honest node to another.
+The sender signs the vote under the state of its duty and sends it.
+The receiver reads at least the delay of partial synchrony after the later of the send and the stabilization time.
+The receiver must be up to date.
+Its store must give the voted block the dependent root that the sender's store gives the block of the duty.
+Then the receiver records both bits of the vote at each seat of the sender.
+Otherwise a search over one root finds different blocks in the two stores.
+The honest send rule places no duty on payload votes, so the theorem assumes the duty, the signature and the send.
 Like `Execution.getPtc_of_dependentRoot`, it needs every honest store to start from the anchor store, so a node that starts from another checkpoint is not covered.
-The receiver's clock must still be in the voted slot, since the handler ignores a wire vote for any other slot.
-So the delay must end before that slot does, which a vote sent at its deadline may miss.
+The receiver's clock must still be in the voted slot, since the handler rejects a wire vote for any other slot, as [`on_payload_attestation_message`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/fork-choice.md#new-on_payload_attestation_message) asserts.
+So the delay must end before that slot does.
+A vote sent at its deadline, `PAYLOAD_ATTESTATION_DUE_BPS` = 7500 basis points of the slot in the [mainnet configuration](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/configs/mainnet.yaml#L113), leaves a quarter of the slot for the delay.
 Recording is not counting: a vote counts toward payload timeliness only once the payload is verified (`payloadTimeliness_of_verified`, `Consensus/Proofs/ForkChoice/PayloadVotes.lean`).
 
 Gossip validation of the message reads the validator, the committee and the signature in the state of the block that the message names, as the handler does.
