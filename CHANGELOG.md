@@ -15,6 +15,7 @@ Not yet released.
   Both votes in that slashing name the newly listed validator.
   The other outcome is a block of the later view that carries such a slashing and whose body differs from the block the store holds at its root.
   `Handles.clock` and `Execution.clock_of_le` (now public, moved to `Consensus/Proofs/ForkChoice/Network.lean`) prove that the store keeps its genesis time and that its clock and slot never go back.
+
 - In Lean, from Glamsterdam, the net state gas of a message is proved through nested DELEGATECALLs and STATICCALLs, even when a child reverts ([#7668](https://github.com/ethereum/EthLib/pull/7668)).
   A fresh slot holds a nonzero word that was zero before the transaction.
   `stateGasUsed_processMessageWith_of_ledgerTrace` gives 97920 times the signed change in the number of fresh slots, including the effects of rollback.
