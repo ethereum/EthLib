@@ -7355,11 +7355,6 @@ It assumes Assumption 2 on the active members of the empty-slot committees, no h
 In an execution of the network model, `Execution.equivocatingIndices_honest` gives the assumption on known equivocators for the store of an honest validator.
 These are store-local facts: no theorem here shows that a recorded honest vote is its voter's latest actual vote, or that it remains the recorded vote at a later store.
 `VoteAt.latest_signed_at_next_slot` and `Execution.latest_signed_of_duty` in `Consensus/Proofs/ForkChoice/VoteDelivery.lean` close the later-store side under named premises ([#2053](https://github.com/ethereum/EthLib/issues/2053)).
-
-`Store.ForwardReachableWith.validator_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) combines head totality, slot advancement, vote construction, and `onAttestation` on mainnet from Electra before Gloas.
-It assumes reachability, block limits, signer balances, random draws, and nonzero roots.
-Any validator on duty then gets its attestation data and builds its vote.
-After a tick to a later slot, the node accepts that vote.
 An up-to-date honest receiver at the next slot holds a signed vote from the duty slot or later, or bounded honest stores exhibit a block collision.
 This assumes delayed block admission, and that no block in the voter's store has a zero state root.
 It also assumes that the voter's store reads the receiver's held finalized checkpoint as the checkpoint of the vote's block root: the root's ancestor at the first slot of that epoch is the finalized root.
@@ -7384,6 +7379,14 @@ Each of these reaches the receiver by synchrony, since the voter held it at its 
 `Execution.exists_envelope_of_verified` (`Consensus/Proofs/ForkChoice/BlockAgreement.lean`) shows that, from Gloas, each verified payload was verified at the start or by an envelope of the view.
 The receiver's block handler then validates the delivered block as the voter's did.
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
+
+`Store.ForwardReachableWith.validator_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the voter's side on mainnet from Electra before Gloas.
+For one store that the handlers build from the anchor with the BLS checks, the store has a head, and each validator assigned to the current slot gets its attestation data.
+A secret key whose public key the registry holds then builds the validator's vote, if its signature of the data is not the point at infinity (`Signatures.Apart`).
+After one tick to a later slot of the same or the next epoch, that store accepts the vote from the wire.
+It assumes a current slot before the next fork and within 6500 epochs of the first epoch of the chain, the facts of a chain at the anchor state with the mainnet budget, and an anchor block at an epoch start whose header its state records.
+It also assumes block limits and the mainnet allowance on the chains to held states, signer balances and ending random draws on their empty slots, a held justified state, a committee that fits an attestation, and no held block with a zero state root.
+It covers only the voter's own store after one tick, not other receivers or later events.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.

@@ -1,25 +1,22 @@
 module
 
 public import EthLib.Consensus.Proofs.BeaconApi.ValidatorDataReachable
-public import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
-public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
-public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestHeads
-public import EthLib.Consensus.Proofs.HonestAggregation
-public import EthLib.Consensus.Proofs.Time
-public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
-public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
-public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
-public import EthLib.Consensus.Proofs.HonestAttestations
-public import EthLib.Consensus.Proofs.HonestValidator
-public import EthLib.Consensus.Proofs.Transition.SigningContextKept
-public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.CommitteeReads
-import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+public import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
+public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
+public import EthLib.Consensus.Proofs.HonestSlotAggregate
+public import EthLib.Consensus.Proofs.Transition.SigningContextKept
+public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
+import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 
 /-!
-# Proofs: a validator on duty can always vote
+# Proofs: a validator on duty can vote
 
-On mainnet, a validator on duty gets its data, signs its vote, and its node accepts it.
+On mainnet from Electra before Gloas, a validator on duty gets its data and builds its vote.
+
+Its node accepts the vote after one tick to a later slot of the same or the next epoch.
+
+This holds within 6500 epochs of the first epoch of the chain, and before the next fork.
 -/
 
 @[expose] public section
@@ -39,18 +36,18 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- A vote that names one committee of a state, with one bit per member, passes the check there. -/
 private theorem check_of_constructed {state : BeaconState preset fork} (electra : .pectra ≤ fork)
-    -- Preconditions and conclusion for this step.
+    -- The vote `attestation` aggregates one single vote on committee `index`.
     {attestation : Attestation preset fork} {index : CommitteeIndex}
     {single : SingleAttestation fork} {count : UInt64}
-    -- Hypothesis for this step.
+    -- The aggregate is built from that single vote.
     (built : constructAggregateOfSingleAttestations config state attestation.data index [single] =
       .ok attestation)
-    -- Hypothesis for this step.
+    -- The count of committees per slot at the target epoch is `count`, above the index.
     (counted : getCommitteeCountPerSlotChecked config state attestation.data.target.epoch =
       .ok count) (below : index < count)
-    -- Hypothesis for this step.
+    -- The index of the data is valid at the fork.
     (valid : isValidDataIndex fork attestation.data.index = true) :
-    -- Conclusion for this step.
+    -- The committee check of the state passes.
     checkAttestationCommittees config state attestation = .ok () := by
   obtain ⟨-, committee, committeeOk, seated, bits, -, -, -⟩ :=
     constructAggregateOfSingleAttestations_spec built
@@ -121,25 +118,25 @@ private theorem lookahead_split {base first second : BeaconState preset fork} {l
 
 /-- The state of the target of an honest vote runs on to the state that the voter reads. -/
 private theorem target_runs_to_duty {store : Store preset}
-    -- Preconditions and conclusion for this step.
+    -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
-    -- Hypothesis for this step.
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {root : Root} {target : Checkpoint} {start slot : Slot}
     {base targetState headState state : BeaconState preset fork}
-    -- Hypothesis for this step.
+    -- The checkpoint block of `root` at the target epoch is the target root.
     (walk : store.getCheckpointBlock fork root target.epoch = .ok target.root)
-    -- Hypothesis for this step.
+    -- The target epoch starts at slot `start`, at or before the duty slot.
     (startOk : computeStartSlotAtEpoch preset target.epoch = .ok start) (le : start ≤ slot)
-    -- Hypothesis for this step.
+    -- The store holds the state `base` of the target block.
     (baseFound : store.blockStates[target.root]? = some ⟨fork, base⟩)
-    -- Hypothesis for this step.
+    -- The store holds the state `headState` of the block `root`.
     (headFound : store.blockStates[root]? = some ⟨fork, headState⟩)
-    -- Hypothesis for this step.
+    -- Slots from `base` to the start of the epoch give `targetState`.
     (atTarget : lookaheadState config checks base start = .ok targetState)
-    -- Hypothesis for this step.
+    -- Slots from `headState` to the duty slot give `state`.
     (atDuty : lookaheadState config checks headState slot = .ok state) :
-    -- Conclusion for this step.
+    -- The duty state follows the target state and keeps its committees and signing context.
     Kept targetState state := by
   obtain ⟨block, found⟩ := reached.reachable.known_of_blockState headFound
   by_cases early : block.slot < start
@@ -174,28 +171,28 @@ private theorem target_runs_to_duty {store : Store preset}
 
 /-- The block root that the state of a vote records is the ancestor of the head at that slot. -/
 private theorem walk_of_read
-    -- Preconditions and conclusion for this step.
+    -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
-    -- Hypothesis for this step.
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Hypothesis for this step.
+    -- No held block has a zero state root.
     (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
-    -- Hypothesis for this step.
+    -- The anchor state records the header of the anchor block, before its state root is filled.
     (tied : ∃ bodyRoot, SszType.hashTreeRoot anchorBlock.body = .ok bodyRoot ∧
       anchorState.latestBlockHeader =
         { slot := anchorBlock.slot, proposerIndex := anchorBlock.proposerIndex,
           parentRoot := anchorBlock.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot })
     {root readRoot : Root} {state advanced : BeaconState preset fork} {slot query : Slot}
-    -- Hypothesis for this step.
+    -- The store holds the state `state` of block `root`.
     (stored : store.blockStates[root]? = some ⟨fork, state⟩)
-    -- Hypothesis for this step.
+    -- Slots from it give `advanced`.
     (computed : lookaheadState config checks state slot = .ok advanced)
-    -- Hypothesis for this step.
+    -- That state records `readRoot` at slot `query`.
     (read : getBlockRootAtSlot advanced query = .ok readRoot)
-    -- Hypothesis for this step.
+    -- The slot `query` is not before the anchor state.
     (later : anchorState.slot ≤ query) :
-    -- Conclusion for this step.
+    -- The walk from `root` back to `query` reaches `readRoot`.
     (·.root) <$> store.getAncestor fork ⟨root, .pending⟩ query = .ok readRoot := by
   have reachable := reached.reachable
   obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
@@ -229,52 +226,51 @@ private theorem walk_of_read
 
 /-- One member of a committee can sign and build its vote, which passes every check there. -/
 private theorem vote_built {state : BeaconState preset fork} (electra : .pectra ≤ fork)
-    -- Preconditions and conclusion for this step.
+    -- The fork is Electra or later, before PQ.
     (beforePq : fork < .pq) {data : AttestationData} {index : CommitteeIndex}
     {committee : Array ValidatorIndex} {v : ValidatorIndex} {key : Signatures.SecretKey}
     {validator : Validator}
-    -- Hypothesis for this step.
+    -- The committee `committee` sits at index `index` in the slot of the data.
     (committeeOk : getBeaconCommittee config state data.slot index = .ok committee)
-    -- Hypothesis for this step.
+    -- The validator `v` sits in it, and the committee fits an attestation.
     (member : v ∈ committee) (fits : committee.size ≤ maxAttesters preset fork)
-    -- Hypothesis for this step.
+    -- The index is below the largest number of committees of a slot.
     (inside : index < maxCommitteesPerSlot preset fork)
-    -- Hypothesis for this step.
+    -- The registry holds the validator at `v`.
     (validatorOk : getValidator state v = .ok validator)
-    -- Hypothesis for this step.
+    -- The registry holds the public key of the secret key.
+    (registry : validator.pubkey = Signatures.skToPk key)
+    -- The signature of the data is not the point at infinity.
     (apart : ∀ domain root,
       getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
-      computeSigningRoot data domain = .ok root →
-        ∃ signature joint, Signatures.sign key (bytesOfVector root) = .ok signature ∧
-          Signatures.aggregate #[signature] = .ok joint ∧
-          joint ≠ Signatures.G2_POINT_AT_INFINITY ∧
-          Signatures.fastAggregateVerify #[validator.pubkey] (bytesOfVector root)
-            joint = true)
+      computeSigningRoot data domain = .ok root → Signatures.Apart [key] (bytesOfVector root))
     (prover : XMSSProver) (xmssKey : Since .pq fork Bytes32) (leaf : Since .pq fork UInt64) :
-    -- Conclusion for this step.
+    -- The single vote of `v` is built.
     ∃ single attestation,
       constructSingleAttestation config state prover data index v (fun _ => key) xmssKey leaf =
         .ok single ∧
-      -- Conclusion for this step.
+      -- The aggregate of that one vote is built on the same data.
       constructAggregateOfSingleAttestations config state data index [single] =
         .ok attestation ∧ attestation.data = data ∧
-      -- Conclusion for this step.
+      -- Its indexed form passes the signature check.
       ∃ indexed, getIndexedAttestation config state attestation (.absent beforePq) =
         .ok indexed ∧ isValidIndexedAttestation config .bls state indexed = .ok true := by
   obtain ⟨domain, domained⟩ :=
     getDomain_total config state DOMAIN_BEACON_ATTESTER (some data.target.epoch)
   obtain ⟨root, rooted⟩ :=
     computeSigningRoot_total data (Serialization.Ssz.SszType.AlwaysSized.sized _) domain
-  obtain ⟨signature, joint, signs, joined, finite, verified⟩ := apart domain root domained rooted
+  -- The key signs the signing root, and its signature alone is not the point at infinity.
+  obtain ⟨signature, signs⟩ := Signatures.sign_ok key (bytesOfVector root)
+  obtain ⟨joint, joined⟩ := Signatures.aggregate_sign_exists_ok (keys := [key])
+    (signatures := [signature]) (.cons signs .nil) (List.cons_ne_nil _ _)
+  have finite : joint ≠ Signatures.G2_POINT_AT_INFINITY := fun infinity =>
+    apart domain root domained rooted [signature] (.cons signs .nil) (infinity ▸ joined)
   have signed : getAttestationSignature config state data key = .ok signature := by
     rw [getAttestationSignature, signAtEpoch, domained, mapError_ok_bind, rooted,
       mapError_ok_bind, signs]
     rfl
-  obtain ⟨single, made⟩ : ∃ single, constructSingleAttestation config state prover data index v
-      (fun _ => key) xmssKey leaf = .ok single :=
-    ⟨{ committeeIndex := index, attesterIndex := v, data, signature := fun _ => signature
-       xmssSignature := fun pq => absurd beforePq (Nat.not_lt_of_le pq) },
-      by unfold constructSingleAttestation; rw [dite_eq_left beforePq, signed, ok_bind]; rfl⟩
+  obtain ⟨single, made⟩ := constructSingleAttestation_exists_ok (prover := prover)
+    (xmssKey := xmssKey) (leafIndex := leaf) (committeeIndex := index) (index := v) beforePq signed
   obtain ⟨attester, sameData, sameIndex, signature', -⟩ := constructSingleAttestation_spec made
   have singles : committeeSingles data index [single] = [single] := by
     simp [committeeSingles, sameData, sameIndex]
@@ -308,95 +304,20 @@ private theorem vote_built {state : BeaconState preset fork} (electra : .pectra 
       cases failedAggregate
     · simp only [List.map_cons, List.map_nil, sameSignature, joined, Except.ok.injEq] at infinity
       exact finite infinity
-  obtain ⟨-, _, _, _, _, dataEq, _, aggregated⟩ :=
-    constructAggregateOfSingleAttestations_spec built
-  have aggregated := aggregated beforePq
-  rw [singles] at aggregated
-  simp only [List.map_cons, List.map_nil, sameSignature, joined, Except.ok.injEq] at aggregated
-  obtain ⟨indices, computed, members⟩ :=
-    mem_getAttestingIndices_constructAggregateOfSingleAttestations electra built
-  have sorted := getAttestingIndices_sorted computed
-  have only : indices = [v] := eq_singleton_of_pairwise_lt sorted fun other => by
-    rw [members]
-    constructor
-    · rintro ⟨one, oneIn, -, -, rfl⟩
-      rw [List.mem_singleton] at oneIn
-      exact oneIn ▸ attester
-    · rintro rfl
-      exact ⟨single, List.mem_singleton_self _, sameData, sameIndex, attester⟩
+  obtain ⟨-, _, _, _, _, dataEq, _, -⟩ := constructAggregateOfSingleAttestations_spec built
   refine ⟨single, attestation, made, built, dataEq, ?_⟩
-  -- The indexed form names the validator alone, so the check reads its key alone.
-  subst only
-  have size : 1 ≤ maxAttesters preset fork :=
-    (Array.size_pos_of_mem member : 0 < committee.size).trans_le fits
-  obtain ⟨indexed, indexedOf⟩ : ∃ indexed,
-      indexedAttestationOf attestation [v] (.absent beforePq) = .ok indexed := by
-    unfold indexedAttestationOf
-    rw [dite_eq_left (by simpa using size)]
-    exact ⟨_, rfl⟩
-  obtain ⟨-, sameIndices, indexedData, indexedSignature, -⟩ :=
-    indexedAttestationOf_eq_ok_iff.mp indexedOf
-  refine ⟨indexed, by unfold getIndexedAttestation; rw [computed, ok_bind]; exact indexedOf, ?_⟩
-  have fixed : [v] = sortedSet [v] :=
-    (List.pairwise_singleton _ v).eq_of_mem_iff (sortedSet_sorted _)
-      fun _ => mem_sortedSet.symm
-  unfold isValidIndexedAttestation
-  simp only [sameIndices, ← fixed, ne_eq, not_true_eq_false, or_false, List.cons_ne_self,
-    ↓reduceIte, beforePq, ↓reduceDIte, List.mapM_toArray, List.mapM_cons,
-    List.mapM_nil, validatorOk, liftAccessor, liftSsz, indexedData, dataEq, domained, rooted,
-    indexedSignature, Except.mapError, bind, Except.bind, pure, Except.pure,
-    Functor.map, Except.map]
-  exact congrArg Except.ok (aggregated ▸ verified)
-
-open EthLib.Consensus.Store in
-/-- A store passes the checks of an attestation from the wire, from the facts they read. -/
-private theorem validate_of_facts {store : Store preset}
-    {attestation : Attestation preset fork} {target voted : ForkedBeaconBlock preset}
-    -- The current slot of the store is `current`.
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- The target epoch is the current epoch or the one before it.
-    (recent : attestation.data.target.epoch = computeEpochAtSlot preset current ∨
-      attestation.data.target.epoch = saturatingSub (computeEpochAtSlot preset current) 1)
-    -- The target epoch is the epoch of the vote's slot.
-    (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
-    -- The store holds the target block `target`.
-    (targetKnown : store.blocks[attestation.data.target.root]? = some target)
-    -- The store holds the voted block `voted`.
-    (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
-    -- The voted block is at or before the vote's slot.
-    (notFuture : voted.slot ≤ attestation.data.slot)
-    -- From Gloas, the store accepts the payload status that the vote names.
-    (payload : .glamsterdam ≤ fork →
-      store.validatePayloadVote attestation voted = .ok ())
-    -- The voted block's checkpoint at the target epoch is the target root.
-    (checkpoint : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
-      attestation.data.target.epoch = .ok attestation.data.target.root)
-    -- The vote's slot is before the current slot.
-    (past : attestation.data.slot < current) :
-    -- The store passes the checks of an attestation that no block carries.
-    store.validateOnAttestation config attestation false = .ok () := by
-  have slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64 := by
-    have := current.toNat_lt
-    have := UInt64.lt_iff_toNat_lt.mp past
-    omega
-  have dueOk := addChecked_of_lt (a := attestation.data.slot) (b := 1)
-    (by simpa using slotBound)
-  have dueBound : ¬ current < attestation.data.slot + 1 := by
-    rw [UInt64.lt_iff_toNat_lt, toNat_add_of_lt (by simpa using slotBound)]
-    have := UInt64.lt_iff_toNat_lt.mp past
-    simp only [UInt64.toNat_one]
-    omega
-  have recentOk : store.validateTargetEpochAgainstCurrentTime config attestation = .ok () := by
-    simp [validateTargetEpochAgainstCurrentTime, getCurrentStoreEpoch, currentOk, recent,
-      bind, Except.bind, pure, Except.pure]
-  have targetOk := block_ok_iff.mpr targetKnown
-  have votedOk := block_ok_iff.mpr votedKnown
-  have notEarlier := UInt64.not_lt.mpr notFuture
-  unfold validateOnAttestation
-  by_cases gloas : .glamsterdam ≤ fork <;>
-    simp [gloas, recentOk, targetOk, votedOk, notEarlier, payload,
-      ← epoch, checkpoint, dueOk, currentOk, dueBound, bind, Except.bind, pure, Except.pure,
-      Except.mapError, discard, Functor.mapConst, Except.map]
+  -- The aggregate names the validator alone, whose key the registry holds.
+  have never : ∀ pq : .pq ≤ fork, False := fun pq => Nat.not_lt_of_le pq beforePq
+  exact (isValidIndexedAttestation_constructAggregateOfSingleAttestations (signers := [v])
+    (key := fun _ => key) (prover := prover) (xmssKey := fun _ => xmssKey)
+    (leafIndex := fun _ => leaf) (aggregator := .zero) (checks := .rejectAll)
+    (proof := .absent beforePq) electra (by rw [singles]; exact .cons made .nil)
+    (fun _ => List.nodup_singleton v)
+    (fun _ index member => by
+      obtain rfl := List.mem_singleton.mp member
+      exact ⟨validator, validatorOk, registry⟩)
+    (fun _ => by simpa using key.property) (fun pq => (never pq).elim)
+    (fun pq => (never pq).elim) built (fun pq => (never pq).elim)).1 beforePq
 
 private theorem lookaheadState_slot_le {checks : SignatureChecks}
     {base state : BeaconState preset fork}
@@ -408,71 +329,67 @@ private theorem lookaheadState_slot_le {checks : SignatureChecks}
 
 /-- With a head, and states that go through the empty slots, a member on duty votes and counts. -/
 private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
-    -- Preconditions and conclusion for this step.
+    -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
-    -- Hypothesis for this step.
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- Hypothesis for this step.
+    -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    -- Hypothesis for this step.
+    -- The anchor state records the header of the anchor block, before its state root is filled.
     (tied : ∃ bodyRoot, SszType.hashTreeRoot anchorBlock.body = .ok bodyRoot ∧
       anchorState.latestBlockHeader =
         { slot := anchorBlock.slot, proposerIndex := anchorBlock.proposerIndex,
           parentRoot := anchorBlock.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot })
-    -- Hypothesis for this step.
+    -- No held block has a zero state root.
     (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
-    -- Hypothesis for this step.
+    -- A slot lasts a positive time.
     (slots : 0 < config.SLOT_DURATION_MS)
-    -- Hypothesis for this step.
+    -- The current slot of the store is `current`.
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- Hypothesis for this step.
+    -- The current slot is before the next fork.
     (window : ∀ next ∈ config.nextConsensusFork fork,
       current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- Hypothesis for this step.
+    -- An epoch has a slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH)
-    -- Hypothesis for this step.
+    -- The buffer of block roots covers an epoch.
     (covered : preset.SLOTS_PER_EPOCH ≤ preset.SLOTS_PER_HISTORICAL_ROOT)
-    -- Hypothesis for this step.
+    -- The current slot plus that buffer fits in 64 bits.
     (fitsRoots : current.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- Hypothesis for this step.
+    -- The seed lookahead fits in the buffer of random mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Hypothesis for this step.
+    -- The count of committees per slot reads, and is at most the largest count.
     (counts : ∀ (state : BeaconState preset fork) epoch,
       getCommitteeCountPerSlotChecked config state epoch =
         .ok (getCommitteeCountPerSlot config state epoch) ∧
       getCommitteeCountPerSlot config state epoch ≤ maxCommitteesPerSlot preset fork)
-    -- Hypothesis for this step.
+    -- Each held state goes through the empty slots to each later slot up to the current one.
     (advance : ∀ (root : Root) (state : BeaconState preset fork) (slot : Slot),
       store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
         ∃ after, processSlots config .bls state slot = .ok after)
-    -- Hypothesis for this step.
+    -- The store has the head `head`.
     {head : ForkChoiceNode} (headOk : store.getHead config fork = .ok head) :
-    -- Conclusion for this step.
+    -- The head block, its state and that state at the current slot exist.
     ∃ (headBlock : ForkedBeaconBlock preset) (headState state : BeaconState preset fork),
       store.blocks[head.root]? = some headBlock ∧
-      -- Conclusion for this step.
+      -- The store holds the state of the head.
       store.blockState fork head.root = .ok headState ∧
-      -- Conclusion for this step.
+      -- That state goes to the current slot.
       lookaheadState config .bls headState current = .ok state ∧
-      -- Conclusion for this step.
+      -- Each validator assigned to the current slot then gets its data and builds its vote.
       ∀ (v : ValidatorIndex) (committee : Array ValidatorIndex) (index : CommitteeIndex)
         (validator : Validator) (key : Signatures.SecretKey),
         getCommitteeAssignment config state (computeEpochAtSlot preset current) v =
           .ok (some { committee, committeeIndex := index, slot := current }) →
         committee.size ≤ maxAttesters preset fork →
-        getValidator state v = .ok validator →
+        getValidator state v = .ok validator → validator.pubkey = Signatures.skToPk key →
         ∃ data, getAttestationData state head.root headBlock.slot index head.payloadStatus =
             .ok data ∧
-          -- Conclusion for this step.
+          -- If the signature of the data is not the point at infinity, the vote is built.
           ((∀ domain root,
             getDomain config state DOMAIN_BEACON_ATTESTER (some data.target.epoch) = .ok domain →
             computeSigningRoot data domain = .ok root →
-              ∃ signature joint, Signatures.sign key (bytesOfVector root) = .ok signature ∧
-                Signatures.aggregate #[signature] = .ok joint ∧
-                joint ≠ Signatures.G2_POINT_AT_INFINITY ∧
-                Signatures.fastAggregateVerify #[validator.pubkey]
-                  (bytesOfVector root) joint = true) →
+              Signatures.Apart [key] (bytesOfVector root)) →
           ∀ (prover : XMSSProver) (xmssKey : Since .pq fork Bytes32)
             (leaf : Since .pq fork UInt64),
           ∃ single attestation,
@@ -508,7 +425,7 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
   obtain ⟨state, stateOk⟩ := lookahead _ _ _ headFound (UInt64.le_refl _)
   have stateSlot := lookaheadState_slot (statesLe _ _ headFound) stateOk
   refine ⟨headBlock, headState, state, blockFound, headStateOk, stateOk, ?_⟩
-  intro v committee index validator key assigned fits validatorOk
+  intro v committee index validator key assigned fits validatorOk registry
   obtain ⟨-, below, committeeOk, member⟩ := getCommitteeAssignment_sound assigned
   -- The vote data exists: before Gloas its index has no failing case.
   obtain ⟨data, dataOk⟩ := (exists_getAttestationData_eq_ok_iff (state := state)
@@ -522,7 +439,8 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
   refine ⟨data, dataOk, fun apart prover xmssKey leaf => ?_⟩
   obtain ⟨single, attestation, made, built, sameData, indexed, indexedOk, validOk⟩ :=
     vote_built electra beforePq (inSlot ▸ committeeOk) member fits
-      (UInt64.lt_of_lt_of_le below (counts state _).2) validatorOk apart prover xmssKey leaf
+      (UInt64.lt_of_lt_of_le below (counts state _).2) validatorOk registry apart prover
+      xmssKey leaf
   refine ⟨single, attestation, made, built, sameData, ?_⟩
   intro time next later ticked laterOk after near
   subst sameData
@@ -540,29 +458,13 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
     exact Nat.div_mul_le_self _ _
   have walk : store.getCheckpointBlock fork head.root attestation.data.target.epoch =
       .ok attestation.data.target.root := by
-    unfold Store.getCheckpointBlock
-    rw [startOk]
-    simp only [Except.mapError, bind, Except.bind]
-    change (·.root) <$> store.getAncestor fork ⟨head.root, .pending⟩ start = _
-    have firstEq : start = state.slot / preset.SLOTS_PER_EPOCH * preset.SLOTS_PER_EPOCH := by
-      have := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) state.slot
-      rw [← getCurrentEpoch, ← epochEq, startOk, Except.ok.injEq] at this
-      exact this
-    have headLe : headBlock.slot ≤ state.slot := stateSlot ▸ blocksLe _ _ blockFound
-    rcases getEpochBoundaryBlockRoot_eq_ok_iff.mp rootOk with ⟨onBoundary, targetEq⟩ | ⟨-, read⟩
-    · have eq : start = state.slot := firstEq.trans (div_mul_eq_self_iff.mpr onBoundary)
-      rw [eq, Store.getAncestor_of_le (node := ⟨head.root, .pending⟩) blockFound headLe]
-      simp [targetEq]
-    · refine walk_of_read reached anchorLe nonzero tied headFound stateOk ?_ ?_
-      · unfold getBlockRoot at read
-        rw [← epochEq, startOk] at read
-        exact read
-      · rw [firstEq]
-        exact le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch
-          (by rw [← anchorSlot]; exact boundary)
-          (stateSlot ▸ UInt64.le_trans (reachable.anchorSlot_le_of_blockState headFound)
-            (statesLe _ _ headFound))
-          (computeStartSlotAtEpoch_computeEpochAtSlot state.slot)
+    obtain ⟨head', headOk', walk⟩ := Models.Network.HonestVoteData.target_read_of_history
+      reachable anchorSlot (.inl boundary)
+      ⟨head, headBlock, headState, state, headOk, blockFound, headStateOk, stateOk, dataOk⟩
+      fun _ _ stored advanced read later =>
+        walk_of_read reached anchorLe nonzero tied stored advanced read later
+    obtain rfl : head = head' := Except.ok.inj (headOk.symm.trans headOk')
+    exact walk
   -- The state of the target exists, and the state of the duty follows it.
   obtain ⟨_, targetBlock, _, targetKnown, _, _⟩ := Store.isAncestor_of_getCheckpointBlock walk
   obtain ⟨targetValue, rfl⟩ := reachable.block_of_fork targetKnown
@@ -661,7 +563,7 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
       rw [toNat_saturatingSub, UInt64.toNat_one]
       omega
   have validated : next.validateOnAttestation config attestation false = .ok () := by
-    refine validate_of_facts laterOk recent ?_ (blocksKept targetKnown)
+    refine Models.Network.validateOnAttestation_of_facts laterOk recent ?_ (blocksKept targetKnown)
       (voted := headBlock) ?_ ?_ (fun late => absurd gloas (Nat.not_lt_of_le late)) ?_ ?_
     · rw [inSlot, epochNow]
     · rw [rootEq]
@@ -699,224 +601,33 @@ variable {preset : Preset} {fork : Fork} {config : Config}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset}
 
-/-! ## The viable nodes -/
-
-/-- A monadic flat map succeeds when it succeeds on each element. -/
-private theorem flatMapM_exists_ok {α β ε : Type} {f : α → Except ε (List β)} :
-    ∀ {xs : List α}, (∀ x ∈ xs, ∃ ys, f x = .ok ys) → ∃ ys, xs.flatMapM f = .ok ys
-  | [], _ => ⟨[], rfl⟩
-  | x :: xs, each => by
-    obtain ⟨first, firstOk⟩ := each x List.mem_cons_self
-    obtain ⟨rest, restOk⟩ :=
-      flatMapM_exists_ok (xs := xs) fun y member => each y (List.mem_cons_of_mem x member)
-    rw [List.flatMapM_cons]
-    simp only [firstOk, restOk, bind, Except.bind, pure, Except.pure]
-    exact ⟨_, rfl⟩
-
-/-- Before Gloas, the voting source of a held block reads, at most the store's current epoch. -/
-private theorem getVotingSource_le
-    (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState) (slots : 0 < config.SLOT_DURATION_MS)
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
-    (epochOk : store.getCurrentStoreEpoch config = .ok epoch) {root : Root}
-    {block : ForkedBeaconBlock preset} (found : store.blocks[root]? = some block) :
-    ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch := by
-  have reachable := forward.reachable
-  have holds : store.StatesHold fork := (reachable.ordered sound).2
-  have pulledLe : ∀ {r : Root} {state pulled : BeaconState preset fork},
-      store.blockStates[r]? = some ⟨fork, state⟩ →
-        processJustificationAndFinalization config state = .ok pulled →
-      pulled.currentJustifiedCheckpoint.epoch ≤ epoch := fun stateFound pulledOk =>
-    UInt64.le_trans (processJustificationAndFinalization_invariant (holds stateFound).ordered
-      (holds stateFound).settled pulledOk).2.2.1
-      (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
-  have blockOk : store.block root = .ok block := Store.block_ok_iff.mpr found
-  unfold Store.getVotingSource
-  simp only [blockOk, epochOk, bind, Except.bind]
-  split
-  · have known : store.blocks.contains root := by
-      rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
-      rfl
-    obtain ⟨checkpoint, entry⟩ :=
-      Option.isSome_iff_exists.mp (reachable.unrealizedJustification_isSome known)
-    simp only [entry]
-    refine ⟨checkpoint, rfl, ?_⟩
-    rcases reachable.unrealizedJustification_origin entry with ⟨same, anchorHeld⟩ |
-      ⟨state, pulled, stateFound, pulledOk, rfl⟩
-    · rw [same]
-      exact forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ anchorHeld
-    · exact pulledLe stateFound pulledOk
-  · obtain ⟨_, atFork⟩ := reachable.block_of_fork found
-    obtain ⟨state, stateFound, -⟩ := reachable.blockStatesFromParents (atFork ▸ found)
-    simp only [Store.forkedBlockState_ok_iff.mpr stateFound, pure, Except.pure]
-    refine ⟨_, rfl, ?_⟩
-    exact UInt64.le_trans (UInt64.le_trans (holds stateFound).settled (getPreviousEpoch_le state))
-      (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
-
-/-- Before Gloas, the viability of a held leaf can be computed. -/
-private theorem isViableLeaf_exists
-    -- Preconditions and conclusion for this step.
-    (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState)
-    -- Hypothesis for this step.
-    (slots : 0 < config.SLOT_DURATION_MS)
-    -- Hypothesis for this step.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
-    -- Hypothesis for this step.
-    (epochOk : store.getCurrentStoreEpoch config = .ok epoch)
-    -- Hypothesis for this step.
-    (room : epoch.toNat + 2 < 2 ^ 64) {node : ForkChoiceNode}
-    -- Hypothesis for this step.
-    {block : ForkedBeaconBlock preset} (found : store.blocks[node.root]? = some block)
-    -- Hypothesis for this step.
-    (finalOk : ∃ checkpoint,
-      store.getCheckpointBlock fork node.root store.finalizedCheckpoint.epoch = .ok checkpoint) :
-    -- Conclusion for this step.
-    ∃ viable, store.isViableLeaf config fork node = .ok viable := by
-  obtain ⟨source, sourceOk, sourceLe⟩ :=
-    getVotingSource_le forward sound slots anchorSlot epochOk found
-  obtain ⟨checkpoint, checkpointOk⟩ := finalOk
-  have boundOk : addChecked source.epoch 2 = .ok (source.epoch + 2) := addChecked_of_lt (by
-    have := UInt64.le_iff_toNat_le.mp sourceLe
-    simp only [UInt64.reduceToNat]
-    omega)
-  unfold Store.isViableLeaf
-  simp only [epochOk, sourceOk, checkpointOk, boundOk, bind, Except.bind, Except.mapError]
-  split <;> exact ⟨_, rfl⟩
-
-/-- The viable nodes of a forward-reachable store can be computed. -/
-private theorem getFilteredNodeTree_exists
-    -- Preconditions and conclusion for this step.
-    (forward : Store.ForwardReachable config anchorState anchorBlock store)
-    (sound : Invariant anchorState)
-    -- Hypothesis for this step.
-    (slots : 0 < config.SLOT_DURATION_MS)
-    -- Hypothesis for this step.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Hypothesis for this step.
-    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
-    -- Hypothesis for this step.
-    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    -- Hypothesis for this step.
-    (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
-      preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    -- Hypothesis for this step.
-    (history : 2 ≤ preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Hypothesis for this step.
-    (justifiedHeld : ∃ block, store.blocks[store.justifiedCheckpoint.root]? = some block) :
-    -- Conclusion for this step.
-    ∃ nodes, store.getFilteredNodeTree config fork = .ok nodes := by
-  have reachable := forward.reachable
-  have lower := reachable.parentsBelow anchorSlot unknown
-  obtain ⟨current, currentOk, -, -⟩ := forward.slots_le_current slots anchorSlot
-  have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset current) := by
-    simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
-  have epochNat : (computeEpochAtSlot preset current).toNat =
-      current.toNat / preset.SLOTS_PER_EPOCH.toNat := by
-    simp [computeEpochAtSlot, UInt64.toNat_div]
-  have currentLe := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
-  have epochLe : (computeEpochAtSlot preset current).toNat ≤
-      (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
-    rw [epochNat, ← Nat.div_div_eq_div_mul]
-    exact Nat.div_le_div_right currentLe
-  have room : (computeEpochAtSlot preset current).toNat + 2 < 2 ^ 64 := by
-    have := seeds
-    omega
-  have finalLe : store.finalizedCheckpoint.epoch ≤ computeEpochAtSlot preset current :=
-    UInt64.le_trans (reachable.finalized_le_justified sound)
-      (forward.justified_epoch_le_current sound slots anchorSlot epochOk).1
-  have anchorLe : getCurrentEpoch anchorState ≤ store.finalizedCheckpoint.epoch := by
-    rcases UInt64.le_total store.finalizedCheckpoint.epoch (getCurrentEpoch anchorState) with
-      le | le
-    · exact UInt64.le_of_eq (reachable.finalized_eq_anchor_of_epoch_le le).1.symm
-    · exact le
-  obtain ⟨boundary, boundaryOk⟩ : ∃ boundary,
-      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok boundary := by
-    have fits : store.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
-      have le := UInt64.le_iff_toNat_le.mp finalLe
-      have := Nat.div_mul_le_self current.toNat preset.SLOTS_PER_EPOCH.toNat
-      have := current.toNat_lt
-      calc _ ≤ (computeEpochAtSlot preset current).toNat * preset.SLOTS_PER_EPOCH.toNat :=
-            Nat.mul_le_mul_right _ le
-        _ < 2 ^ 64 := by rw [epochNat]; omega
-    unfold computeStartSlotAtEpoch
-    exact ⟨_, mulChecked_of_lt fits⟩
-  have aboveAnchor : anchorBlock.slot ≤ boundary := by
-    have floor := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) anchorState.slot
-    refine UInt64.le_trans (le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch anchorBoundary
-      anchorSlot floor) ?_
-    rw [UInt64.le_iff_toNat_le, (computeStartSlotAtEpoch_ok_iff.mp floor).2,
-      (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2]
-    exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp anchorLe)
-  obtain ⟨anchorRoot, -, anchorFound⟩ := reachable.anchor_known
-  have orphansLe : ∀ (root : Root) (orphan : ForkedBeaconBlock preset),
-      store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
-      orphan.slot ≤ boundary := fun _ _ found orphan =>
-    UInt64.le_trans (reachable.orphans_le anchorSlot found orphan anchorFound)
-      aboveAnchor
-  suffices held : ∀ (node : ForkChoiceNode) (block : ForkedBeaconBlock preset),
-      store.blocks[node.root]? = some block →
-      ∃ nodes, store.filterNodeTree config fork node = .ok nodes by
-    obtain ⟨block, found⟩ := justifiedHeld
-    exact held _ block found
-  intro node
-  induction hrank : store.nodeRank node using Nat.strong_induction_on generalizing node with
-  | _ rank ih =>
-  intro block found
-  obtain ⟨children, childrenOk, heldChildren⟩ := Store.getNodeChildren_held lower found
-  rw [Store.filterNodeTree, childrenOk]
-  simp only [bind, Except.bind]
-  split
-  · obtain ⟨ancestor, walk⟩ := Store.getAncestor_ok_of_orphans_le (fork := fork) lower orphansLe
-      (node := ⟨node.root, .pending⟩) found
-    obtain ⟨viable, viableOk⟩ := isViableLeaf_exists forward sound slots
-      anchorSlot epochOk room found ⟨ancestor.root, by
-        simp [Store.getCheckpointBlock, boundaryOk, walk, Except.mapError, bind, Except.bind,
-          pure, Except.pure]⟩
-    simp only [viableOk]
-    exact ⟨_, rfl⟩
-  · -- Each child is held, above its parent, so it ranks lower and recurses.
-    have each : ∀ child ∈ children, ∃ below,
-        (if _lower : store.nodeRank child < store.nodeRank node then
-          store.filterNodeTree config fork child
-        else throw (.parentSlotNotLower child.root)) = .ok below := by
-      intro child member
-      obtain ⟨childBlock, childFound, lowerRank⟩ := heldChildren child member
-      simp only [lowerRank, ↓reduceDIte]
-      exact ih _ (hrank ▸ lowerRank) child rfl childBlock childFound
-    obtain ⟨viable, viableOk⟩ := flatMapM_exists_ok each
-    simp only [viableOk]
-    exact ⟨_, rfl⟩
-
 /-! ## The chain of a held state -/
 
 /-- The chain of blocks from the anchor state to a held state. -/
 private theorem chain_of_held {limits : BlockLimits}
-    -- Preconditions and conclusion for this step.
+    -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
-    -- Hypothesis for this step.
+    -- A slot lasts a positive time, and the anchor block is not after the anchor state.
     (slots : 0 < config.SLOT_DURATION_MS) (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Hypothesis for this step.
+    -- The fork is a consensus fork, and the current slot is `current`.
     (consensus : fork.consensus = fork) {current : Slot}
-    -- Hypothesis for this step.
+    -- The store reads its current slot.
     (currentOk : store.getCurrentSlot config = .ok current)
-    -- Hypothesis for this step.
+    -- The current slot is before the next fork.
     (early : ∀ next ∈ config.nextConsensusFork fork,
       current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- Hypothesis for this step.
-    (pq : current.toNat / preset.SLOTS_PER_EPOCH.toNat < config.PQ_FORK_EPOCH.toNat)
-    -- Hypothesis for this step.
+    -- Each held block after the anchor is within the limits.
     (bounded : ∀ (root : Root) (block : BeaconBlock preset fork),
       store.blocks[root]? = some ⟨fork, block⟩ → block ≠ anchorBlock →
         BlockBounded limits block.body)
-    -- Hypothesis for this step.
+    -- On the empty slots after a held state, the signers hold at most the active balance.
     (signers : ∀ (root : Root) (state : BeaconState preset fork),
       store.blockStates[root]? = some ⟨fork, state⟩ →
         SignersAtEnds config .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
     {root : Root} {state : BeaconState preset fork}
-    -- Hypothesis for this step.
+    -- The store holds the state `state`.
     (held : store.blockStates[root]? = some ⟨fork, state⟩) :
-    -- Conclusion for this step.
+    -- A chain of blocks within the limits takes the anchor state to it.
     ∃ count spent, ChainReaches config .bls limits ⟨fork, anchorState⟩ count spent
       ⟨fork, state⟩ := by
   obtain ⟨current', currentOk', -, statesLe⟩ :=
@@ -934,49 +645,14 @@ private theorem chain_of_held {limits : BlockLimits}
   rw [atSlot] at stateLe
   have ahead := UInt64.lt_iff_toNat_lt.mp later
   refine ⟨_, _, .block (engine := engine) (validateResult := true) prior
-    (bounded _ _ found other) ?_ (.of_lt_pq ?_) ?_⟩
+    (bounded _ _ found other) ?_ (.of_before early ?_) ?_⟩
   · intro steps below
     exact signers _ _ parentHeld steps (by dsimp only at below ⊢; omega)
   · dsimp only
-    rw [Nat.add_sub_cancel' ahead.le]
-    exact (Nat.div_le_div_right stateLe).trans_lt pq
+    omega
   · rw [stateTransitionAcross_of_before consensus fun next scheduled =>
       stateLe.trans_lt (early next scheduled)]
     exact transitioned
-
-/-- Empty slots before the next fork epoch keep the fork of the state. -/
-private theorem fork_of_advanceSlotsAcross {checks : SignatureChecks}
-    -- Preconditions and conclusion for this step.
-    {state : BeaconState preset fork}
-    -- Hypothesis for this step.
-    {last : Slot} (early : ∀ next ∈ config.nextConsensusFork fork,
-      last.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- Hypothesis for this step.
-    {steps : Nat} (le : state.slot.toNat + steps ≤ last.toNat)
-    {reached : ForkedBeaconState preset}
-    -- Hypothesis for this step.
-    (computed : advanceSlotsAcross config checks steps ⟨fork, state⟩ = .ok reached) :
-    -- Conclusion for this step.
-    reached.fork = fork := by
-  rcases Nat.eq_zero_or_pos steps with rfl | positive
-  · cases computed
-    rfl
-  have room : last.toNat < 2 ^ 64 := last.toNat_lt
-  have slotNat : (UInt64.ofNat (state.slot.toNat + steps)).toNat = state.slot.toNat + steps :=
-    UInt64.toNat_ofNat_of_lt' (show _ < 2 ^ 64 by omega)
-  have across : processSlotsAcross config checks ⟨fork, state⟩
-      (UInt64.ofNat (state.slot.toNat + steps)) = .ok reached :=
-    processSlotsAcross_ok_iff.mpr ⟨UInt64.lt_iff_toNat_lt.mpr (by dsimp only; omega), by
-      dsimp only
-      rw [slotNat, Nat.add_sub_cancel_left]
-      exact computed⟩
-  rw [processSlotsAcross_of_before fun next scheduled => by
-    have := early next scheduled
-    omega] at across
-  cases slotsOk : processSlots config checks state
-      (UInt64.ofNat (state.slot.toNat + steps)) with
-  | error fault => rw [slotsOk] at across; cases across
-  | ok value => rw [slotsOk] at across; cases across; rfl
 
 /-- A state that keeps the facts of a chain has its effective balances within the budget. -/
 private theorem budgeted {start : RunStart} {step : BlockStep}
@@ -1007,9 +683,9 @@ private theorem slots_and_head
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
     -- The anchor block starts an epoch, is not after its state, and its parent is not held.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Hypothesis for this step.
+    -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch Preset.mainnet anchorBlock.slot = .ok true)
-    -- Hypothesis for this step.
+    -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
     {startEpoch blocks : Nat} (started : startEpoch ≤ 2 ^ 40)
@@ -1017,10 +693,10 @@ private theorem slots_and_head
       startEpoch blocks anchorState)
     -- The current slot is before the next fork, and within 6500 epochs of the first epoch.
     {current : Slot} (currentOk : store.getCurrentSlot Config.mainnet = .ok current)
-    -- Hypothesis for this step.
+    -- The current slot is before the next fork.
     (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
       current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-    -- Hypothesis for this step.
+    -- The current epoch is at most 6500 epochs after the first epoch.
     (within : current.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
     -- Each held block after the anchor is within the mainnet limits.
     (bounded : ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
@@ -1041,7 +717,7 @@ private theorem slots_and_head
         DrawsEnd Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
     -- The store holds the state of its justified checkpoint.
     {justified : BeaconState Preset.mainnet fork}
-    -- Hypothesis for this step.
+    -- The store holds that state at the fork.
     (justifiedHeld :
       store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, justified⟩) :
     -- Each held state goes through the empty slots to each later slot up to the current one.
@@ -1052,7 +728,6 @@ private theorem slots_and_head
       ∃ head, store.getHead Config.mainnet fork = .ok head := by
   have forward := reached.forwardReachable
   have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide
-  have far : Config.mainnet.PQ_FORK_EPOCH.toNat = 2 ^ 64 - 1 := by decide
   -- Each held state ends a chain of blocks from the anchor state.
   have chains : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       store.blockStates[root]? = some ⟨fork, state⟩ → ∃ count spent,
@@ -1060,7 +735,7 @@ private theorem slots_and_head
           ⟨fork, state⟩ ∧ spent ≤ BlockStep.mainnet.allowance := by
     intro root state held
     obtain ⟨count, spent, chain⟩ := chain_of_held reached slots anchorSlot consensus currentOk
-      early (by have := current.toNat_lt; omega) bounded signers held
+      early bounded signers held
     exact ⟨count, spent, chain, allowance _ _ held _ _ chain⟩
   -- So each slot advance from it succeeds, and keeps the effective balances within the budget.
   have advance : ∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
@@ -1082,7 +757,8 @@ private theorem slots_and_head
       (fun steps below => draws _ _ held steps (by dsimp only at below ⊢; omega))
       (fun steps below next nextOk gloas => absurd gloas (by
         -- The states on the way stay at the fork, which is before Gloas.
-        rw [fork_of_advanceSlotsAcross notDue (by dsimp only at below; omega) nextOk]
+        rw [advanceSlotsAcross_fork_of_before notDue steps (by dsimp only at below; omega)
+          nextOk]
         exact Nat.not_le_of_lt before))
       (fun altair => by
         -- The first fork ends long before the limit on its epochs.
@@ -1133,8 +809,8 @@ private theorem slots_and_head
       cases computed
       exact small
   -- The viable nodes are computed and the justified stake is small, so the head exists.
-  obtain ⟨nodes, tree⟩ := getFilteredNodeTree_exists forward holds.invariant slots anchorSlot
-    boundary unknown (by decide) (by decide) (forward.reachable.known_of_blockState baseHeld)
+  obtain ⟨nodes, tree⟩ := forward.getFilteredNodeTree_exists holds.invariant slots anchorSlot
+    boundary unknown (by decide) (forward.reachable.known_of_blockState baseHeld)
   obtain ⟨head, found⟩ := Store.getHead_exists before forward anchorSlot unknown (by decide)
     Config.proposerScoreFits_mainnet tree justifiedHeld
     ((Store.headWeightAtMost_of_effectiveBalanceSum_le store light _
@@ -1153,9 +829,11 @@ open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Cryptography Cryptogr
 variable {fork : Fork} {store : Store Preset.mainnet}
   {anchorState : BeaconState Preset.mainnet fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
 
-/-- On mainnet from Electra before Gloas, a validator on duty can always vote.
+/-- On mainnet from Electra before Gloas, a validator on duty can vote.
 
-The head, attestation data, signature, and vote exist, and the node accepts the vote. -/
+The head and the data of the vote exist, and a key of the registry builds the vote.
+
+After one tick to a later slot of the same or the next epoch, the node accepts it. -/
 theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     -- The fork is Electra or Fulu.
     (electra : .pectra ≤ fork) (before : fork < .glamsterdam) (consensus : fork.consensus = fork)
@@ -1163,9 +841,9 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
     -- The anchor block starts an epoch, is at the slot of its state, and its parent is not held.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- Hypothesis for this step.
+    -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch Preset.mainnet anchorBlock.slot = .ok true)
-    -- Hypothesis for this step.
+    -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
     -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
     {startEpoch blocks : Nat} (started : startEpoch ≤ 2 ^ 40)
@@ -1173,10 +851,10 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
       startEpoch blocks anchorState)
     -- The current slot is before the next fork, and within 6500 epochs of the first epoch.
     {current : Slot} (currentOk : store.getCurrentSlot Config.mainnet = .ok current)
-    -- Hypothesis for this step.
+    -- The current slot is before the next fork.
     (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
       current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-    -- Hypothesis for this step.
+    -- The current epoch is at most 6500 epochs after the first epoch.
     (within : current.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
     -- Each held block after the anchor is within the mainnet limits.
     (bounded : ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
@@ -1194,7 +872,7 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
         DrawsEnd Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
     -- The store holds the state of its justified checkpoint.
     {justified : BeaconState Preset.mainnet fork}
-    -- Hypothesis for this step.
+    -- The store holds that state at the fork.
     (justifiedHeld :
       store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, justified⟩)
     -- The anchor state records the header of the anchor block.
@@ -1205,7 +883,7 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     -- No held block has a zero state root.
     (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock Preset.mainnet),
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0) :
-    -- Conclusion for this step.
+    -- The store has a head, and the state of the head goes to the current slot.
     ∃ (head : ForkChoiceNode) (headBlock : ForkedBeaconBlock Preset.mainnet)
       (headState state : BeaconState Preset.mainnet fork),
       -- The store has a head, and the state of the head goes to the current slot.
@@ -1218,22 +896,19 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
         (validator : Validator) (key : Signatures.SecretKey),
         getCommitteeAssignment Config.mainnet state (computeEpochAtSlot Preset.mainnet current) v =
           .ok (some { committee, committeeIndex := index, slot := current }) →
-        -- The committee fits an attestation, and the registry holds the key of the validator.
+        -- The committee fits an attestation.
         committee.size ≤ maxAttesters Preset.mainnet fork →
-        getValidator state v = .ok validator →
+        -- The registry holds the validator, with the public key of the secret key.
+        getValidator state v = .ok validator → validator.pubkey = Signatures.skToPk key →
         -- Then the data of its vote exists.
         ∃ data, getAttestationData state head.root headBlock.slot index head.payloadStatus =
             .ok data ∧
-          -- The key signs the data, and its signature verifies under the key of the registry.
+          -- The signature of the data by the key is not the point at infinity.
           ((∀ domain root,
             getDomain Config.mainnet state DOMAIN_BEACON_ATTESTER (some data.target.epoch) =
               .ok domain →
             computeSigningRoot data domain = .ok root →
-              ∃ signature joint, Signatures.sign key (bytesOfVector root) = .ok signature ∧
-                Signatures.aggregate #[signature] = .ok joint ∧
-                joint ≠ Signatures.G2_POINT_AT_INFINITY ∧
-                Signatures.fastAggregateVerify #[validator.pubkey]
-                  (bytesOfVector root) joint = true) →
+              Signatures.Apart [key] (bytesOfVector root)) →
           ∀ (prover : XMSSProver) (xmssKey : Since .pq fork Bytes32)
             (leaf : Since .pq fork UInt64),
           -- It signs and builds its vote in that state, as the guide says.

@@ -150,7 +150,7 @@ private theorem honestSigners_ne_nil {honest : Finset ValidatorIndex}
     honestSigners honest committee ≠ [] := fun empty => sum (by simp [empty])
 
 /-- Before PQ, a single attestation is built whenever the signature of the data is. -/
-private theorem constructSingleAttestation_exists_ok {config : Config} {data : AttestationData}
+theorem constructSingleAttestation_exists_ok {config : Config} {data : AttestationData}
     {committeeIndex : CommitteeIndex} {index : ValidatorIndex} {key : Signatures.SecretKey}
     {prover : XMSSProver} {xmssKey : Since .pq fork Bytes32} {leafIndex : Since .pq fork UInt64}
     {signature : BLSSignature}
