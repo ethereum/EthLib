@@ -14,6 +14,7 @@ Not yet released.
   Let `L = MAX_WITHDRAWALS_PER_PAYLOAD - 1`, `P = MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `S = SLOTS_PER_EPOCH`.
   Let `Q` be the opening builder queue length, `E` the number of epoch boundaries, `F` the number of blocks on full parents and `i` the zero-based position.
   It suffices that `(L - 1) * F > Q + S * E + i + (L - P) * (i / P)`.
+  On mainnet, the presets of the Capella, Electra and Phase 0 beacon chain specifications give `L = 15`, `P = 8` and `S = 32`, so `14 * F > Q + 32 * E + i + 7 * (i / 8)` suffices.
   On mainnet, the Capella, Electra and Phase 0 presets give `L = 15`, `P = 8` and `S = 32`, so `14 * F > Q + 32 * E + i + 7 * (i / 8)` suffices.
 - In Lean, callers can derive a surviving builder submission from the output of a direct Glamsterdam transaction ([#7675](https://github.com/ethereum/EthLib/pull/7675)).
   `BuilderQueue.Direct.submission` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) links the first frame to the queue before the transaction and after settlement.

@@ -1258,12 +1258,12 @@ end
 section
 open EthLib.Base
 variable {p : Preset} {c : Config} {K : SignatureChecks} {fork : Fork}
-  {gloas : .glamsterdam ≤ fork} {first last : BeaconState p fork}
+  {first last : BeaconState p fork}
 
 /-! ## A bound from counts -/
 
-/-- Builder withdrawals ahead of the partials include any payment that the parent adds. -/
-private theorem Step.partialWithdrawalCapacity_ge_of_full
+/-- On a full parent, partials get the places the queue and new entries leave, up to the cap. -/
+private theorem Step.le_partialWithdrawalCapacity_of_onFullParent (gloas : .glamsterdam ≤ fork)
     (step : Step c K { fork, state := first } { fork, state := last })
     (full : step.onFullParent = true) :
     min p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
@@ -1284,8 +1284,8 @@ private theorem Step.partialWithdrawalCapacity_ge_of_full
 
 /-- Full parents leave places for partials after the builder queue and epoch payments.
 
-The cap `P` of the sweep costs at most `L - P` of them per `P` offered, with `L` places in all. -/
-private theorem Run.fullParentCount_le_of_partialWithdrawalCapacity
+With `L` places per full parent, the cap `P` of the sweep loses at most `L - P` per `P` offered. -/
+private theorem Run.mul_fullParentCount_add_builderBacklog_le (gloas : .glamsterdam ≤ fork)
     -- The sweep reads at least one pending partial.
     (sweep : 0 < p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
     -- A payload has room for the payment of the parent and one more withdrawal.
@@ -1318,49 +1318,52 @@ private theorem Run.fullParentCount_le_of_partialWithdrawalCapacity
     have start := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have finish := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
     dsimp only at start finish
-    rw [Run.fullParentCount, Run.builderBacklog, Run.partialWithdrawalCapacity]
     -- Split the epochs of the run at the last step.
-    rw [← Nat.sub_add_sub_cancel finish start, Nat.mul_add] at *
-    rw [Nat.mul_add] at *
-    generalize cap : p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat = P at *
-    have grow := Nat.div_le_div_right (c := P)
-      (Nat.le_add_right pre.partialWithdrawalCapacity step.partialWithdrawalCapacity)
+    have epochs : (getCurrentEpoch last).toNat - (getCurrentEpoch first).toNat =
+        ((getCurrentEpoch mid).toNat - (getCurrentEpoch first).toNat) +
+          ((getCurrentEpoch last).toNat - (getCurrentEpoch mid).toNat) := by
+      omega
+    rw [Run.fullParentCount, Run.builderBacklog, Run.partialWithdrawalCapacity, epochs, Nat.mul_add,
+      Nat.mul_add]
+    -- The quotient by the cap never drops when the step adds places.
+    have keep := Nat.mul_le_mul_left
+      (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 - p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
+      (Nat.div_le_div_right (c := p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
+        (Nat.le_add_right pre.partialWithdrawalCapacity step.partialWithdrawalCapacity))
     cases full : step.onFullParent with
     | false =>
       rw [full, Bool.toNat_false] at added
-      rw [Bool.toNat_false]
-      have := Nat.mul_le_mul_left (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 - P) grow
+      rw [Bool.toNat_false, Nat.mul_zero, Nat.mul_zero]
       omega
     | true =>
-      have places := step.partialWithdrawalCapacity_ge_of_full (gloas := gloas) full
+      have places := step.le_partialWithdrawalCapacity_of_onFullParent gloas full
       rw [pre.builderPendingWithdrawals_size_eq_builderBacklog] at places
       rw [full, Bool.toNat_true] at added
-      rw [Bool.toNat_true]
-      rw [cap] at places
-      generalize p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat = W at *
-      generalize step.queuedBuilderWithdrawals.length = a at *
-      rw [Nat.mul_one, Nat.mul_one]
-      have keep := Nat.mul_le_mul_left (W - 1 - P) grow
-      by_cases capped : P ≤ step.partialWithdrawalCapacity
-      · -- A block that offers the whole cap adds one to the quotient and may lose `L - P` places.
-        have more : pre.partialWithdrawalCapacity / P + 1 ≤
-            (pre.partialWithdrawalCapacity + step.partialWithdrawalCapacity) / P := by
+      rw [Bool.toNat_true, Nat.mul_one, Nat.mul_one]
+      by_cases capped :
+          p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat ≤ step.partialWithdrawalCapacity
+      · -- A block offering the whole cap adds one to the quotient and may lose `L - P` places.
+        have more :
+            pre.partialWithdrawalCapacity / p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat + 1 ≤
+              (pre.partialWithdrawalCapacity + step.partialWithdrawalCapacity) /
+                p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat := by
           rw [← Nat.add_div_right _ sweep]
           exact Nat.div_le_div_right (Nat.add_le_add_left capped _)
-        have := Nat.mul_le_mul_left (W - 1 - P) more
-        rw [Nat.mul_add_one] at this
+        have lost := Nat.mul_le_mul_left (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 -
+          p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) more
+        rw [Nat.mul_add_one] at lost
         omega
       · -- Below the cap, the block offers every place the builders leave.
         omega
 
 /-- A due entry is read once the full parents outweigh the builder queue, epochs and position.
 
-The opening builder queue, the epoch boundaries and the blocks on full parents are the counts. -/
+The cap `P` of the sweep also costs up to `L - P` places for every `P` entries ahead. -/
 theorem pendingPartialWithdrawal_processed_of_fullParentCount
     -- The starting state comes from genesis deposits.
     {g : ForkedBeaconState p} (genesis : Genesis c K g)
     -- The history reaches the initial state, Gloas or later.
-    (before : Run c K g { fork, state := first })
+    (before : Run c K g { fork, state := first }) (gloas : .glamsterdam ≤ fork)
     -- The continuation stays in that fork.
     (run : Run c K { fork, state := first } { fork, state := last })
     -- The zero-based position and the entry.
@@ -1387,8 +1390,7 @@ theorem pendingPartialWithdrawal_processed_of_fullParentCount
     refine Nat.le_of_not_lt fun small => ?_
     rw [Nat.sub_eq_zero_of_le (Nat.le_of_lt small), Nat.zero_mul] at enough
     exact Nat.not_lt_zero _ enough
-  have counted :=
-    run.fullParentCount_le_of_partialWithdrawalCapacity (gloas := gloas) sweep payload
+  have counted := run.mul_fullParentCount_add_builderBacklog_le gloas sweep payload
   -- A capacity of at most `i` would lose at most as many places to the cap as `i` does.
   refine Nat.lt_of_not_le fun small => ?_
   have := Nat.mul_le_mul_left

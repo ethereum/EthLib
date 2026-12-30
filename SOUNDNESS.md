@@ -16747,12 +16747,13 @@ Each epoch boundary can add at most `S` builder withdrawals, from the pending pa
 Only a block that offers all `P` places to partials can lose places to the cap, at most `L - P`.
 So if the total capacity were at most `i`, the cap could account for at most `(L - P) * (i / P)` more places.
 
-On mainnet, Capella sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` (§Presets, Execution), so `L = 15`.
-Electra sets `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` to `2^3` (§Presets, Withdrawals processing), so `P = 8`.
-Phase 0 sets `SLOTS_PER_EPOCH` to `2^5` (§Presets, Time parameters), so `S = 32`.
+On mainnet, the Capella beacon chain specification sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` (§Presets, Execution), so `L = 15`.
+The Electra beacon chain specification sets `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` to `2^3` (§Presets, Withdrawals processing), so `P = 8`.
+The Phase 0 beacon chain specification sets `SLOTS_PER_EPOCH` to `2^5` (§Presets, Time parameters), so `S = 32`.
 The condition then reads `14 * F > Q + 32 * E + i + 7 * (i / 8)`.
 For example, start with an empty builder queue and cross one epoch boundary.
-Three blocks on full parents suffice for the due entry at position 7 because `42 > 32 + 7`.
+For the due entry at position 8, the right side is `0 + 32 + 8 + 7 * 1 = 47`.
+Four blocks on full parents suffice because `14 * 4 = 56 > 47`, while three give only `42`.
 
 For a run within one fork from Gloas on, the theorems below bound how many entries precede a newly released payment.
 Here `c = MAX_WITHDRAWALS_PER_PAYLOAD - 1` counts the places for queued builder withdrawals on a full parent.
