@@ -1565,6 +1565,7 @@ It proves that the server accepts the client's Certificate, CertificateVerify an
 The server's completion reports the peer ID of `clientPeer` and the client's chain.
 The client's completion reports the peer ID that it expected and the server's chain.
 Both completions hold the same negotiated values: suite, group, ECDHE secret, both transcripts and the key schedule of RFC 9846 §7.1.
+Their transcripts are the bytes of ClientHello and ServerHello, and of the seven messages through the server's Finished.
 This needs no assumption that the secrets agree: it follows from `handshake_agree_of_start` and the equal transcripts through the server's Finished.
 The six-message hypothesis excludes a HelloRetryRequest, so the result does not cover a handshake with one.
 As for the server's flight, that certificate authentication succeeds is a hypothesis, and an active attacker is out of scope.

@@ -13,6 +13,7 @@ Not yet released.
   `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
   That completion reports the peer ID that the client expected and the server's chain.
   It holds the same negotiated values as the server's completion: suite, group, ECDHE secret, transcripts and secrets.
+  The hello transcript is ClientHello then ServerHello, and the other transcript runs through the server's Finished.
   `serverFinished_emitted` (same file) also states that the server's completion holds its saved values with the final secrets.
   The hypotheses of both theorems are unchanged, and each new part comes last in its conclusion.
   It reports the peer ID that the client expected and the server's chain, and the same negotiated values as the server's completion: suite, group, ECDHE secret, transcripts and secrets.

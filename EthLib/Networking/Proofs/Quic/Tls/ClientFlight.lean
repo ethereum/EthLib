@@ -269,7 +269,9 @@ theorem serverCertificateVerify_emitted {clientConfig serverConfig : Config}
   simp [serverStep, phase, read, requestSaved, offeredRead, checked,
     appendReceived_of_read read rfl, next, bind, Except.bind, saved, pure, Except.pure]
 
-/-- A server accepts the Finished of a client with the agreed client handshake traffic secret. -/
+/-- A server accepts the Finished of a client with the agreed client handshake traffic secret.
+
+It completes with its saved values and the final secrets. -/
 theorem serverFinished_emitted {serverConfig : Config}
     {state clientCertificateVerifyState finishedState : State}
     {serverNegotiated clientNegotiated : Negotiated} {input : FlightMessage}
@@ -348,7 +350,9 @@ theorem serverFinished_emitted {serverConfig : Config}
 
 /-- A server accepts the final flight of a client that accepted the server's flight.
 
-Both sides then complete with the same key schedule, and each reports the other's peer ID. -/
+Both sides then complete with the same key schedule over the handshake's transcripts.
+
+The client reports the peer ID that it expected, and the server the client's peer ID. -/
 theorem clientFlight_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer clientAnswer clientFinal : Step}
@@ -412,7 +416,13 @@ theorem clientFlight_accepted_of_start
         ∃ clientResult, clientFinal.completion = some clientResult ∧
           clientResult.peerId = expected ∧ clientResult.peerChain = serverConfig.certificates ∧
           -- Both hold the same suite, group, ECDHE secret, transcripts and secrets.
-          clientResult.negotiated = result.negotiated := by
+          clientResult.negotiated = result.negotiated ∧
+          -- Their hello transcript is ClientHello and ServerHello.
+          result.negotiated.helloTranscript = clientHello.data ++ serverHello.data ∧
+          -- Their transcript through server Finished is the server's seven messages.
+          result.negotiated.serverTranscript =
+            clientHello.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++ cv.data ++
+              fin.data := by
   -- The client validates its configuration and sends `clientHello` from a fresh state.
   have clientStarted' := clientStarted_ok
   simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientStarted'
@@ -571,12 +581,13 @@ theorem clientFlight_accepted_of_start
         clientFinEmission (clientOutput_small clientFin (by simp [clientOutput])) serverSchedule
         (by rw [s2PeerChain, s1PeerChain]; exact serverAuthenticated)
     -- Both sides end with the transcript through server Finished, so with the same secrets.
+    have boundaryTranscript :
+        finishedState.transcript.bytes = serverAnswer.state.transcript.bytes := by
+      rw [stateEq, hboundaryEq]
     have finishedTranscript :
         afterCv.state.transcript.bytes ++ fin.data = finishedState.transcript.bytes := by
-      have boundaryTranscript :
-          finishedState.transcript.bytes = serverAnswer.state.transcript.bytes := by
-        rw [stateEq, hboundaryEq]
       rw [boundaryTranscript, serverTranscript, clientTranscript]
+    replace boundaryTranscript := boundaryTranscript.trans serverTranscript
     rw [finishedTranscript] at clientSchedule
     cases Except.ok.inj (clientSchedule.symm.trans serverSchedule)
     obtain ⟨_, _, _, peerExpected⟩ :=
@@ -584,12 +595,17 @@ theorem clientFlight_accepted_of_start
     refine ⟨clientCert, clientCv, clientFin, s1, s2, s3, clientOutput, serverCertAccepted,
       serverCvAccepted, serverFinAccepted, ?_, s3Phase, result, s3Completion, resultPeerId,
       resultPeerChain.trans (s2PeerChain.trans s1PeerChain), clientResult, clientCompletion,
-      peerExpected, clientResultPeerChain.trans cvPeerChain, ?_⟩
+      peerExpected, clientResultPeerChain.trans cvPeerChain, ?_, ?_, ?_⟩
     · rw [s3Transcript, s2Transcript, s1Transcript, serverTranscript]
     · rw [clientResultNegotiated, resultNegotiated, finishedTranscript]
       cases clientNegotiated
       cases serverNegotiated
+      clear boundaryTranscript
       simp_all
+    · rw [resultNegotiated]
+      exact serverHelloTranscript
+    · rw [resultNegotiated]
+      exact boundaryTranscript
   | _ => simp at clientRest
 
 end EthLib.Networking.Proofs.Quic.Tls.ClientFlight
