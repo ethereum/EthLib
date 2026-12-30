@@ -56,7 +56,7 @@ def accountsUpToBytes (limit : Nat) : List (RangeEntry Item) → List (RangeEntr
 
 /-- The accounts and the proof of a GetAccountRange answer, from the complete list of slim accounts.
 
-The caller passes slim bodies that decode, in strictly increasing hash order, at the checked root.
+The caller passes slim bodies that decode, in strictly increasing hash order, after the root check.
 
 EthLib's reading: the first account past the limit hash may follow others, when the bytes allow it.
 
