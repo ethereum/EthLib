@@ -3184,13 +3184,13 @@ It loses the access, the value charge, the growth of memory and the grant.
 The balance is too low or the depth limit prevents a child.
 A shortage of execution gas for the access, value and memory fails the step before the target read.
 If the reservoir and remaining execution gas together cannot pay for the account, the caller halts out of gas.
-It keeps the target read and the step gives no charge record.
+It keeps the target read and the warm address, and the step gives no charge record.
 
-Otherwise the caller keeps both account reads, leaves the target warm, pushes 0 and clears the return data.
+Otherwise the caller keeps both account reads and the grown memory, leaves the target warm, pushes 0 and clears the return data.
 The charge record gives the capped grant and the reservoir left after payment, before the refill.
-The caller recovers the grant, the stipend and the account charge.
-With zero initial spill or an empty initial reservoir, the reservoir returns to its starting value.
-Execution gas then equals the amount left after the execution price plus the stipend.
+The caller recovers the grant, the stipend and the account charge, which EIP-8037 refills when a call fails before its child (§Gas accounting for new accounts).
+With zero initial spill or an empty initial reservoir, the reservoir and the spill return to their starting values.
+Execution gas then equals the gas left after the execution price, plus the stipend.
 
 For an arbitrary starting meter, the refill can also repay earlier spill.
 The repayment is the least of the initial spill, the initial reservoir and the new account charge.

@@ -19,8 +19,6 @@ After GAS, the call under the state gas meter asks for more gas, by exactly its 
 
 A CALL with value to an absent account pays the new account before the cap, reservoir first.
 
-If a low balance or the depth limit then skips the child, the caller gets that charge back.
-
 Sources: the cap of [EIP-150][eip150] and the reservoir of [EIP-8037][eip8037].
 
 [eip150]: https://eips.ethereum.org/EIPS/eip-150#specification
@@ -925,9 +923,7 @@ To a dead account under [EIP-161][dead], the value also costs state gas.
 
 [EIP-8037][new] charges the account before the cap of CALL in the [Yellow Paper][yp], Appendix H.2.
 
-A [halt][halt] restores the child's reservoir before the caller refills that charge.
-
-If a low balance or the depth limit stops the call before the child, [EIP-8037][new] refills it.
+The caller refills that charge after a skip, or after a [halt][halt] restores the child's reservoir.
 
 [price]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#callcallcode
 [dead]: https://eips.ethereum.org/EIPS/eip-161#specification
@@ -1009,7 +1005,7 @@ private theorem callStepWithCharges_value_of_absent
           let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
           let grant := min g.toNat (maxMessageCallGas (left - spill))
           let reservoir := evm.gas.reservoir - NEW_ACCOUNT_STATE_GAS
-          -- The balance and depth checks see the frame after all three payments.
+          -- The balance and depth checks see the frame after the price, the charge and the grant.
           let paid := { read with gas := { evm.gas with
             gasLeft := left - spill - grant, spill := evm.gas.spill + spill, reservoir } }
           -- A successful finish determines both the step and its charge record.
@@ -1247,7 +1243,7 @@ private theorem cancel_value_call (meter : StateGasMeter) (left amount grant : N
     let paid := { meter with
       gasLeft := left - spill - grant
       reservoir := meter.reservoir - amount, spill := meter.spill + spill }
-    -- The refill can also retire earlier spill from the reservoir's share.
+    -- The refill also repays earlier spill, up to the part that the reservoir paid.
     let back := min meter.spill (min meter.reservoir amount)
     (paid.drain.refill amount).cancel (StateGasMeter.start (grant + CALL_STIPEND) paid.reservoir) =
       { meter with
@@ -1257,7 +1253,7 @@ private theorem cancel_value_call (meter : StateGasMeter) (left amount grant : N
     StateGasMeter.mk.injEq, true_and, and_true]
   omega
 
-/-- A CALL that a low balance or the depth limit stops pays for the account, then gets it back. -/
+/-- A CALL that a low balance or the depth limit stops runs out of gas or gets the charge back. -/
 theorem callStep_value_skip_of_absent
     -- From Glamsterdam, CALL charges state gas before it caps the grant.
     (hf : .glamsterdam ≤ fork)
@@ -1342,7 +1338,7 @@ theorem callStep_value_skip_of_absent
     exact ⟨rfl, rfl⟩
   rename_i covered
   rw [ite_eq_right covered]
-  -- The skip refunds the account charge, then returns the grant, stipend and reservoir.
+  -- The skip refills the account charge, then returns the grant, the stipend and the reservoir.
   rw [finishCall_eq_skip (by simp [writable]) (by simpa using skip)] at run
   have pushed : stack.push 0 = .ok ⟨0 :: stack.val, room⟩ :=
     Stack.push_eq_ok_iff.mpr ⟨room, rfl⟩
