@@ -14477,14 +14477,21 @@ The honest validator guide of consensus-specs asks this of every external bid fr
 It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
-EthLib does not check that value against the payload, so the check of the gas limit holds only for the value that the caller gives.
+The constructor does not check that value against the payload.
+For a fetched bid, `bidEligible_ofBid_of_validateBid` assumes that the proposer's checks and candidate construction succeed with the same parent gas limit.
+Given the dependent root and preferences read by those checks, the candidate fits those preferences.
+
+For a bid accepted on gossip, `steps_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/Bid.lean`) recovers the preferences for the bid's slot and dependent root.
+It also gives the builder in the parent state advanced to that slot and the gas limit from `Store.verifiedPayloadGasLimit` for the parent hash.
+`exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that construction with that state and limit succeeds for any bid terms.
+The candidate fits those preferences even if its terms exclude it.
+
 The selection checks nothing else of a bid but its terms: the caller passes bids that already pass the other checks, such as those of gossip or of a fetched bid.
 `selectPayload` then drops the bids that their terms refuse, keeps the first one of largest weight, and commits to it only when its weight beats 100 times the local value.
 `selectPayload_accepted`, `selectPayload_max` and `selectPayload_beats_local` show that a chosen bid fits the proposer and is accepted, weighs the most among such bids, and beats the local payload.
 `selectPayload_eligible`, with `bidEligible_eq_true_iff`, shows that a chosen bid pays the proposer's fee recipient and that its gas limit passes the check of the step.
 `selectPayload_ne_of_bidEligible_eq_false` shows that a bid that does not fit is never chosen, whatever its weight.
 `selectPayload_filter_bidEligible` shows that the choice among the bids that fit is the choice among all of them, and `selectPayload_eq_none_of_forall_bidEligible_eq_false` that the local payload is kept when no bid fits.
-`bidEligible_ofBid_of_validateBid` shows that a fetched bid that passes the checks of the proposer (`validateBid`) gives a candidate that fits the preferences that those checks read.
 `selectPayload_eq_none_iff` shows that the local payload is kept exactly when no accepted bid that fits beats it, so it wins a tie.
 `selectPayload_map` shows that a change of bids that keeps their signers, terms, values and fit keeps the choice.
 `selectPayload_cap` shows that changing an execution payment at or above its cap to another at or above it keeps the choice, and `bidWeight_lt` that a weight fits in 128 bits.

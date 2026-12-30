@@ -5,6 +5,7 @@ public import EthLib.Base.Proofs.GasLimit
 public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Networking.Proofs.Gossip.Validation
+import EthLib.Base.Proofs.MapM
 
 /-!
 # Proofs: the topic of bids
@@ -329,8 +330,8 @@ theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     | some envelope => simp [latest, pure, Except.pure]
   · simp [latest, pure, Except.pure]
 
-/-- A valid bid finds its parent state, that state at its slot, its builder and its bid limit. -/
-private theorem steps_of_validateExecutionPayloadBid
+/-- Gossip acceptance gives the builder, its bid limit and the preferences the bid satisfies. -/
+theorem steps_of_validateExecutionPayloadBid_eq_accept
     -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
@@ -348,7 +349,21 @@ private theorem steps_of_validateExecutionPayloadBid
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat ∧
         -- The check whether the parent payload asks the builder to exit answers no.
-        builderMayExit store gloas advanced signed.message builder = .ok false := by
+        builderMayExit store gloas advanced signed.message builder = .ok false ∧
+        -- The node found the preferences and the verified parent payload's gas limit.
+        ∃ dependentRoot preferences parentGasLimit,
+          -- The chain of the parent block gives the dependent root for the proposal epoch.
+          store.getShufflingDependentRoot signed.message.parentBlockRoot
+            (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot ∧
+          -- The node has the preferences for the slot of the bid and that root.
+          seen.proposerPreferencesFor (signed.message.slot, dependentRoot) = some preferences ∧
+          -- The bid names the fee recipient in those preferences.
+          signed.message.feeRecipient = preferences.feeRecipient ∧
+          -- The store gives the gas limit of the verified payload with the parent hash.
+          store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash = some parentGasLimit ∧
+          -- The bid takes the step from that limit toward the target in the preferences.
+          isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
+            preferences.targetGasLimit = .ok true := by
   unfold validateExecutionPayloadBid at valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
@@ -369,26 +384,25 @@ private theorem steps_of_validateExecutionPayloadBid
   simp only [held] at valid
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
-  obtain ⟨dependentRoot, -, valid⟩ := bind_ok_iff.mp valid
+  obtain ⟨dependentRoot, dependent, valid⟩ := bind_ok_iff.mp valid
   cases preferred : seen.proposerPreferencesFor (signed.message.slot, dependentRoot) with
   | none => simp [preferred, pure, Except.pure] at valid
-  | some _ =>
+  | some preferences =>
   simp only [preferred] at valid
-  replace valid := (andThenM_eq_ok_accept.mp valid).2
+  obtain ⟨fee, valid⟩ := andThenM_eq_ok_accept.mp valid
   cases payload : store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash with
   | none => simp [payload, pure, Except.pure] at valid
-  | some _ =>
+  | some parentGasLimit =>
   simp only [payload] at valid
-  obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
-  replace valid := (andThenM_eq_ok_accept.mp valid).2
+  obtain ⟨compatible, gas, valid⟩ := bind_ok_iff.mp valid
+  obtain ⟨fits, valid⟩ := andThenM_eq_ok_accept.mp valid
+  rw [ignoreUnless_eq_accept] at fits
+  subst compatible
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨advanced, slots, valid⟩ := bind_ok_iff.mp valid
-  replace slots : processSlots config checks state signed.message.slot = .ok advanced := by
-    revert slots
-    cases processSlots config checks state signed.message.slot <;> simp [Except.mapError]
   cases found : (advanced.builders gloas).data[signed.message.builderIndex.toNat]? with
   | none => simp [found, pure, Except.pure] at valid
   | some builder =>
@@ -398,17 +412,15 @@ private theorem steps_of_validateExecutionPayloadBid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨limit, bounded, valid⟩ := bind_ok_iff.mp valid
   have under := (andThenM_eq_ok_accept.mp valid).1
-  replace bounded : getBuilderBidLimit advanced gloas signed.message.builderIndex = .ok limit := by
-    revert bounded
-    cases getBuilderBidLimit advanced gloas signed.message.builderIndex <;>
-      simp [Except.mapError]
   -- The exit check runs only if the count is below the limit.
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨_, -, valid⟩ := bind_ok_iff.mp valid
   replace valid := (andThenM_eq_ok_accept.mp valid).2
   obtain ⟨exiting, exit, valid⟩ := bind_ok_iff.mp valid
   have staying := (andThenM_eq_ok_accept.mp valid).1
-  refine ⟨state, advanced, builder, limit, rfl, slots, found, bounded, by simpa using under, ?_⟩
+  refine ⟨state, advanced, builder, limit, rfl, mapError_ok_iff.mp slots, found,
+    mapError_ok_iff.mp bounded, by simpa using under, ?_, dependentRoot, preferences,
+    parentGasLimit, dependent, preferred, by simpa using fee, rfl, mapError_ok_iff.mp gas⟩
   cases exiting
   · exact exit
   · simp at staying
@@ -428,8 +440,8 @@ theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
         (advanced.builders gloas).data[signed.message.builderIndex.toNat]? = some builder ∧
         -- The check whether the parent payload asks that builder to exit answers no.
         builderMayExit store gloas advanced signed.message builder = .ok false := by
-  obtain ⟨state, advanced, builder, _, held, slots, found, _, _, exit⟩ :=
-    steps_of_validateExecutionPayloadBid valid
+  obtain ⟨state, advanced, builder, _, held, slots, found, _, _, exit, -⟩ :=
+    steps_of_validateExecutionPayloadBid_eq_accept valid
   exact ⟨state, advanced, builder, held, slots, found, exit⟩
 
 /-- A valid bid finds its builder below its bid limit, so a full count admits no valid bid. -/
@@ -449,7 +461,7 @@ theorem lt_limit_of_validateExecutionPayloadBid_eq_accept
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat := by
   obtain ⟨state, advanced, _, limit, held, slots, _, bounded, under, _⟩ :=
-    steps_of_validateExecutionPayloadBid valid
+    steps_of_validateExecutionPayloadBid_eq_accept valid
   exact ⟨state, advanced, limit, held, slots, bounded, under⟩
 
 /-- After a valid bid, the count of its builder for its slot and parents is at most its limit. -/

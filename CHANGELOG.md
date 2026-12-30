@@ -113,6 +113,12 @@ Not yet released.
   With empty initial votes and a verified payload, `AcceptedPayloadVotes.Recorded.majorities` (new, same file) counts the positions that vote each value, separately for timeliness and data availability.
   `AcceptedPayloadVotes.cons_iff` (new, same file) ties the batch to the gossip dispatcher, which passes its record of seen keys from one message to the next.
 
+- In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits the proposer's preferences for any bid terms.
+  `steps_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) recovers the builder in the parent state advanced to the bid's slot.
+  It also gives the preferences for that slot and dependent root and the verified parent payload's gas limit.
+  `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/BeaconApi/Produce.lean`) proves that `CandidateBid.ofBid` succeeds with that state and limit and that the candidate passes `bidEligible`.
+  The terms may still exclude the bid.
+
 - In Lean, two beacon nodes with the same dependent root return equal attester duty answers across forks ([#7651](https://github.com/ethereum/EthLib/pull/7651)).
   Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state hashes to zero.
   `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this from states just after a block, such as genesis, before the epoch that precedes the requested one.
