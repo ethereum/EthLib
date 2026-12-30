@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, quorum voters with at least two thirds of the active stake signed each checkpoint that an honest store finalizes after the anchor ([#7715](https://github.com/ethereum/EthLib/pull/7715)).
+  `Models.Network.Execution.finalized_quorum_signers` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean`) gives the counting state, the sent messages that sign each vote, and for each honest signer its duty and a head chain that holds the finalized block.
+  It takes the stake floors, the horizon and the anchor conditions of `Execution.justifiedHonestlySigned`, and an anchor block at the start of an epoch.
+  The counting state lies in the finalized epoch or the next one.
+  `Store.ForwardReachableWith.finalized_counted` and `Store.ForwardReachableWith.counted_reads` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) give the count behind a finalized checkpoint and what that count reads.
+  `Models.Network.Execution.counted_stake_large` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalSigners.lean`) is now public.
+
 - In Lean, a Glamsterdam body now gives the exact block access list entries for slots 0 to 3 of the withdrawal and consolidation queues ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
   `ApplyBodyRun.queueMetadata` (new, `Execution/Proofs/Blocks/AccessListQueues.lean`) requires the deployed code and bounded counters of all four request queues after withdrawals.
   The post-execution index must fit in 32 bits.

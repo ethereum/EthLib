@@ -28,7 +28,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
 
 /-- A state where a store counts votes has active stake above one and a half increments. -/
-private theorem counted_stake_large {anchor : Store preset fork} {g : ForkedBeaconState preset}
+theorem Execution.counted_stake_large {anchor : Store preset fork} {g : ForkedBeaconState preset}
     {horizon : Epoch} {last : Nat}
     -- The fork-choice store built from the anchor state and block is `anchor`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -201,35 +201,17 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
   have anchorNat := UInt64.le_iff_toNat_le.mp afterAnchor
   obtain ⟨root, base, counted, pulled, held, shape, pulledOk, pulledC, changed⟩ :=
     reached.justified_counted sound (UInt64.lt_iff_toNat_lt.mpr (by omega))
-  -- The count moved the checkpoint, to the counting state's current or previous epoch.
+  -- The count reads the checkpoint on the store's walk, from early or held votes.
+  have justifiedAfter : getCurrentEpoch anchorState <
+      ((e.world k).state w).justifiedCheckpoint.epoch :=
+    UInt64.lt_iff_toNat_lt.mpr (by omega)
+  obtain ⟨anchorPending, anchorFlags⟩ :=
+    DirectSafety.inherited_participation pre Run.nil parameters genesis
   have moved : pulled.currentJustifiedCheckpoint ≠ counted.currentJustifiedCheckpoint :=
     fun same => changed (same.symm.trans pulledC)
-  obtain ⟨⟨countedLater, countedEpoch⟩, rootRead⟩ : (GENESIS_EPOCH + 1 < getCurrentEpoch counted ∧
-      (getCurrentEpoch counted).toNat ≤
-        ((e.world k).state w).justifiedCheckpoint.epoch.toNat + 1 ∧
-      ((e.world k).state w).justifiedCheckpoint.epoch.toNat ≤
-        (getCurrentEpoch counted).toNat) ∧
-      getBlockRoot counted ((e.world k).state w).justifiedCheckpoint.epoch =
-        .ok ((e.world k).state w).justifiedCheckpoint.root := by
-    rcases processJustificationAndFinalization_reads pulledOk with ⟨-, same⟩ |
-      ⟨late, _, _, _, _, _, _, _, _, _, _, weighed⟩
-    · exact (moved (same ▸ rfl)).elim
-    rcases weighJustificationAndFinalization_currentJustified weighed with ⟨same, -⟩ |
-      ⟨current, -, -, -, -, -, epochEq, rootOk⟩
-    · exact (moved same).elim
-    have rootRead : getBlockRoot counted ((e.world k).state w).justifiedCheckpoint.epoch =
-        .ok ((e.world k).state w).justifiedCheckpoint.root := by
-      rw [← pulledC]
-      exact rootOk
-    refine ⟨?_, rootRead⟩
-    rw [← pulledC, epochEq]
-    refine ⟨late, ?_⟩
-    cases current
-    · simp only [Bool.false_eq_true, ↓reduceIte, getPreviousEpoch_toNat]
-      have := UInt64.lt_iff_toNat_lt.mp late
-      simp only [GENESIS_EPOCH] at this
-      omega
-    · simp
+  obtain ⟨countedLater, countedUpper, countedLower, walk, backed⟩ := reached.counted_reads
+    anchorSlot anchorHeader anchorZero (roots w honest k high) positive window apart anchorFlags
+    anchorPending anchorEarly justifiedAfter held shape pulledOk pulledC changed
   -- The store's epoch bounds the checkpoint, and the horizon bounds the store's epoch.
   have epochOk : ((e.world k).state w).getCurrentStoreEpoch config =
       .ok (computeEpochAtSlot preset slot) := by
@@ -241,73 +223,11 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     have := UInt64.le_iff_toNat_le.mp checkpointBound
     have := UInt64.le_iff_toNat_le.mp horizonBound
     omega
-  -- The participation of the counting state is backed by early or held votes.
-  obtain ⟨anchorPending, anchorFlags⟩ :=
-    DirectSafety.inherited_participation pre Run.nil parameters genesis
-  obtain ⟨baseFlags, basePending, baseEarly⟩ := reached.held_participation
-    (UInt64.le_of_eq anchorSlot) positive window apart anchorFlags anchorPending anchorEarly held
-  -- The counting state is the held state, or one cached slot of a state on its way to a child.
-  have shapeCopy := shape
-  obtain ⟨state, path, cached, sameSlot⟩ : ∃ state,
-      (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
-        (counted = base ∨ processSlot state = .ok counted) ∧ state.slot = counted.slot := by
-    rcases shapeCopy with rfl | ⟨state, -, -, -, -, -, path, -, countedOk⟩
-    · exact ⟨counted, .inl rfl, .inl rfl, rfl⟩
-    · exact ⟨state, path, .inr countedOk, (processSlot_slot countedOk).symm⟩
-  -- The slots and the cached slot keep the backing.
-  have backed : TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        ((e.world k).state w).votesBelow config checks root) counted ∧
-      PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
-        ((e.world k).state w).votesBelow config checks root) counted := by
-    rcases shape with rfl | ⟨state, -, -, -, -, -, path, -, countedOk⟩
-    · exact ⟨baseFlags, basePending⟩
-    · obtain ⟨stateFlags, statePending, -⟩ : TargetFlagsVoted _ state ∧ PendingVoted _ state ∧
-          JustifiedEarly state := by
-        rcases path with rfl | ⟨_, slotsOk⟩
-        · exact ⟨baseFlags, basePending, baseEarly⟩
-        · exact votedParticipation_processSlots positive window apart baseFlags basePending
-            baseEarly slotsOk
-      exact ⟨stateFlags.of_processSlot positive window countedOk,
-        statePending.of_processSlot countedOk⟩
   -- Byzantine stake is below two thirds where the count ran.
-  have epochLt : epoch < getCurrentEpoch counted := by
-    have := countedEpoch.2
-    exact UInt64.lt_iff_toNat_lt.mpr (by omega)
-  have justifiedLe : ((e.world k).state w).justifiedCheckpoint.epoch ≤ getCurrentEpoch counted :=
-    UInt64.le_iff_toNat_le.mpr countedEpoch.2
-  have justifiedAfter : getCurrentEpoch anchorState <
-      ((e.world k).state w).justifiedCheckpoint.epoch :=
+  have epochLt : epoch < getCurrentEpoch counted :=
     UInt64.lt_iff_toNat_lt.mpr (by omega)
-  -- The store walks from the counting root to the justified checkpoint, less than a buffer back.
-  obtain ⟨reachedSlot, path'⟩ : ∃ reachedSlot,
-      state = base ∨ processSlots config checks base reachedSlot = .ok state := by
-    rcases path with same | ⟨reachedSlot, slotsOk⟩
-    · exact ⟨0, .inl same⟩
-    · exact ⟨reachedSlot, .inr slotsOk⟩
-  have walk : ((e.world k).state w).getCheckpointBlock root
-      ((e.world k).state w).justifiedCheckpoint.epoch =
-        .ok ((e.world k).state w).justifiedCheckpoint.root :=
-    (reached.counted_history anchorSlot anchorHeader anchorZero
-      (roots w honest k high) held path' cached
-      (fun _ start startOk => by
-        have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
-        have epochLe := countedEpoch.1
-        rw [getCurrentEpoch_toNat] at epochLe
-        have slotLt := Nat.lt_div_mul_add (a := counted.slot.toNat) positive
-        have spread := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat epochLe
-        rw [Nat.add_mul, Nat.one_mul] at spread
-        rw [startNat, sameSlot]
-        omega)
-      rootRead
-      (fun start startOk => by
-        have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
-        have epochLt := UInt64.lt_iff_toNat_lt.mp justifiedAfter
-        rw [getCurrentEpoch_toNat] at epochLt
-        have slotLt := Nat.lt_div_mul_add (a := anchorState.slot.toNat) positive
-        have spread :=
-          Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat (Nat.succ_le_of_lt epochLt)
-        rw [Nat.succ_mul] at spread
-        exact UInt64.le_iff_toNat_le.mpr (by rw [startNat]; omega))).2
+  have justifiedLe : ((e.world k).state w).justifiedCheckpoint.epoch ≤ getCurrentEpoch counted :=
+    UInt64.le_iff_toNat_le.mpr countedLower
   -- No state of the count is after the horizon, since the store's epoch is not.
   have stateBound := reached.forwardReachable.blockState_epoch_le_current slots
     (UInt64.le_of_eq anchorSlot) epochOk
@@ -322,20 +242,20 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
     rcases shape with rfl | ⟨state, childRoot, child, childFound, parent, before, path, -,
       countedOk⟩
     · exact fewCounted root counted counted total held (.inl rfl) walk epochLt justifiedLe
-        countedEpoch.1 (insideHeld held) totalOk
+        countedUpper (insideHeld held) totalOk
     · -- Caching a slot keeps the registry, the balances and the slot that the count reads.
       obtain ⟨_, rfl⟩ := processSlot_ok countedOk
       obtain ⟨childState, childStored, -⟩ := reached.reachable.blockStatesFromParents childFound
       have childSlot := reached.reachable.blockState_slot_eq anchorSlot childFound childStored
       rcases path with rfl | ⟨reachedSlot, slotsOk⟩
       · exact fewCounted root state state total held (.inl rfl) walk epochLt justifiedLe
-          countedEpoch.1 (insideHeld held) totalOk
+          countedUpper (insideHeld held) totalOk
       · have slotLe : reachedSlot ≤ child.slot := by
           rw [← (processSlots_slot slotsOk).2]
           exact UInt64.le_of_lt before
         refine fewCounted root base state total held
           (.inr ⟨reachedSlot, childRoot, child, childFound, parent, slotLe, slotsOk⟩) walk
-          epochLt justifiedLe countedEpoch.1 ?_ totalOk
+          epochLt justifiedLe countedUpper ?_ totalOk
         have epochLe : getCurrentEpoch state ≤ getCurrentEpoch childState := by
           have : state.slot ≤ childState.slot := by
             rw [childSlot, (processSlots_slot slotsOk).2]
@@ -346,7 +266,7 @@ theorem Execution.justifiedSigned_at [DecidablePred (· ∈ J)] {anchor : Store 
   -- The count reads the active stake above the floor of one increment, from the stake floors.
   --
   -- The count's active stake is above one and a half increments.
-  have large := counted_stake_large anchored start anchorSlot genesis pre absent heldEarly enough
+  have large := e.counted_stake_large anchored start anchorSlot genesis pre absent heldEarly enough
     terminal honest high held shape countedLater upper
   -- The count passed, so a validator among the quorum voters of that set voted for the checkpoint.
   --

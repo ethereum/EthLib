@@ -8078,6 +8078,15 @@ The former premise asked the same bound of every receiver up to the horizon.
 A receiver several epochs past the parent has several epochs of exits in its window.
 They count against one reserve, so that form can fail while validators keep exiting.
 
+`Execution.finalized_quorum_signers` in `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean` states who signed an honest store's finalized checkpoint.
+The checkpoint is the anchor's, or one count of votes justified it.
+That count ran in a held state, or on the way from one to a held child.
+That count passed, so quorum voters with two thirds of the total active balance there voted for it.
+Each of them signed the vote in a message sent by then.
+Each honest one could sign it from its own store, whose head chain holds the finalized block.
+The theorem takes the stake floors, the horizon and the anchor conditions of `Execution.justifiedHonestlySigned`, but no Byzantine bound.
+It also takes an anchor block at the start of an epoch.
+
 `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean` also states the two FFG tests of the rule on the target of the current epoch.
 `getCurrentTarget_eq_ok_iff` states that target as the checkpoint of the store's epoch in the chain of the head, and `epoch_eq_of_getCurrentTarget` gives its epoch.
 `willCurrentTargetBeJustified_eq_ok_true_iff` states the two-thirds test, with both products checked for overflow.
