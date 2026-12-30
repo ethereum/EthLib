@@ -662,7 +662,7 @@ private structure Inv (anchorState : BeaconState Preset.mainnet fork)
     store.blockStates[root]? = some ⟨fork, state⟩ ∧
     ∀ (other : Root) (held : BeaconBlock Preset.mainnet fork),
       store.blocks[other]? = some ⟨fork, held⟩ → held.slot ≤ block.slot ∧
-        store.isAncestor fork ⟨root, .pending⟩ ⟨other, .pending⟩ = .ok true
+        store.isAncestor fork { root := root } { root := other } = .ok true
   states : ∀ (root : Root) (base : BeaconState Preset.mainnet fork),
     store.blockStates[root]? = some ⟨fork, base⟩ →
       ∃ first rest, before = first ++ rest ∧ Chain anchorState first base
@@ -824,7 +824,7 @@ private theorem Inv.final (inv : Inv anchorState anchorBlock current J before st
     -- Every held block is at or before the tip, and an ancestor of it.
     (above : ∀ (other : Root) (held : BeaconBlock Preset.mainnet fork),
       store.blocks[other]? = some ⟨fork, held⟩ → held.slot ≤ block.slot ∧
-        store.isAncestor fork ⟨tip, .pending⟩ ⟨other, .pending⟩ = .ok true) :
+        store.isAncestor fork { root := tip } { root := other } = .ok true) :
     -- The chain of the tip goes through the finalized checkpoint, which starts at or before it.
     store.getCheckpointBlock fork tip store.finalizedCheckpoint.epoch =
       .ok store.finalizedCheckpoint.root ∧
@@ -912,7 +912,7 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
         store.blocks[tip]? = some ⟨fork, block⟩ ∧ block.slot < entry.2.message.slot ∧
         ∀ (other : Root) (held : BeaconBlock Preset.mainnet fork),
           store.blocks[other]? = some ⟨fork, held⟩ → held.slot ≤ block.slot ∧
-            store.isAncestor fork ⟨tip, .pending⟩ ⟨other, .pending⟩ = .ok true := by
+            store.isAncestor fork { root := tip } { root := other } = .ok true := by
   have reachable := inv.reached.reachable
   obtain ⟨tip, block, found, stored, above⟩ := inv.tip
   obtain ⟨run, resultEq⟩ := stateTransition_steps accepted
@@ -1180,8 +1180,8 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
       have walkLast := Store.getAncestor_of_blocks (after := last)
         (fun held => by rw [grown.blocks]; exact blocksKept held) walk
       have pre : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt setup.gloas
-      have walk' : store.getAncestor fork ⟨tip, .pending⟩ value.slot = .ok reach := walk
-      have same : reach = ⟨other, .pending⟩ := by
+      have walk' : store.getAncestor fork { root := tip } value.slot = .ok reach := walk
+      have same : reach = { root := other } := by
         simpa [Store.isAncestor, Store.block_ok_iff.mpr old, walk', pre, bind, Except.bind, pure,
           Except.pure] using descends
       rw [same] at walkLast
