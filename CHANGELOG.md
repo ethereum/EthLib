@@ -22,7 +22,7 @@ Not yet released.
   `Store.getAncestorRoots_self` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) proves that a walk from a known block to itself lists no roots.
   `Step.proposerNamed` now reads the block's list `BeaconBlock.proposerSlashingIndices` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`), with the same value; a proof that unfolds it also unfolds that list.
   No existing theorem statement changes.
-  No existing statement changes.
+
 - In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile ([#7683](https://github.com/ethereum/EthLib/pull/7683)).
   The call must succeed at the capped upper limit.
   `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
