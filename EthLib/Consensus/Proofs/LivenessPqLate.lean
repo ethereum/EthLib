@@ -330,16 +330,13 @@ theorem exists_epochContinuationPqLate
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
     -- The committee counts are valid.
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    (valid : config.CommitteeCountsValid preset)
     -- The preset meets the bounds of the honest block.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -446,8 +443,8 @@ theorem exists_epochContinuationPqLate
   obtain ⟨voters, ⟨proposalListed, -⟩, proves, merges, aggregated, merged⟩ :=
     pqProposal.provers
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
-    exists_honestBlock_gathersIncludedVotes valid pqProposal.pq apart periodFits roots
-      gloasRoots increment scaled incrementLe committeesPositive proposerOk honestProposer fresh'
+    exists_honestBlock_gathersIncludedVotes valid pqProposal.pq apart roots gloasRoots
+      increment scaled committeesPositive proposerOk honestProposer fresh'
       (run.notDue_of_fresh (upgradeDue_of_pq pq) fresh') proposal pqProposal.committed
       pqProposal.inTree (pqProposal.voters_verify signersRoom)
       (pqProposal.proposer_verify signersRoom honestProposer) proposalListed

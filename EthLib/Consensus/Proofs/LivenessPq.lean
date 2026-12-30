@@ -223,16 +223,13 @@ The signers of the honest validators have room for their duties.
 The facts that the window would need in the previous epoch then follow from the conditions. -/
 theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
     [LawfulSszType (BeaconBlockBody preset fork)]
-    [LawfulSszProjection (BeaconState preset fork)] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [LawfulSszProjection (BeaconState preset fork)]
     (valid : config.CommitteeCountsValid preset) {budget scoreBound gap : Nat}
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {state : BeaconState preset fork} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -254,8 +251,8 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
       computeEpochAtSlot preset slot = getPreviousEpoch state →
         getPreviousEpoch state = getCurrentEpoch state :=
     fun slot includable before => before.symm.trans includable.current
-  exact exists_honestBlock_gathersIncludedVotes valid pqConditions.pq apart periodFits roots
-    gloasRoots increment scaled incrementLe committeesPositive proposed honestProposer fresh notDue
+  exact exists_honestBlock_gathersIncludedVotes valid pqConditions.pq apart roots gloasRoots
+    increment scaled committeesPositive proposed honestProposer fresh notDue
     conditions pqConditions.committed pqConditions.inTree (pqConditions.voters_verify signersRoom)
     (pqConditions.proposer_verify signersRoom honestProposer) proposalListed
     (fun slot includable committeeIndex committee below read index member honestMember =>
@@ -349,15 +346,12 @@ It keeps the current justified checkpoint and the bits of justification. -/
 theorem exists_epochContinuationPq
     [∀ fork, LawfulSszProjection (BeaconState preset fork)]
     [∀ fork, LawfulSszType (BeaconBlockBody preset fork)]
-    [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] (valid : config.CommitteeCountsValid preset)
+    (valid : config.CommitteeCountsValid preset)
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    (periodFits :
-      preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     (roots : preset.RootsReachPreviousEpoch)
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ preset.largestEffectiveBalance)
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
@@ -399,8 +393,8 @@ theorem exists_epochContinuationPq
   obtain ⟨budget, scoreBound, proposer, proposerOk, honestProposer, proposal, pqProposal⟩ :=
     conditions.propose proposed fresh'
   obtain ⟨after, engine, signed, due, ok, recentStep, gathers⟩ :=
-    exists_honestBlock_gathersCurrentVotes valid apart periodFits roots gloasRoots increment
-      scaled incrementLe committeesPositive signersRoom proposerOk honestProposer fresh'
+    exists_honestBlock_gathersCurrentVotes valid apart roots gloasRoots increment
+      scaled committeesPositive signersRoom proposerOk honestProposer fresh'
       (run.notDue_of_fresh notDue fresh') proposal pqProposal
   -- The block carries votes of the current epoch only, so it is an honest step.
   refine ⟨after, engine, signed, due, ok, recentStep.toHonest, ?_⟩

@@ -8652,6 +8652,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, from PQ, the honest proposer of the liveness theorems may carry the requests of a full parent payload ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
+  `ProposalConditions.complete` (changed, `Consensus/Proofs/LivenessBlock.lean`) no longer asks, from PQ, for a block with no parent request.
+  It asks instead that the parent payload pass, and that the budget raised by its deposits leave room for the payments and the rewards.
+  `ProposalConditions.requestsRoom` (new, same file) asks, from PQ, that the budget hold the least exit churn and one increment, and that the activation balance be within the largest effective balance.
+  `processBlock_honestBlock_honestSlotAggregate_of_pq_le` (new, `Consensus/Proofs/HonestBlock.lean`) runs a block of honest slot aggregates after a parent payload with requests.
+  `honestSlotAggregate_eq_of_committees` (new, same file) states that an honest slot aggregate reads only the slot, the fork data and the committees of its slot.
+  `exists_honestBlock_gathersIncludedVotes`, `exists_honestBlock_gathersCurrentVotes`, `exists_epochContinuationPq`, `exists_epochContinuationPqLate`, `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_quorum`, `plausible_liveness_beacon_pq_of_share`, `plausible_liveness_beacon_pq_late` and `plausible_liveness_beacon_pq_late_of_steps` (changed) no longer take the eth1 voting period, the bound of the increment by the largest cap or a nonempty sync committee.
+  Migration: give the parent payload result and the room in place of the empty requests, and drop the `periodFits` and `incrementLe` arguments.
+
 - In Lean on the PQ branch, the withdrawal address lemma also says which validators a withdrawal may pay ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
   `getExpectedWithdrawals_address` (changed, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) also states that the validator of each such withdrawal has not begun to exit, or has credentials that name an address.
   Migration: add a fourth pattern to the validator branch, for example `⟨v, located, pays, -⟩`.
