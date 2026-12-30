@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Electra, the attestation steps at an honest proposer's advanced state accept honest votes whose target lies on its chain ([#7665](https://github.com/ethereum/EthLib/pull/7665)).
+- In Lean, from Electra, the attestation steps at an honest proposer's advanced state accept honest votes whose target lies on its chain ([#7665](https://github.com/ethereum/EthLib/pull/7665), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   `Execution.foldlM_processAttestation_of_honest_votes` (new, `Consensus/Proofs/VoteEntersBlock.lean`) proves that folding `processAttestation` over honest duty votes from honest nodes' own stores succeeds and sets each voter's target flag, unless two honest stores hold different blocks at one root.
   The advanced state must come at least the minimum inclusion delay after each vote, and within one epoch after its target epoch.
   `foldlM_processAttestation_of_accepted_from` (`Consensus/Proofs/HonestAttestationList.lean`) now takes any signature checks, not only BLS.
