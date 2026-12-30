@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize the P-256 peer shares that produce a given ECDHE shared secret ([#7733](https://github.com/ethereum/EthLib/pull/7733)).
+  `sharedSecret_p256_eq_iff` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) takes a valid private scalar and an on-curve reference point.
+  A peer share gives the same shared secret as that reference point exactly when it encodes the same uncompressed point or its negation.
+
 - In Lean, callers can derive the builder rows of a Glamsterdam block whose transactions all submit builder requests directly ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
   `ApplyBodyRun.builderSubmissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) takes, before the transactions, the four deployed queues, their bounds and both live builder lists (`BuilderQueue.ReadyQueues`, new, same file).
   Every transaction must call a builder contract directly under the ordinary rules and meet the bounds of `BuilderQueue.DirectInputs` (new, same file).
