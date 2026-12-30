@@ -1087,7 +1087,7 @@ def fork_choice(
     # A root asks for the votes of the payload committee on the block of the root.
     #
     # From Gloas an "execution_payload" step is a signed envelope in SSZ.
-    # ("execution_payload_with_columns", envelope, columns) adds its sampled sidecars in SSZ.
+    # ("execution_payload_with_columns", envelope, columns) adds the SSZ columns the node holds.
     # From Gloas a "payload_attestation_message" step is a vote of the payload committee in SSZ.
     # From Deneb a block may come as (block, blobs, proofs): the node holds those for it.
     # From Fulu a block may come as (block, columns): the node samples those SSZ columns for it.

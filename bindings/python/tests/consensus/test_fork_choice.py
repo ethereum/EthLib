@@ -600,7 +600,7 @@ def test_gloas_sampling_without_blobs() -> None:
     inputs: list[consensus.ForkChoiceStep] = [
         ("tick", as_int(steps, 0, "tick")),
         ("block", _read(_ENVELOPE, as_str(steps, 2, "block"))),
-        # An explicit empty list reports an unavailable source, with or without sampling.
+        # An explicit empty list reports an unavailable source, even for a bid without blobs.
         ("execution_payload_with_columns", envelope, []),
         ("execution_payload", envelope),
     ]
