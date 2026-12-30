@@ -7982,6 +7982,15 @@ It assumes held states before the next fork, honestly signed justified checkpoin
 It also assumes bounded store epochs, direct-safety parameters, and stake floors.
 It assumes a `2 * 10^17` Gwei checkpoint stake ceiling and 64-bit fits of the proposer score and of epochs.
 
+`Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` and `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (`Consensus/Proofs/ForkChoice/HonestFinalization.lean`) prove single-epoch vote alignment and two-epoch finalization before Gloas.
+Suppose every up-to-date honest head descends from an epoch-start block at its attestation deadline.
+Suppose also that block stays viable and heavier than opposing votes plus proposer boost through the epoch.
+Then every honest vote of that epoch shares one source and targets that checkpoint.
+No up-to-date honest store justifies a rival checkpoint in that epoch.
+Suppose this holds in two consecutive epochs and a chain from Altair includes two-thirds unslashed active honest quorums for both.
+Advancing past the second epoch then finalizes the first checkpoint.
+Both conclusions keep the same two alternatives as `honestHeadsCover_of_agreed_or_evidence`: an honest-store collision or `HistoricalDirectSafetyEvidence`.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.

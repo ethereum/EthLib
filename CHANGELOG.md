@@ -31,6 +31,12 @@ Not yet released.
   `HistoryStorage.Opening.before_transaction` (new, same file) gives the state before each indexed transaction, with the code and storage of the opening.
   `HistoryStorage.Opening.response_of_mem` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) is now public: it gives the word of an in-range query.
   `ChainRunTo.Admissible` (new, `Execution/Proofs/Blocks/Replay.lean`) says that each block of a list meets a condition on the chain that the blocks before it reach.
+- In Lean, before Gloas, two consecutive agreed epoch-start blocks with included honest quorums finalize the first checkpoint ([#7723](https://github.com/ethereum/EthLib/pull/7723)).
+  `Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` (new, `Consensus/Proofs/ForkChoice/HonestFinalization.lean`) fixes every honest vote of an agreed epoch to one source and target.
+  It also prevents any up-to-date honest store from justifying a rival checkpoint in that epoch.
+  `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (new, same file) combines two consecutive epochs with a chain from Altair that includes two-thirds unslashed active honest quorums.
+  Advancing past the second epoch then finalizes the first checkpoint.
+  Both theorems take the synchrony, promptness, anchor, stake-floor, and persistence premises of `honestHeadsCover_of_agreed_or_evidence`, with an honest-store collision or `HistoricalDirectSafetyEvidence` as alternatives.
 
 - In Lean, callers can prove that cached payload timeliness committee (PTC) duties for the Gloas fork epoch still hold against a head event in that epoch ([#7718](https://github.com/ethereum/EthLib/pull/7718)).
   The check compares the successful answer's root with the event's `next_epoch_dependent_root`.
