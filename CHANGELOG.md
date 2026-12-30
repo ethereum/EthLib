@@ -139,6 +139,15 @@ Not yet released.
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
 
+- In Lean, a successful libp2p QUIC TLS handshake gives both endpoints equal completion key schedules and authenticated peer IDs ([completion agreement](https://github.com/ethereum/EthLib/pull/7656)).
+  `completion_agree_of_start` is new in `Networking/Proofs/Quic/Tls/Completion.lean`.
+  It assumes fresh client and server starts, the server's six-message flight, and the client's acceptance of ServerHello.
+  It assumes the 64 KiB output-message bounds and both certificate-policy authentication results.
+  `serverFlight_accepted_of_start` derives the client's EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify accepts.
+  The client's Finished step remains a conditional premise because signing can fail.
+  The theorem proves both completions, equal `KeySchedule` values and both peer IDs.
+  It does not assume the four intermediate accepts, either completion, negotiated-record equality, transcript equality or key-schedule equality.
+
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
   It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
