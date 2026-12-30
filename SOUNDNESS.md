@@ -1540,14 +1540,15 @@ After a HelloRetryRequest neither side has negotiated yet, and no theorem covers
 Both theorems model each side reading the other's bytes unchanged; they say nothing about an active attacker.
 No theorem carries this agreement to the secrets of a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
 
-`Reachable.invariant` (`Networking/Proofs/Quic/Tls/Reachable.lean`) proves that every reachable handshake state stays in its role's phases, and that its phase fixes which saved fields are present.
+`Reachable.invariant` (`Networking/Proofs/Quic/Tls/Reachable.lean`) proves that every reachable handshake state stays in its role's phases.
+Its phase fixes whether the ClientHello, the negotiated parameters and the request are saved, and that no peer chain is saved before the peer's Certificate.
 It says nothing of their contents, such as whether the saved ClientHello is the one that was sent.
-`clientStep_phase_graph` and `serverStep_phase_graph` (same file) prove that each accepted step, from any state, takes an edge of the state machines of RFC 9846 Appendix A.
+`clientStep_phase_graph` and `serverStep_phase_graph` (same file) prove that each accepted step, from any state, follows a path of the state machines of RFC 9846 Appendix A, from one receive state to the next.
 The one exception is a complete dialer, which accepts a NewSessionTicket and changes nothing.
 The graphs are cut to the handshake that EthLib models.
 It has no PSK, resumption or 0-RTT, by EthLib's choice, and each side sends a certificate, as libp2p TLS requires.
 A step out of the wait for the peer's Finished reports a completion.
-A retry step needs no saved HelloRetryRequest, and a saved one stays saved, so a run takes at most one.
+A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved, so a run takes at most one.
 
 `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
 Besides the hypotheses of `handshake_agree_of_start`, which include the client accepting the ServerHello, it assumes that the server sends exactly those six messages, so no HelloRetryRequest.

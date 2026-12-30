@@ -11,7 +11,9 @@ Its phase fixes which saved handshake fields are present.
 
 Each accepted step follows the phase graph of RFC 9846 Appendix A, cut to EthLib's handshake.
 
-A saved HelloRetryRequest stays saved, so a run takes at most one, as RFC 9846 §4.2.4 requires.
+A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved.
+
+So a run takes at most one, as RFC 9846 §4.2.4 requires of the dialer.
 -/
 
 @[expose] public section
@@ -40,7 +42,7 @@ private theorem complete_eq {config : Config} {expected : Option ByteArray} {sta
   obtain ⟨_, _, _, _, _, _, rfl⟩ := done
   exact ⟨_, _, rfl⟩
 
-/-- A retry is taken once: it needs no earlier retry, and it saves the retry and a ClientHello. -/
+/-- A retry requires that none is saved, and it saves the retry and a ClientHello. -/
 private theorem clientRetry_effect {config : Config} {state : State} {hello : ClientHello}
     {server : ServerHello} {input : FlightMessage} {step : Step}
     (accepted : clientRetry config state hello server input = .ok step) :
@@ -496,9 +498,10 @@ private theorem serverStep_clientFinished {config : Config} {state : State}
   obtain ⟨_, rfl⟩ := appendReceived_eq appended
   obtain ⟨_, _, rfl⟩ := complete_eq done
   simp
+
 /-! ## Public state-machine theorems -/
 
-/-- Every reachable handshake state stays in its role's phases, which fix its saved fields. -/
+/-- Every reachable handshake state stays in its role's phases, which fix most saved fields. -/
 theorem Reachable.invariant {config : Config} {expected : Option ByteArray} {state : State}
     -- The state is reached from a start by accepted steps.
     (reached : Reachable config expected state) :
@@ -572,7 +575,9 @@ theorem Reachable.invariant {config : Config} {expected : Option ByteArray} {sta
     · have e := serverStep_clientFinished p accepted
       grind
 
-/-- Every accepted dialer step takes an edge of the client graph of RFC 9846 Appendix A.1.
+/-- Every accepted dialer step follows a path of the client graph of RFC 9846 Appendix A.1.
+
+The path goes from one receive state to the next.
 
 The one exception is a complete dialer, which accepts a ticket and changes nothing.
 
@@ -581,7 +586,7 @@ theorem clientStep_phase_graph {config : Config} {expected : ByteArray} {state :
     {input : FlightMessage} {step : Step}
     -- The dialer accepts the input with the result `step`.
     (accepted : clientStep config expected state input = .ok step) :
-    -- The step takes an edge of the dialer's phase graph,
+    -- The step moves along the dialer's phase graph,
     ((state.phase = .serverHello ∧
         (step.state.phase = .serverHello ∨ step.state.phase = .encryptedExtensions)) ∨
       (state.phase = .encryptedExtensions ∧ step.state.phase = .certificateRequest) ∨
@@ -614,14 +619,16 @@ theorem clientStep_phase_graph {config : Config} {expected : ByteArray} {state :
   · have e := clientStep_of_complete p accepted
     grind
 
-/-- Every accepted listener step takes an edge of the server graph of RFC 9846 Appendix A.2.
+/-- Every accepted listener step follows a path of the server graph of RFC 9846 Appendix A.2.
+
+The path goes from one receive state to the next.
 
 This holds for every state, reachable or not; a complete listener accepts no input. -/
 theorem serverStep_phase_graph {config : Config} {state : State} {input : FlightMessage}
     {step : Step}
     -- The listener accepts the input with the result `step`.
     (accepted : serverStep config state input = .ok step) :
-    -- The step takes an edge of the listener's phase graph,
+    -- The step moves along the listener's phase graph,
     ((state.phase = .clientHello ∧
         (step.state.phase = .clientHello ∨ step.state.phase = .clientCertificate)) ∨
       (state.phase = .clientCertificate ∧ step.state.phase = .clientCertificateVerify) ∨
