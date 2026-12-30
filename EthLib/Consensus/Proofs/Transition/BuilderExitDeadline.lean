@@ -1012,11 +1012,6 @@ end
 section
 variable {p : Preset} {f : Fork} {c : Config} {K : SignatureChecks} {s t : BeaconState p f}
   {g : .glamsterdam ≤ f} {i : BuilderIndex}
-private theorem builderBalance_of_getBuilder {b : Builder} (e : getBuilder s g i = .ok b) :
-    builderBalance s g i = b.balance.toNat := by
-  unfold builderBalance
-  rw [getBuilder_eq_ok_iff.mp e]
-
 /-- A builder that may withdraw makes no bid with a value. -/
 private theorem withdrawableBuilder_bid_owes_nothing (two : 2 ≤ p.SLOTS_PER_EPOCH.toNat) {m :
     SignedExecutionPayloadBid p f}
@@ -1462,7 +1457,7 @@ public theorem Run.exitedBuilder_paid_of_fullParents {preset : Preset} {config :
     {i : BuilderIndex} {b : Builder} (found : getBuilder x.state gloas i = .ok b)
     -- It has reached its withdrawable epoch and holds a positive balance.
     (exited : b.withdrawableEpoch ≤ getCurrentEpoch x.state) (stake : 0 < b.balance)
-    -- Partial withdrawals and the reserved last place leave `places` places, 7 on mainnet.
+    -- Partial withdrawals and the reserved last place leave `places` places, at most 7 on mainnet.
     {places : ℕ} (room : places + preset.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat + 1 ≤
       preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
     -- One sweep of builders visits at least `places` builders.

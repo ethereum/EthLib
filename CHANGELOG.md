@@ -12,17 +12,20 @@ Not yet released.
 - In Lean on the PQ branch, prove a block debits all the stake of an exited builder once enough blocks build on full parents, from Gloas through PQ ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
   `Run.exitedBuilder_paid_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderExitDeadline.lean`) covers any run from genesis that starts at Gloas or later.
   The preset needs a positive payment quorum and at least two slots per epoch, and both registries must fit in `2 ^ 40`.
-  Partial withdrawals must leave `places` places in a payload, and one sweep must visit at least `places` builders: 7 on mainnet, 1 on minimal.
-  The count of full-parent blocks times `places` must exceed the final builder count, the queued builder withdrawals at the start, the `2 * SLOTS_PER_EPOCH` window of pending payments and the count of bids with a value.
+  Partial withdrawals must leave `places` places in a payload, and one sweep must visit at least `places` builders.
+  So `places` is at most 7 on mainnet (16 − 8 − 1) and 1 on minimal (4 − 2 − 1), from `MAX_WITHDRAWALS_PER_PAYLOAD` and `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` in the presets.
+  The count of full-parent blocks times `places` must exceed the sum of the final builder count, the queued builder withdrawals at the start, the `2 * SLOTS_PER_EPOCH` window of pending payments and the count of bids with a value.
+  On minimal, blocks on full parents whose bid has no value must then outnumber those with a value by the rest of that sum.
   The withdrawals that the next payload must carry then pay that balance to the builder's address, or settle its queued payments.
   Its address gets at least its starting balance, less its debt at the start when the run starts at PQ or later.
   `Run.valuedBidCount` and `Step.hasValuedBid` (new, `Consensus/Proofs/Transition/WithdrawalRun.lean`) count the blocks whose bid has a value.
   `BuilderPaymentWeight`, `BuilderPaymentWeight.debt` and `builderPaymentAccount` (new, `Consensus/Proofs/Transition/BuilderDebtGrowth.lean`) weigh the open payments of the builders under any weight.
-  `builderPaymentAccount_debt`, `builderPaymentAccount_advanceSlot_le` and `builderPaymentAccount_add_paid_processBlock_le` (new, same file) bound it across a slot and a block, and the debt theorems of that file now follow from them.
+  `builderPaymentAccount_debt`, `builderPaymentAccount_advanceSlot_le` and `builderPaymentAccount_add_paid_processBlock_le` (new, same file) bound it across a slot and a block, and the block debt theorems of that file now follow from the block bound.
   `getExpectedWithdrawals_parts` (changed, `Consensus/Proofs/Transition/WithdrawalAmounts.lean`) also gives the count of builders that the sweep of builders visits.
   `paidUnder`, `paidUnder_eq_owedBy`, `BuilderDebtSettled.alias`, `getBuilderWithdrawals_loop_paid` and `getBuilderBalanceAfterWithdrawals_ok` (`Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) become public; the loop theorem also gives the number of withdrawals.
   `getPendingPartialWithdrawals_ne_builder` and `getValidatorsSweepWithdrawals_ne_builder` (new, same file) show that those parts never name a builder.
   `settlesAtPq_spec` (`Consensus/Proofs/Transition/PaymentFactsPq.lean`) becomes public.
+  `builderBalance_of_getBuilder` (new, `Consensus/Proofs/Transition/BuilderDebt.lean`) reads the balance of a registered builder, and replaces a private copy in `BuilderStakePq.lean`.
 
 - In Lean on the PQ branch, prove a mainnet node replays a valid chain at Electra or Fulu to a head ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
   `getForkchoiceStore_replays_chain_mainnet` (new, `Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) starts from `getForkchoiceStore` and `onTick` at Electra or Fulu.

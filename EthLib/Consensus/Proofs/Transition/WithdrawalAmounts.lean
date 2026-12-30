@@ -916,7 +916,7 @@ theorem getExpectedWithdrawals_parts
       expected.withdrawals = builders ++ partials ++ buildersSweep ++ sweep ∧
       -- The count of queued builder withdrawals read is the count of the first part.
       expected.processedBuilderWithdrawalsCount.toNat = count1 ∧
-      -- The count of builders that the sweep of builders visits is the count of the third part.
+      -- The count of builders that the sweep visits is the count that the third call reads.
       expected.processedBuildersSweepCount.toNat = count3 ∧
       -- From Gloas, the queued builder withdrawals come first.
       (∀ gloas : .glamsterdam ≤ fork, getBuilderWithdrawals state gloas

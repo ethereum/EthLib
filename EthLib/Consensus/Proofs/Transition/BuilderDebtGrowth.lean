@@ -917,7 +917,7 @@ private theorem AccountFacts.of_fresh (positive : preset.PaymentQuorumPositive)
     rw [empty]
     exact ⟨rfl, rfl⟩
 
-/-- From Gloas, with a fresh parent payment, the account of a builder is its debt plus reserve. -/
+/-- From Gloas, with a fresh parent payment, the debt weight gives the debt plus reserve. -/
 theorem builderPaymentAccount_debt (positive : preset.PaymentQuorumPositive)
     (fresh : ParentPaymentFresh state gloas) (index : BuilderIndex) :
     builderPaymentAccount state gloas (.debt index) =
