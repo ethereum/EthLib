@@ -2,6 +2,7 @@
 module
 
 public import EthLib.Consensus.Proofs.BeaconApi.OnBlockMainnet
+public import EthLib.Cryptography.Hash.Collision
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
 
 /-!
@@ -15,160 +16,6 @@ At the end the store holds every block, the final state, its justified state, an
 -/
 
 namespace EthLib.Consensus
-
-section TargetRuns
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Cryptography Cryptography.Bls
-  Cryptography.Xmss
-
-variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset}
-
-/-- The second state follows the first and keeps its committees and its signing context. -/
-private structure Kept (first second : BeaconState preset fork) : Prop where
-  run : RunKept first second
-  signing : SigningContextKept first second
-
-private theorem Kept.refl (state : BeaconState preset fork) : Kept state state :=
-    -- Premises for the internal replay step.
-  ⟨RunKept.refl _, SigningContextKept.refl _⟩
-
-private theorem Kept.trans {a b c : BeaconState preset fork} (one : Kept a b) (two : Kept b c) :
-    -- Postcondition of the internal replay step.
-    Kept a c := ⟨one.run.trans two.run, one.signing.trans two.signing⟩
-
-private theorem kept_processSlots {state after : BeaconState preset fork} {slot : Slot}
-    (ok : processSlots config checks state slot = .ok after) : Kept state after :=
-  ⟨runKept_processSlots ok, signingContextKept_processSlots ok⟩
-
-/-- Slots run from a slot on follow the slots that led there. -/
-private theorem lookahead_split {base first second : BeaconState preset fork} {low high : Slot}
-    (le : low ≤ high) (one : lookaheadState config checks base low = .ok first)
-    (two : lookaheadState config checks base high = .ok second) : Kept first second := by
-  rcases lookaheadState_eq_ok_iff.mp one with ⟨below, ran⟩ | ⟨-, rfl⟩
-  · rcases lookaheadState_eq_ok_iff.mp two with ⟨-, all⟩ | ⟨back, -⟩
-    · by_cases same : low = high
-      · subst same
-        rw [ran, Except.ok.injEq] at all
-        exact all ▸ Kept.refl _
-      · obtain ⟨mid, midOk, rest⟩ := processSlots_split below (UInt64.lt_of_le_of_ne le same) all
-        rw [ran, Except.ok.injEq] at midOk
-        exact midOk ▸ kept_processSlots rest
-    · exact absurd below (UInt64.not_lt.mpr (UInt64.le_trans le back))
-  · rcases lookaheadState_eq_ok_iff.mp two with ⟨-, all⟩ | ⟨-, rfl⟩
-    · exact kept_processSlots all
-    · exact Kept.refl _
-
-/-- The state of the target of an honest vote runs on to the state that the voter reads. -/
-private theorem target_runs_to_duty {store : Store preset}
-    -- Premises for the internal replay step.
-    (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
-    -- Premise `anchorSlot`.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    {root : Root} {target : Checkpoint} {start slot : Slot}
-    {base targetState headState state : BeaconState preset fork}
-    -- Premise `walk`.
-    (walk : store.getCheckpointBlock fork root target.epoch = .ok target.root)
-    -- Premise `startOk`.
-    (startOk : computeStartSlotAtEpoch preset target.epoch = .ok start) (le : start ≤ slot)
-    -- Premise `baseFound`.
-    (baseFound : store.blockStates[target.root]? = some ⟨fork, base⟩)
-    -- Premise `headFound`.
-    (headFound : store.blockStates[root]? = some ⟨fork, headState⟩)
-    -- Premise `atTarget`.
-    (atTarget : lookaheadState config checks base start = .ok targetState)
-    -- Premise `atDuty`.
-    (atDuty : lookaheadState config checks headState slot = .ok state) :
-    -- Postcondition of the internal replay step.
-    Kept targetState state := by
-  obtain ⟨block, found⟩ := reached.reachable.known_of_blockState headFound
-  by_cases early : block.slot < start
-  · -- The head block is before the epoch, so it is the target block.
-    have same : target.root = root := by
-      simp only [Store.getCheckpointBlock, bind_ok_iff, mapError_ok_iff, pure, Except.pure,
-        Except.ok.injEq] at walk
-      obtain ⟨start', startOk', reach, reachOk, rooted⟩ := walk
-      rw [startOk, Except.ok.injEq] at startOk'
-      subst startOk'
-      rw [Store.getAncestor_of_le found (UInt64.le_of_lt early), Except.ok.injEq] at reachOk
-      rw [← rooted, ← reachOk]
-    rw [same, headFound] at baseFound
-    simp only [Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and] at baseFound
-    subst baseFound
-    exact lookahead_split le atTarget atDuty
-  · obtain ⟨boundary, boundaryOk, run⟩ := reached.relation_of_checkpointPrefix Kept
-      Kept.refl (fun one two => one.trans two)
-      (fun ok => ⟨runKept_stateTransition ok, signingContextKept_stateTransition ok⟩)
-      (fun slots bound ok => ⟨runKept_of_processSlots_of_stateTransition slots bound ok,
-        relation_of_processSlots_of_stateTransition SigningContextKept
-          (fun one two => one.trans two)
-          (fun ok => signingContextKept_processSlots ok)
-          (fun ok => signingContextKept_processBlock ok) slots bound ok⟩)
-      anchorSlot walk found startOk (UInt64.not_lt.mp early) baseFound headFound
-    rw [atTarget, Except.ok.injEq] at boundaryOk
-    subst boundaryOk
-    refine run.trans ?_
-    rcases lookaheadState_eq_ok_iff.mp atDuty with ⟨-, ran⟩ | ⟨-, rfl⟩
-    · exact kept_processSlots ran
-    · exact Kept.refl _
-
-/-- The block root that the state of a vote records is the ancestor of the head at that slot. -/
-private theorem walk_of_read
-    -- Premises for the internal replay step.
-    (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
-    -- Premise `anchorSlot`.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Premise `nonzero`.
-    (nonzero : ∀ (root : Root) (block : ForkedBeaconBlock preset),
-      store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
-    -- Premise `tied`.
-    (tied : ∃ bodyRoot, SszType.hashTreeRoot anchorBlock.body = .ok bodyRoot ∧
-      anchorState.latestBlockHeader =
-        { slot := anchorBlock.slot, proposerIndex := anchorBlock.proposerIndex,
-          parentRoot := anchorBlock.parentRoot, stateRoot := Vector.replicate 32 0, bodyRoot })
-    {root readRoot : Root} {state advanced : BeaconState preset fork} {slot query : Slot}
-    -- Premise `stored`.
-    (stored : store.blockStates[root]? = some ⟨fork, state⟩)
-    -- Premise `computed`.
-    (computed : lookaheadState config checks state slot = .ok advanced)
-    -- Premise `read`.
-    (read : getBlockRootAtSlot advanced query = .ok readRoot)
-    -- Premise `later`.
-    (later : anchorState.slot ≤ query) :
-    -- Postcondition of the internal replay step.
-    (·.root) <$> store.getAncestor fork ⟨root, .pending⟩ query = .ok readRoot := by
-  have reachable := reached.reachable
-  obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
-  obtain ⟨block, rfl⟩ := reachable.block_of_fork found
-  by_cases same : block = anchorBlock
-  swap
-  · exact reachable.lookahead_history_ancestor_of_ne_anchor anchorSlot nonzero stored
-      (fun other otherFound => by
-        rw [found] at otherFound
-        simp only [Option.some.injEq, Forked.mk.injEq, heq_eq_eq, true_and] at otherFound
-        exact otherFound ▸ same) computed read later .pending
-  obtain ⟨post, postOk, anchored, -⟩ := reachable.blockStatesFromParents found
-  simp only [stored, Option.some.injEq, ForkedBeaconState.mk.injEq, heq_eq_eq, true_and]
-    at postOk
-  subst post
-  obtain rfl := anchored same
-  subst same
-  rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, slotsOk⟩ | ⟨-, rfl⟩
-  · obtain ⟨bodyRoot, bodyOk, header⟩ := tied
-    have eq := getBlockRootAtSlot_processSlots_header (reachable.blockState_root found stored)
-      (nonzero _ _ found) slotsOk read later
-    have filled := processSlots_latestBlockHeader_of_zero (by rw [header])
-      (reachable.blockState_root found stored) (nonzero _ _ found) slotsOk
-    have blockHash := (BeaconBlock.hashTreeRoot_header bodyOk).trans (reachable.root found)
-    rw [filled, header] at eq
-    simp only [ForkedBeaconBlock.stateRoot_mk] at eq
-    rw [blockHash, Except.ok.injEq] at eq
-    rw [Store.getAncestor_of_le found (UInt64.le_trans anchorSlot later)]
-    simp only [Functor.map, Except.map, eq]
-  · exact reachable.blockState_history_ancestor anchorSlot nonzero stored read later .pending
-
-end TargetRuns
 
 section
 
@@ -342,7 +189,7 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
     · obtain ⟨s, ok⟩ := advance base start baseFound lt startNow
       exact ⟨s, lookaheadState_eq_ok_iff.mpr (.inl ⟨lt, ok⟩)⟩
     · exact ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp lt, rfl⟩)⟩
-  have kept := target_runs_to_duty reached anchorSlot walk startOk startBlock baseFound parentHeld
+  have kept := reached.runKept_target_to_duty anchorSlot walk startOk startBlock baseFound parentHeld
     targetOk (lookaheadState_eq_ok_iff.mpr (.inl ⟨parentLt, slots⟩))
   have low : attestation.data.target.epoch.toNat ≤ (getCurrentEpoch targetState).toNat := by
     have startLe' : start ≤ targetState.slot := by
@@ -362,11 +209,11 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
     · rw [eq]
       omega
   have targetLe : (getCurrentEpoch targetState).toNat ≤ (getCurrentEpoch slotted).toNat :=
-    UInt64.le_iff_toNat_le.mp kept.run.later
+    UInt64.le_iff_toNat_le.mp kept.1.later
   obtain ⟨targetPassed, targetIndexed, targetIndexedOk, targetValid⟩ :=
     RunKept.attestationChecks electra beforePq (common := targetState) (one := mid)
-      (other := targetState) (attestation := attestation) (kept.run.trans run) (RunKept.refl _)
-      (kept.signing.trans context) (SigningContextKept.refl _)
+      (other := targetState) (attestation := attestation) (kept.1.trans run) (RunKept.refl _)
+      (kept.2.trans context) (SigningContextKept.refl _)
       (by rw [← slotEpoch]; omega)
       (UInt64.le_trans (UInt64.le_iff_toNat_le.mpr (by rw [← slotEpoch]; exact low))
         (getCurrentEpoch_le_activityFixedEpoch targetState))
@@ -1009,17 +856,6 @@ private theorem Inv.unknown (inv : Inv anchorState anchorBlock current J before 
     obtain ⟨root, hashed, other⟩ := setup.hashed value member
     exact absurd (Except.ok.inj (hashed.symm.trans (inv.reached.reachable.root found))) other
 
-omit [DecidablePred (· ∈ J)] in
-/-- Every held state keeps the invariant of the state transition. -/
-private theorem held_invariant (inv : Inv anchorState anchorBlock current J before state store)
-    -- Premises for the internal replay step.
-    (sound : Invariant anchorState) {root : Root} {base : BeaconState Preset.mainnet fork}
-    (held : store.blockStates[root]? = some ⟨fork, base⟩) : Invariant base :=
-  inv.reached.reachable.blockState_induction inv.reached.blockStatesFromParents
-    (fun _ state => Invariant state) (fun _ _ => sound)
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ transitioned prior =>
-      (stateTransition_invariant prior transitioned).1) held
-
 /-- The chain of the last block goes through the finalized checkpoint, which is not after it. -/
 private theorem Inv.final (inv : Inv anchorState anchorBlock current J before state store)
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
@@ -1057,13 +893,13 @@ private theorem Inv.final (inv : Inv anchorState anchorBlock current J before st
       ⟨root, base, pulled, held, run, same⟩
     · rw [same] at later
       exact absurd later (UInt64.lt_irrefl _)
-    · have good := held_invariant inv sound held
+    · have good := (reachable.ordered sound).2 held
       refine ⟨root, base, held, ?_, ((reachable.getCheckpointBlock_of_blockState sound anchorLe
         (by decide) (by decide) held (.inl (by simp [same])) later).resolve_right notZero).1⟩
       rw [same]
       exact UInt64.le_trans good.ordered.1 (UInt64.le_trans good.ordered.2
         (UInt64.le_trans good.settled (getPreviousEpoch_le base)))
-    · have good := held_invariant inv sound held
+    · have good := (reachable.ordered sound).2 held
       refine ⟨root, base, held, ?_, ((reachable.getCheckpointBlock_of_blockState sound anchorLe
         (by decide) (by decide) held (.inr ⟨pulled, run, by simp [same]⟩) later).resolve_right
           notZero).1⟩
@@ -1226,38 +1062,6 @@ variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork} {blocks :
   [DecidablePred (· ∈ J)] {startEpoch count : Nat} {state : BeaconState Preset.mainnet fork}
   {store : Store Preset.mainnet}
 
-/-- The checkpoint read of a block goes through each ancestor that is not before the epoch. -/
-private theorem read_at_ancestor {preset : Preset} {store : Store preset}
-    {tip root checkpoint : Root}
-    -- Premises for the internal replay step.
-    {block : ForkedBeaconBlock preset} {epoch : Epoch} {boundary : Slot}
-    -- Premise `known`.
-    (known : store.blocks[root]? = some block)
-    -- Premise `descends`.
-    (descends : store.isAncestor fork ⟨tip, .pending⟩ ⟨root, .pending⟩ = .ok true)
-    -- Premise `boundaryOk`.
-    (boundaryOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
-    -- Premise `earlier`.
-    (earlier : boundary ≤ block.slot)
-    -- Premise `read`.
-    (read : store.getCheckpointBlock fork tip epoch = .ok checkpoint) :
-    -- Postcondition of the internal replay step.
-    store.getCheckpointBlock fork root epoch = .ok checkpoint := by
-  obtain ⟨reached, walk, rooted⟩ := Store.getAncestor_of_isAncestor known descends
-  have through := Store.getAncestor_trans earlier walk
-  have rootWalk := Store.getAncestor_root (fork := fork) (store := store) ⟨tip, .pending⟩ .pending
-    boundary
-  have reachedWalk := Store.getAncestor_root (fork := fork) (store := store) reached .pending
-    boundary
-  rw [rooted] at reachedWalk
-  simp only [Store.getCheckpointBlock, boundaryOk, Except.mapError, bind, Except.bind] at read ⊢
-  change ((fun x => x.root) <$> store.getAncestor fork ⟨tip, .pending⟩ boundary) =
-    .ok checkpoint at read
-  change ((fun x => x.root) <$> store.getAncestor fork ⟨root, .pending⟩ boundary) =
-    .ok checkpoint
-  rw [← reachedWalk, ← through]
-  exact read
-
 /-- One block of the chain and the votes that it carries keep the invariant. -/
 private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry fork)}
     -- Premises for the internal replay step.
@@ -1384,8 +1188,8 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
         (Nat.succ_le_of_lt lt)
       rw [Nat.succ_mul] at spread
       exact UInt64.le_iff_toNat_le.mpr (by rw [startNat]; omega)
-    have walkRoot := walk_of_read inv.reached anchorLe (inv.nonzero setup split) setup.tied
-      parentHeld (lookaheadState_eq_ok_iff.mpr
+    have walkRoot := inv.reached.getAncestor_of_lookahead_blockRoot anchorLe
+      (inv.nonzero setup split) setup.tied parentHeld (lookaheadState_eq_ok_iff.mpr
         (.inl ⟨(processSlots_slot run.advancedOk).1, run.advancedOk⟩)) startRead anchorStart
     have walk : store.getCheckpointBlock fork entry.2.message.parentRoot
         attestation.data.target.epoch = .ok attestation.data.target.root := by
@@ -1399,7 +1203,7 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
       · rw [same]
         obtain ⟨_, -, -, self⟩ := Store.getCheckpointBlock_self (by decide) walk
         exact self
-      · refine read_at_ancestor seenFound ?_ startOk
+      · refine Store.getCheckpointBlock_of_descendant seenFound ?_ startOk
           (computeStartSlotAtEpoch_le_of_epoch_le startOk (UInt64.le_iff_toNat_le.mp epochLe)) walk
         rw [onTip]
         exact (above _ _ seenFound).2
@@ -1715,17 +1519,6 @@ end Lists
 
 section Main
 
-/-- The slot of the state after a block is the slot of the block, after that of the state. -/
-private theorem slot_after {preset : Preset} {fork : Fork} {config : Config}
-    {engine : ExecutionEngine preset fork} {state next : BeaconState preset fork}
-    {signed : SignedBeaconBlock preset fork}
-    (accepted : stateTransition config .bls engine state signed true = .ok next) :
-    next.slot = signed.message.slot ∧ state.slot < next.slot := by
-  obtain ⟨run, rfl⟩ := stateTransition_steps accepted
-  have same : run.result.slot = signed.message.slot :=
-    (frame_processBlock run.block.processedOk).slot.trans run.advanced_slot
-  exact ⟨same, same ▸ (processSlots_slot run.advancedOk).1⟩
-
 /-- A total above one and a half increments is the stake of the active validators. -/
 private theorem active_of_total {preset : Preset} {fork : Fork} {state : BeaconState preset fork}
     {total : Gwei} (read : getTotalActiveBalance state = .ok total)
@@ -1742,10 +1535,62 @@ variable {fork : Fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
   {sources : Nat → BlockSources Preset.mainnet fork}
   {block : Nat → SignedBeaconBlock Preset.mainnet fork} {roots : Nat → Root}
 
+open Classical in
+/-- The first two different blocks of the list with one root, if any. -/
+public noncomputable def findBlockRootCollision {preset : Preset} {fork : Fork} :
+    List (BeaconBlock preset fork) → Option (BeaconBlock preset fork × BeaconBlock preset fork)
+  | [] => none
+  | first :: rest =>
+    match rest.find? fun other =>
+        other ≠ first ∧ SszType.hashTreeRoot other = SszType.hashTreeRoot first with
+    | some other => some (first, other)
+    | none => findBlockRootCollision rest
+
+/-- Every pair that the search returns is a collision. -/
+public theorem findBlockRootCollision_valid {preset : Preset} {fork : Fork} :
+    ∀ {blocks : List (BeaconBlock preset fork)} {pair}, findBlockRootCollision blocks = some pair →
+      Cryptography.Hash.IsCollision (fun block : BeaconBlock preset fork =>
+        SszType.hashTreeRoot block) pair
+  | [], _, found => by cases found
+  | first :: rest, pair, found => by
+    unfold findBlockRootCollision at found
+    split at found
+    · rename_i other otherFound
+      cases found
+      have other := List.find?_some otherFound
+      simp only [ne_eq, decide_eq_true_eq] at other
+      exact ⟨fun same => other.1 same.symm, other.2.symm⟩
+    · exact findBlockRootCollision_valid found
+
+/-- When the search finds nothing, two blocks of the list with one root are the same block. -/
+private theorem eq_of_findBlockRootCollision_none {preset : Preset} {fork : Fork} :
+    ∀ {blocks : List (BeaconBlock preset fork)}, findBlockRootCollision blocks = none →
+      ∀ low ∈ blocks, ∀ high ∈ blocks,
+        SszType.hashTreeRoot low = SszType.hashTreeRoot high → low = high
+  | [], _, _, member, _, _, _ => by cases member
+  | first :: rest, empty, low, lowIn, high, highIn, same => by
+    unfold findBlockRootCollision at empty
+    split at empty
+    · cases empty
+    · rename_i missing
+      -- A block of the rest with the root of the first block is the first block.
+      have back : ∀ other ∈ rest,
+          SszType.hashTreeRoot other = SszType.hashTreeRoot first → other = first := by
+        intro other member root
+        have := List.find?_eq_none.mp missing other member
+        simp only [ne_eq, decide_eq_true_eq, not_and] at this
+        exact Classical.byContradiction fun differs => this differs root
+      rcases List.mem_cons.mp lowIn with rfl | lowRest <;>
+        rcases List.mem_cons.mp highIn with rfl | highRest
+      · rfl
+      · exact (back high highRest same.symm).symm
+      · exact back low lowRest same
+      · exact eq_of_findBlockRootCollision_none empty low lowRest high highRest same
+
 /-- On mainnet before Gloas, a node replays a valid chain block by block and ends with a head. -/
 public theorem replayChain_mainnet
     -- The fork is Electra or Fulu.
-    (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam) (consensus : fork.consensus = fork)
+    (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
     -- The node builds its store from the anchor and sets its clock to the present.
     (made : getForkchoiceStore Config.mainnet (states 0) anchorBlock = .ok fresh)
     {time : UInt64}
@@ -1781,9 +1626,6 @@ public theorem replayChain_mainnet
     -- The present is in the fork, within 6500 epochs, and its shuffling is not before the anchor.
     (atFork : Config.mainnet.consensusForkAtEpoch
       (computeEpochAtSlot Preset.mainnet current) = fork)
-    -- The current slot is before the next scheduled consensus fork.
-    (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
-      current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
     -- The current epoch is at most 6500 epochs after `startEpoch`.
     (within : current.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
     {dependent : Slot}
@@ -1803,8 +1645,8 @@ public theorem replayChain_mainnet
     (anchorRoot : SszType.hashTreeRoot anchorBlock = .ok (roots 0))
     -- Each block in the chain hashes to its corresponding root.
     (hashed : ∀ i < n, SszType.hashTreeRoot (block i).message = .ok (roots (i + 1)))
-    -- All roots are distinct and none equals the anchor parent root.
-    (apart : ∀ i ≤ n, roots i ≠ anchorBlock.parentRoot ∧ ∀ j < i, roots j ≠ roots i)
+    -- No root of the chain is the parent root of the anchor block (an assumption).
+    (parentApart : ∀ i ≤ n, roots i ≠ anchorBlock.parentRoot)
     -- The state root that the anchor block carries is not zero.
     (anchorNonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
     -- From each state of the chain the empty slots up to the present can be processed.
@@ -1832,7 +1674,7 @@ public theorem replayChain_mainnet
         ∃ j ≤ i, vote.2.beaconBlockRoot = roots j ∧ (states j).slot ≤ vote.2.slot ∧
           (roots j = vote.2.target.root ∨ vote.2.target.epoch ≤ getCurrentEpoch (states j))) :
     -- The handler accepts every block in turn; a vote inside a block that it refuses is skipped.
-    ∃ stores : Nat → Store Preset.mainnet, stores 0 = store ∧
+    (∃ stores : Nat → Store Preset.mainnet, stores 0 = store ∧
       (∀ i < n, ∃ added,
         (stores i).onBlock Config.mainnet .bls (sources i) (block i) = .ok added ∧
         stores (i + 1) = (block i).message.body.attestations.data.toList.foldl
@@ -1844,7 +1686,48 @@ public theorem replayChain_mainnet
       -- It holds the state of its justified checkpoint, and it has a head.
       (∃ justified, (stores n).checkpointState (stores n).justifiedCheckpoint =
         .ok ⟨fork, justified⟩) ∧
-      ∃ head, (stores n).getHead Config.mainnet fork = .ok head := by
+      ∃ head, (stores n).getHead Config.mainnet fork = .ok head) ∨
+    -- Or a search names two different blocks of the chain with one root.
+    ∃ pair, findBlockRootCollision (anchorBlock :: (List.range n).map fun i => (block i).message) =
+      some pair ∧ Cryptography.Hash.IsCollision (fun block : BeaconBlock Preset.mainnet fork =>
+        SszType.hashTreeRoot block) pair := by
+  have consensus : fork.consensus = fork := atFork ▸ Config.consensusForkAtEpoch_consensus _
+  have early := Config.lt_nextConsensusFork_of_consensusForkAtEpoch (by decide) atFork
+  cases search : findBlockRootCollision
+      (anchorBlock :: (List.range n).map fun i => (block i).message) with
+  | some pair => exact .inr ⟨pair, rfl, findBlockRootCollision_valid search⟩
+  | none =>
+  refine .inl ?_
+  -- The slots of the states of the chain increase.
+  have grows : ∀ i ≤ n, ∀ j < i, (states j).slot < (states i).slot := by
+    intro i
+    induction i with
+    | zero => exact fun _ j lt => absurd lt (by omega)
+    | succ i ih =>
+      intro le j lt
+      have step := (stateTransition_slot (valid i le)).2 ▸ (stateTransition_slot (valid i le)).1
+      rcases Nat.lt_succ_iff_lt_or_eq.mp lt with less | rfl
+      · exact UInt64.lt_trans (ih (by omega) j less) step
+      · exact step
+  -- Each root of the chain is the root of a block of the list, at the slot of its state.
+  have listed : ∀ k ≤ n, ∃ value ∈ anchorBlock :: (List.range n).map fun i => (block i).message,
+      SszType.hashTreeRoot value = .ok (roots k) ∧ value.slot = (states k).slot := by
+    intro k le
+    rcases k with _ | k
+    · exact ⟨anchorBlock, List.mem_cons_self, anchorRoot, anchorSlot⟩
+    · exact ⟨(block k).message, List.mem_cons_of_mem _
+        (List.mem_map.mpr ⟨k, List.mem_range.mpr (by omega), rfl⟩), hashed k (by omega),
+        (stateTransition_slot (valid k (by omega))).2.symm⟩
+  -- Without a collision, blocks at different slots have different roots.
+  have apart : ∀ i ≤ n, roots i ≠ anchorBlock.parentRoot ∧ ∀ j < i, roots j ≠ roots i := by
+    refine fun i le => ⟨parentApart i le, fun j lt same => ?_⟩
+    obtain ⟨high, highIn, highHash, highSlot⟩ := listed i le
+    obtain ⟨low, lowIn, lowHash, lowSlot⟩ := listed j (by omega)
+    have eq := eq_of_findBlockRootCollision_none search low lowIn high highIn
+      (by rw [lowHash, highHash, same])
+    have := grows i le j lt
+    rw [← highSlot, ← lowSlot, eq] at this
+    exact UInt64.lt_irrefl _ this
   have inTime := fun i (hi : i < n) => (each i hi).1
   have available := fun i (hi : i < n) => (each i hi).2.1
   have allowed := fun i (hi : i < n) => (each i hi).2.2.1
@@ -1935,7 +1818,7 @@ public theorem replayChain_mainnet
           rw [anchorSlot]
           exact near
         · obtain ⟨k, rfl⟩ : ∃ k, j = k + 1 := ⟨j - 1, by omega⟩
-          have slot := (slot_after (valid k (by omega))).1
+          have slot := (stateTransition_slot (valid k (by omega))).2
           refine ⟨(block k).message, List.mem_cons_of_mem _ ?_, hashed k (by omega),
             by rw [← slot]; exact slotLe, ?_⟩
           · rw [eq]
@@ -1958,16 +1841,6 @@ public theorem replayChain_mainnet
     cases Except.ok.inj ((hashed i lt).symm.trans rootOk)
     exact found
   -- The state after the last block is held at the root of the last block.
-  have grows : ∀ i ≤ n, ∀ j < i, (states j).slot < (states i).slot := by
-    intro i
-    induction i with
-    | zero => exact fun _ j lt => absurd lt (by omega)
-    | succ i ih =>
-      intro le j lt
-      have step := (slot_after (valid i le)).2
-      rcases Nat.lt_succ_iff_lt_or_eq.mp lt with less | rfl
-      · exact UInt64.lt_trans (ih (by omega) j less) step
-      · exact step
   have tipHeld : last.blockStates[roots n]? = some ⟨fork, states n⟩ := by
     obtain ⟨root, tipBlock, found, stored, above⟩ := inv.tip
     have slot := inv.reached.reachable.blockState_slot_eq anchorSlot found stored
@@ -1984,7 +1857,7 @@ public theorem replayChain_mainnet
       by_cases same : i + 1 = n
       · rw [same]
       · refine absurd (grows n (Nat.le_refl _) (i + 1) (by omega)) ?_
-        rw [slot, (slot_after (valid i lt)).1]
+        rw [slot, (stateTransition_slot (valid i lt)).2]
         exact UInt64.lt_irrefl _
   obtain ⟨justified, justifiedHeld⟩ := inv.justifiedHeld setup split
   have runsHeld : ∀ (root : Root) (base : BeaconState Preset.mainnet fork),

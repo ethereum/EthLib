@@ -412,6 +412,24 @@ end Steps
 
 section Public
 
+/-- A slot in the epochs of a fork is before the first slot of the next scheduled fork. -/
+theorem Config.lt_nextConsensusFork_of_consensusForkAtEpoch {preset : Preset} {config : Config}
+    {fork : Fork} {current : Slot}
+    -- An epoch has a slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The epoch of the slot is in the fork.
+    (atFork : config.consensusForkAtEpoch (computeEpochAtSlot preset current) = fork) :
+    -- The slot is before the first slot of each fork scheduled after it.
+    ∀ next ∈ config.nextConsensusFork fork,
+      current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+  rintro ⟨next, first⟩ scheduled
+  obtain ⟨later, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
+  refine Nat.lt_of_not_le fun reached => absurd later (Nat.not_lt_of_le ?_)
+  rw [← atFork]
+  refine Config.le_consensusForkAtEpoch starts (UInt64.le_iff_toNat_le.mpr ?_)
+  rw [computeEpochAtSlot, UInt64.toNat_div]
+  exact (Nat.le_div_iff_mul_le positive).mpr reached
+
 /-- A block that its proposer computes on the head passes the checks of its own store. -/
 theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     {preset : Preset} {fork : Fork} {config : Config} {store : Store preset}
@@ -639,16 +657,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
       show Config.mainnet.HEZE_FORK_EPOCH = FAR_FUTURE_EPOCH from rfl, below, ite_false]
     repeat' split
     all_goals decide
-  -- The current slot is before the next fork, which has not started at the current epoch.
-  have early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
-      current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat := by
-    rintro ⟨next, first⟩ scheduled
-    obtain ⟨later, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
-    refine Nat.lt_of_not_le fun reached => absurd later (Nat.not_lt_of_le ?_)
-    rw [← atFork]
-    refine Config.le_consensusForkAtEpoch starts (UInt64.le_iff_toNat_le.mpr ?_)
-    rw [computeEpochAtSlot, UInt64.toNat_div]
-    exact (Nat.le_div_iff_mul_le (by decide)).mpr reached
+  have early := Config.lt_nextConsensusFork_of_consensusForkAtEpoch (by decide) atFork
   have forward := reached.forwardReachable
   have reachable := reached.reachable
   have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide

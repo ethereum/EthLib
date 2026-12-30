@@ -119,7 +119,7 @@ private theorem lookahead_split {base first second : BeaconState preset fork} {l
     · exact Kept.refl _
 
 /-- The state of the target of an honest vote runs on to the state that the voter reads. -/
-private theorem target_runs_to_duty {store : Store preset}
+theorem Store.ForwardReachableWith.runKept_target_to_duty {store : Store preset}
     -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor block is not after the anchor state.
@@ -139,7 +139,8 @@ private theorem target_runs_to_duty {store : Store preset}
     -- Slots from `headState` to the duty slot give `state`.
     (atDuty : lookaheadState config checks headState slot = .ok state) :
     -- The duty state follows the target state and keeps its committees and signing context.
-    Kept targetState state := by
+    RunKept targetState state ∧ SigningContextKept targetState state := by
+  suffices kept : Kept targetState state from ⟨kept.run, kept.signing⟩
   obtain ⟨block, found⟩ := reached.reachable.known_of_blockState headFound
   by_cases early : block.slot < start
   · -- The head block is before the epoch, so it is the target block.
@@ -172,7 +173,7 @@ private theorem target_runs_to_duty {store : Store preset}
     · exact Kept.refl _
 
 /-- The block root that the state of a vote records is the ancestor of the head at that slot. -/
-private theorem walk_of_read
+theorem Store.ForwardReachableWith.getAncestor_of_lookahead_blockRoot
     -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor block is not after the anchor state.
@@ -475,7 +476,7 @@ theorem Store.ForwardReachableWith.vote_accepted_of_head
       reachable anchorSlot (.inl boundary)
       ⟨head, headBlock, headState, state, headOk, blockFound, headStateOk, stateOk, dataOk⟩
       fun _ _ stored advanced read later =>
-        walk_of_read reached anchorLe nonzero tied stored advanced read later
+        reached.getAncestor_of_lookahead_blockRoot anchorLe nonzero tied stored advanced read later
     obtain rfl : head = head' := Except.ok.inj (headOk.symm.trans headOk')
     exact walk
   -- The state of the target exists, and the state of the duty follows it.
@@ -483,7 +484,7 @@ theorem Store.ForwardReachableWith.vote_accepted_of_head
   obtain ⟨targetValue, rfl⟩ := reachable.block_of_fork targetKnown
   obtain ⟨base, baseFound, -, -⟩ := reachable.blockStatesFromParents targetKnown
   obtain ⟨targetState, targetOk⟩ := lookahead _ _ _ baseFound startLe
-  have kept := target_runs_to_duty reached anchorLe walk startOk startLe baseFound headFound
+  have kept := reached.runKept_target_to_duty anchorLe walk startOk startLe baseFound headFound
     targetOk stateOk
   have startEpochLe : (computeEpochAtSlot preset current).toNat ≤
       (getCurrentEpoch targetState).toNat := by
@@ -525,8 +526,8 @@ theorem Store.ForwardReachableWith.vote_accepted_of_head
     omega
   obtain ⟨targetPassed, targetIndexed, targetIndexedOk, targetValid⟩ :=
     RunKept.attestationChecks electra beforePq (common := targetState) (one := state)
-      (other := targetState) (attestation := attestation) kept.run (RunKept.refl _)
-      kept.signing (SigningContextKept.refl _) final fixed dutyRing targetRing
+      (other := targetState) (attestation := attestation) kept.1 (RunKept.refl _)
+      kept.2 (SigningContextKept.refl _) final fixed dutyRing targetRing
       (by rw [inSlot, epochNow]) passed ⟨indexed, indexedOk, validOk⟩
   -- The later store holds the same blocks and states, so it computes that target state.
   obtain ⟨-, -, blocksEq, statesEq⟩ := Store.onTick_frame ticked
