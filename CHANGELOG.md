@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender ([#7654](https://github.com/ethereum/EthLib/pull/7654)).
+  `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
+  The store clock must be at the slot of every vote, and the anchor block at the slot of the anchor state.
+  Positions that no sender holds keep their votes.
+  `Store.Reachable.onPayloadAttestationMessage_of_accept` (new, same file) is the step for one message.
+  `Store.validatePtcMessage_of_isValidSignatureAtSlot` (new, same file) shows that a signature verified by gossip passes the wire check when the clock is in the vote's slot.
+  With empty initial votes and a verified payload, `AcceptedPayloadVotes.Recorded.majorities` (new, same file) counts the positions that vote each value, separately for timeliness and data availability.
+  `AcceptedPayloadVotes.cons_iff` (new, same file) ties the batch to the gossip dispatcher, which passes its record of seen keys from one message to the next.
 - In Lean, two beacon nodes with the same dependent root return equal attester duty answers across forks ([#7651](https://github.com/ethereum/EthLib/pull/7651)).
   Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state hashes to zero.
   `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this from states just after a block, such as genesis, before the epoch that precedes the requested one.
@@ -54,12 +62,6 @@ Not yet released.
   If the child halts exceptionally and the caller started with an empty reservoir or zero spill, it also gives the exact meter on return.
   `callStepWithCharges_fst` (now public, `Execution/Proofs/Evm/Call/Charges.lean`) recovers the ordinary step from the step with charges.
   `StateGasMeter.chargeState_eq_ok_of_le` (new, `Execution/Proofs/Evm/Gas/StateGas.lean`) gives the meter after a state charge that both pools cover.
-
-- In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender.
-  `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
-  The store clock and the state of each named block must be at the voted slot.
-  Other positions keep their votes, and gossip ignores another vote by the same validator for that slot.
-  With empty initial votes and a verified payload, `AcceptedPayloadVotes.Recorded.majorities` (new, same file) counts positive positions separately for timeliness and data availability.
 
 - In Lean, two reachable stores with zero proposer boost choose the same Gloas head when both reads succeed ([#7642](https://github.com/ethereum/EthLib/pull/7642)).
   `Store.getHead_eq_of_shared_finalized_of_gloas` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that two successful reads give the same root and payload status.

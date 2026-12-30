@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 public import EthLib.Consensus.Proofs.Gossip.Message
+import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.PayloadVotes
 import EthLib.Consensus.Proofs.ForkChoice.StoreReads
 import EthLib.Consensus.Proofs.Gossip.Payload
@@ -13,7 +14,7 @@ import EthLib.Cryptography.Proofs.Bls.Security.PopRefinement
 
 A wire message sets both votes at every position of its validator in the named block's committee.
 
-The store clock and the state of that block must both be at the slot of the message.
+The store clock must be at the slot of the message, and the anchor block at the slot of its state.
 
 [EIP-7732, Fork-Choice changes][epbs] sets both thresholds at half the committee size.
 
@@ -31,8 +32,8 @@ variable {preset : Preset} {fork : Fork} {config : Config} {gloas : .glamsterdam
   {anchorBlock : BeaconBlock preset fork} {seen : Seen} {m : PayloadAttestationMessage}
   {time : UInt64}
 
-/-- The wire check uses the gossip signature as a one-key aggregate. -/
-private theorem validatePtcMessage_of_signature
+/-- A signature that gossip verifies passes the wire check as a one-key aggregate. -/
+theorem Store.validatePtcMessage_of_isValidSignatureAtSlot
     -- The validator of the message and the bound for the one signer.
     {validator : Validator} (bound : 0 < preset.PTC_SIZE.toNat)
     -- The voted state holds the key of the validator.
@@ -47,7 +48,7 @@ private theorem validatePtcMessage_of_signature
   unfold isValidSignatureAtSlot isValidSignatureAtEpoch at signed
   obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
   obtain ⟨root, rooted, verified⟩ := bind_ok_iff.mp signed
-  -- Both checks use the same signing root, even for a validator with several positions.
+  -- Gossip and the wire check sign the same root, even for a validator with several positions.
   have valid : isValidIndexedPayloadAttestation config .bls state
       { attestingIndices := ⟨#[m.validatorIndex], by simpa using Nat.succ_le_of_lt bound⟩
         data := m.data, signature := m.signature } = .ok true := by
@@ -66,18 +67,17 @@ private theorem validatePtcMessage_of_signature
     ite_false, valid, Except.mapError, pure, Except.pure]
   rfl
 
-/-- A vote that gossip accepts at the block state's slot writes both bits on the wire. -/
+/-- The wire handler takes a vote that gossip accepts in its slot and writes both bits. -/
 theorem Store.Reachable.onPayloadAttestationMessage_of_accept
     -- The store comes from the fork choice handlers.
     (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- Gossip accepts the message with BLS checks.
     (accepted : validatePayloadAttestationMessage config .bls seen store gloas m time =
       .ok .accept)
-    -- The receiver delivers the vote in its exact slot.
-    (current : store.getCurrentSlot config = .ok m.data.slot)
-    -- The named state has that slot too, even if the vote names the anchor.
-    (aligned : ∀ s, store.blockStates[m.data.beaconBlockRoot]? = some s →
-      m.data.slot = s.slot) :
+    -- The store clock is in the slot of the vote.
+    (current : store.getCurrentSlot config = .ok m.data.slot) :
     -- The receiver holds the state at the voted root.
     ∃ s ptc after, store.blockStates[m.data.beaconBlockRoot]? = some s ∧
       -- The state gives the committee of the voted slot.
@@ -88,7 +88,7 @@ theorem Store.Reachable.onPayloadAttestationMessage_of_accept
       store.onPayloadAttestationMessage config .bls gloas m false = .ok after ∧
       -- The result records the vote at all those positions.
       store.recordPtcVotes gloas m.data (ptcPositions ptc m.validatorIndex) = .ok after := by
-  obtain ⟨_, s, _, ptc, -, -, held, found, seats, member, signed⟩ :=
+  obtain ⟨_, s, _, ptc, known, atSlot, held, found, seats, member, signed⟩ :=
     exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept accepted
   obtain ⟨i, inside, seat⟩ := List.getElem_of_mem member
   have position : (⟨i, by simpa using inside⟩ : Fin preset.PTC_SIZE.toNat) ∈
@@ -98,8 +98,10 @@ theorem Store.Reachable.onPayloadAttestationMessage_of_accept
     reachable.recordPtcVotes_ok held gloas (ptcPositions ptc m.validatorIndex)
   refine ⟨s, ptc, after, held, seats, List.ne_nil_of_mem position, ?_, recorded⟩
   obtain ⟨first, rest, positions⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem position)
-  have valid := validatePtcMessage_of_signature first.pos found signed current
-  have same := aligned s held
+  have valid := Store.validatePtcMessage_of_isValidSignatureAtSlot first.pos found signed current
+  -- Gossip checked the block's slot, and a reachable store keeps each state at its block's slot.
+  have same : m.data.slot = s.slot := by
+    rw [reachable.blockState_slot_eq anchorSlot known held, atSlot]
   rw [positions] at recorded
   rw [same] at seats
   simp [Store.onPayloadAttestationMessage, Store.blockState_ok_iff.mpr held, same, seats,
@@ -146,52 +148,22 @@ theorem cons_iff
     cases sent.symm.trans same
     exact .cons ok tail
 
-/-- Every accepted key is new on entry and present on exit. -/
-private theorem key (batch : AcceptedPayloadVotes config store gloas seen messages finalSeen)
+/-- The key of every accepted message is absent from the record on entry. -/
+private theorem fresh_of_mem
+    (batch : AcceptedPayloadVotes config store gloas seen messages finalSeen)
     (member : m ∈ messages) :
-    config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset m.data.slot ∧
-      (m.data.slot, m.validatorIndex) ∉ seen.payloadAttestationValidators ∧
-      (m.data.slot, m.validatorIndex) ∈ finalSeen.payloadAttestationValidators := by
-  have keeps : ∀ {a b : Seen} {ms}, AcceptedPayloadVotes config store gloas a ms b →
-      a.payloadAttestationValidators ⊆ b.payloadAttestationValidators := by
-    intro a b ms votes
-    induction votes with
-    | nil => exact List.Subset.refl _
-    | cons _ _ ih => exact fun _ h => ih (List.mem_cons_of_mem _ h)
+    (m.data.slot, m.validatorIndex) ∉ seen.payloadAttestationValidators := by
   induction batch with
   | nil => contradiction
   | cons accepted tail ih =>
     rcases List.mem_cons.mp member with rfl | later
     · unfold validatePayloadAttestationMessage at accepted
-      obtain ⟨forkOk, accepted⟩ := ValidationResult.andThenM_eq_ok_accept.mp accepted
+      obtain ⟨-, accepted⟩ := ValidationResult.andThenM_eq_ok_accept.mp accepted
       obtain ⟨fresh, -⟩ := ValidationResult.andThenM_eq_ok_accept.mp accepted
-      exact ⟨by simpa using forkOk, by simpa using fresh, keeps tail (List.mem_cons_self)⟩
-    · obtain ⟨forkOk, fresh, recorded⟩ := ih later
-      exact ⟨forkOk, fun h => fresh (List.mem_cons_of_mem _ h), recorded⟩
+      simpa using fresh
+    · exact fun h => ih later (List.mem_cons_of_mem _ h)
 
-/-- Gossip ignores a later vote with the same slot and validator, even for another root. -/
-theorem ignore_duplicate
-    -- The receiver has accepted this batch.
-    (batch : AcceptedPayloadVotes config store gloas seen messages finalSeen)
-    -- The earlier vote belongs to the batch.
-    (member : m ∈ messages)
-    -- The later vote has the same slot.
-    {other : PayloadAttestationMessage} (slot : other.data.slot = m.data.slot)
-    -- It comes from the same validator.
-    (signer : other.validatorIndex = m.validatorIndex)
-    -- The next dispatch may use a different store and time.
-    (next : Store preset fork) (time : UInt64) (setup : Cryptography.Kzg.TrustedSetup)
-    (blockHashOf : BlockHashOf preset fork) (statuses : PayloadStatuses) :
-    -- It ignores the vote and keeps the record unchanged.
-    validateGossipMessage config .bls setup blockHashOf finalSeen next statuses time
-        (.payloadAttestationMessage gloas other) =
-      .ok (.ignore "already seen payload attestation from this validator", finalSeen) := by
-  obtain ⟨forkOk, -, recorded⟩ := batch.key member
-  apply validateGossipMessage_of_not_accept _ rfl
-  exact validatePayloadAttestationMessage_of_seen (by rw [slot]; exact forkOk)
-    (by rw [slot, signer]; exact recorded)
-
-/-- The first accepted message from a validator for this root, if any. -/
+/-- The data of the first message in the list from a validator for this root, if any. -/
 def voteFor (messages : List PayloadAttestationMessage) (root : Root) (index : ValidatorIndex) :
     Option PayloadAttestationData :=
   (messages.find? fun m => m.data.beaconBlockRoot == root && m.validatorIndex == index).map
@@ -212,7 +184,7 @@ private theorem voteFor_eq_none
   apply List.find?_eq_none.mpr
   intro other member hit
   have signer := beq_iff_eq.mp (Bool.and_eq_true_iff.mp hit).2
-  exact (tail.key member).2.1 (by rw [slots other member, signer]; exact List.mem_cons_self)
+  exact tail.fresh_of_mem member (by rw [slots other member, signer]; exact List.mem_cons_self)
 
 /-- Only the vote maps change during delivery, and gossip does not read them. -/
 private theorem of_onlyPtcVotes {next : Store preset fork}
@@ -224,7 +196,7 @@ private theorem of_onlyPtcVotes {next : Store preset fork}
   | nil => exact .nil
   | cons ok _ ih => exact .cons ok ih
 
-/-- The delivery result compares the two vote maps before and after the wire calls. -/
+/-- How the two vote maps after delivery relate to those before. -/
 structure Recorded (config : Config) (gloas : .glamsterdam ≤ fork)
     (messages : List PayloadAttestationMessage) (before after : Store preset fork) : Prop where
   /-- The rest of the store stays the same. -/
@@ -234,7 +206,7 @@ structure Recorded (config : Config) (gloas : .glamsterdam ≤ fork)
     (after.payloadTimelinessVote gloas)[root]? = (before.payloadTimelinessVote gloas)[root]? ∧
     (after.payloadDataAvailabilityVote gloas)[root]? =
       (before.payloadDataAvailabilityVote gloas)[root]?
-  /-- Each sender has at least one seat and both its bits survive at every seat it holds. -/
+  /-- Each sender holds a position, and both its bits are set at every position it holds. -/
   voted : ∀ m ∈ messages, ∃ s ptc t a,
     before.blockStates[m.data.beaconBlockRoot]? = some s ∧
     getPtc config s gloas m.data.slot = .ok ptc ∧
@@ -257,13 +229,13 @@ structure Recorded (config : Config) (gloas : .glamsterdam ≤ fork)
 
 /-- Prepending a wire write to the rest of the batch determines the votes at every position. -/
 private theorem Recorded.cons
-    -- The state and committee of the first vote, followed by the two resulting stores.
+    -- The committee of the first vote, followed by the two resulting stores.
     {ptc : PayloadTimelinessCommittee preset} {next after : Store preset fork}
     -- The store holds the state of the first vote's block.
     (held : store.blockStates[m.data.beaconBlockRoot]? = some state)
     -- The message is for the slot of that state.
     (same : m.data.slot = state.slot)
-    -- Read the committee at that slot.
+    -- The state supplies the committee of that slot.
     (read : getPtc config state gloas state.slot = .ok ptc)
     -- The first sender holds a seat.
     (member : ptcPositions ptc m.validatorIndex ≠ [])
@@ -311,7 +283,7 @@ private theorem Recorded.cons
     cases ha.symm.trans available
     refine ⟨t', a', ft, fa, fun i => ?_⟩
     by_cases mine : ptc[i] = m.validatorIndex
-    · -- Gossip rules out a second write by this validator, even if it has several seats.
+    · -- The rest of the batch has no second vote by this validator, even with several positions.
       obtain ⟨yes, data⟩ := survives i (mem_ptcPositions.mpr mine)
       rw [mine, yes, data]
       simp [voteFor]
@@ -332,11 +304,10 @@ theorem foldlM_onPayloadAttestationMessage
     (batch : AcceptedPayloadVotes config store gloas seen messages finalSeen)
     -- The handlers built the receiver's store.
     (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- Delivery is in each message's slot, independently of the gossip clock tolerance.
-    (current : ∀ m ∈ messages, store.getCurrentSlot config = .ok m.data.slot)
-    -- Each named block state has the voted slot, including the anchor if named.
-    (aligned : ∀ m ∈ messages, ∀ s, store.blockStates[m.data.beaconBlockRoot]? = some s →
-      m.data.slot = s.slot) :
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The store clock is in the slot of each message, so the batch has one slot.
+    (current : ∀ m ∈ messages, store.getCurrentSlot config = .ok m.data.slot) :
     -- The fold of wire calls succeeds.
     ∃ after, messages.foldlM (fun s m => s.onPayloadAttestationMessage config .bls gloas m false)
         store = .ok after ∧
@@ -350,9 +321,8 @@ theorem foldlM_onPayloadAttestationMessage
     cases batch with
     | cons accepted tail =>
       obtain ⟨now, later⟩ := List.forall_mem_cons.mp current
-      obtain ⟨slot, slots⟩ := List.forall_mem_cons.mp aligned
       obtain ⟨s, ptc, next, held, read, member, step, write⟩ :=
-        reachable.onPayloadAttestationMessage_of_accept accepted now slot
+        reachable.onPayloadAttestationMessage_of_accept anchorSlot accepted now
       have fresh := tail.voteFor_eq_none fun other member =>
         Except.ok.inj ((later other member).symm.trans now)
       -- The next check reads the same clock, blocks and keys.
@@ -360,19 +330,24 @@ theorem foldlM_onPayloadAttestationMessage
       obtain ⟨after, run, result⟩ := ih (tail.of_onlyPtcVotes only)
         (.payloadAttestation reachable step)
         (by rw [(Store.onPayloadAttestationMessage_sameClock step).getCurrentSlot]; exact later)
-        (by rw [only.frame.2.2]; exact slots)
-      rw [slot s held] at read
-      refine ⟨after, ?_,
-        Recorded.cons held (slot s held) read member write fresh result⟩
+      -- Gossip checked the block's slot, which is also the slot of the named state.
+      obtain ⟨_, _, _, _, known, atSlot, held', -⟩ :=
+        exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept accepted
+      cases held.symm.trans held'
+      have same : m.data.slot = s.slot := by
+        rw [reachable.blockState_slot_eq anchorSlot known held, atSlot]
+      rw [same] at read
+      refine ⟨after, ?_, Recorded.cons held same read member write fresh result⟩
       rw [List.foldlM_cons, step]
       exact run
 
-/-- Count the committee positions whose accepted message reports a positive bit. -/
-def positiveSeats (messages : List PayloadAttestationMessage) (root : Root)
-    (ptc : PayloadTimelinessCommittee preset) (bit : PayloadAttestationData → Bool) : Nat :=
-  ptc.toList.countP fun index => (voteFor messages root index).map bit == some true
+/-- Count the committee positions whose first vote in the list for this root reports a value. -/
+def votedPositions (messages : List PayloadAttestationMessage) (root : Root)
+    (ptc : PayloadTimelinessCommittee preset) (bit : PayloadAttestationData → Bool)
+    (value : Bool) : Nat :=
+  ptc.toList.countP fun index => (voteFor messages root index).map bit == some value
 
-/-- With empty votes and a verified payload, each decision counts its own positive positions. -/
+/-- With empty votes and a verified payload, each decision counts its own positions. -/
 theorem Recorded.majorities
     -- Delivery produced this store for the batch.
     {after : Store preset fork} (result : Recorded config gloas messages store after)
@@ -387,14 +362,17 @@ theorem Recorded.majorities
     -- The data availability votes also start empty.
     (available : (store.payloadDataAvailabilityVote gloas)[root]? = some (Vector.replicate _ none))
     -- The receiver has verified the payload.
-    (verified : store.isPayloadVerified gloas root = true) :
-    -- Timeliness requires more than half the positions to report the payload present.
-    after.payloadTimeliness gloas root true =
-        .ok (decide (ptcThreshold preset < positiveSeats messages root ptc (·.payloadPresent))) ∧
-      -- The same strict threshold applies separately to blob data.
-      after.payloadDataAvailability gloas root true =
+    (verified : store.isPayloadVerified gloas root = true)
+    -- The value that the decisions ask about.
+    (value : Bool) :
+    -- Timeliness requires more than half the positions to report this payload presence.
+    after.payloadTimeliness gloas root value =
         .ok (decide (ptcThreshold preset <
-          positiveSeats messages root ptc (·.blobDataAvailable))) := by
+          votedPositions messages root ptc (·.payloadPresent) value)) ∧
+      -- The same strict threshold applies separately to blob data.
+      after.payloadDataAvailability gloas root value =
+        .ok (decide (ptcThreshold preset <
+          votedPositions messages root ptc (·.blobDataAvailable) value)) := by
   obtain ⟨t, a, ft, fa, effect⟩ := result.seats held read timely available
   have kept : after.isPayloadVerified gloas root = true := by
     obtain ⟨_, _, rfl⟩ := result.only
@@ -409,7 +387,7 @@ theorem Recorded.majorities
       simp only [hvote, Option.map, Prod.mk.injEq] at h ⊢ <;> tauto
   rw [Store.payloadTimeliness_of_verified ft kept,
     Store.payloadDataAvailability_of_verified fa kept, votes.1, votes.2]
-  simp [ptcMajority, positiveSeats, Vector.toList_map, List.countP_map, Function.comp_def]
+  simp [ptcMajority, votedPositions, Vector.toList_map, List.countP_map, Function.comp_def]
 
 end AcceptedPayloadVotes
 

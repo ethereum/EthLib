@@ -9137,20 +9137,21 @@ The dependent root in that theorem is the one of the fork choice, at the slot be
 For the Gloas fork epoch, the PTC duties endpoint of the Beacon API names the root at the slot before that epoch instead.
 
 From Gloas, `Store.Reachable.onPayloadAttestationMessage_of_accept` (`Consensus/Proofs/Gossip/PayloadVotes.lean`) takes a message that gossip accepts with BLS checks.
-The wire handler succeeds in the same reachable store when its clock and the state of the named block are both at the message slot.
+The wire handler succeeds in the same reachable store when its clock is at the message slot.
 The clock tolerance of gossip does not imply delivery in that slot.
-If the anchor state has another slot, the handler returns the store unchanged for a vote on the anchor.
+The theorem also assumes that the anchor block is at the slot of the anchor state.
+Without it, the handler returns the store unchanged for a vote on the anchor.
 
 `AcceptedPayloadVotes.cons_iff` passes the keys that one accepted gossip dispatch returns to the next dispatch.
-`AcceptedPayloadVotes.ignore_duplicate` shows that the receiver ignores a later message with the same slot and validator, even if the root or either bit differs.
-`AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` applies the wire handler to the accepted messages in order under the same slot conditions.
+`AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` applies the wire handler to the accepted messages in order under the same conditions.
+The store clock does not move between the calls, so all messages of the batch share one slot.
 Each sender sets both bits at all its positions for the block it names.
-Other positions and other blocks keep their votes.
+Positions that no sender holds, and other blocks, keep their votes.
 The result ends at the last wire call and does not cover later writes from a block.
 
-For a verified payload with both vote vectors initially empty, `AcceptedPayloadVotes.Recorded.majorities` counts positive positions for each bit separately.
-Of 512 positions, 256 do not suffice and 257 do.
-A validator in two positions contributes twice to each count for which it votes yes.
+For a verified payload with both vote vectors initially empty, `AcceptedPayloadVotes.Recorded.majorities` counts the positions that vote a given value, for each bit separately.
+A count equal to half the committee, rounded down, does not suffice, and one more does.
+A validator in two positions contributes twice to each count of the value it votes.
 
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
 Its answer is then whether the validator's key is in the current or the next committee.
