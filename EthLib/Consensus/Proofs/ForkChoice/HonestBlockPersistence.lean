@@ -174,6 +174,31 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
+/-- Over a time window, honest voters with duties since a slot outweigh the votes against a root.
+
+In each up-to-date honest store, their stake beats the other conflicting votes plus the boost.
+
+Each voter is active and unslashed in the justified checkpoint state, and its duty has ended. -/
+def HonestVotersOutweigh (root : Root) (slot : Slot) (first last : ℕ) : Prop :=
+  ∀ w ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time ≤ last →
+    UpToDate config checks sources (e.world k).time ((e.world k).view w) ((e.world k).state w) →
+    ∀ state : BeaconState preset fork,
+      ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint = .ok state →
+      ∀ lower : ((e.world k).state w).ParentsBelow, ∃ voters : Finset ValidatorIndex,
+        -- Each voter is honest, active and unslashed, and its duty since `slot` has ended.
+        (∀ v ∈ voters, v ∈ J ∧ v ∈ (unslashedActiveBalances state).map (·.1) ∧
+          ∃ duty after committee afterStart, slot ≤ duty ∧
+            assignment.committee v duty = some committee ∧ addChecked duty 1 = .ok after ∧
+            computeTimeAtSlotMs config genesisTimeMs after = .ok afterStart ∧
+            afterStart.toNat ≤ (e.world k).time) ∧
+        -- The votes against `root` from outside `voters`, plus the boost, weigh less.
+        Models.stake (balanceAt state)
+            ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
+              (fun i => ((e.world k).state w).latestVote i.toUInt64) (some root)).filter
+                (· ∉ voters.image UInt64.toNat)) +
+            ((e.world k).state w).boostScore config <
+          Models.stake (fun v => balanceAt state v.toNat) voters
+
 /-- Before Gloas, a block under every up-to-date honest head at one deadline stays under them.
 
 So do the parents of honest proposals, while the block stays viable and recent honest votes win.
@@ -228,24 +253,7 @@ theorem honestHeadsCover_of_agreed_or_evidence {Δ last : ℕ}
     -- From the next slot to `last`, the justified block is on `root`, or `root` is a viable node.
     (viable : RootViable (e := e) root nextStart.toNat last)
     -- Up to `last`, honest voters with ended duties since `slot` outweigh others' conflicts.
-    (honestHeavier : ∀ w ∈ J, ∀ k, nextStart.toNat ≤ (e.world k).time → (e.world k).time ≤ last →
-      UpToDate config checks sources (e.world k).time ((e.world k).view w)
-        ((e.world k).state w) →
-      ∀ state : BeaconState preset fork,
-        ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
-          .ok state →
-        ∀ lower : ((e.world k).state w).ParentsBelow, ∃ voters : Finset ValidatorIndex,
-          (∀ v ∈ voters, v ∈ J ∧ v ∈ (unslashedActiveBalances state).map (·.1) ∧
-            ∃ duty after committee afterStart, slot ≤ duty ∧
-              assignment.committee v duty = some committee ∧ addChecked duty 1 = .ok after ∧
-              computeTimeAtSlotMs config genesisTimeMs after = .ok afterStart ∧
-              afterStart.toNat ≤ (e.world k).time) ∧
-          Models.stake (balanceAt state)
-              ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
-                (fun i => ((e.world k).state w).latestVote i.toUInt64) (some root)).filter
-                  (· ∉ voters.image UInt64.toNat)) +
-              ((e.world k).state w).boostScore config <
-            Models.stake (fun v => balanceAt state v.toNat) voters) :
+    (honestHeavier : HonestVotersOutweigh (e := e) root slot nextStart.toNat last) :
     -- From the next slot to `last`, each up-to-date honest head descends from `root`.
     (HonestHeadsCover (e := e) root nextStart.toNat (last + 1) ∧
       -- Each block that an honest validator proposes in that time has its parent on `root`.

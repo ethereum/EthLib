@@ -8,7 +8,9 @@ import EthLib.Consensus.Proofs.HonestAggregation
 /-!
 # Proofs: two consecutive agreed epoch-start slots finalize the first epoch
 
-Before Gloas, agreement at the first slot of an epoch fixes every honest vote of that epoch.
+Before Gloas, take honest heads that agree on a block at the deadline of an epoch's first slot.
+
+While the block stays viable and the honest votes outweigh the others, it fixes the epoch's votes.
 
 When two consecutive epochs agree and a chain includes honest quorums, the first finalizes.
 -/
@@ -27,9 +29,13 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {e : Execution (honestForkChoice config checks sources anchorState anchorBlock assignment
     genesisTimeMs) J}
 
-/-- One agreed block at the start of an epoch fixes every honest vote of that epoch.
+/-- Before Gloas, one agreed block at an epoch's first slot fixes the honest votes of that epoch.
 
-No up-to-date honest store justifies another checkpoint of that epoch up to the time bound.
+The block must stay viable, and the honest votes must outweigh the others, through the epoch.
+
+Then no up-to-date honest store justifies another checkpoint of that epoch by the time bound.
+
+That part rests on the premise that honest validators signed each such justified checkpoint.
 
 Otherwise honest stores collide, or a store gives direct-safety evidence. -/
 theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : ℕ}
@@ -69,67 +75,55 @@ theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : �
     -- The epoch of the latest 64-bit time plus the history of mixes fits in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    {epoch : Epoch} {slot next : Slot} {voteTime final : ℕ} {nextStart : UInt64}
-    -- The slot `slot` is the first of `epoch`, and `voteTime` is no earlier than the start.
-    (started : e.startTime ≤ voteTime) (inside : final ≤ last)
-    -- The time `voteTime` is the attestation deadline of `slot`.
+    -- The slot `slot` is the first slot of `epoch`.
+    {epoch : Epoch} {slot : Slot} (firstSlot : computeStartSlotAtEpoch preset epoch = .ok slot)
+    -- That slot is after the anchor block, and the epoch is after the anchor's justified epoch.
+    (afterAnchor : anchorBlock.slot < slot) (newer : anchor.justifiedCheckpoint.epoch < epoch)
+    -- The execution has started by `voteTime`, the attestation deadline of `slot`.
+    {voteTime : ℕ} (started : e.startTime ≤ voteTime)
     (deadline : IsAttestationDeadline fork config genesisTimeMs slot voteTime)
     -- The slot `next` follows `slot`.
-    (nextOk : addChecked slot 1 = .ok next)
+    {next : Slot} {nextStart : UInt64} (nextOk : addChecked slot 1 = .ok next)
     -- The slot `next` starts at `nextStart`.
     (nextStartOk : computeTimeAtSlotMs config genesisTimeMs next = .ok nextStart)
+    -- The window ends at `final`, by `last`.
+    {final : ℕ} (inside : final ≤ last)
+    -- Each attestation deadline of the epoch is by `final`.
+    (whole : ∀ s time, computeEpochAtSlot preset s = epoch →
+      IsAttestationDeadline fork config genesisTimeMs s time → time ≤ final)
     -- At that one deadline, each up-to-date honest head descends from `root`.
     {root : Root} (voted : HonestHeadsCover (e := e) root voteTime (voteTime + 1))
+    -- By `last`, an honest store holds the block at `root`, and that block is of `slot`.
+    (atFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
+      ((e.world j).state u).blocks[root]? = some block ∧ block.slot = slot)
     -- From the next slot to `final`, the justified block is on `root`, or `root` is viable.
     (viable : RootViable (e := e) root nextStart.toNat final)
     -- Up to `final`, honest voters with ended duties since `slot` outweigh others' conflicts.
-    (honestHeavier : ∀ w ∈ J, ∀ k, nextStart.toNat ≤ (e.world k).time → (e.world k).time ≤ final →
-      UpToDate config checks sources (e.world k).time ((e.world k).view w)
-        ((e.world k).state w) →
-      ∀ state : BeaconState preset fork,
-        ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
-          .ok state →
-        ∀ lower : ((e.world k).state w).ParentsBelow, ∃ voters : Finset ValidatorIndex,
-          (∀ v ∈ voters, v ∈ J ∧ v ∈ (unslashedActiveBalances state).map (·.1) ∧
-            ∃ duty after committee afterStart, slot ≤ duty ∧
-              assignment.committee v duty = some committee ∧ addChecked duty 1 = .ok after ∧
-              computeTimeAtSlotMs config genesisTimeMs after = .ok afterStart ∧
-              afterStart.toNat ≤ (e.world k).time) ∧
-          Models.stake (balanceAt state)
-              ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
-                (fun i => ((e.world k).state w).latestVote i.toUInt64) (some root)).filter
-                  (· ∉ voters.image UInt64.toNat)) +
-              ((e.world k).state w).boostScore config <
-            Models.stake (fun v => balanceAt state v.toNat) voters)
-    -- The slot is the first of its epoch.
-    (firstSlot : computeStartSlotAtEpoch preset epoch = .ok slot)
-    -- The slot is after the anchor, and the epoch is after the anchor's justified epoch.
-    (afterAnchor : anchorBlock.slot < slot) (newer : anchor.justifiedCheckpoint.epoch < epoch)
-    -- The block that honest stores hold at `root` is of that slot.
-    (atFirst : ∀ v ∈ J, ∀ k block, (e.world k).time ≤ last →
-      ((e.world k).state v).blocks[root]? = some block → block.slot = slot)
-    -- The window up to `final` contains the attestation deadline of each slot of the epoch.
-    (whole : ∀ s time, computeEpochAtSlot preset s = epoch →
-      IsAttestationDeadline fork config genesisTimeMs s time → time ≤ final) :
-    -- One source serves every honest vote of the epoch sent by `last`, targeting `root` at `epoch`.
-    ((∃ source, ∀ v ∈ J, ∀ i, (e.world i).time ≤ last → ∀ message ∈ (e.world i).sent, ∀ data,
-      (v, data) ∈ statements config checks anchorState anchorBlock message →
-      computeEpochAtSlot preset data.slot = epoch →
-      data.source = source ∧ data.target = ⟨epoch, root⟩) ∧
-      -- No up-to-date honest store justifies another checkpoint of that epoch by `last`.
+    (honestHeavier : HonestVotersOutweigh (e := e) root slot nextStart.toNat final) :
+    -- Each honest vote of the epoch sent by `last` targets `root` at `epoch`.
+    ((∀ v ∈ J, ∀ i, (e.world i).time ≤ last → ∀ message ∈ (e.world i).sent, ∀ data,
+        (v, data) ∈ statements config checks anchorState anchorBlock message →
+        computeEpochAtSlot preset data.slot = epoch →
+        data.target = { epoch, root } ∧
+        -- The signer holds the state of the block by `last`.
+        (∃ j rootState, (e.world j).time ≤ last ∧
+          ((e.world j).state v).blockStates[root]? = some rootState) ∧
+        -- Each honest copy of that state has the vote's source as its justified checkpoint.
+        ∀ u ∈ J, ∀ j rootState, (e.world j).time ≤ last →
+          ((e.world j).state u).blockStates[root]? = some rootState →
+          data.source = rootState.currentJustifiedCheckpoint) ∧
+      -- By `last`, no up-to-date honest justified checkpoint is another one of the epoch.
       ∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
         UpToDate config checks sources (e.world k).time ((e.world k).view w)
           ((e.world k).state w) →
-        ∀ checkpoint, ((e.world k).state w).justifiedCheckpoint = checkpoint →
-          checkpoint.epoch = epoch → checkpoint = ⟨epoch, root⟩) ∨
+        ((e.world k).state w).justifiedCheckpoint.epoch = epoch →
+        ((e.world k).state w).justifiedCheckpoint = { epoch, root }) ∨
     -- Or two honest stores collide on a root by `last`.
     HonestCollision (e := e) last ∨
     -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   have persist := honestHeadsCover_of_agreed_or_evidence (e := e) (last := final)
-    before sync slots fits
-    (fun w member slot' slotStart sOk low high =>
-      prompt w member slot' slotStart sOk low (high.trans inside))
+    before sync slots fits (prompt.of_le inside)
     (fun v member slot' committee deadline' assigned due low high =>
       votes v member slot' committee deadline' assigned due low (high.trans inside))
     anchorCtx
@@ -146,15 +140,16 @@ theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : �
     (fun w member k checkpoint state inTime =>
       ceiling w member k checkpoint state (inTime.trans inside))
     scoreFits seeds started deadline nextOk nextStartOk voted viable honestHeavier
-  rcases persist with ⟨stay, _⟩ | collision | evidence
+  rcases persist with ⟨stay, -⟩ | collision | evidence
   · rcases e.blocksAgree_or_collision last with agree | collision
     · obtain ⟨anchored, anchorEq, -, start⟩ := anchorCtx
       have anchorSlot : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq anchorEq
+      obtain ⟨u, holder, j, held, heldBound, heldFound, heldSlot⟩ := atFirst
       -- Each honest vote of the epoch is cast from a head descending from the block.
       have linked : ∀ v ∈ J, ∀ i, (e.world i).time ≤ last → ∀ message ∈ (e.world i).sent, ∀ data,
           (v, data) ∈ statements config checks anchorState anchorBlock message →
           computeEpochAtSlot preset data.slot = epoch →
-          data.target = ⟨epoch, root⟩ ∧ ∃ k rootState, (e.world k).time ≤ last ∧
+          data.target = { epoch, root } ∧ ∃ k rootState, (e.world k).time ≤ last ∧
             ((e.world k).state v).blockStates[root]? = some rootState ∧
             data.source = rootState.currentJustifiedCheckpoint := by
         intro v honest i inTime message sent data signs inEpoch
@@ -162,58 +157,55 @@ theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : �
         have bound : (e.world k).time ≤ last := (e.monotone_time earlier.le).trans inTime
         obtain ⟨-, -, due, -⟩ := id duty
         have cover : HonestHeadsCover (e := e) root (e.world k).time ((e.world k).time + 1) := by
-          intro time low high a member j head atTime ready headOk
-          have same : (e.world j).time = (e.world k).time := by omega
+          intro time low high a member n head atTime ready headOk
+          have same : (e.world n).time = (e.world k).time := by omega
           by_cases first : data.slot = slot
           · obtain ⟨s, d, sOk, dOk, eq⟩ := deadline
             obtain ⟨s', d', sOk', dOk', eq'⟩ := due
             rw [first] at sOk'
             cases sOk.symm.trans sOk'
             cases dOk.symm.trans dOk'
-            exact voted voteTime (Nat.le_refl _) (Nat.lt_succ_self _) a member j head (by omega)
+            exact voted voteTime (Nat.le_refl _) (Nat.lt_succ_self _) a member n head (by omega)
               ready headOk
           · have above : next ≤ data.slot := by
               have nextVal : next.toNat = slot.toNat + 1 := by
                 simpa using (addChecked_ok_iff.mp nextOk).2
-              have low := (computeStartSlotAtEpoch_ok_iff.mp firstSlot).2
+              have low : slot ≤ data.slot :=
+                computeStartSlotAtEpoch_le_of_epoch_le firstSlot (inEpoch ▸ Nat.le_refl _)
               have ne : data.slot.toNat ≠ slot.toNat := fun h => first (UInt64.toNat_inj.mp h)
-              rw [← inEpoch] at low
-              simp only [computeEpochAtSlot, UInt64.toNat_div] at low
-              have := Nat.div_mul_le_self data.slot.toNat preset.SLOTS_PER_EPOCH.toNat
-              rw [UInt64.le_iff_toNat_le]
+              rw [UInt64.le_iff_toNat_le] at low ⊢
               omega
             obtain ⟨s', d', sOk', dOk', eq'⟩ := id due
             obtain ⟨st, stOk, -, stLe⟩ := exists_timeAtSlotMs_of_le above sOk'
             cases nextStartOk.symm.trans stOk
             have := UInt64.le_iff_toNat_le.mp stLe
             have leFinal := whole _ _ inEpoch due
-            exact stay (e.world j).time (by omega) (by omega) a member j head rfl ready headOk
+            exact stay (e.world n).time (by omega) (by omega) a member n head rfl ready headOk
+        -- The voter's block at the root is the block that the holder keeps, so it is of `slot`.
+        have atBoundary (block : BeaconBlock preset fork)
+            (found : ((e.world k).state v).blocks[root]? = some block) : block.slot = slot := by
+          rw [agree v honest u holder k j bound heldBound root block held found heldFound]
+          exact heldSlot
         obtain ⟨target, rootState, stored, source⟩ := link_of_anchored_duty anchored start anchorEq
           roots cover honest duty (Nat.le_refl _) (Nat.lt_succ_self _) bound inEpoch firstSlot
-          afterAnchor (fun block => atFirst v honest k block bound)
+          afterAnchor atBoundary
         exact ⟨target, k, rootState, bound, stored, source⟩
-      refine .inl ⟨?_, fun w receiver k lastK ready checkpoint isIt sameEpoch => ?_⟩
-      · by_cases some : ∃ u ∈ J, ∃ k rootState, (e.world k).time ≤ last ∧
-            ((e.world k).state u).blockStates[root]? = some rootState
-        · obtain ⟨u, member, k, rootState, bound, stored⟩ := some
-          refine ⟨rootState.currentJustifiedCheckpoint, fun v honest i inTime message sent data
-            signs inEpoch => ?_⟩
-          obtain ⟨target, k', other, bound', stored', source⟩ :=
-            linked v honest i inTime message sent data signs inEpoch
-          have same := e.blockStates_eq anchored (start v honest) (start u member)
-            (fun r => agree v honest u member k' k bound' bound r) stored' stored
-          exact ⟨same ▸ source, target⟩
-        · refine ⟨⟨epoch, root⟩, fun v honest i inTime message sent data signs inEpoch => ?_⟩
-          obtain ⟨-, k', other, bound', stored', -⟩ :=
-            linked v honest i inTime message sent data signs inEpoch
-          exact absurd ⟨v, honest, k', other, bound', stored'⟩ some
-      · subst isIt
-        have fw := e.forwardReachable
-          (fun u hu => (start u hu) ▸ Store.ForwardReachable.anchor anchored) k w receiver
+      refine .inl ⟨fun v honest i inTime message sent data signs inEpoch => ?_,
+        fun w receiver k lastK ready sameEpoch => ?_⟩
+      · obtain ⟨target, k, rootState, bound, stored, source⟩ :=
+          linked v honest i inTime message sent data signs inEpoch
+        refine ⟨target, ⟨k, rootState, bound, stored⟩, fun u' member n other bound' stored' => ?_⟩
+        -- Honest stores agree on blocks, so they agree on the state at the root.
+        have same := e.blockStates_eq anchored (start v honest) (start u' member)
+          (fun r => agree v honest u' member k n bound bound' r) stored stored'
+        rw [← same]
+        exact source
+      · have fw := e.forwardReachable
+          (fun a ha => (start a ha) ▸ Store.ForwardReachable.anchor anchored) k w receiver
         obtain ⟨now, nowOk, -⟩ := fw.slots_le_current slots anchorSlot
         obtain ⟨v, honest, i, le, message, sent, data, signs, target, -⟩ :=
           signed w receiver k now (Nat.zero_le _) lastK ready nowOk (sameEpoch ▸ newer)
-        obtain ⟨j, earlier, duty⟩ := e.exists_maySign_of_signed sent signs honest
+        obtain ⟨n, earlier, duty⟩ := e.exists_maySign_of_signed sent signs honest
         obtain ⟨_, -, -, -, -, honestData, -⟩ := duty
         obtain ⟨head, block, headState, state, -, -, -, -, made⟩ := honestData
         obtain ⟨-, -, dataSlot, -, -, targetEpoch⟩ := getAttestationData_eq_ok_iff.mp made
@@ -223,14 +215,15 @@ theorem honestVotes_and_justified_of_agreed_first_slot_or_evidence {Δ last : �
         rw [← target]
         exact (linked v honest i (le.trans lastK) message sent data signs inEpoch).1
     · exact .inr (.inl collision)
-  · obtain ⟨a, ha, b, hb, i, j, hi, hj, found⟩ := collision
-    exact .inr (.inl ⟨a, ha, b, hb, i, j, hi.trans inside, hj.trans inside, found⟩)
+  · exact .inr (.inl (collision.mono inside))
   · obtain ⟨w, member, i, k, ik, inTime, ev⟩ := evidence
     exact .inr (.inr ⟨w, member, i, k, ik, inTime.trans inside, ev⟩)
 
-/-- Two consecutive agreed epoch-start slots with included honest quorums finalize the first.
+/-- Before Gloas, two consecutive agreed epoch starts with included honest quorums finalize.
 
-No up-to-date honest store justifies a rival of either checkpoint up to the time bound.
+A chain from Altair includes, for each epoch, honest votes with two thirds of its active stake.
+
+Then the step out of the second epoch finalizes the first checkpoint.
 
 Otherwise honest stores collide, or a store gives direct-safety evidence. -/
 theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
@@ -270,125 +263,161 @@ theorem finalized_of_two_agreed_first_slots_or_evidence {Δ last : ℕ}
     -- The epoch of the latest 64-bit time plus the history of mixes fits in 64 bits.
     (seeds : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64)
-    {cp : Bool → Checkpoint} {slot next : Bool → Slot} {voteTime final : Bool → ℕ}
-    {nextStart : Bool → UInt64}
-    -- For each of two epochs, `voteTime i` is no earlier than the start.
-    (started : ∀ i, e.startTime ≤ voteTime i)
-    -- Each epoch window ends by `last`.
-    (inside : ∀ i, final i ≤ last)
-    -- Each `voteTime i` is the attestation deadline of `slot i`.
-    (deadline : ∀ i, IsAttestationDeadline fork config genesisTimeMs (slot i) (voteTime i))
-    -- Each `next i` follows `slot i`.
-    (nextOk : ∀ i, addChecked (slot i) 1 = .ok (next i))
-    -- Each `next i` starts at `nextStart i`.
-    (nextStartOk : ∀ i, computeTimeAtSlotMs config genesisTimeMs (next i) = .ok (nextStart i))
-    -- At the deadline of that one slot, each up-to-date honest head descends from `cp i`.
-    (voted : ∀ i, HonestHeadsCover (e := e) (cp i).root (voteTime i) (voteTime i + 1))
-    -- From the next slot to `final i`, the justified block is on `cp i`, or `cp i` is viable.
-    (viable : ∀ i, RootViable (e := e) (cp i).root (nextStart i).toNat (final i))
-    -- Up to `final i`, honest voters with ended duties since `slot i` outweigh others' conflicts.
-    (honestHeavier : ∀ i, ∀ w ∈ J, ∀ k, (nextStart i).toNat ≤ (e.world k).time →
-      (e.world k).time ≤ final i →
-      UpToDate config checks sources (e.world k).time ((e.world k).view w)
-        ((e.world k).state w) →
-      ∀ state : BeaconState preset fork,
-        ((e.world k).state w).checkpointState ((e.world k).state w).justifiedCheckpoint =
-          .ok state →
-        ∀ lower : ((e.world k).state w).ParentsBelow, ∃ voters : Finset ValidatorIndex,
-          (∀ v ∈ voters, v ∈ J ∧ v ∈ (unslashedActiveBalances state).map (·.1) ∧
-            ∃ duty after committee afterStart, slot i ≤ duty ∧
-              assignment.committee v duty = some committee ∧ addChecked duty 1 = .ok after ∧
-              computeTimeAtSlotMs config genesisTimeMs after = .ok afterStart ∧
-              afterStart.toNat ≤ (e.world k).time) ∧
-          Models.stake (balanceAt state)
-              ((Models.ForkChoice.conflicting (Store.blockTree lower) (Store.voters state)
-                (fun j => ((e.world k).state w).latestVote j.toUInt64) (some (cp i).root)).filter
-                  (· ∉ voters.image UInt64.toNat)) +
-              ((e.world k).state w).boostScore config <
-            Models.stake (fun v => balanceAt state v.toNat) voters)
-    -- Each slot is the first of its epoch.
-    (firstSlot : ∀ i, computeStartSlotAtEpoch preset (cp i).epoch = .ok (slot i))
-    -- Each first slot is after the anchor block.
-    (afterAnchor : ∀ i, anchorBlock.slot < slot i)
-    -- Each epoch is after the anchor's justified epoch.
-    (newer : ∀ i, anchor.justifiedCheckpoint.epoch < (cp i).epoch)
-    -- The block that honest stores hold at the root is of that slot.
-    (atFirst : ∀ i, ∀ v ∈ J, ∀ k block, (e.world k).time ≤ last →
-      ((e.world k).state v).blocks[(cp i).root]? = some block → block.slot = slot i)
-    -- The window up to `final i` contains the attestation deadline of each slot of the epoch.
-    (whole : ∀ i s time, computeEpochAtSlot preset s = (cp i).epoch →
-      IsAttestationDeadline fork config genesisTimeMs s time → time ≤ final i)
-    -- A chain runs through both epochs.
-    {first stop : Bool → ForkedBeaconState preset} {after : ForkedBeaconState preset}
-    (run : ∀ i, Run config checks (first i) (stop i))
-    -- A slot step leads from the first epoch's end to the second epoch's start.
-    (advanced : advanceSlotAcross config checks (stop false) = .ok (first true))
-    -- A slot step leads out of the second epoch to `after`.
-    (left : advanceSlotAcross config checks (stop true) = .ok after)
-    -- The first epoch ends at Altair or later.
-    (altair : .altair ≤ (stop false).fork)
-    -- The first epoch is past the first two epochs.
-    (late : GENESIS_EPOCH + 1 < (cp false).epoch)
-    -- Each run starts in its epoch.
-    (firstEpoch : ∀ i, getCurrentEpoch (first i).state = (cp i).epoch)
-    -- Each run ends in its epoch.
-    (stopEpoch : ∀ i, getCurrentEpoch (stop i).state = (cp i).epoch)
-    -- Each run ends at the last slot of its epoch.
-    (lastSlot : ∀ i, ((stop i).state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
-    -- The state at the end of each epoch reads `cp i` as the block root of its epoch.
-    (rootOk : ∀ i, getBlockRoot (stop i).state (cp i).epoch = .ok (cp i).root)
-    {voters : Bool → Finset ValidatorIndex}
-    -- Each voter is honest, signed a vote in the epoch by `last`, and the chain includes its vote.
-    (included : ∀ i, ∀ v ∈ voters i, v ∈ J ∧ ∃ data : AttestationData,
-      computeEpochAtSlot preset data.slot = (cp i).epoch ∧
+    -- The slot `slot` is the first slot of the first checkpoint's epoch.
+    {checkpoint : Checkpoint} {slot : Slot}
+    (firstSlot : computeStartSlotAtEpoch preset checkpoint.epoch = .ok slot)
+    -- That slot is after the anchor block, and the epoch is after the anchor's justified epoch.
+    (afterAnchor : anchorBlock.slot < slot)
+    (newer : anchor.justifiedCheckpoint.epoch < checkpoint.epoch)
+    -- The execution has started by `voteTime`, the attestation deadline of `slot`.
+    {voteTime : ℕ} (started : e.startTime ≤ voteTime)
+    (deadline : IsAttestationDeadline fork config genesisTimeMs slot voteTime)
+    -- The slot `slotAfter` follows `slot` and starts at `slotAfterStart`.
+    {slotAfter : Slot} {slotAfterStart : UInt64} (slotAfterOk : addChecked slot 1 = .ok slotAfter)
+    (slotAfterStartOk : computeTimeAtSlotMs config genesisTimeMs slotAfter = .ok slotAfterStart)
+    -- The window of the first epoch ends at `final`, by `last`.
+    {final : ℕ} (inside : final ≤ last)
+    -- Each attestation deadline of the first epoch is by `final`.
+    (whole : ∀ s time, computeEpochAtSlot preset s = checkpoint.epoch →
+      IsAttestationDeadline fork config genesisTimeMs s time → time ≤ final)
+    -- At the deadline of `slot`, each up-to-date honest head descends from the first root.
+    (voted : HonestHeadsCover (e := e) checkpoint.root voteTime (voteTime + 1))
+    -- By `last`, an honest store holds the block at the first root, and it is of `slot`.
+    (atFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
+      ((e.world j).state u).blocks[checkpoint.root]? = some block ∧ block.slot = slot)
+    -- From `slotAfter` to `final`, the first root is viable.
+    (viable : RootViable (e := e) checkpoint.root slotAfterStart.toNat final)
+    -- Up to `final`, honest voters with ended duties since `slot` outweigh others' conflicts.
+    (honestHeavier :
+      HonestVotersOutweigh (e := e) checkpoint.root slot slotAfterStart.toNat final)
+    -- The slot `nextSlot` is the first slot of the second checkpoint's epoch.
+    {nextCheckpoint : Checkpoint} {nextSlot : Slot}
+    (nextFirstSlot : computeStartSlotAtEpoch preset nextCheckpoint.epoch = .ok nextSlot)
+    -- The execution has started by `nextVoteTime`, the attestation deadline of `nextSlot`.
+    {nextVoteTime : ℕ} (nextStarted : e.startTime ≤ nextVoteTime)
+    (nextDeadline : IsAttestationDeadline fork config genesisTimeMs nextSlot nextVoteTime)
+    -- The slot `nextSlotAfter` follows `nextSlot` and starts at `nextSlotAfterStart`.
+    {nextSlotAfter : Slot} {nextSlotAfterStart : UInt64}
+    (nextSlotAfterOk : addChecked nextSlot 1 = .ok nextSlotAfter)
+    (nextSlotAfterStartOk :
+      computeTimeAtSlotMs config genesisTimeMs nextSlotAfter = .ok nextSlotAfterStart)
+    -- The window of the second epoch ends at `nextFinal`, by `last`.
+    {nextFinal : ℕ} (nextInside : nextFinal ≤ last)
+    -- Each attestation deadline of the second epoch is by `nextFinal`.
+    (nextWhole : ∀ s time, computeEpochAtSlot preset s = nextCheckpoint.epoch →
+      IsAttestationDeadline fork config genesisTimeMs s time → time ≤ nextFinal)
+    -- At the deadline of `nextSlot`, each up-to-date honest head descends from the second root.
+    (nextVoted : HonestHeadsCover (e := e) nextCheckpoint.root nextVoteTime (nextVoteTime + 1))
+    -- By `last`, an honest store holds the block at the second root, and it is of `nextSlot`.
+    (nextAtFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
+      ((e.world j).state u).blocks[nextCheckpoint.root]? = some block ∧ block.slot = nextSlot)
+    -- From `nextSlotAfter` to `nextFinal`, the second root is viable.
+    (nextViable : RootViable (e := e) nextCheckpoint.root nextSlotAfterStart.toNat nextFinal)
+    -- Up to `nextFinal`, honest voters with ended duties since `nextSlot` outweigh the others.
+    (nextHonestHeavier : HonestVotersOutweigh (e := e) nextCheckpoint.root nextSlot
+      nextSlotAfterStart.toNat nextFinal)
+    -- A run from `opening` to `closing` ends at Altair or later.
+    {opening closing : ForkedBeaconState preset} (run : Run config checks opening closing)
+    (altair : .altair ≤ closing.fork)
+    -- It starts and ends in the first checkpoint's epoch, which is past the first two.
+    (openingEpoch : getCurrentEpoch opening.state = checkpoint.epoch)
+    (closingEpoch : getCurrentEpoch closing.state = checkpoint.epoch)
+    (late : GENESIS_EPOCH + 1 < checkpoint.epoch)
+    -- It ends at the last slot of that epoch, whose block root it reads as the first root.
+    (closingSlot : (closing.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (rootOk : getBlockRoot closing.state checkpoint.epoch = .ok checkpoint.root)
+    {voters : Finset ValidatorIndex}
+    -- Each voter is honest, signed a vote in the epoch by `last`, and the run includes it.
+    (included : ∀ v ∈ voters, v ∈ J ∧ ∃ data : AttestationData,
+      computeEpochAtSlot preset data.slot = checkpoint.epoch ∧
       (∃ k, (e.world k).time ≤ last ∧ ∃ message ∈ (e.world k).sent,
         (v, data) ∈ statements config checks anchorState anchorBlock message) ∧
-      (run i).IncludesTargetVote data.target v)
-    -- Every voter in each quorum is unslashed at the end of its epoch.
-    (unslashed : ∀ i, ∀ v ∈ voters i,
-      ((stop i).state.validators.data[v.toNat]?).map (·.slashed) = some false)
-    -- Each voter set holds two thirds of the active stake of its epoch.
-    (quorum : ∀ i, 2 * Models.stake (fun v => balanceAt (stop i).state v.toNat)
-        (getActiveValidatorIndices (stop i).state (cp i).epoch).toFinset ≤
-      3 * Models.stake (fun v => balanceAt (stop i).state v.toNat) (voters i)) :
-    -- The chain finalizes the first of the two checkpoints when the second epoch ends.
-    (after.state.finalizedCheckpoint = cp false ∧
-      -- No up-to-date honest store justifies a rival of either checkpoint by `last`.
-      ∀ i, ∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
-        UpToDate config checks sources (e.world k).time ((e.world k).view w)
-          ((e.world k).state w) →
-        ∀ checkpoint, ((e.world k).state w).justifiedCheckpoint = checkpoint →
-          checkpoint.epoch = (cp i).epoch → checkpoint = cp i) ∨
+      run.IncludesTargetVote data.target v)
+    -- No voter is slashed at the end of the run.
+    (unslashed : ∀ v ∈ voters,
+      (closing.state.validators.data[v.toNat]?).map (·.slashed) = some false)
+    -- The voters hold two thirds of the active stake of the epoch.
+    (quorum : 2 * Models.stake (fun v => balanceAt closing.state v.toNat)
+        (getActiveValidatorIndices closing.state checkpoint.epoch).toFinset ≤
+      3 * Models.stake (fun v => balanceAt closing.state v.toNat) voters)
+    -- The slot step at the end of the run starts the next epoch at `nextOpening`.
+    {nextOpening nextClosing after : ForkedBeaconState preset}
+    (advanced : advanceSlotAcross config checks closing = .ok nextOpening)
+    -- A run from `nextOpening` to `nextClosing` starts and ends in the second checkpoint's epoch.
+    (nextRun : Run config checks nextOpening nextClosing)
+    (nextOpeningEpoch : getCurrentEpoch nextOpening.state = nextCheckpoint.epoch)
+    (nextClosingEpoch : getCurrentEpoch nextClosing.state = nextCheckpoint.epoch)
+    -- It ends at the last slot of that epoch, whose block root it reads as the second root.
+    (nextClosingSlot : (nextClosing.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0)
+    (nextRootOk : getBlockRoot nextClosing.state nextCheckpoint.epoch = .ok nextCheckpoint.root)
+    {nextVoters : Finset ValidatorIndex}
+    -- Each next voter is honest, signed a vote in that epoch by `last`, and the run includes it.
+    (nextIncluded : ∀ v ∈ nextVoters, v ∈ J ∧ ∃ data : AttestationData,
+      computeEpochAtSlot preset data.slot = nextCheckpoint.epoch ∧
+      (∃ k, (e.world k).time ≤ last ∧ ∃ message ∈ (e.world k).sent,
+        (v, data) ∈ statements config checks anchorState anchorBlock message) ∧
+      nextRun.IncludesTargetVote data.target v)
+    -- No next voter is slashed at the end of the second run.
+    (nextUnslashed : ∀ v ∈ nextVoters,
+      (nextClosing.state.validators.data[v.toNat]?).map (·.slashed) = some false)
+    -- The next voters hold two thirds of the active stake of the second epoch.
+    (nextQuorum : 2 * Models.stake (fun v => balanceAt nextClosing.state v.toNat)
+        (getActiveValidatorIndices nextClosing.state nextCheckpoint.epoch).toFinset ≤
+      3 * Models.stake (fun v => balanceAt nextClosing.state v.toNat) nextVoters)
+    -- The slot step at the end of the second run leads to `after`.
+    (left : advanceSlotAcross config checks nextClosing = .ok after) :
+    -- The step out of the second epoch finalizes the first checkpoint.
+    after.state.finalizedCheckpoint = checkpoint ∨
     -- Or two honest stores collide on a root by `last`.
     HonestCollision (e := e) last ∨
     -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   by_cases rest : HonestCollision (e := e) last ∨ HistoricalDirectSafetyEvidence (e := e) pre last
   · exact .inr rest
-  have link := fun i => (honestVotes_and_justified_of_agreed_first_slot_or_evidence (e := e)
-    before sync slots fits prompt votes anchorCtx signed roots absent bounded parameters genesis
-    pre heldEarly enough terminal ceiling scoreFits seeds (started i) (inside i) (deadline i)
-    (nextOk i) (nextStartOk i) (voted i) (viable i) (honestHeavier i) (firstSlot i)
-    (afterAnchor i) (newer i) (atFirst i) (whole i)).resolve_right rest
-  have targets : ∀ i, ∀ v ∈ voters i, (run i).IncludesTargetVote (cp i) v := by
-    intro i v member
+  refine .inl ?_
+  -- The second epoch follows the first, so it is also after the anchor.
+  have step := advanceSlotAcross_epoch_of_lastSlot advanced closingSlot
+  rw [nextOpeningEpoch, closingEpoch] at step
+  have nextNewer : anchor.justifiedCheckpoint.epoch < nextCheckpoint.epoch := by
+    have := UInt64.lt_iff_toNat_lt.mp newer
+    rw [UInt64.lt_iff_toNat_lt]
+    omega
+  have nextAfterAnchor : anchorBlock.slot < nextSlot := by
+    have low := (computeStartSlotAtEpoch_ok_iff.mp firstSlot).2
+    have high := (computeStartSlotAtEpoch_ok_iff.mp nextFirstSlot).2
+    rw [step, Nat.succ_mul] at high
+    have := UInt64.lt_iff_toNat_lt.mp afterAnchor
+    rw [UInt64.lt_iff_toNat_lt]
+    omega
+  -- In each epoch, every honest vote targets the agreed checkpoint.
+  have agreed := (honestVotes_and_justified_of_agreed_first_slot_or_evidence (e := e) before sync
+    slots fits prompt votes anchorCtx signed roots absent bounded parameters genesis pre heldEarly
+    enough terminal ceiling scoreFits seeds firstSlot afterAnchor newer started deadline
+    slotAfterOk slotAfterStartOk inside whole voted atFirst viable honestHeavier).resolve_right rest
+  have nextAgreed := (honestVotes_and_justified_of_agreed_first_slot_or_evidence (e := e) before
+    sync slots fits prompt votes anchorCtx signed roots absent bounded parameters genesis pre
+    heldEarly enough terminal ceiling scoreFits seeds nextFirstSlot nextAfterAnchor nextNewer
+    nextStarted nextDeadline nextSlotAfterOk nextSlotAfterStartOk nextInside nextWhole nextVoted
+    nextAtFirst nextViable nextHonestHeavier).resolve_right rest
+  -- So the included honest votes are votes for the two checkpoints.
+  have targets : ∀ v ∈ voters,
+      run.IncludesTargetVote { epoch := getCurrentEpoch closing.state, root := checkpoint.root } v := by
+    intro v member
+    obtain ⟨honest, data, inEpoch, ⟨k, inTime, message, sent, signs⟩, inRun⟩ := included v member
+    rw [(agreed.1 v honest k inTime message sent data signs inEpoch).1] at inRun
+    rwa [closingEpoch]
+  have nextTargets : ∀ v ∈ nextVoters, nextRun.IncludesTargetVote
+      { epoch := getCurrentEpoch nextClosing.state, root := nextCheckpoint.root } v := by
+    intro v member
     obtain ⟨honest, data, inEpoch, ⟨k, inTime, message, sent, signs⟩, inRun⟩ :=
-      included i v member
-    obtain ⟨⟨source, same⟩, -⟩ := link i
-    have target := (same v honest k inTime message sent data signs inEpoch).2
-    rwa [target] at inRun
-  have shape : ∀ i, cp i = { epoch := getCurrentEpoch (stop i).state, root := (cp i).root } := by
-    intro i
-    rw [stopEpoch i]
-  refine .inl ⟨?_, fun i w member k low ready => (link i).2 w member k low ready⟩
-  rw [shape false]
-  exact Run.finalized_of_included parameters.lookahead (run false) altair
-    ((firstEpoch _).trans (stopEpoch _).symm)
-    (lastSlot _) (by rw [stopEpoch]; exact late) (by rw [stopEpoch]; exact rootOk _)
-    (fun v member => shape false ▸ targets false v member) (unslashed _)
-    (by rw [stopEpoch]; exact quorum _) advanced (run true)
-    ((firstEpoch _).trans (stopEpoch _).symm) (lastSlot _) (by rw [stopEpoch]; exact rootOk _)
-    (fun v member => shape true ▸ targets true v member) (unslashed _)
-    (by rw [stopEpoch]; exact quorum _) left
+      nextIncluded v member
+    rw [(nextAgreed.1 v honest k inTime message sent data signs inEpoch).1] at inRun
+    rwa [nextClosingEpoch]
+  have finalized := Run.finalized_of_included parameters.lookahead run altair
+    (openingEpoch.trans closingEpoch.symm) closingSlot (by rwa [closingEpoch])
+    (by rwa [closingEpoch]) targets unslashed (by rwa [closingEpoch]) advanced nextRun
+    (nextOpeningEpoch.trans nextClosingEpoch.symm) nextClosingSlot (by rwa [nextClosingEpoch])
+    nextTargets nextUnslashed (by rwa [nextClosingEpoch]) left
+  rw [finalized, closingEpoch]
 
 end EthLib.Consensus.Models.Network.Execution

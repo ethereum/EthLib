@@ -7982,14 +7982,17 @@ It assumes held states before the next fork, honestly signed justified checkpoin
 It also assumes bounded store epochs, direct-safety parameters, and stake floors.
 It assumes a `2 * 10^17` Gwei checkpoint stake ceiling and 64-bit fits of the proposer score and of epochs.
 
-`Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` and `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (`Consensus/Proofs/ForkChoice/HonestFinalization.lean`) prove single-epoch vote alignment and two-epoch finalization before Gloas.
-Suppose every up-to-date honest head descends from an epoch-start block at its attestation deadline.
-Suppose also that block stays viable and heavier than opposing votes plus proposer boost through the epoch.
-Then every honest vote of that epoch shares one source and targets that checkpoint.
-No up-to-date honest store justifies a rival checkpoint in that epoch.
-Suppose this holds in two consecutive epochs and a chain from Altair includes two-thirds unslashed active honest quorums for both.
-Advancing past the second epoch then finalizes the first checkpoint.
-Both conclusions keep the same two alternatives as `honestHeadsCover_of_agreed_or_evidence`: an honest-store collision or `HistoricalDirectSafetyEvidence`.
+`Models.Network.Execution.honestVotes_and_justified_of_agreed_first_slot_or_evidence` and `Models.Network.Execution.finalized_of_two_agreed_first_slots_or_evidence` (`Consensus/Proofs/ForkChoice/HonestFinalization.lean`) prove vote alignment in one epoch and finalization over two epochs, before Gloas.
+They take the premises of `honestHeadsCover_of_agreed_or_evidence` up to a time bound.
+The block must sit at the first slot of its epoch: an empty first slot is not covered.
+Suppose every up-to-date honest head descends from it at that slot's deadline.
+Suppose also that, through the epoch, it stays viable and the votes of honest voters outweigh the other conflicting votes plus the boost.
+Then every honest vote of that epoch targets it, with the justified checkpoint of its state as source.
+No up-to-date honest store then justifies another checkpoint of that epoch.
+That part rests on the assumed premise that honest validators signed each justified checkpoint.
+For finalization, a chain from Altair is assumed to include, in two consecutive epochs, honest votes with two thirds of the active stake.
+The inclusion is assumed, not derived from the execution.
+Both conclusions keep the two alternatives of `honestHeadsCover_of_agreed_or_evidence`: an honest-store collision or `HistoricalDirectSafetyEvidence`.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
