@@ -155,21 +155,44 @@ private theorem BuilderDebtCovered.toSettled
     have before := parentPaymentPosition_lt newer past
     exact later position before (holds.laterEmpty position before)
 
+/-- Settling the parent payment raises what a builder owes by at most the value held back for it. -/
+theorem pendingBuilderTotal_settleParentPayment_le {gloas : .glamsterdam ≤ fork}
+    (computed : settleParentPayment state gloas = .ok after) (index : BuilderIndex) :
+    pendingBuilderTotal after gloas index ≤
+      pendingBuilderTotal state gloas index + lateBidValue state gloas index := by
+  unfold Consensus.settleParentPayment at computed
+  split at computed
+  -- A payment to settle moves from the payments to the queue, which keeps what is owed.
+  · rw [pendingBuilderTotal_settleBuilderPayment (liftAccessor_ok.mp computed)]
+    exact Nat.le_add_right _ _
+  · rename_i found
+    dsimp only at computed
+    split at computed
+    -- Otherwise the value of the latest bid joins the queue of withdrawals.
+    · cases computed
+      have opened : latePaymentOpen state gloas = true := by
+        simp only [latePaymentOpen, found]
+      simp only [pendingBuilderTotal, lateBidValue, opened, and_true, Array.toList_push,
+        owedBy_append]
+      split <;> simp_all [owedBy]
+      omega
+    · cases computed
+      exact Nat.le_add_right _ _
+
 /-- The payment of the parent gives the form inside a block. -/
 private theorem BuilderDebtCovered.settleParentPayment {gloas : .glamsterdam ≤ fork}
     (holds : BuilderDebtCovered state gloas) (newer : state.latestBlockHeader.slot < state.slot)
     (computed : settleParentPayment state gloas = .ok after) : BuilderDebtSettled after gloas := by
   have builders := settleParentPayment_builders computed
+  have total := pendingBuilderTotal_settleParentPayment_le computed
   have slot := (payloadInputs_settleParentPayment computed).slot
   unfold Consensus.settleParentPayment at computed
   split at computed
   · rename_i parent found
     have settled := liftAccessor_ok.mp computed
     obtain ⟨_, payments, -⟩ := settleBuilderPayment_spec settled
-    refine holds.toSettled newer slot builders (fun index => ?_)
+    refine holds.toSettled newer slot builders total
       (pendingPaymentsOwed_le_of_read fun k => ?_) fun position before empty => ?_
-    · rw [pendingBuilderTotal_settleBuilderPayment settled]
-      exact Nat.le_add_right _ _
     · rw [paymentAt_set payments]
       split
       · exact .inr rfl
@@ -181,17 +204,9 @@ private theorem BuilderDebtCovered.settleParentPayment {gloas : .glamsterdam ≤
     dsimp only at computed
     split at computed
     · cases computed
-      refine holds.toSettled newer rfl rfl (fun index => ?_) (fun _ => Nat.le_refl _)
-        fun _ _ empty => empty
-      have opened : latePaymentOpen state gloas = true := by
-        simp only [latePaymentOpen, found]
-      simp only [pendingBuilderTotal, lateBidValue, opened, and_true, Array.toList_push,
-        owedBy_append]
-      split <;> simp_all [owedBy]
-      omega
+      exact holds.toSettled newer rfl rfl total (fun _ => Nat.le_refl _) fun _ _ empty => empty
     · cases computed
-      exact holds.toSettled newer rfl rfl (fun _ => Nat.le_add_right _ _) (fun _ => Nat.le_refl _)
-        fun _ _ empty => empty
+      exact holds.toSettled newer rfl rfl total (fun _ => Nat.le_refl _) fun _ _ empty => empty
 
 /-- The payment of the parent keeps each pending payment, or empties it. -/
 theorem paymentAt_settleParentPayment {gloas : .glamsterdam ≤ fork}
@@ -552,6 +567,31 @@ private theorem BuilderDebtSettled.processBuilderDepositRequest {gloas : .glamst
       exact holds.putBuilder (by simp only [Fin.getElem_fin] at sum ⊢; omega) fun _ => exited.1
     · obtain ⟨_, rfl, _, ⟨_, sum⟩, rfl⟩ := computed
       exact holds.putBuilder (by simp only [Fin.getElem_fin] at sum ⊢; omega) id
+
+/-- From Gloas, the parent payload raises what a builder owes by at most the value held back. -/
+theorem pendingBuilderTotal_processParentExecutionPayload_le {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (computed : processParentExecutionPayload config checks state gloas body = .ok after)
+    (index : BuilderIndex) :
+    pendingBuilderTotal after gloas index ≤
+      pendingBuilderTotal state gloas index + lateBidValue state gloas index := by
+  rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
+    ⟨-, settled, _, _, _, _, _, _, _, requested, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, requestedOk, -, rfl⟩
+  · exact Nat.le_add_right _ _
+  -- After the settlement, the requests keep the payments and the queue of withdrawals.
+  have validators := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
+  have voluntary := processParentVoluntaryExits_rel BuilderFrame BuilderFrame.refl
+    (fun one two => one.trans two) builderFrame_processVoluntaryExitRequest requestedOk
+  obtain ⟨-, payments, withdrawals, -⟩ := builderRequests_paymentFields buildersOk exitsOk
+  have same :
+      pendingBuilderTotal requested gloas index = pendingBuilderTotal settled gloas index := by
+    unfold pendingBuilderTotal
+    rw [voluntary.withdrawals, voluntary.payments, withdrawals, payments, validators.withdrawals,
+      validators.payments]
+  change pendingBuilderTotal requested gloas index ≤ _
+  rw [same]
+  exact pendingBuilderTotal_settleParentPayment_le settledOk index
 
 /-- From Gloas, the payload of the parent turns the invariant into its form inside a block.
 
