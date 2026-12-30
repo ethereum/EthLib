@@ -3,7 +3,9 @@ module
 public import EthLib.Consensus.BeaconApi.Preparation
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.BuilderApi.Registration
+public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Gossip.Attestation
 import EthLib.Consensus.Proofs.HonestProposer
 
 /-!
@@ -577,5 +579,266 @@ theorem SyncCommitteeSubscription.subnetsAt_of_syncDuties {state : BeaconState p
   -- The end epoch is not reached, and the seats give the sorted subnets of the key.
   simp only [SyncCommitteeSubscription.subnetsAt, seated, inside, Bool.false_eq_true, ↓reduceIte,
     UInt64.not_le.mpr active, eraseDups_syncSeats]
+
+
+/-! ## Agreement between duty committee lengths and gossip aggregation -/
+
+/-- A beacon committee has size below `2^64` when its index is below the slot count. -/
+private theorem size_lt_pow64_of_getBeaconCommittee {state : BeaconState preset fork}
+    {slot : Slot} {index : CommitteeIndex} {committee : Array ValidatorIndex}
+    -- The committee at `slot` and `index` has value `committee`.
+    (computed : getBeaconCommittee state slot index = .ok committee)
+    -- The committee index lies below the slot committee count.
+    (inRange : index < getCommitteeCountPerSlot state (computeEpochAtSlot preset slot)) :
+    -- Its size fits in 64 bits.
+    committee.size < 2 ^ 64 := by
+  have activeLt := (getBeaconCommittee_eq_ok_iff.mp computed).2.1
+  rw [size_of_getBeaconCommittee computed]
+  set epoch := computeEpochAtSlot preset slot
+  set n := (getActiveValidatorIndices state epoch).length
+  set perSlot := (getCommitteeCountPerSlot state epoch).toNat
+  set slots := preset.SLOTS_PER_EPOCH.toNat
+  rcases Nat.eq_zero_or_pos (perSlot * slots) with zero | pos
+  · rw [zero, Nat.div_zero, Nat.div_zero]
+    omega
+  · have slotsPos : 0 < slots := Nat.pos_of_ne_zero fun h => by simp [h] at pos
+    have perSlotPos : 0 < perSlot := Nat.pos_of_ne_zero fun h => by simp [h] at pos
+    have slotModLt : (slot % preset.SLOTS_PER_EPOCH).toNat < slots := by
+      rw [UInt64.toNat_mod]
+      exact Nat.mod_lt slot.toNat slotsPos
+    have idxLt : index.toNat < perSlot := UInt64.lt_iff_toNat_lt.mp inRange
+    have placeLe :
+        (slot % preset.SLOTS_PER_EPOCH).toNat * perSlot + index.toNat + 1 ≤ perSlot * slots := by
+      have step1 : (slot % preset.SLOTS_PER_EPOCH).toNat + 1 ≤ slots := slotModLt
+      have step2 : ((slot % preset.SLOTS_PER_EPOCH).toNat + 1) * perSlot ≤ slots * perSlot :=
+        Nat.mul_le_mul_right perSlot step1
+      rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm slots perSlot] at step2
+      omega
+    have upper :
+        n * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot + index.toNat + 1) /
+          (perSlot * slots) ≤ n := by
+      calc
+        n * ((slot % preset.SLOTS_PER_EPOCH).toNat * perSlot + index.toNat + 1) /
+            (perSlot * slots)
+          ≤ n * (perSlot * slots) / (perSlot * slots) :=
+            Nat.div_le_div_right (Nat.mul_le_mul_left n placeLe)
+        _ = n := Nat.mul_div_cancel n pos
+    exact Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le _ _) upper) activeLt
+
+/-- States with the same active validators in an epoch agree on beacon committee sizes. -/
+private theorem size_eq_of_active_eq {left right : BeaconState preset fork}
+    {slot : Slot} {index : CommitteeIndex}
+    {leftCommittee rightCommittee : Array ValidatorIndex}
+    -- Both states have the same active validator list in the slot's epoch.
+    (activeEq : getActiveValidatorIndices left (computeEpochAtSlot preset slot) =
+      getActiveValidatorIndices right (computeEpochAtSlot preset slot))
+    -- The left state computes `leftCommittee`.
+    (leftRead : getBeaconCommittee left slot index = .ok leftCommittee)
+    -- The right state computes `rightCommittee`.
+    (rightRead : getBeaconCommittee right slot index = .ok rightCommittee) :
+    -- Both committees have the same size.
+    leftCommittee.size = rightCommittee.size := by
+  have countEq :
+      getCommitteeCountPerSlot left (computeEpochAtSlot preset slot) =
+        getCommitteeCountPerSlot right (computeEpochAtSlot preset slot) := by
+    unfold getCommitteeCountPerSlot
+    rw [activeEq]
+  rw [size_of_getBeaconCommittee leftRead, size_of_getBeaconCommittee rightRead,
+    activeEq, countEq]
+
+/-- An accepted aggregate passes the aggregator test on the store state for its vote. -/
+private theorem isAggregator_of_validateAggregateInCommittee_accept
+    {config : Config} {checks : SignatureChecks} {seen : Seen}
+    {store : Store preset fork} {statuses : PayloadStatuses}
+    {signed : SignedAggregateAndProof preset fork} {index : CommitteeIndex}
+    {currentTimeMs : UInt64} {voteState : BeaconState preset fork}
+    -- Gossip reads `voteState` for the voted block and target epoch.
+    (voteRead : store.blockStateAtEpoch config checks
+      signed.message.aggregate.data.beaconBlockRoot
+      signed.message.aggregate.data.target.epoch = .ok voteState)
+    -- Gossip accepts the aggregate in committee `index`.
+    (accepted : validateAggregateInCommittee config checks seen store statuses signed
+      index currentTimeMs = .ok .accept) :
+    -- The vote state computes the committee and its selection proof passes the aggregator test.
+    ∃ committee,
+      getBeaconCommittee voteState signed.message.aggregate.data.slot index = .ok committee ∧
+      isAggregator committee.size signed.message.selectionProof = true := by
+  rw [validateAggregateInCommittee_eq_accessors] at accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨state, stateOk, accepted⟩ := bind_ok_iff.mp accepted
+  rw [voteRead] at stateOk
+  obtain rfl := Except.ok.inj stateOk
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨committee, committeeOk, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
+  obtain ⟨-, accepted⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  obtain ⟨aggOk, -⟩ := Networking.Gossip.ValidationResult.andThenM_eq_ok_accept.mp accepted
+  simp only [Networking.Gossip.rejectUnless_eq_accept] at aggOk
+  exact ⟨committee, mapError_ok_iff.mp committeeOk, aggOk⟩
+
+/-- A returned attester duty records its committee size without 64-bit truncation. -/
+theorem attesterDuties_committeeLength_toNat {dutyState : BeaconState preset fork}
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    {duty : AttesterDuty}
+    -- The Beacon API returns `duties` for `epoch` on `dutyState`.
+    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
+    -- The duty belongs to that answer.
+    (listed : duty ∈ duties) :
+    -- The duty committee exists on `dutyState` and has size `duty.committeeLength.toNat`.
+    ∃ committee,
+      getBeaconCommittee dutyState duty.slot duty.committeeIndex = .ok committee ∧
+      duty.committeeLength.toNat = committee.size := by
+  obtain ⟨slotEpoch, dutyCount, dutyIndex⟩ := attesterDuties_epoch dutyRead listed
+  obtain ⟨dutyCommittee, _, dutyCommitteeRead, dutyLen, _, _⟩ :=
+    attesterDuties_committee dutyRead listed
+  have dutyIndex' :
+      duty.committeeIndex <
+        getCommitteeCountPerSlot dutyState (computeEpochAtSlot preset duty.slot) := by
+    rw [slotEpoch, ← dutyCount]
+    exact dutyIndex
+  have dutySizeLt : dutyCommittee.size < 2 ^ 64 :=
+    size_lt_pow64_of_getBeaconCommittee dutyCommitteeRead dutyIndex'
+  refine ⟨dutyCommittee, dutyCommitteeRead, ?_⟩
+  rw [dutyLen, Nat.toUInt64_eq]
+  exact UInt64.toNat_ofNat_of_lt' dutySizeLt
+
+/-- Across chains sharing epoch activity, a duty committee length equals the vote committee size. -/
+theorem attesterDuties_committeeLength_eq_size_of_chainSteps
+    {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
+    {dutyState voteState : BeaconState preset fork}
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    {duty : AttesterDuty} {voteCommittee : Array ValidatorIndex}
+    -- The Beacon API returns `duties` for `epoch` on `dutyState`.
+    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
+    -- The duty belongs to that answer.
+    (listed : duty ∈ duties)
+    -- The duty state descends from `shared`.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) shared
+      { fork := fork, state := dutyState })
+    -- The vote state also descends from `shared`.
+    (toVote : Relation.ReflTransGen (ChainStep config checks) shared
+      { fork := fork, state := voteState })
+    -- The shared state fixes validator activity for `epoch`.
+    (fixed : epoch ≤ activityFixedEpoch shared.state)
+    -- The vote state computes the committee at the duty slot and index.
+    (voteCommitteeRead :
+      getBeaconCommittee voteState duty.slot duty.committeeIndex = .ok voteCommittee) :
+    -- The duty committee length equals the vote committee size.
+    duty.committeeLength.toNat = voteCommittee.size := by
+  obtain ⟨slotEpoch, -, -⟩ := attesterDuties_epoch dutyRead listed
+  obtain ⟨dutyCommittee, dutyCommitteeRead, dutyLenNat⟩ :=
+    attesterDuties_committeeLength_toNat dutyRead listed
+  have activeEq :
+      getActiveValidatorIndices dutyState (computeEpochAtSlot preset duty.slot) =
+        getActiveValidatorIndices voteState (computeEpochAtSlot preset duty.slot) := by
+    rw [slotEpoch]
+    exact getActiveValidatorIndices_eq_of_chainSteps toDuty toVote fixed
+  exact dutyLenNat.trans (size_eq_of_active_eq activeEq dutyCommitteeRead voteCommitteeRead)
+
+/-- Across chains sharing epoch activity, aggregation selection uses the vote committee size. -/
+theorem mem_aggregatingDuties_iff_of_chainSteps
+    {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
+    {dutyState voteState : BeaconState preset fork}
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    {duty : AttesterDuty} {selections : List BeaconCommitteeSelection}
+    {voteCommittee : Array ValidatorIndex}
+    -- The Beacon API returns `duties` for `epoch` on `dutyState`.
+    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
+    -- The duty belongs to that answer.
+    (listed : duty ∈ duties)
+    -- The duty state descends from `shared`.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) shared
+      { fork := fork, state := dutyState })
+    -- The vote state also descends from `shared`.
+    (toVote : Relation.ReflTransGen (ChainStep config checks) shared
+      { fork := fork, state := voteState })
+    -- The shared state fixes validator activity for `epoch`.
+    (fixed : epoch ≤ activityFixedEpoch shared.state)
+    -- The vote state computes the committee at the duty slot and index.
+    (voteCommitteeRead :
+      getBeaconCommittee voteState duty.slot duty.committeeIndex = .ok voteCommittee) :
+    -- The duty is selected to aggregate exactly when its first selection passes on `voteCommittee`.
+    duty ∈ aggregatingDuties duties selections ↔
+      ∃ selection,
+        selections.find?
+          (fun s => s.validatorIndex = duty.validatorIndex ∧ s.slot = duty.slot) =
+          some selection ∧
+        isAggregator voteCommittee.size selection.selectionProof = true := by
+  have sizeEq := attesterDuties_committeeLength_eq_size_of_chainSteps
+    dutyRead listed toDuty toVote fixed voteCommitteeRead
+  simp only [aggregatingDuties, List.mem_filter, listed, true_and, sizeEq]
+  cases found : selections.find?
+      (fun s => s.validatorIndex = duty.validatorIndex ∧ s.slot = duty.slot) with
+  | none => simp
+  | some selection => simp
+
+/-- An aggregate accepted by gossip selects the matching attester duty. -/
+theorem mem_aggregatingDuties_of_validateAggregateAndProof
+    {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
+    {dutyState voteState : BeaconState preset fork}
+    {epoch : Epoch} {requested : List ValidatorIndex} {duties : List AttesterDuty}
+    {duty : AttesterDuty} {selections : List BeaconCommitteeSelection}
+    {seen : Seen} {store : Store preset fork} {statuses : PayloadStatuses}
+    {signed : SignedAggregateAndProof preset fork} {currentTimeMs : UInt64}
+    {selection : BeaconCommitteeSelection}
+    -- The Beacon API returns `duties` for `epoch` on `dutyState`.
+    (dutyRead : attesterDuties dutyState epoch requested = .ok duties)
+    -- The duty belongs to that answer.
+    (listed : duty ∈ duties)
+    -- The duty state descends from `shared`.
+    (toDuty : Relation.ReflTransGen (ChainStep config checks) shared
+      { fork := fork, state := dutyState })
+    -- The vote state also descends from `shared`.
+    (toVote : Relation.ReflTransGen (ChainStep config checks) shared
+      { fork := fork, state := voteState })
+    -- The shared state fixes validator activity for `epoch`.
+    (fixed : epoch ≤ activityFixedEpoch shared.state)
+    -- Gossip reads `voteState` for the voted block and target epoch.
+    (voteRead : store.blockStateAtEpoch config checks
+      signed.message.aggregate.data.beaconBlockRoot
+      signed.message.aggregate.data.target.epoch = .ok voteState)
+    -- The aggregate is for the duty slot.
+    (slotEq : signed.message.aggregate.data.slot = duty.slot)
+    -- From Electra, the aggregate names only the duty committee.
+    (electraCommittee : ∀ electra : .pectra ≤ fork,
+      getCommitteeIndices (signed.message.aggregate.committeeBits electra) =
+        [duty.committeeIndex])
+    -- Before Electra, the aggregate data index is the duty committee.
+    (legacyCommittee : ¬.pectra ≤ fork →
+      signed.message.aggregate.data.index = duty.committeeIndex)
+    -- The first matching selection in `selections` is `selection`.
+    (found : selections.find?
+      (fun s => s.validatorIndex = duty.validatorIndex ∧ s.slot = duty.slot) = some selection)
+    -- That selection carries the same selection proof as the signed aggregate.
+    (proofEq : selection.selectionProof = signed.message.selectionProof)
+    -- Gossip accepts the signed aggregate and proof.
+    (accepted : validateAggregateAndProof config checks seen store statuses signed
+      currentTimeMs = .ok .accept) :
+    -- The duty is selected to aggregate.
+    duty ∈ aggregatingDuties duties selections := by
+  have inCommittee :
+      validateAggregateInCommittee config checks seen store statuses signed
+        duty.committeeIndex currentTimeMs = .ok .accept := by
+    by_cases electra : .pectra ≤ fork
+    · obtain ⟨_, idx, idxEq, acc⟩ :=
+        (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp accepted
+      rw [electraCommittee electra] at idxEq
+      obtain rfl := List.cons.inj idxEq |>.1
+      exact acc
+    · rw [validateAggregateAndProof_of_lt_electra electra, legacyCommittee electra] at accepted
+      exact accepted
+  obtain ⟨voteCommittee, voteCommitteeRead, aggTrue⟩ :=
+    isAggregator_of_validateAggregateInCommittee_accept voteRead inCommittee
+  rw [slotEq] at voteCommitteeRead
+  rw [← proofEq] at aggTrue
+  exact (mem_aggregatingDuties_iff_of_chainSteps
+    dutyRead listed toDuty toVote fixed voteCommitteeRead).mpr ⟨selection, found, aggTrue⟩
 
 end EthLib.Consensus.BeaconApi

@@ -13905,6 +13905,10 @@ Otherwise the answer lists the subnet and slot of each aggregator in subscriptio
 `aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
 It assumes that the duty state and the voted block's state advanced to the target epoch descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
 The answer then lists the gossip subnet and the slot of each selected duty, in duty order, with repeated pairs kept.
+`attesterDuties_committeeLength_toNat` (same file) shows that the 64-bit committee length of a returned duty equals its committee size without truncation.
+`attesterDuties_committeeLength_eq_size_of_chainSteps` (same file) shows that this length equals the vote state committee size across chains fixing validator activity.
+`mem_aggregatingDuties_iff_of_chainSteps` (same file) shows that aggregation selection then matches the aggregator test on that vote committee size.
+`mem_aggregatingDuties_of_validateAggregateAndProof` (same file) shows that an aggregate accepted by gossip selects the matching attester duty when the first selection carries the same selection proof.
 `syncAggregatingSelections` has no theorem.
 No test checks these definitions against a client, since no vector exists for them.
 
