@@ -7121,6 +7121,11 @@ The run ends on a chain that has not justified epoch 98, so the assumption fails
 With two slots or more in an epoch, the proposer premise asks an honest proposer at the last slot of each of the next two epochs, whatever the gap.
 The continuation conditions constrain the states of the honest run after the leak, which the leak run does not supply.
 `InactivityLeakVoterRun.lean` bounds the effective balance of a voter at the end from below by values read at the start of the run, from Altair (`effectiveBalance_ge_of_voterRun`).
+
+`Run.actualBalance_le_add_withdrawals_of_duty` (`Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds a validator's actual balance across any run from Electra before PQ.
+Assume the validator stays unslashed, avoids compounding switches and outbound consolidations, votes on time, and signs sync seats.
+Then its balance falls by at most a distinct list of withdrawals.
+Each listed withdrawal is expected by a block of the run and pays the validator's own credential address.
 It assumes that every epoch of the run leaks, that the finalized epoch does not rise, and that the registry stays within its limit.
 The voter stays unslashed and is the source of no pending consolidation.
 Whenever it is eligible, it has the timely source and target flags of the previous epoch.

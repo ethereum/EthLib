@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Electra before PQ, an unslashed validator doing its duties loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
+  `Run.actualBalance_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds the validator's balance drop by a distinct list of expected withdrawals.
+  Each withdrawal comes from a block of the run and pays the address in the validator's credentials.
 - In Lean on the PQ branch, from PQ, a block with the signed bid of an external builder passes its steps before the operations ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
   `stateBeforeOperations_externalBid_of_pq_le` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
   `stateBeforeOperations_of_bidStep` (new, `Consensus/Proofs/HonestBlockInput.lean`) gives the steps for any bid that passes.
