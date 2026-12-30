@@ -5,7 +5,9 @@ public import EthLib.Consensus.Proofs.BeaconApi.ValidatorCanVote
 /-!
 # Proofs: a Gloas mainnet node serves validator vote data
 
-On mainnet at Gloas, a reachable store has a head and advances empty slots up to the current slot.
+On mainnet at Gloas, a reachable store has a head.
+
+Each held state goes through the empty slots up to the current slot.
 
 Neither attestation data nor payload attestation data fails with code 500.
 -/
@@ -19,11 +21,9 @@ open EthLib EthLib.Consensus EthLib.Base EthLib.Base.Uint64 EthLib.Consensus.Mod
 variable {anchorState : BeaconState Preset.mainnet .glamsterdam}
   {anchorBlock : BeaconBlock Preset.mainnet .glamsterdam} {store : Store Preset.mainnet}
 
-/-- On a mainnet store at Gloas, attesters and payload committees get their data.
+/-- On a mainnet store at Gloas, no request for vote data fails with code 500.
 
-Each held state goes through the empty slots up to the current slot, and the store has a head.
-
-Neither request for vote data is refused with code 500. -/
+Each held state goes through the empty slots up to the current slot, and the store has a head. -/
 theorem Store.ForwardReachableWith.gloas_vote_data_mainnet
     -- The handlers build the store from the anchor with the BLS checks.
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
@@ -59,7 +59,7 @@ theorem Store.ForwardReachableWith.gloas_vote_data_mainnet
     (draws : ∀ (root : Root) (state : BeaconState Preset.mainnet .glamsterdam),
       store.blockStates[root]? = some ⟨.glamsterdam, state⟩ →
         DrawsEnd Config.mainnet .bls ⟨.glamsterdam, state⟩ (current.toNat - state.slot.toNat))
-    -- On the same slots, the lists of each state are within their limits.
+    -- On the same slots, each state from Gloas on the way is sized, so it has a root.
     (sized : ∀ (root : Root) (state : BeaconState Preset.mainnet .glamsterdam),
       store.blockStates[root]? = some ⟨.glamsterdam, state⟩ →
         StatesSized Config.mainnet .bls ⟨.glamsterdam, state⟩ (current.toNat - state.slot.toNat))
@@ -68,7 +68,7 @@ theorem Store.ForwardReachableWith.gloas_vote_data_mainnet
     -- The store holds that state at Gloas.
     (justifiedHeld :
       store.checkpointState store.justifiedCheckpoint = .ok ⟨.glamsterdam, justified⟩)
-    -- Each equivocator active in the state of a held block has a place in that state.
+    -- Each equivocator active in the state of a held block has a place in the justified state.
     (registered : ActiveEquivocatorsRegistered store justified) :
     -- Each held state goes through the empty slots to each later slot up to the current one.
     (∀ (root : Root) (state : BeaconState Preset.mainnet .glamsterdam) (slot : Slot),

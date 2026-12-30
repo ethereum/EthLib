@@ -685,11 +685,11 @@ private theorem phase0_of_lt_altair : ∀ fork : Fork, fork.consensus = fork →
 variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
   {anchorBlock : BeaconBlock Preset.mainnet fork} {store : Store Preset.mainnet}
 
-/-- On mainnet, the held states of a store fit and go through the empty slots to the current slot.
+/-- On mainnet, held states keep their bounds and go through the empty slots to the current slot.
 
 Each held state has its registry within the limit.
 
-So does the justified state, whose effective balances are within `2^57` Gwei. -/
+So does the justified state, whose effective balances sum to at most `2^57` Gwei. -/
 theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
     -- The fork is a consensus fork.
     (consensus : fork.consensus = fork)
@@ -726,7 +726,7 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
     (draws : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       store.blockStates[root]? = some ⟨fork, state⟩ →
         DrawsEnd Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
-    -- On the same slots, the states from Gloas have their lists within their limits.
+    -- On the same slots, each state from Gloas on the way is sized, so it has a root.
     (sized : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       store.blockStates[root]? = some ⟨fork, state⟩ →
         StatesSized Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
@@ -737,7 +737,7 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
       store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, justified⟩) :
     -- Each held state has its registry within the limit.
     HeldRegistriesWithinLimit store fork ∧
-      -- The justified state has its effective balances within `2^57` Gwei.
+      -- The effective balances of the justified state sum to at most `2^57` Gwei.
       effectiveBalanceSum justified ≤ 2 ^ 57 ∧
       -- The justified state has its registry within the limit.
       justified.RegistryWithinLimit ∧
@@ -756,7 +756,7 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
     obtain ⟨count, spent, chain⟩ := chain_of_held reached slots anchorSlot consensus currentOk
       early bounded signers held
     exact ⟨count, spent, chain, allowance _ _ held _ _ chain⟩
-  -- So each slot advance from it succeeds, and keeps the facts of the chain.
+  -- So each slot advance from it succeeds and keeps the balance and registry bounds.
   have advance : ∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
       store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
         ∃ after, processSlots Config.mainnet .bls state slot = .ok after ∧
@@ -804,7 +804,7 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
   have epochOk : store.getCurrentStoreEpoch Config.mainnet =
       .ok (computeEpochAtSlot Preset.mainnet current) := by
     simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
-  -- Each held state keeps the facts of the chain.
+  -- Each held state has its balances within the budget and its registry within the limit.
   have keeps : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       store.blockStates[root]? = some ⟨fork, state⟩ →
         effectiveBalanceSum state ≤ 2 ^ 57 ∧ state.RegistryWithinLimit := by
@@ -891,7 +891,7 @@ private theorem slots_and_head
       -- The store has a head.
       ∃ head, store.getHead Config.mainnet fork = .ok head := by
   have forward := reached.forwardReachable
-  -- Before Gloas, the states on the way stay at the fork, so no list size is assumed.
+  -- Before Gloas, the states on the way stay at the fork, so none is from Gloas.
   have sized : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
       store.blockStates[root]? = some ⟨fork, state⟩ →
         StatesSized Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat) :=

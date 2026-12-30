@@ -7417,7 +7417,8 @@ On the empty slots after each held state, it assumes signer balances, ending ran
 It also assumes a held justified state in whose registry each active equivocator of a held block has a place.
 The store can check that last fact, as it reads only held blocks, held states and known equivocators.
 Only mainnet is covered, as the chain bounds that `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` reuses are proved for the mainnet preset and configuration.
-The theorem excludes code 500 only: a later slot or an optimistic head still gets a client or sync code.
+The theorem excludes code 500 only: an optimistic head still gets code 503.
+A slot before the head or after the current slot, or an index out of range, gets code 400.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
