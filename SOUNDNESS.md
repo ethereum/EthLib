@@ -7420,9 +7420,15 @@ Only mainnet is covered, as the chain bounds that `Store.ForwardReachableWith.he
 The theorem excludes code 500 only: an optimistic head still gets code 503.
 A slot before the head or after the current slot gets code 400.
 
-`Store.ForwardReachableWith.ptc_message_accepted` and `Store.ForwardReachableWith.gloas_attester_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/GloasDutiesVote.lean`) extend validator voting to Gloas.
-For any preset from Gloas before PQ, a payload committee member of a held block of the current slot signs its payload attestation message and its store accepts it.
-On mainnet at Gloas, under the same chain and equivocator-registration bounds as `gloas_vote_data_mainnet` plus anchor header tying and nonzero block state roots, every attester on duty signs and aggregates its vote and its store accepts it after a tick.
+`Store.ReachableAt.ptc_member_message_accepted` and `Store.ForwardReachableWith.gloas_attester_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/GloasDutiesVote.lean`) extend validator voting to Gloas.
+For any preset from Gloas before PQ, a payload committee member of a held block of the current slot signs its message with a registered key, and its store accepts it.
+The attester result is the Gloas counterpart of `validator_can_vote_mainnet`.
+On mainnet at Gloas, an attester on duty with a registered key builds its vote, which its node accepts after one tick to a later slot of the same or the next epoch.
+That result takes the bounds of `gloas_vote_data_mainnet`, an anchor block at the slot of its state, and nonzero block state roots.
+It also takes an anchor state that records the anchor block header with a zero state root.
+As in `validator_can_vote_mainnet`, the signature of the data must not be the point at infinity.
+The committee result covers only a message for the block of the current slot, received from the wire.
+Both results take a store anchored at the fork of the vote, not one that crossed into Gloas.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.

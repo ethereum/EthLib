@@ -95,7 +95,7 @@ theorem Store.ForwardReachableWith.gloas_vote_data_mainnet
       decide
     have := current.toNat_lt
     omega
-  obtain ⟨heldWithin, light, justifiedWithin, advance⟩ :=
+  obtain ⟨heldWithin, light, justifiedWithin, advance, -⟩ :=
     reached.heldStates_fit_and_advance_mainnet rfl anchorSlot started holds currentOk early within
       bounded allowance signers draws sized justifiedHeld
   -- The viable nodes are computed and the justified stake is small, so the head exists.

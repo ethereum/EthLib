@@ -1139,6 +1139,37 @@ theorem Store.ReachableAt.payloadDataAvailabilityVote_isSome
     (store.payloadDataAvailabilityVote[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).2.2
 
+/-- From Gloas, in a reachable store, recording committee votes for a known block succeeds. -/
+theorem Store.ReachableAt.recordPtcVotes_exists_ok
+    -- The handlers build the store from the anchor.
+    (reachable : Store.ReachableAt config anchorState anchorBlock store)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) (data : PayloadAttestationData)
+    -- The store holds the block that the votes name.
+    (known : store.blocks.contains data.beaconBlockRoot)
+    (positions : List (Fin (ptcSize preset fork).toNat)) :
+    -- Recording the votes at those positions succeeds.
+    ∃ after, store.recordPtcVotes data positions = .ok after := by
+  obtain ⟨timeliness, timely⟩ :=
+    Option.isSome_iff_exists.mp (reachable.payloadTimelinessVote_isSome known gloas)
+  obtain ⟨availability, available⟩ :=
+    Option.isSome_iff_exists.mp (reachable.payloadDataAvailabilityVote_isSome known gloas)
+  -- A committee position fits both arrays, even when a member holds several positions.
+  have sets (votes : Array (Option Bool)) (value : Bool)
+      (size : votes.size = (ptcSize preset fork).toNat) :
+      ∃ out, setPtcVotes data.beaconBlockRoot votes value (positions.map Fin.val) = .ok out := by
+    apply setPtcVotes_exists_ok_iff.mpr
+    intro position member
+    obtain ⟨index, _, rfl⟩ := List.mem_map.mp member
+    exact size.symm ▸ index.isLt
+  obtain ⟨_, timelySet⟩ :=
+    sets timeliness data.payloadPresent (reachable.votesSized gloas _ _ (.inl timely))
+  obtain ⟨_, availableSet⟩ :=
+    sets availability data.blobDataAvailable (reachable.votesSized gloas _ _ (.inr available))
+  simp only [Store.recordPtcVotes, Store.ptcVotes, timely, available, bind, Except.bind, pure,
+    Except.pure, timelySet, availableSet]
+  exact ⟨_, rfl⟩
+
 /-- In a reachable store, each known block has an unrealized justified checkpoint. -/
 theorem Store.ReachableAt.unrealizedJustification_ok
     (reachable : Store.ReachableAt config anchorState anchorBlock store) {root : Root}

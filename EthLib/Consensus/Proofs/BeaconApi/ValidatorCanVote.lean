@@ -8,6 +8,8 @@ public import EthLib.Consensus.Proofs.HonestSlotAggregate
 public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 public import EthLib.Consensus.Proofs.Transition.Totality.ChainRun
 import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
+import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
+import EthLib.Consensus.Proofs.HonestAggregation
 
 /-!
 # Proofs: a validator on duty can vote
@@ -329,8 +331,10 @@ private theorem lookaheadState_slot_le {checks : SignatureChecks}
   · exact (processSlots_slot ran).2 ▸ firstLe
   · exact baseLe
 
-/-- Given a head and slot advances, a member on duty builds a vote that its node accepts. -/
-private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
+/-- From Electra before PQ, with a head and slot advances, an attester's vote is accepted. -/
+theorem Store.ForwardReachableWith.vote_accepted_of_head
+    -- The fork is Electra or later, before PQ.
+    (electra : .pectra ≤ fork) (beforePq : fork < .pq)
     -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
     -- The anchor block is at the slot of the anchor state.
@@ -360,8 +364,10 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
     (fitsRoots : current.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The seed lookahead fits in the buffer of random mixes.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The count of committees per slot reads, and is at most the largest count.
-    (counts : ∀ (state : BeaconState preset fork) epoch,
+    -- A held state advanced to the current slot reads its committee count, at most the cap.
+    (counts : ∀ (root : Root) (base state : BeaconState preset fork) epoch,
+      store.blockStates[root]? = some ⟨fork, base⟩ →
+      lookaheadState config .bls base current = .ok state →
       getCommitteeCountPerSlotChecked config state epoch =
         .ok (getCommitteeCountPerSlot config state epoch) ∧
       getCommitteeCountPerSlot config state epoch ≤ maxCommitteesPerSlot preset fork)
@@ -383,8 +389,11 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
         (validator : Validator) (key : Signatures.SecretKey),
         getCommitteeAssignment config state (computeEpochAtSlot preset current) v =
           .ok (some { committee, committeeIndex := index, slot := current }) →
+        -- The committee fits an attestation.
         committee.size ≤ maxAttesters preset fork →
+        -- The registry holds the validator, with the public key of the secret key.
         getValidator state v = .ok validator → validator.pubkey = Signatures.skToPk key →
+        -- Then the data of its vote exists.
         ∃ data, getAttestationData state head.root headBlock.slot index head.payloadStatus =
             .ok data ∧
           -- If the signature of the data is not the point at infinity, the vote is built.
@@ -394,18 +403,19 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
               Signatures.Apart [key] (bytesOfVector root)) →
           ∀ (prover : XMSSProver) (xmssKey : Since .pq fork Bytes32)
             (leaf : Since .pq fork UInt64),
+          -- It signs and builds its vote in that state, as the honest validator guide says.
           ∃ single attestation,
             constructSingleAttestation config state prover data index v (fun _ => key) xmssKey
               leaf = .ok single ∧
             constructAggregateOfSingleAttestations config state data index [single] =
               .ok attestation ∧ attestation.data = data ∧
+            -- After a tick to a later slot of this epoch or the next, its node accepts the vote.
             ∀ (time : UInt64) (next : Store preset) (later : Slot),
               store.onTick config time = .ok next → next.getCurrentSlot config = .ok later →
               current < later →
               (computeEpochAtSlot preset later).toNat ≤
                 (computeEpochAtSlot preset current).toNat + 1 →
               ∃ after, next.onAttestation config .bls attestation .wire = .ok after) := by
-  have beforePq : fork < .pq := Nat.lt_trans gloas (by decide)
   have reachable := reached.reachable
   have anchorLe := UInt64.le_of_eq anchorSlot
   obtain ⟨current', currentOk', blocksLe, statesLe⟩ :=
@@ -426,14 +436,15 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
     · exact ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp lt, rfl⟩)⟩
   obtain ⟨state, stateOk⟩ := lookahead _ _ _ headFound (UInt64.le_refl _)
   have stateSlot := lookaheadState_slot (statesLe _ _ headFound) stateOk
+  have counted := counts _ _ _ (computeEpochAtSlot preset current) headFound stateOk
   refine ⟨headBlock, headState, state, blockFound, headStateOk, stateOk, ?_⟩
   intro v committee index validator key assigned fits validatorOk registry
   obtain ⟨-, below, committeeOk, member⟩ := getCommitteeAssignment_sound assigned
-  -- The vote data exists: before Gloas its index has no failing case.
+  -- The vote data exists: its failing case needs Gloas and a pending head, which never occurs.
   obtain ⟨data, dataOk⟩ := (exists_getAttestationData_eq_ok_iff (state := state)
     (headRoot := head.root) (headSlot := headBlock.slot) (committeeIndex := index)
     (payloadStatus := head.payloadStatus) positive covered (by rw [stateSlot]; exact fitsRoots)).mpr
-      (fun bad => absurd gloas (Nat.not_lt_of_le bad.1))
+      (fun bad => Store.getHead_ne_pending bad.1 headOk bad.2.2)
   obtain ⟨indexOk, rootOk, slotEq, rootEq, -, epochEq⟩ := getAttestationData_eq_ok_iff.mp dataOk
   have epochNow : data.target.epoch = computeEpochAtSlot preset current := by
     rw [epochEq, getCurrentEpoch, stateSlot]
@@ -441,13 +452,13 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
   refine ⟨data, dataOk, fun apart prover xmssKey leaf => ?_⟩
   obtain ⟨single, attestation, made, built, sameData, indexed, indexedOk, validOk⟩ :=
     vote_built electra beforePq (inSlot ▸ committeeOk) member fits
-      (UInt64.lt_of_lt_of_le below (counts state _).2) validatorOk registry apart prover
+      (UInt64.lt_of_lt_of_le below counted.2) validatorOk registry apart prover
       xmssKey leaf
   refine ⟨single, attestation, made, built, sameData, ?_⟩
   intro time next later ticked laterOk after near
   subst sameData
   -- The vote passes the checks in the state of the duty.
-  have passed := check_of_constructed electra built (epochNow ▸ (counts state _).1)
+  have passed := check_of_constructed electra built (epochNow ▸ counted.1)
     below (isValidDataIndex_of_attestationDataIndex electra indexOk)
   -- Its target is the block of the head's chain at the start of the epoch.
   obtain ⟨start, startOk⟩ : ∃ start,
@@ -564,9 +575,34 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
     · refine .inr (UInt64.toNat_inj.mp ?_)
       rw [toNat_saturatingSub, UInt64.toNat_one]
       omega
+  -- From Gloas the index of the vote says whether the store has the payload of the head.
+  have payload : .glamsterdam ≤ fork →
+      next.validatePayloadVote attestation headBlock = .ok () := by
+    intro gloas
+    have kept : next.isPayloadVerified head.root = store.isPayloadVerified head.root := by
+      unfold Store.isPayloadVerified
+      rw [Store.onTick_payloads ticked]
+    rw [Store.validatePayloadVote_ok_iff, rootEq, kept, inSlot]
+    by_cases same : headBlock.slot = current
+    · have zero := eq_zero_of_attestationDataIndex_of_eq electra indexOk
+        (same.trans stateSlot.symm)
+      exact ⟨.inl zero, fun _ => zero, fun one => absurd (zero.symm.trans one) (by decide)⟩
+    · have other : headBlock.slot ≠ state.slot := fun eq => same (eq.trans stateSlot)
+      cases status : head.payloadStatus with
+      | pending => exact absurd status (Store.getHead_ne_pending gloas headOk)
+      | empty =>
+        rw [status, attestationDataIndex_of_glamsterdam_of_ne gloas other] at indexOk
+        have zero : attestation.data.index = 0 := (Except.ok.inj indexOk).symm
+        exact ⟨.inl zero, fun eq => absurd eq same,
+          fun one => absurd (zero.symm.trans one) (by decide)⟩
+      | full =>
+        rw [status, attestationDataIndex_of_glamsterdam_of_ne gloas other] at indexOk
+        have one : attestation.data.index = 1 := (Except.ok.inj indexOk).symm
+        exact ⟨.inr one, fun eq => absurd eq same,
+          fun _ => Store.isPayloadVerified_of_getHead gloas headOk status⟩
   have validated : next.validateOnAttestation config attestation false = .ok () := by
     refine Models.Network.validateOnAttestation_of_facts laterOk recent ?_ (blocksKept targetKnown)
-      (voted := headBlock) ?_ ?_ (fun late => absurd gloas (Nat.not_lt_of_le late)) ?_ ?_
+      (voted := headBlock) ?_ ?_ payload ?_ ?_
     · rw [inSlot, epochNow]
     · rw [rootEq]
       exact blocksKept blockFound
@@ -689,7 +725,7 @@ variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
 
 /-- On mainnet, held states go through the empty slots to the current slot.
 
-Each held state has its registry within the limit.
+Each held state, and each state that those slots give, has its registry within the limit.
 
 So does the justified state, whose effective balances sum to at most `2^57` Gwei. -/
 theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
@@ -744,9 +780,13 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
       -- The justified state has its registry within the limit.
       justified.RegistryWithinLimit ∧
       -- Each held state goes through the empty slots to each later slot up to the current one.
-      ∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
+      (∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
         store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
-          ∃ after, processSlots Config.mainnet .bls state slot = .ok after := by
+          ∃ after, processSlots Config.mainnet .bls state slot = .ok after) ∧
+      -- Each state that those slots give has its registry within the limit.
+      ∀ (root : Root) (state after : BeaconState Preset.mainnet fork) (slot : Slot),
+        store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
+          processSlots Config.mainnet .bls state slot = .ok after → after.RegistryWithinLimit := by
   have forward := reached.forwardReachable
   have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide
   -- Each held state ends a chain of blocks from the anchor state.
@@ -838,7 +878,10 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
       exact fits
   exact ⟨fun root state held => (keeps root state held).2, justifiedFits.1, justifiedFits.2,
     fun root state slot held later le => (advance root state slot held later le).imp
-      fun _ both => both.1⟩
+      fun _ both => both.1, fun root state after slot held later le slotsOk => by
+    obtain ⟨other, otherOk, -, fits⟩ := advance root state slot held later le
+    rw [slotsOk, Except.ok.injEq] at otherOk
+    exact otherOk ▸ fits⟩
 
 /-- Each held state goes through the empty slots, and the store has a head. -/
 private theorem slots_and_head
@@ -900,7 +943,8 @@ private theorem slots_and_head
     fun _ _ _ steps below _ nextOk gloas => absurd gloas (by
       rw [advanceSlotsAcross_fork_of_before early steps (by omega) nextOk]
       exact Nat.not_le_of_lt before)
-  obtain ⟨-, light, -, advance⟩ := reached.heldStates_fit_and_advance_mainnet consensus anchorSlot
+  obtain ⟨-, light, -, advance, -⟩ :=
+    reached.heldStates_fit_and_advance_mainnet consensus anchorSlot
     started holds currentOk early within bounded allowance signers draws sized justifiedHeld
   -- The viable nodes are computed and the justified stake is small, so the head exists.
   obtain ⟨base, start, baseHeld, -, -⟩ :=
@@ -1031,12 +1075,13 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     have length : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
     rw [length] at within
     omega
-  obtain ⟨headBlock, headState, state, rest⟩ := vote_accepted electra before reached anchorSlot
-    boundary tied nonzero (by decide) currentOk early (by decide) (by decide)
+  obtain ⟨headBlock, headState, state, rest⟩ := reached.vote_accepted_of_head electra
+    (Nat.lt_trans before (by decide)) anchorSlot boundary tied nonzero (by decide) currentOk early
+    (by decide) (by decide)
     (by
       have roots : Preset.mainnet.SLOTS_PER_HISTORICAL_ROOT.toNat = 8192 := by decide
       omega) (by decide)
-    (fun state epoch => ⟨getCommitteeCountPerSlotChecked_of_within
+    (fun _ _ state epoch _ _ => ⟨getCommitteeCountPerSlotChecked_of_within
       (BeaconState.registryWithinLimit_of_lt before state) epoch, UInt64.le_iff_toNat_le.mpr
         (toNat_getCommitteeCountPerSlot_le Config.committeeCountsValid_mainnet state epoch (by
           simp only [maxCommitteesPerSlot]

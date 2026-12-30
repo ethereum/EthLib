@@ -9,9 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, at Gloas every validator on duty can sign and get its vote accepted by its node ([#7719](https://github.com/ethereum/EthLib/pull/7719)).
-  `Store.ForwardReachableWith.ptc_message_accepted` (new, `Consensus/Proofs/BeaconApi/GloasDutiesVote.lean`) proves for any preset from Gloas before PQ that a payload committee member signs its message and `onPayloadAttestationMessage` accepts it.
-  `Store.ForwardReachableWith.gloas_attester_can_vote_mainnet` (new, same file) reuses `gloas_vote_data_mainnet` and `heldStates_fit_and_advance_mainnet` to prove every Gloas mainnet attester on duty signs, aggregates, and gets accepted by `onAttestation`.
+- In Lean on the PQ branch, from Gloas, honest attesters and payload committee members get their votes accepted ([#7719](https://github.com/ethereum/EthLib/pull/7719)).
+  `Store.ReachableAt.ptc_member_message_accepted` (new, `Consensus/Proofs/BeaconApi/GloasDutiesVote.lean`) works for any preset, from Gloas before PQ.
+  It proves that a payload timeliness committee member of a held block of the current slot signs its message, and its store accepts it.
+  `Store.ForwardReachableWith.gloas_attester_can_vote_mainnet` (new, same file) proves on mainnet at Gloas that an attester on duty builds its vote, which its node accepts after a tick.
+  `Store.ForwardReachableWith.vote_accepted_of_head` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) proves at any preset, from Electra before PQ, that given a head and the empty slots an attester on duty builds a vote that its node accepts.
+  `Store.ReachableAt.recordPtcVotes_exists_ok` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) proves that, from Gloas, a reachable store records committee votes for a known block.
+  `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` (changed) also bounds the registry of each state that the empty slots reach, in a fifth conjunct.
 
 - In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).
   `Store.ForwardReachableWith.gloas_vote_data_mainnet` (new, `Consensus/Proofs/BeaconApi/GloasVoteData.lean`) proves that each held state advances through empty slots up to the current slot.
