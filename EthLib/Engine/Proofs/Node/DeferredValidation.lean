@@ -107,27 +107,12 @@ private theorem replayAccepted_parent_settled {q : Option KnownBlock}
 private theorem chainAt_eq_of_coherent (coh : Coherent n m)
     (h : Hash32) (post : Execution.State.State) :
     m.chainAt h post = n.chainAt h post := by
-  have recent (z : Hash32) :
-      (m.blocks[z]?).map KnownBlock.toRecentBlock =
-        (n.blocks[z]?).map KnownBlock.toRecentBlock := by
-    rcases coh.entry z with same | ⟨d, _, _, _, _, before, after, full, _⟩
-    · rw [same]
-    · subst d
-      rw [after, before]
-      rfl
-  have anc (k : Nat) (z : Hash32) :
-      ancestors m.payloadTree k z = ancestors n.payloadTree k z := by
-    induction k generalizing z with
-    | zero => rfl
-    | succ k ih =>
-      simp only [ancestors, payloadTree_lookup]
-      rcases coh.entry z with same | ⟨d, _, _, _, _, before, after, full, _⟩
-      · rw [same]
-        cases n.blocks[z]? <;> first | rfl | exact congrArg (z :: ·) (ih _)
-      · subst d
-        rw [after, before]
-        exact congrArg (z :: ·) (ih _)
-  simp only [chainAt, coh.config, recentTo, anc, recent]
+  refine chainAt_congr coh.config (fun z => ?_) h post
+  rcases coh.entry z with same | ⟨d, _, _, _, _, before, after, full, _⟩
+  · rw [same]
+  · subst d
+    rw [after, before]
+    rfl
 
 /-- A coherent node keeps each entry of a parent-closed set of accepted blocks. -/
 private theorem lookup_eq_of_parentClosed (coh : Coherent n m) {s : List Hash32}

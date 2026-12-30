@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4`, or an update of any version, for the closing execution hash ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
+  `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
+  Start at a node reachable from an execution anchor.
+  Send the payload requests of the selected envelopes to `engine_newPayloadV5`, one at a time in ledger order, then send the update.
+  `AcceptedSubmissions` (new, same file) requires consecutive calls that each return `ACCEPTED`.
+  `AcceptedSubmissions.full_of_update` (new, same file) shows that the node keeps the exact block of a hash that no later call reuses, even if validation fails.
+  `Node.stateTransition_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/Accepted.lean`) recovers the transition of each block that becomes valid during the update.
+  `Node.full_of_forkchoiceUpdatedCustodyStep` and `Node.validPostState_of_forkchoiceUpdatedCustodyStep` (new, same file) give the full blocks after any update and a state at the head after a `VALID` one.
+  `Node.chainAt_congr` (new, `Engine/Proofs/Node.lean`) gives equal chains for nodes with one configuration and the same recent blocks.
+
 - In Lean, conflicting finalized checkpoints now bound the stake of the keys whose conflicting attestations the two runs accepted ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
   `accountable_safety_attestations` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) needs no signature assumption, and unlike `accountable_safety` a double proposal alone adds no weight.
   It gives one quorum call per run with its target epoch, the stake bound `AttesterBound` (new, same file), and each common voter's two votes, or hash evidence.
