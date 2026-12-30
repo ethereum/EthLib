@@ -151,7 +151,7 @@ theorem estimateGas_completes {g : Nat} (h : v.estimateGas tx p c = .ok g) :
   exact ⟨searchGas_completes hdone, gas, s, hg, hs, searchGas_le _ _⟩
 
 /-- The gas that an estimate requests where EIP-7825 is active and EIP-8037 is not. -/
-private theorem estimateRequestGas_of_capped {r : BlockRecord} {gas : Option Nat}
+theorem estimateRequestGas_of_capped {r : BlockRecord} {gas : Option Nat}
     (hr : v.resolve p = .ok (some r)) (hf : .fusaka ≤ r.fork ∧ r.fork < .glamsterdam) :
     v.estimateRequestGas gas p =
       .ok (some (min TX_MAX_GAS_LIMIT (gas.getD r.block.header.gasLimit))) := by
@@ -280,6 +280,37 @@ theorem estimateGas_pred_not_completes {g : Nat} (h : v.estimateGas tx p c = .ok
     · left
       omega
     · exact Or.inr h1
+
+/-- The estimate is a positive threshold from which the call completes up to the search limit. -/
+theorem estimateGas_eq_of_completes_iff {upper least : Nat}
+    -- The estimator supplies an explicit upper limit.
+    (hgas : v.estimateRequestGas tx.gas p = .ok (some upper))
+    -- The threshold is positive.
+    (hpos : 0 < least)
+    -- The threshold is within the search range.
+    (hle : least ≤ upper)
+    -- Up to that limit the call completes exactly from the threshold on.
+    (hinterval : ∀ g ≤ upper, v.Completes tx p c g ↔ least ≤ g) :
+    -- The estimate equals the threshold.
+    v.estimateGas tx p c = .ok least := by
+  cases h : v.estimateGas tx p c with
+  | error e =>
+    have he := (estimateGas_eq_error_iff hgas).mp h
+    obtain ⟨out, hu⟩ := completes_iff.mp ((hinterval upper (Nat.le_refl _)).mpr hle)
+    rw [hu] at he
+    contradiction
+  | ok ans =>
+    obtain ⟨hc, gas, s, hg, hs, hle⟩ := estimateGas_completes h
+    cases hg.symm.trans hgas
+    rw [prepareCall_gas_of_some hs rfl] at hle
+    have lower := (hinterval ans hle).mp hc
+    -- A larger answer would also complete with one gas less.
+    have eq : ans = least := by
+      rcases estimateGas_pred_not_completes h with small | short
+      · omega
+      · have := mt (hinterval (ans - 1) (by omega)).mpr short
+        omega
+    rw [eq]
 
 /-- The result of `eth_createAccessList` reports the call with its own access list.
 

@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile ([#7683](https://github.com/ethereum/EthLib/pull/7683)).
+  The call must succeed at the capped upper limit.
+  `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
+  It applies from Fusaka up to but excluding Glamsterdam, with the header environment and a recipient that does not delegate.
+  The request sends no value, omits fees, blob hashes and authorizations, and may include an access list.
+  `ChainView.estimateGas_eq_of_completes_iff` (new, `Execution/Proofs/Rpc/Estimate.lean`) covers any call.
+  Take a request that gives an upper limit, and a positive threshold at most that limit.
+  If the limits that complete up to the upper limit are exactly those from the threshold, the estimate is the threshold.
+  `ChainView.estimateRequestGas_of_capped` and `getAccount_ofBlock` (`Execution/Proofs/Rpc/Call.lean`) are now public.
+
 - In Lean, from Gloas, take a store that the handlers build and apply invalid payload removals with no handler between them ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
   Fork choice then computes a head exactly when the justified block survives.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.

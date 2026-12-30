@@ -13066,7 +13066,8 @@ An observer of the run, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops th
 A call that reads no such hash runs, and its answer is that of the run (`hashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
 `eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
-A halt that is not a revert has code 801 for a lack of gas, 4 for an invalid opcode, and `-32000` otherwise.
+A halt that is not a revert has code 801 for an out-of-gas error, 4 for an invalid opcode, and `-32000` otherwise.
+When a direct call reaches a precompile and the precompile fails, even for too little gas, the call answers `-32000`, EthLib's choice.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
 
 `eth_estimateGas` and `eth_createAccessList` run the same call as `eth_call`, with the same choices (`Execution/Rpc/Estimate.lean`).
@@ -13093,6 +13094,21 @@ It is the least positive limit that completes when the limits that complete form
 Code that reads the gas left can break that hypothesis, and the answer may then not be the least.
 Even without the hypothesis, the call does not complete with one gas less, unless the answer is at most 1 (`estimateGas_pred_not_completes`).
 A call completes with a gas limit exactly when `eth_call` answers data at that limit (`completes_iff`).
+
+For a direct call to an active precompile, EthLib proves the interval from a successful `eth_call` at the capped upper limit (`estimateGas_eq_of_precompile`, `Proofs/Rpc/PrecompileEstimate.lean`).
+The block must resolve to a fork from Fusaka up to but excluding Glamsterdam, and the call uses its header environment.
+The recipient must not delegate.
+The request sends zero value and omits the gas price, fee cap, priority fee, blob hashes and authorization list.
+An access list is allowed.
+
+Preparation checks the calldata floor and the intrinsic gas, including any access list charges.
+The precompile gets the gas left after the intrinsic charge.
+Success at the upper limit establishes that the input succeeds at the precompile price.
+Within the search range, the call completes exactly from `max(calldata floor, intrinsic gas + precompile price)` through the upper limit, inclusive.
+EthLib's search returns that minimum.
+More generally, take an estimate whose request gives an upper limit, and a positive threshold at most that limit.
+If the limits that complete up to the upper limit are exactly those from the threshold, the search returns the threshold (`estimateGas_eq_of_completes_iff`, `Proofs/Rpc/Estimate.lean`).
+The API does not require minimality.
 
 EthLib lists each address and storage key that the call read or wrote, as the state tracker records them, a revert included.
 It leaves out the sender, the recipient or the created contract, and the precompiles, when the call accesses no storage key of theirs.
