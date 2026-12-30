@@ -76,7 +76,7 @@ private theorem charge_create
 
 /-- A failed balance, nonce or depth check pushes zero and adds only the creator read. -/
 theorem createStep_skip_of_preflight
-    -- From Glamsterdam the meter keeps the reservoir separate from execution gas.
+    -- From Glamsterdam the base price is the account access and init code may reach 131072 bytes.
     (hf : .glamsterdam ≤ fork)
     -- The frame, the operands and the execution gas left after the price.
     {evm : Evm fork StateGasMeter} {scheme : CreateScheme}
