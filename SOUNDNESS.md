@@ -12428,6 +12428,13 @@ Neither source says what a request whose parameters give `-32602` does to the cu
 EthLib's choice is that the node keeps its set (`forkchoiceUpdatedCustodyStep_of_error`).
 `Node.Reachable.forkchoiceUpdatedCustody` shows that the node after this step is reachable, so every invariant of the reachable nodes holds for the node that the export runs.
 
+A node runs a payload that it keeps as accepted only when an update names its chain, so the order of the updates could matter.
+`Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` (`Proofs/Node/DeferredValidation.lean`) shows that it does not.
+After a sequence of updates with custody, each block entry that differs from the initial node is the entry that one of those updates gives when it runs alone on the initial node.
+So two updates never give one block two new entries, and every order of the updates leaves the same entry under each hash.
+The theorem covers only updates in a row: a `newPayload` between two updates can add or settle a block, and the theorem says nothing of such a sequence.
+No source states this property; it follows from step 4 of `engine_forkchoiceUpdatedV1`, which runs the accepted blocks of the chain of the head, each on the chain of its parent.
+
 The model holds the custody set only.
 It does not model the sampling requests, the announcements of `NewPooledTransactionHashes` or the pruning of cells that a change of the set drives, and there the two sources differ in strength.
 For an expanded set, EIP-8070 says that the node MUST issue sampling requests for the new columns and SHOULD announce them, where the method says SHOULD and MAY.

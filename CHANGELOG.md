@@ -9,8 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, after a sequence of `forkchoiceUpdated` calls, each changed block entry of an execution node is the one that some call alone gives on the initial node ([#7672](https://github.com/ethereum/EthLib/pull/7672)).
+  So the order of the calls never changes what the node knows of its blocks; a `newPayload` between the calls is not covered.
+  `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` and `Node.ForkchoiceUpdateCall` (new, `Engine/Proofs/Node/DeferredValidation.lean`) state it.
+  `Node.forkchoiceUpdatedCustodyStep_blocks`, `Node.forkchoiceUpdatedCustodyStep_config` and `Node.forkchoiceUpdatedCustodyStep_transition` (new, `Engine/Proofs/Node/Custody.lean`) give what one call changes.
 - In Lean, block cache changes from a batch of `forkchoiceUpdated` calls match validating each decoded head alone ([#7672](https://github.com/ethereum/EthLib/pull/7672)).
-  `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff` and `Node.ForkchoiceUpdateCall` (new, `Engine/Proofs/Node/DeferredValidation.lean`) prove that every changed record comes from an isolated head validation, no change is lost, and overlapping validations agree.
 - In Lean, SSZ boolean vectors and lists decode exactly the inputs whose bytes are all 0 or 1, one boolean a byte ([#7671](https://github.com/ethereum/EthLib/pull/7671)).
   The input must be under `2^32` bytes and of the vector's length, or at most the list's limit.
   `deserialize_vector_bool`, `deserialize_list_bool` and `deserialize_progressiveList_none_bool` (new, `Serialization/Proofs/Ssz/Codec/BoolSequence.lean`) give the result for every input, refusals included.
