@@ -1079,6 +1079,18 @@ theorem isSlashableAttestationData_eq_false_of_isSlashableWith_none
 /-! ## A file that drops older messages
 
 A file may keep only the latest messages of a key, and drop the older ones.
+
+A complete record may prune its older messages in the same way.
+
+The EIP's advice for complete databases suggests such pruning on import, as one way to avoid a gap.
+
+Pruning keeps one or more of the records, all taken from the full record.
+
+Each dropped block has a slot below every kept one.
+
+Each dropped vote has a source at most, and a target below, those of every kept vote.
+
+Pruning only adds refusals, since the least kept slot and epochs can only rise.
 -/
 
 /-- The least value of a field over a list that is not empty is the field of one of its members. -/
@@ -1144,6 +1156,95 @@ theorem isSlashableAttestationData_eq_false_of_le_of_lt {old data : AttestationD
     UInt64.not_lt.mpr (UInt64.le_of_lt target)
   simp [isSlashableAttestationData, UInt64.ne_of_lt target, (UInt64.ne_of_lt target).symm,
     notAbove, notBelow]
+
+/-- A block that passes the pruned records of a key passes all its records.
+
+The kept records come from the full record.
+
+Pruning keeps one or more of the records, and each dropped record has a slot below every kept one.
+-/
+theorem checkBlockSigning_of_prune {blocks kept : List SignedBlockRecord} {slot : Slot}
+    {root : Root}
+    -- Each kept record is a record of the key.
+    (subset : kept ⊆ blocks)
+    -- Pruning keeps one or more records, such as the latest one.
+    (nonempty : kept ≠ [])
+    -- Each dropped record is at a slot below every kept record.
+    (older : ∀ block ∈ blocks, block ∉ kept → ∀ newer ∈ kept, block.slot < newer.slot)
+    -- The block passes the first two conditions against the kept records.
+    (passed : checkBlockSigning kept slot root = .ok ()) :
+    -- It passes them against all the records.
+    checkBlockSigning blocks slot root = .ok () := by
+  obtain ⟨clear, bound⟩ := checkBlockSigning_eq_ok_iff.mp passed
+  -- A dropped record is at a slot below the block.
+  have later : ∀ block ∈ blocks, block ∉ kept → block.slot < slot := fun block member dropped =>
+    lt_slot_of_checkBlockSlot nonempty (older block member dropped)
+      (checkBlockSlot_eq_ok_iff.mpr bound)
+  refine checkBlockSigning_eq_ok_iff.mpr ⟨fun block member => ?_, fun minimum computed => ?_⟩
+  · by_cases isKept : block ∈ kept
+    · exact clear block isKept
+    · simp [SignedBlockRecord.conflictsWith, UInt64.ne_of_lt (later block member isKept)]
+  · -- The least slot of all the records is at most the least kept slot.
+    obtain ⟨-, least⟩ := (min?_map_eq_some_iff SignedBlockRecord.slot).mp computed
+    obtain ⟨first, firstKept, isLeast⟩ := exists_min?_map_eq SignedBlockRecord.slot nonempty
+    rcases bound _ isLeast with after | repeated
+    · exact .inl (UInt64.lt_of_le_of_lt (least first (subset firstKept)) after)
+    · obtain ⟨block, isKept, same⟩ := List.any_eq_true.mp repeated
+      exact .inr (List.any_eq_true.mpr ⟨block, subset isKept, same⟩)
+
+/-- A vote that passes the pruned records of a key passes all its records.
+
+It needs kept votes that come from the full record.
+
+It also needs one or more kept votes.
+
+Each dropped vote must have a source at most, and a target below, those of every kept vote. -/
+theorem checkAttestationSigning_of_prune {votes kept : List SignedAttestationRecord}
+    {source target : Epoch} {root : Root}
+    -- Each kept record is a record of the key.
+    (subset : kept ⊆ votes)
+    -- Pruning keeps one or more records, such as the latest one.
+    (nonempty : kept ≠ [])
+    -- Each dropped record is older than every kept record in both epochs.
+    (older : ∀ vote ∈ votes, vote ∉ kept → ∀ newer ∈ kept,
+      vote.sourceEpoch ≤ newer.sourceEpoch ∧ vote.targetEpoch < newer.targetEpoch)
+    -- The vote passes the last three conditions against the kept records.
+    (passed : checkAttestationSigning kept source target root = .ok ()) :
+    -- It passes them against all the records.
+    checkAttestationSigning votes source target root = .ok () := by
+  obtain ⟨clear, sourceBound, targetBound⟩ := checkAttestationSigning_eq_ok_iff.mp passed
+  -- A dropped record has a source at most, and a target below, those of the vote.
+  have above : ∀ vote ∈ votes, vote ∉ kept → vote.sourceEpoch ≤ source :=
+    fun vote member dropped => le_sourceEpoch_of_checkSourceEpoch nonempty
+      (fun newer isKept => (older vote member dropped newer isKept).1)
+      (checkSourceEpoch_eq_ok_iff.mpr sourceBound)
+  have after : ∀ vote ∈ votes, vote ∉ kept → vote.targetEpoch < target :=
+    fun vote member dropped => lt_targetEpoch_of_checkTargetEpoch nonempty
+      (fun newer isKept => (older vote member dropped newer isKept).2)
+      (checkTargetEpoch_eq_ok_iff.mpr targetBound)
+  refine checkAttestationSigning_eq_ok_iff.mpr
+    ⟨fun vote member => ?_, fun minimum computed => ?_, fun minimum computed => ?_⟩
+  · by_cases isKept : vote ∈ kept
+    · exact clear vote isKept
+    · have notAbove : ¬source < vote.sourceEpoch :=
+        UInt64.not_lt.mpr (above vote member isKept)
+      have notBelow : ¬target < vote.targetEpoch :=
+        UInt64.not_lt.mpr (UInt64.le_of_lt (after vote member isKept))
+      simp [SignedAttestationRecord.isSlashableWith, UInt64.ne_of_lt (after vote member isKept),
+        notAbove, notBelow]
+  · -- The least source of all the records is at most the least kept source.
+    obtain ⟨-, least⟩ := (min?_map_eq_some_iff SignedAttestationRecord.sourceEpoch).mp computed
+    obtain ⟨first, firstKept, isLeast⟩ :=
+      exists_min?_map_eq SignedAttestationRecord.sourceEpoch nonempty
+    exact UInt64.le_trans (least first (subset firstKept)) (sourceBound _ isLeast)
+  · -- The least target of all the records is at most the least kept target.
+    obtain ⟨-, least⟩ := (min?_map_eq_some_iff SignedAttestationRecord.targetEpoch).mp computed
+    obtain ⟨first, firstKept, isLeast⟩ :=
+      exists_min?_map_eq SignedAttestationRecord.targetEpoch nonempty
+    rcases targetBound _ isLeast with later | repeated
+    · exact .inl (UInt64.lt_of_le_of_lt (least first (subset firstKept)) later)
+    · obtain ⟨vote, isKept, same⟩ := List.any_eq_true.mp repeated
+      exact .inr (List.any_eq_true.mpr ⟨vote, subset isKept, same⟩)
 
 /-! ## Imports with the minimal strategy
 

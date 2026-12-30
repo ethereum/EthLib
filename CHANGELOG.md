@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a complete slashing protection record may drop its older messages and keep every refusal ([#7738](https://github.com/ethereum/EthLib/pull/7738)).
+  `checkBlockSigning_of_prune` (new, `Consensus/Proofs/SlashingProtection.lean`) shows that a block that passes the kept records of a key passes all its records.
+  It needs kept records that come from the full record, one or more kept records, and each dropped record at a slot below every kept one.
+  `checkAttestationSigning_of_prune` (new, same file) shows the same for a vote, with kept votes that come from the full record.
+  It also needs one or more kept votes, and each dropped vote to have a source at most, and a target below, those of every kept vote.
 - In Lean, prove that an invalid payload answer removes no block known as valid at an execution node ([#7734](https://github.com/ethereum/EthLib/pull/7734)).
   `Node.onInvalidPayload_keeps_valid` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) covers Capella through Fulu, after any steps of `OptimisticStore.Interleaved`; Capella is where the payload always checks its parent hash.
   When an execution node answers `INVALID` to `engine_newPayload` for a block with the hash of a held payload, `Store.onInvalidPayload` removes from a root where the optimistic store also removes, and both removals succeed.
