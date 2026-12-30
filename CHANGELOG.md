@@ -18,7 +18,7 @@ Not yet released.
   `Store.disputedVoters` and `Store.excludedSupport` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) name those voters and the support that one store counts and the other excludes.
   `Store.excludedSupport_add_excludedSupport_le` (new, same file) bounds that support on both sides by their stake, and `Store.mem_supportersOf` (new, same file) characterizes a supporter.
   `Store.supportersOf_sdiff_equivocatingIndices_eq` and `Store.getWeight_add_excludedSupport_eq` (new, `SlashingPivot.lean`) give the shared supporters and the weight of a node in each store.
-  `Store.disputedVoters`, `Store.excludedSupport`, `Store.mem_supportersOf` and `Store.excludedSupport_add_excludedSupport_le` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) name those voters and the support that one store counts and the other excludes.
+
 - In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when its base fee is at most eight times its gas target ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
   For a positive target and a parent base fee at least that, it moves the fee by at least 1.
   `calculateBaseFeePerGas_le_add_sub` and `calculateBaseFeePerGas_add_sub_le` (new, `Execution/Proofs/Fees/BaseFee.lean`) add these steps up over a range of gas used.
