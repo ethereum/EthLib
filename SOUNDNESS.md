@@ -3523,7 +3523,7 @@ The data must have 184 bytes for a deposit or 48 for an exit.
 The gas bound below applies to the allocated execution gas, and the fee loop bound to the storage before the transaction.
 
 `DirectEntry` (`Execution/Proofs/Transactions/DirectCall.lean`) links the frame to the gas purchase, the first message and the transfer of value, if any.
-`exists_runFrame_of_processTransaction` gives the recipient's storage in the transaction output.
+`exists_runFrame_of_processTransaction` gives the storage of every contract present at the start in the transaction output, and the code it keeps.
 A successful frame leaves its writes in place.
 A failed frame rolls back before gas settlement, so the output has the original storage.
 The recipient already held code, so deletion cannot clear it.
@@ -3581,8 +3581,9 @@ These results start from the queues supplied by the caller and do not establish 
 
 For a body whose transactions all submit builder requests directly, `ApplyBodyRun.builderSubmissions` starts before the transactions, after the opening system calls.
 It takes a successful Glamsterdam body without overrides.
-At that point `BuilderQueue.Queues` requires the code and counter bounds of all four queues, room for the live builder records and the inputs they encode.
+At that point `BuilderQueue.ReadyQueues` requires the code and counter bounds of all four queues, room for the live builder records and the inputs they encode.
 `BuilderQueue.DirectInputs` requires the sender, authorization, input size, gas and fee loop conditions of a direct call at each position.
+The sender must differ from the system address.
 Each accepted request also needs room for its record and for the previous excess plus the new count.
 
 `BuilderQueue.Kind.submissions` reads the signed transactions in order for each queue.

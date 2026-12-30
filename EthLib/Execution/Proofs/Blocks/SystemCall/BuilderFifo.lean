@@ -332,6 +332,8 @@ private theorem Direct.frame
       msg.caller = included.sender ∧
       msg.calldata = tx.data ∧
       msg.value = tx.value ∧
+      -- Its storage starts at the queue before the transaction.
+      storageOf entry msg.currentTarget = storageOf (.ofBlock block) k.contract.entry.address ∧
       -- Entry logs hold transfer amounts.
       (∀ log ∈ sub.logs.toList, log.data.size = 32) ∧
       -- Only a successful frame passes on its logs.
@@ -342,7 +344,7 @@ private theorem Direct.frame
       ContractStates block entry stopped out := by
   obtain ⟨msg, entry, sub, stopped, entered, _, target, code, writable, caller, data, value,
     gas, _, ran, err, entryLogs, logs, contracts⟩ :=
-    exists_directFrame_of_processTransaction call.active call.target call.auths call.installed
+    exists_runFrame_of_processTransaction call.active call.target call.auths call.installed
       k.contract.size_ne_zero k.contract.delegatedAddress_eq_none k.contract.addedAt call.ran
   obtain ⟨installed, before, _⟩ := contracts k.contract.size_ne_zero call.installed
   have start : storageOf entry msg.currentTarget =
@@ -362,13 +364,13 @@ private theorem Direct.frame
       rw [gas]
       exact Nat.lt_of_le_of_lt (allocateGas_execution_le call.active tx included.intrinsicGas)
         (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by decide))
-  exact ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, entryLogs, logs, err,
-    contracts⟩
+  exact ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, entryLogs, logs,
+    err, contracts⟩
 
-/-- The transaction can emit a transfer log and a builder log with no topics. -/
+/-- Every log of the transaction has no topics or one word of data. -/
 theorem Direct.logs (call : Direct k env block included tx steps out) :
     ∀ log ∈ out.logs.toList, log.topics = [] ∨ log.data.size = 32 := by
-  obtain ⟨msg, entry, sub, stopped, _, frame, _, _, _, entryLogs, logs, _⟩ := call.frame
+  obtain ⟨msg, entry, sub, stopped, _, frame, _, _, _, _, entryLogs, logs, _⟩ := call.frame
   have writes := frame.writes
   rw [logs]
   split at writes
@@ -393,7 +395,7 @@ theorem Direct.keeps
     -- Only the recipient can gain storage writes.
     (a ≠ k.contract.entry.address →
       out.state.getStorage a = (TransactionState.ofBlock block).getStorage a) := by
-  obtain ⟨msg, entry, sub, stopped, _, frame, _, _, _, _, _, _, contracts⟩ := call.frame
+  obtain ⟨msg, entry, sub, stopped, _, frame, _, _, _, _, _, _, _, contracts⟩ := call.frame
   obtain ⟨atEntry, before, after, kept⟩ := contracts size installed
   have writes := frame.writes
   -- Neither branch changes code, and the success branch writes only to the recipient.
@@ -430,14 +432,10 @@ theorem Direct.submission
       out.error = stopped.error ∧
       -- The settled queue reads as the stopped frame, even on rejection.
       storageOf out.state k.contract.entry.address = storageOf stopped.state msg.currentTarget := by
-  obtain ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, _, _, err, contracts⟩ :=
-    call.frame
-  obtain ⟨_, before, after, _⟩ := contracts k.contract.size_ne_zero call.installed
+  obtain ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, _, _, err,
+    contracts⟩ := call.frame
+  obtain ⟨_, _, after, _⟩ := contracts k.contract.size_ne_zero call.installed
   have target := frame.target
-  have start : storageOf entry msg.currentTarget =
-      storageOf (.ofBlock block) k.contract.entry.address := by
-    unfold storageOf
-    rw [target, before]
   refine ⟨msg, entry, sub, stopped, entered, frame, caller, data, value, start, err, ?_⟩
   -- On rejection the bytecode already left the queue unchanged before rollback.
   split at after
@@ -527,18 +525,6 @@ theorem Direct.queued
   rw [finish, ← start, ← caller, ← data]
   exact frame.queued paid order slots
 
-/-- Room for the next record also bounds the tail after the insertion. -/
-private theorem slots_afterAdd {r : U256 → U256} {words : List U256}
-    (slots : firstSlot k.width (r 3).toNat + k.width ≤ 2 ^ 256) :
-    firstSlot k.width (afterAdd k.width words r 3).toNat ≤ 2 ^ 256 := by
-  have tail : afterAdd k.width words r 3 = r 3 + 1 := by
-    rw [afterAdd, setSlot, ite_eq_left rfl]
-  rw [tail, BitVec.toNat_add, show (1 : U256).toNat = 1 from rfl]
-  unfold firstSlot at *
-  refine Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.mod_le _ _)) _) ?_
-  rw [Nat.succ_mul, ← Nat.add_assoc]
-  exact slots
-
 /-- The settled queue gains one live record and still meets the bounds for the system call. -/
 theorem Direct.live
     -- The transaction returns an output.
@@ -581,7 +567,7 @@ theorem Direct.live
       Nat.mod_eq_of_lt (by omega)]
     omega
   · rw [written]
-    exact slots_afterAdd slots
+    exact firstSlot_afterAdd_le slots
   · rw [added, live.records, List.map_append]
     rfl
   · intro c mem
@@ -620,7 +606,7 @@ def Kind.submissions (k : Kind) (store : U256 → U256) (txs : List Transaction)
   txs.foldlM k.submit { store, added := [] }
 
 /-- The input conditions for one direct submission at the current count and tail. -/
-structure Input (k : Kind) (store : U256 → U256) (sender : Address) (tx : Transaction)
+structure DirectInput (k : Kind) (store : U256 → U256) (sender : Address) (tx : Transaction)
     (steps : Nat) : Prop where
   /-- The transaction calls this contract directly. -/
   target : tx.to = some k.contract.entry.address

@@ -566,7 +566,7 @@ theorem getExecutionRequests_of_directSubmissions
     (run : ApplyBodyRun config env block start {})
     -- Start before transactions with the deployed queues and both lists of waiting inputs.
     {waiting : Kind → List (Address × ByteArray)}
-    (initial : Queues run.started.blockState waiting)
+    (initial : ReadyQueues run.started.blockState waiting)
     -- Each transaction submits a deposit or exit directly within the input and gas bounds.
     (inputs : DirectInputs run.started.blockState block.transactions) :
     -- Compute the accepted inputs from the signed transactions and initial storage.

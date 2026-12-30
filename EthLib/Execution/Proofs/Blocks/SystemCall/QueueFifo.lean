@@ -115,6 +115,17 @@ theorem afterAdd_counters (hlen : words.length = width)
       writeWords_before (by omega) (by change 1 < _; omega)]
     rfl
 
+/-- Room for the next record also bounds the tail after the insertion. -/
+theorem firstSlot_afterAdd_le (hfit : firstSlot width (read 3).toNat + width ≤ 2 ^ 256) :
+    firstSlot width (afterAdd width words read 3).toNat ≤ 2 ^ 256 := by
+  have tail : afterAdd width words read 3 = read 3 + 1 := by
+    rw [afterAdd, setSlot, ite_eq_left rfl]
+  rw [tail, BitVec.toNat_add, show (1 : U256).toNat = 1 from rfl]
+  unfold firstSlot at *
+  refine Nat.le_trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.mod_le _ _)) _) ?_
+  rw [Nat.succ_mul, ← Nat.add_assoc]
+  exact hfit
+
 /-- Reading a record uses only the slots of that record. -/
 def ReadsRecord (width : Nat) (record : (U256 → U256) → U256 → ByteArray) : Prop :=
   ∀ (r s : U256 → U256) (i : Nat),

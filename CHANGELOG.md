@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can derive the builder rows of a Glamsterdam block whose transactions all submit builder requests directly ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
+  `ApplyBodyRun.builderSubmissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) starts before the transactions from the four deployed queues (`BuilderQueue.ReadyQueues`, new, same file), their bounds and both live builder lists.
+  Every transaction must call a builder contract directly under the ordinary rules and meet the bounds of `BuilderQueue.DirectInputs` (new, same file).
+  For such transactions, `BuilderQueue.Kind.submissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) computes the accepted inputs in order, including duplicates.
+  `getExecutionRequests_of_directSubmissions` (new, `Engine/Proofs/BuilderRequests.lean`) gives the rows, their decoded requests under the mainnet limits and both remaining queues.
+  Each exit names its sender, and an empty list gives no row.
+  `BuilderQueue.Direct.keeps`, `Direct.logs` and `Direct.live` (new, `BuilderFifo.lean`) show that one direct submission keeps all deployed code and the storage of every other contract, emits only topic-free or one-word logs, and appends its input to the live queue.
+  `firstSlot_afterAdd_le` (new, `Execution/Proofs/Blocks/SystemCall/QueueFifo.lean`) bounds the tail after an insertion that has room.
+  `contract_createEther` (new, `Execution/Proofs/Transactions/DirectCall.lean`) shows that a balance credit keeps the code and storage of a contract.
 - In Lean, bound the helper count of a uniform-depth SSZ multiproof from below by the binary digit sum ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   For `k` distinct claims below the root at depth `d`, `Ssz.sharedPaths_length_ge_digitSum` (new, `Serialization/Proofs/Ssz/Merkle/MultiproofSize.lean`) proves at least `d + 2 * (k - 1) - s(k - 1)` distinct nodes on their paths below the root.
   Those nodes include the claims, and `s` is the binary digit sum.
@@ -288,13 +297,6 @@ Not yet released.
   Let `E` be its number of epoch boundaries and `F` its number of blocks on full parents.
   It suffices that `(L - 1) * F > Q + S * E + i + (L - P) * (i / P)`, with integer division and subtraction stopping at zero.
   On mainnet, the presets of the Capella, Electra and Phase 0 beacon chain specifications give `L = 15`, `P = 8` and `S = 32`, so `14 * F > Q + 32 * E + i + 7 * (i / 8)` suffices.
-
-- In Lean, callers can derive the builder rows of a Glamsterdam block from its included direct submissions.
-  `ApplyBodyRun.builderSubmissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) takes the four deployed queues, their bounds and both live builder lists before transactions.
-  Every transaction must call a builder contract under the ordinary rules and meet the bounds of `BuilderQueue.DirectInputs` (new, same file).
-  `BuilderQueue.Kind.submissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) computes the accepted inputs in order, including duplicates.
-  `getExecutionRequests_of_directSubmissions` (new, `Engine/Proofs/BuilderRequests.lean`) gives the rows, their decoded requests under the mainnet limits and both remaining queues.
-  Each exit names its sender, and an empty list gives no row.
 
 - In Lean, callers can derive a surviving builder submission from the output of a direct Glamsterdam transaction ([#7675](https://github.com/ethereum/EthLib/pull/7675)).
   `BuilderQueue.Direct.submission` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) links the first frame to the queue before the transaction and after settlement.
@@ -9427,6 +9429,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `exists_runFrame_of_processTransaction` (`Execution/Proofs/Transactions/DirectCall.lean`) covers every contract present at the start of a direct transaction ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
+  The conjuncts on the recipient's code and storage at entry and its settled storage become `ContractStates` (new, same file), which gives them for every address with nonempty code, and also the code after settlement.
+  It also gives the logs at entry, each with one word of data, and the output logs, empty for a failed frame.
+  Migration: apply the last conjunct to the recipient's code: `contracts size installed` gives the entry code, the entry storage and the settled storage.
 - In Lean, the helper-count bounds of uniform-depth SSZ multiproofs take stronger forms ([#7728](https://github.com/ethereum/EthLib/pull/7728)).
   `Ssz.getHelperIndices_length_le_shared` proves `helpers.length + 2 * k <= k * (d - c) + 2^(c + 1)`, where `c = floor(log2 k)`, instead of `helpers.length <= k * (d - c)`.
   `Ssz.sharedPaths_length_ge_run` and `Ssz.getHelperIndices_length_ge_run` are removed: `Ssz.sharedPaths_length_ge_digitSum` and `Ssz.getHelperIndices_length_ge_digitSum` (new) prove stronger bounds for every uniform-depth request, consecutive or not.

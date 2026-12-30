@@ -63,6 +63,18 @@ private theorem store_join {body next : BodyState} {tx : TransactionState}
   obtain ⟨_, _, rfl⟩ := BodyState.joinCall_eq_ok join
   exact funext fun slot => TransactionState.getStorage_incorporateTxIntoBlock tx _ _
 
+/-- The joined block keeps the code of a queue. -/
+private theorem code_joinCall {body next : BodyState} {state : TransactionState}
+    (join : body.joinCall state = .ok next) {q : QueueContract}
+    (code : state.getAccountCode q.entry.address = .ok q.code) :
+    (TransactionState.ofBlock next.blockState).getAccountCode q.entry.address = .ok q.code := by
+  obtain ⟨_, _, rfl⟩ := BodyState.joinCall_eq_ok join
+  unfold TransactionState.getAccountCode
+  rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
+  change state.incorporateTxIntoBlock.getCode (state.getAccount q.entry.address).codeHash = _
+  rw [TransactionState.getCode_incorporateTxIntoBlock]
+  exact code
+
 variable {env : BlockEnvironment .glamsterdam}
 
 /-- A queue call returns its oldest records, writes only the queue's storage, and joins the body. -/
@@ -93,18 +105,14 @@ theorem RequestQueue.QueueContract.Joined.keeps {c : QueueContract} {body next :
     (q.Ready body.blockState → q.Ready next.blockState) := by
   obtain ⟨out, _, _, writes, join⟩ := h
   have same := (store_join join q).trans (funext fun _ => writes.2.1 _ _ ne)
-  refine ⟨same, fun ready => ⟨?_, same.symm ▸ ready.bounded⟩⟩
-  obtain ⟨_, _, rfl⟩ := BodyState.joinCall_eq_ok join
+  refine ⟨same, fun ready => ⟨code_joinCall join ?_, same.symm ▸ ready.bounded⟩⟩
   -- The lookup uses both the account's code hash and the code at that hash.
   have account : out.postState.getAccount q.entry.address =
       (TransactionState.ofBlock body.blockState).getAccount q.entry.address := by
     unfold TransactionState.getAccount
     rw [writes.2.2.1]
   unfold TransactionState.getAccountCode
-  rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-  change out.postState.incorporateTxIntoBlock.getCode
-    (out.postState.getAccount q.entry.address).codeHash = _
-  rw [TransactionState.getCode_incorporateTxIntoBlock, account, writes.2.2.2]
+  rw [account, writes.2.2.2]
   exact ready.installed
 
 /-- Identify the checked call with the deployed contract's call on the same state. -/
@@ -162,7 +170,7 @@ theorem Live.row {k : Kind} {b : BlockState} {waiting : List (Address × ByteArr
   rfl
 
 /-- The four deployed queues, with the ordered inputs of both builder queues. -/
-structure Queues (b : BlockState) (waiting : Kind → List (Address × ByteArray)) : Prop where
+structure ReadyQueues (b : BlockState) (waiting : Kind → List (Address × ByteArray)) : Prop where
   /-- The withdrawal contract holds its code and its counters fit. -/
   withdrawal : WITHDRAWAL_REQUEST.Ready b
   /-- The consolidation contract meets the same conditions. -/
@@ -182,18 +190,7 @@ def DirectInputs (b : BlockState) (txs : List Transaction) : Prop :=
     ∀ sender, recoverSender .glamsterdam tx = .ok sender →
       ∃ (k : Kind) (steps : Nat), ∀ prior,
         k.submissions (k.contract.store b) earlier = .ok prior →
-        Input k prior.store sender tx steps
-
-private theorem code_join {body next : BodyState} {state : TransactionState}
-    (join : body.joinCall state = .ok next) {q : QueueContract}
-    (code : state.getAccountCode q.entry.address = .ok q.code) :
-    (TransactionState.ofBlock next.blockState).getAccountCode q.entry.address = .ok q.code := by
-  obtain ⟨_, _, rfl⟩ := BodyState.joinCall_eq_ok join
-  unfold TransactionState.getAccountCode
-  rw [TransactionState.getAccount_ofBlock_incorporateTxIntoBlock]
-  change state.incorporateTxIntoBlock.getCode (state.getAccount q.entry.address).codeHash = _
-  rw [TransactionState.getCode_incorporateTxIntoBlock]
-  exact code
+        DirectInput k prior.store sender tx steps
 
 variable {before : BodyOutput .glamsterdam} {index : Nat} {tx : Transaction}
   {k : Kind} {steps : Nat} {waiting : Kind → List (Address × ByteArray)}
@@ -211,12 +208,17 @@ private theorem ready_other
     -- That queue remains ready after the transaction joins the block.
     q.Ready run.result.block := by
   obtain ⟨code, slots⟩ := call.keeps q.size_ne_zero ready.installed
-  refine ⟨code_join (q := q) run.bodyOk code, ?_⟩
+  refine ⟨code_joinCall (q := q) run.bodyOk code, ?_⟩
   change Bounded (q.store run.body.blockState)
   rw [store_join run.bodyOk]
   unfold storageOf
   rw [slots ne]
   exact ready.bounded
+
+/-- The two builder contracts have different addresses. -/
+private theorem Kind.eq_of_address {k k' : Kind}
+    (same : k.contract.entry.address = k'.contract.entry.address) : k = k' := by
+  cases k <;> cases k' <;> first | rfl | exact absurd same (by decide)
 
 /-- One included transaction gives the next storage and the live inputs of either queue. -/
 private theorem submit_queue
@@ -227,7 +229,7 @@ private theorem submit_queue
     -- The transaction directly submits a deposit or exit.
     (call : Direct k env before.block run.included tx steps run.out)
     -- Its inputs meet the bounds at the current count and tail.
-    (input : Input k (k.contract.store before.block) run.included.sender tx steps)
+    (input : DirectInput k (k.contract.store before.block) run.included.sender tx steps)
     -- Track either queue from its initial inputs and the additions so far.
     (q : Kind) (initial added : List (Address × ByteArray))
     -- The contract has its code and bounded counters.
@@ -246,16 +248,14 @@ private theorem submit_queue
       -- The queue contains the initial inputs followed by exactly the accepted calls.
       Live q (q.contract.store run.result.block) (initial ++ more) := by
   obtain ⟨code, other⟩ := call.keeps q.contract.size_ne_zero ready.installed
-  have installed := code_join (q := q.contract) run.bodyOk code
+  have installed := code_joinCall (q := q.contract) run.bodyOk code
   have joined : q.contract.store run.result.block =
       storageOf run.out.state q.contract.entry.address := store_join run.bodyOk q.contract
   simp only [Kind.submit, sender, bind, Except.bind, pure, Except.pure]
   split
   · rename_i paid
     -- The two contracts have different addresses.
-    have same : q = k := by
-      have addr := Option.some.inj (paid.1.symm.trans call.target)
-      cases q <;> cases k <;> first | rfl | exact absurd addr (by decide)
+    have same : q = k := Kind.eq_of_address (Option.some.inj (paid.1.symm.trans call.target))
     subst q
     obtain ⟨space, count⟩ := input.room paid.2
     obtain ⟨bounded, fits, live'⟩ := call.live paid.2 live ready.bounded.1 space count
@@ -277,10 +277,8 @@ private theorem submit_queue
         have rejected : k.accepts (k.contract.store before.block) tx.data tx.value = false :=
           Bool.eq_false_iff.mpr fun ok => skip ⟨call.target, ok⟩
         exact (call.rejected rejected).2
-      · have ne : q.contract.entry.address ≠ k.contract.entry.address := by
-          cases q <;> cases k <;> first | exact absurd rfl eq | decide
-        unfold storageOf
-        rw [other ne]
+      · unfold storageOf
+        rw [other fun addr => eq (Kind.eq_of_address addr)]
         rfl
     refine ⟨added, ?_, ⟨installed, ?_⟩, ?_, ?_⟩ <;> rw [same]
     · exact ready.bounded
@@ -288,10 +286,10 @@ private theorem submit_queue
     · exact live
 
 /-- Apply the ordinary transaction fold, keeping both queues and all receipt logs together. -/
-private theorem transactions
+private theorem queues_applyTransactions
     -- Start just after the system calls at the beginning of the block.
     {body : BodyState} {txs : List Transaction} {out : BodyOutput .glamsterdam}
-    (initial : Queues body.blockState waiting)
+    (initial : ReadyQueues body.blockState waiting)
     -- The inputs are direct submissions to the two contracts.
     (inputs : DirectInputs body.blockState txs)
     -- The block includes these transactions in this order.
@@ -301,7 +299,7 @@ private theorem transactions
       (∀ k : Kind, k.submissions (k.contract.store body.blockState) txs =
         .ok { store := k.contract.store out.block, added := added k }) ∧
       -- The queues contain exactly the initial inputs followed by these additions.
-      Queues out.block (fun k => waiting k ++ added k) ∧
+      ReadyQueues out.block (fun k => waiting k ++ added k) ∧
       -- Each log has either no topics or a single word of data.
       (∀ log ∈ out.logs, log.topics = [] ∨ log.data.size = 32) := by
   induction txs using List.reverseRecOn generalizing out with
@@ -366,7 +364,7 @@ private theorem after_withdrawals
     unfold storageOf
     rw [kept.2]
     rfl
-  exact ⟨same, code_join (q := q) joined kept.1, same.symm ▸ ready.bounded⟩
+  exact ⟨same, code_joinCall (q := q) joined kept.1, same.symm ▸ ready.bounded⟩
 
 /-- Neither a transfer log nor an anonymous builder log can supply a [validator deposit][log].
 
@@ -396,7 +394,7 @@ theorem ApplyBodyRun.builderSubmissions
     (run : ApplyBodyRun config env block start {})
     -- All four queues are ready before transactions, with both lists of live inputs.
     {waiting : Kind → List (Address × ByteArray)}
-    (initial : Queues run.started.blockState waiting)
+    (initial : ReadyQueues run.started.blockState waiting)
     -- Every transaction directly submits a deposit or exit within its bounds.
     (inputs : DirectInputs run.started.blockState block.transactions) :
     -- Compute the additions and the resulting storage from the signed transactions.
@@ -404,10 +402,10 @@ theorem ApplyBodyRun.builderSubmissions
       (∀ k : Kind, k.submissions (k.contract.store run.started.blockState) block.transactions =
         .ok { store := k.contract.store run.withdrawn.blockState, added := added k }) ∧
       -- Withdrawals leave the initial inputs followed by all and only these additions.
-      Queues run.withdrawn.blockState (fun k => waiting k ++ added k) ∧
+      ReadyQueues run.withdrawn.blockState (fun k => waiting k ++ added k) ∧
       -- The logs contain no validator deposits.
       depositRequests config.depositContractAddress run.txs.logs = .ok .empty := by
-  obtain ⟨added, projected, queues, logs⟩ := transactions initial inputs run.txsOk
+  obtain ⟨added, projected, queues, logs⟩ := queues_applyTransactions initial inputs run.txsOk
   have same (k : Kind) := after_withdrawals run (queues.ready k)
   refine ⟨added, ?_, ⟨(after_withdrawals run queues.withdrawal).2,
     (after_withdrawals run queues.consolidation).2, fun k => (same k).2, ?_, ?_⟩,

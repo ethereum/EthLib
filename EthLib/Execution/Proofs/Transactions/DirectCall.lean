@@ -226,7 +226,7 @@ def ContractStates (block : BlockState) (entry : TransactionState)
     (stopped.state.getAccountCode a = .ok bytes → out.state.getAccountCode a = .ok bytes)
 
 /-- A direct transaction links its first frame to every contract present at the start. -/
-theorem exists_directFrame_of_processTransaction
+theorem exists_runFrame_of_processTransaction
     -- The transaction uses the state gas meter.
     (active : .glamsterdam ≤ fork)
     -- The transaction calls the recipient.
@@ -387,60 +387,5 @@ theorem exists_directFrame_of_processTransaction
       change final.getAccountCode a = _
       rw [getAccountCode, outside.getAccount_eq survives, getCode_deleteAccounts delete]
       exact (contract_createEther nonempty paid (creditEther_eq_ok tip).2).1
-
-/-- A direct transaction runs the recipient's code and settles from its result. -/
-theorem exists_runFrame_of_processTransaction
-    -- The transaction uses the state gas meter.
-    (active : .glamsterdam ≤ fork)
-    -- The transaction calls the recipient.
-    (to : tx.to = some target)
-    -- No authorization can change its code.
-    (auths : tx.authorizations = [])
-    -- The recipient holds the given code before the purchase of gas.
-    (installed : (TransactionState.ofBlock block).getAccountCode target = .ok code)
-    -- The code is nonempty.
-    (size : code.size ≠ 0)
-    -- The code names no delegate.
-    (direct : delegatedAddress code = none)
-    -- No fork places a precompile at the recipient.
-    (plain : Precompiles.addedAt target.toU256.toNat = none)
-    -- The transaction returns an output under the ordinary rules.
-    (run : processTransaction env block included tx = .ok out) :
-    -- The top-level call runs the installed code at the recipient.
-    ∃ (msg : Message fork) (entry : TransactionState) (sub : Substate)
-        (stopped : Evm fork StateGasMeter),
-      -- The frame starts after the gas purchase, the first message and any value transfer.
-      DirectEntry env block included tx msg entry sub ∧
-      -- The message runs the code at the recipient at depth zero.
-      msg.depth = 0 ∧
-      msg.currentTarget = target ∧
-      msg.code = code ∧
-      -- The frame can write and receives the sender, data and value of the transaction.
-      msg.isStatic = false ∧
-      msg.caller = included.sender ∧
-      msg.calldata = tx.data ∧
-      msg.value = tx.value ∧
-      -- The allocation supplies both gas pools.
-      msg.gas = (allocateGas fork tx included.intrinsicGas).execution ∧
-      msg.reservoir = (allocateGas fork tx included.intrinsicGas).reservoir ∧
-      -- The code and storage survive the gas purchase and transfer.
-      entry.getAccountCode target = .ok code ∧
-      entry.getStorage target = (TransactionState.ofBlock block).getStorage target ∧
-      -- Execution starts at that entry and ends at the frame before rollback.
-      runFrame (step fork) (step_decreases fork) msg.gas (processRunner fork msg.gas)
-        (startFrame msg entry sub (StateGasMeter.start msg.gas msg.reservoir))
-        (Nat.le_refl _) = .ok stopped ∧
-      -- Settlement reports the frame's error.
-      out.error = stopped.error ∧
-      -- It keeps the writes on success and restores the original storage on failure.
-      out.state.getStorage target =
-        if stopped.error.isSome then (TransactionState.ofBlock block).getStorage target
-        else stopped.state.getStorage target := by
-  obtain ⟨msg, entry, sub, stopped, enter, depth, recipient, loaded, writable, sender, data,
-    value, gas, reservoir, ran, err, _, _, contracts⟩ :=
-    exists_directFrame_of_processTransaction active to auths installed size direct plain run
-  obtain ⟨atEntry, before, after, _⟩ := contracts size installed
-  exact ⟨msg, entry, sub, stopped, enter, depth, recipient, loaded, writable, sender, data,
-    value, gas, reservoir, atEntry, before, ran, err, after⟩
 
 end EthLib.Execution.Transactions
