@@ -851,8 +851,9 @@ theorem Run.registryWithinLimit_of_room {checks : SignatureChecks}
 
 /-! ## Proposer slashings during the attester slashing pause
 
-EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, §Blocks and
-§Other Operations.
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, §Blocks.
+
+The pause leaves proposer slashings in place (§Other Operations).
 -/
 
 /-- A held block other than the anchor passed the slashing check when it entered the store. -/

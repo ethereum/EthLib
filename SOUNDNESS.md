@@ -11834,7 +11834,8 @@ If the activation slot is empty, a walk to that slot can end at a block from bef
 The blocks run from the child of the returned ancestor to the starting node of the walk, oldest first.
 They exclude the ancestor itself and blocks on competing branches.
 
-Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks); `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (same file) proves this for every held block other than the anchor.
+Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).
+`Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (same file) proves this for every held block other than the anchor.
 The store is one whose handlers enforce that check, as EthLib's do; EIP-8560 (§Configuration) requires an option that turns it off.
 The theorem gives `NewlySlashed` (`Consensus/Proofs/Transition/NewlySlashed.lean`) for the proposer indices of these blocks: no index repeats, and every earlier flag stays set.
 The indices are exactly the positions slashed at the end that were unslashed or absent at the start.
