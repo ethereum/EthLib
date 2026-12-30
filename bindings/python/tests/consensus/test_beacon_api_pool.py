@@ -66,7 +66,7 @@ WRONG_SUBNET = {"attestation is for wrong subnet", "subnet_id is not valid for t
 
 def _submits(meta: GossipMeta) -> bool:
     """Whether a case sends only objects of its own topic, and expects no wrong subnet."""
-    # The publish tests send mixed sequences to the endpoint of each message.
+    # Cases that mix topics run in the publish suite, which sends each message to its own endpoint.
     return all(
         message.get("reason") not in WRONG_SUBNET
         and MESSAGE_TOPICS.get(message["message"].rsplit("_0x", 1)[0], meta["topic"])

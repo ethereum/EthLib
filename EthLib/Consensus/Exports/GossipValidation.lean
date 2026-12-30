@@ -156,9 +156,8 @@ def importGossipEnvelope {preset : Preset} {fork : Fork} (store : Store preset f
 
 A failed or a pending block joins the known blocks only, and a block already held stays as it is.
 
-Another block also gets its state, by the state transition of the state of its parent.
-
-The store takes each justified or finalized checkpoint of that state whose epoch is later.
+Another block also gets its state, by the state transition of the state of its parent, and moves
+the checkpoints of the store as a block handler would.
 
 It is timely unless the case marks it late, for the deadline of the committee too from Gloas.
 
@@ -191,8 +190,10 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
     ((stateTransition config checks (.constant true) parentState signed).mapError
       ForkChoiceError.transition)
   let store := { store with blockStates := store.blockStates.insert root state }
-  -- Advance each checkpoint only if its epoch increased.
+  -- Take each checkpoint of the state whose epoch is later than that of the store.
   let store := store.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint
+  -- Record the unrealized checkpoints of the block, as the block handler does after a transition.
+  let store ← toResult "fork choice" (store.computePulledUpTip config root)
   if gloas : .glamsterdam ≤ fork then
     let noVotes := Vector.replicate preset.PTC_SIZE.toNat none
     let timeliness := (store.payloadTimelinessVote gloas).insert root noVotes
@@ -337,7 +338,9 @@ def validatePartialInputs {preset : Preset} {fork : Fork} (config : Config)
 
 /-- The store of a case and the statuses of its payloads, from its anchor and its later blocks.
 
-An optional checkpoint replaces the finalized checkpoint, in the store and in each state. -/
+The blocks move the checkpoints of the store.
+
+An optional checkpoint then replaces the finalized checkpoint, in the store and in each state. -/
 def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
     (anchorState anchorBlock : ByteArray) (blocks : List GossipBlockInput)
     (finalized : Option (UInt64 × Root)) : Result (Store preset fork × PayloadStatuses) := do

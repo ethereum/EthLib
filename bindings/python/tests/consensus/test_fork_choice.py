@@ -333,7 +333,8 @@ def run_case(preset: str, fork: str, case: Path, compliance: bool = False) -> No
             # The source rejects an invalid step where the helper of its step catches the failure.
             if outcome is not None:
                 assert isinstance(outcome, consensus.ForkChoiceError), (index, outcome)
-                # At activation the slashing itself must cause the rejection (EIP-8560, Blocks).
+                # At activation the slashing itself must cause the rejection.
+                # EIP-8560, section Blocks, disables attester slashings from that epoch.
                 if case.name == "on_block_attester_slashing_activation_epoch" and "block" in step:
                     assert outcome.code == 61, (index, outcome)
                 if compliance:

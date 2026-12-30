@@ -184,8 +184,9 @@ It also keeps three fork choice compliance cases of `block_cover_test` from `com
 A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
 Two cases run at Gloas.
-In one the store rejects four blocks, and in the other it accepts some payload committee votes and rejects others.
-At Fulu and Gloas, two cases each set `ATTESTER_SLASHINGS_DISABLED_EPOCH` to 1 for EIP-8560.
+In one the store rejects four blocks.
+In the other it rejects three blocks, and it accepts some payload committee votes and rejects others.
+At each of Fulu and Gloas, two cases set `ATTESTER_SLASHINGS_DISABLED_EPOCH` to 1 for EIP-8560.
 In one, the store accepts a block with an attester slashing at slot 7 and rejects one at slot 8, the first slot of epoch 1.
 In the other, the store clock reaches slot 8 before the block from slot 7 arrives.
 The store accepts that block and makes it the head.
@@ -203,7 +204,7 @@ It keeps every case of these two topics at Altair, and the case with one valid m
 It keeps every case of the block topic from Altair to Deneb.
 A block case may import more blocks after the anchor, and mark some as failed or pending.
 It may also give the status of their payloads.
-The store derives the finalized checkpoint from the blocks it imports.
+The store takes the justified and finalized checkpoints from the states of the blocks it imports.
 At Phase 0, Electra and Fulu it keeps the case with one valid block.
 It keeps every case of the attestation and aggregate topics at Altair, Deneb and Electra.
 Deneb changes the window of time of a vote, and Electra moves the committee out of the attestation data.

@@ -9293,6 +9293,8 @@ It also shows that the contributions name distinct subcommittees below the numbe
 
 The [gossip cases](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/tests/formats/networking/gossip_validation.md#condition) derive finality from the blocks after the anchor.
 For gossip and Beacon API requests, `importGossipBlock` (`Consensus/Exports/GossipValidation.lean`) takes the justified and finalized checkpoints of each successful transition when their respective epochs increase.
+It then records the unrealized checkpoints of the block, as `on_block` does.
+The store clock starts at the anchor, so these move the justified and finalized checkpoints only when a request moves the clock into a later epoch.
 A failed or pending block supplies no state.
 After the imports, `gossipCaseStore` caches the state of the justified checkpoint for the weights that choose the head.
 This constructs the store for the cases without replaying the votes in the blocks through fork choice.
@@ -11485,7 +11487,7 @@ From Fulu, EIP-8560 pauses attester slashings from `ATTESTER_SLASHINGS_DISABLED_
 The block topic rejects such a block, after it ignores a block of an already seen slot and proposer (`validateBeaconBlock_eq`, `validateGloasBeaconBlock_eq`, `Consensus/Proofs/Gossip/Block.lean`).
 The check uses the epoch of the block's slot.
 A block from before activation can still carry an attester slashing when it arrives after activation.
-A block whose root the store already holds passes `onBlock` without being validated again, so the statement covers only new blocks.
+A block whose root the store already holds passes `onBlock` without being validated again, so the check covers only new blocks.
 
 The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, before any other check (`validateAttesterSlashing_of_closed`, `Consensus/Proofs/Gossip/Operations.lean`).
 The raw handler `Store.onAttesterSlashing` still marks the validators common to both attestations of a valid slashing.
@@ -13713,7 +13715,7 @@ That rejection of the whole request is EthLib's choice, since the source gives n
 Otherwise the answer lists the subnet and slot of each aggregator in subscription order.
 `computeSubnetForAttestation_of_lt_committeeCountOf` (same file) shows that, with a nonzero subnet count, a committee index below a committee count gives the subnet formula without overflow.
 `aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
-It assumes that the duty state and the state used for gossip descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
+It assumes that the duty state and the voted block's state advanced to the target epoch descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
 The answer then lists the gossip subnet and the slot of each selected duty, in duty order, with repeated pairs kept.
 `syncAggregatingSelections` has no theorem.
 No test checks these definitions against a client, since no vector exists for them.
