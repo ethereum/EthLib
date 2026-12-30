@@ -17,6 +17,8 @@ When their held blocks agree at shared roots, the corresponding states agree too
 The shared store dichotomy supplies agreement or names a collision, without hash injectivity.
 
 From Gloas, synchrony also delivers each verified payload, through the envelope that verified it.
+
+A node keeps each payload it has verified through its later events.
 -/
 
 @[expose] public section

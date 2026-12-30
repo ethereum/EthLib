@@ -10,6 +10,8 @@ import EthLib.Consensus.Proofs.OnChainAggregateStore
 
 Within one fork the voted block and its target checkpoint give the same indexed attestation.
 
+The handler may read a later store of the same node that keeps the voted block and payload.
+
 In the handler's store, the vote must be past its slot and its target must still be recent.
 -/
 
@@ -100,13 +102,13 @@ theorem Store.ForwardReachableWith.onAttestation_of_gossip {after : Store preset
     -- The later store still has every block that the gossip store held.
     (blocks : ∀ {root : Root} {block : BeaconBlock preset fork},
       store.blocks[root]? = some block → after.blocks[root]? = some block)
-    -- From Gloas the voted payload stays verified if it was verified at gossip.
+    -- From Gloas, the voted payload stays verified if it was verified at gossip.
     (payloads : ∀ g,
       store.isPayloadVerified g signed.message.aggregate.data.beaconBlockRoot = true →
       after.isPayloadVerified g signed.message.aggregate.data.beaconBlockRoot = true)
     -- The ring of mixes is longer than the minimum lookahead plus one epoch.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Gossip accepts the signed aggregate in the first store with BLS checks.
+    -- Gossip accepts the signed aggregate in the gossip store with BLS checks.
     (accepted : validateAggregateAndProof config .bls seen store statuses signed time = .ok .accept)
     -- The block that the vote names is no later than the vote.
     (notFuture : ∀ voted, store.blocks[signed.message.aggregate.data.beaconBlockRoot]? =
@@ -156,7 +158,7 @@ theorem Store.ForwardReachableWith.onAttestation_of_gossip {after : Store preset
   have before := notFuture voted known
   have fits : aggregate.data.slot.toNat + 1 < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (UInt64.lt_iff_toNat_lt.mp past) current.toNat_lt
-  -- The wire check only needs the verified payload at index 1.
+  -- The payload vote check needs a verified payload only for index 1.
   have validPayload (g : .glamsterdam ≤ fork) :
       after.validatePayloadVote g aggregate voted = .ok () := by
     have passed := validatePayloadVote_of_attestationPayloadOutcome (attestation := aggregate)
@@ -226,7 +228,7 @@ theorem Execution.onAttestation_of_gossip_of_le {ν κ : Type*} [DecidableEq ν]
     {sources : BlockSources preset fork} {signers : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config .bls sources signers sends) J)
-    -- The node checks gossip after n events and runs the handler after k events.
+    -- The node checks gossip after `n` events and runs the handler after `k` events.
     {u : ν} {n k : ℕ} (later : n ≤ k)
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
