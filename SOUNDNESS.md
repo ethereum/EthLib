@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1513 | 101 |
-| altair | 1533 | 103 |
-| bellatrix | 1542 | 103 |
-| shapella | 1553 | 103 |
-| dencun | 1565 | 103 |
-| pectra | 1593 | 103 |
-| fusaka | 1601 | 103 |
-| glamsterdam | 1716 | 113 |
+| phase0 | 1515 | 101 |
+| altair | 1535 | 103 |
+| bellatrix | 1544 | 103 |
+| shapella | 1555 | 103 |
+| dencun | 1567 | 103 |
+| pectra | 1595 | 103 |
+| fusaka | 1603 | 103 |
+| glamsterdam | 1718 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -13765,8 +13765,37 @@ A sync committee subscription with a seat outside the committee is refused with 
 Take a duty state and another state, both reached by chain steps from one state at which activity of the duty epoch is fixed.
 `AttesterDuty.committeesAtSlot_eq_of_chainSteps` (same file) shows that the duty has the count of committees per slot of the other state.
 The committee index of the duty is then below that count, and the subscription gives the subnet result that gossip computes from it.
-This applies to gossip when the voted block's state advanced to the target epoch is reached in that way, which no theorem shows for a store.
-`SyncCommitteeSubscription.subnetsAt_of_syncDuties` (same file) covers the subnets of a subscription built from a sync duty, before its end epoch.
+For gossip, the other state is the voted block's state, advanced to the target epoch if needed.
+No single theorem derives such chain steps from a store.
+Within one fork, `Store.Reachable.nonempty_run_of_blockState` (`Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) and `run_of_processSlots` (`Consensus/Proofs/Transition/Trace.lean`) give them from the anchor state, which fixes activity only for epochs near the anchor.
+The next paragraphs cover the case through a matching dependent root instead.
+
+A validator client can check a cached duty against the voted branch, even after the node's head moves to another branch with the same dependent root.
+For epoch `e`, the [attester duties answer](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/attester.yaml#L10-L21) carries the block root at `start(e - 1) - 1` when that slot exists.
+With `MIN_SEED_LOOKAHEAD = 1`, this is the shuffling dependent slot.
+If it was skipped, the root is that of the last block before it.
+`Store.ForwardReachableWith.committees_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) traces both branches to the state of that block advanced to the start of the lookahead.
+The committees and their count agree once both states reach that start and while both retain the seed mix.
+This requires `MIN_SEED_LOOKAHEAD` to be at most `MAX_SEED_LOOKAHEAD`, so that validator activity is fixed at the start.
+
+`AttesterDuty.committee_and_voteSubnet_of_dependentRoot` (`Consensus/Proofs/BeaconApi/CachedAttester.lean`) takes a duty in that answer and a matching shuffling dependent root on the voted branch.
+The handlers must build one store within one fork with a forward clock and one setting of the signature checks.
+The anchor block must be no later than its state, and that state no later than the dependent slot.
+This excludes the genesis fallback.
+Every held block must have a nonzero state root, which fails only if some state hashes to the zero root.
+The store must still hold the state of the block that answered the request, which the node may advance through empty slots first.
+Answering succeeds only while that state retains the block root and the seed mix.
+Reading the voted state must succeed, and its current epoch plus 2 must be below `e + EPOCHS_PER_HISTORICAL_VECTOR`, so that it too retains the mix.
+
+For a vote at the duty slot targeting `e`, the voted state gives the committee count and length in the duty.
+The committee index is in range and the validator sits at the stated position.
+The clock check must pass, and the network must have an attestation subnet.
+The subscription then gives exactly `voteSubnet` (`Consensus/BeaconApi/Submit.lean`) for the duty's committee index, whether or not the validator aggregates.
+The theorem says nothing about differing dependent roots or acceptance by gossip.
+It covers one store within one fork, so neither duties across a fork upgrade nor a duty from one node used at another.
+It takes the dependent root of the voted branch as found by the store, and no theorem links it to the roots of a head event for attester duties.
+
+`SyncCommitteeSubscription.subnetsAt_of_syncDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnets of a subscription built from a sync duty, before its end epoch.
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.
 The subscription then gives the subnets that gossip computes at that slot, as the same list in the same order.
 `Run.computeSubnetsForSyncCommittee_eq` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that a run keeps those subnets, also across upgrades.
