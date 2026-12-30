@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, SSZ deserialization of boolean vectors, lists and progressive lists checks offset overflow and length or limit bounds before validating bytes in order ([#7671](https://github.com/ethereum/EthLib/pull/7671)).
+  `deserialize_vector_bool`, `deserialize_list_bool` and `deserialize_progressiveList_bool` (new, `Serialization/Proofs/Ssz/Codec/BoolSequence.lean`) give the exact first non-bit error or decoded boolean sequence for every input.
 - In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits the proposer preferences the node holds for the bid's slot and dependent root ([#7669](https://github.com/ethereum/EthLib/pull/7669)).
   This holds for any bid terms.
   `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) gives the dependent root, those preferences, the verified parent payload's gas limit, and the checks of the fee recipient and of the gas limit step.
