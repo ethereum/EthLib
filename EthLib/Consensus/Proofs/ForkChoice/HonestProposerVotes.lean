@@ -36,8 +36,8 @@ This holds unless roots collide or direct-safety evidence appears, under assumpt
 theorem beaconBlockRoot_eq_of_synchronous_proposal {Δ last : ℕ}
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
-    -- Messages arrive within `Δ`, a slot lasts a positive time, and votes arrive in their slot.
-    (sync : e.Synchronous Δ) (slots : 0 < config.SLOT_DURATION_MS)
+    -- Messages arrive within `Δ`, and a vote delayed by `Δ` arrives before the next slot.
+    (sync : e.Synchronous Δ)
     (fits : DelayFits fork config genesisTimeMs Δ)
     -- Up to `last`, honest stores are up to date at each slot start and just before it.
     (prompt : Prompt e last)
@@ -147,6 +147,7 @@ theorem beaconBlockRoot_eq_of_synchronous_proposal {Δ last : ℕ}
     -- Or an honest store has two runs from the anchor that give direct-safety evidence.
     HistoricalDirectSafetyEvidence (e := e) pre last := by
   subst atTime atArrival atVote
+  have slots : 0 < config.SLOT_DURATION_MS := UInt64.lt_of_le_of_lt UInt64.zero_le inSlot
   have ⟨anchored, anchorEq, anchorBoundary, start⟩ := anchorCtx
   have anchorSlot : anchorBlock.slot ≤ anchorState.slot := UInt64.le_of_eq anchorEq
   obtain ⟨startTime, startOk, timeEq⟩ := proposal.atStart
