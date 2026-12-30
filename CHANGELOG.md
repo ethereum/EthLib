@@ -9072,6 +9072,7 @@ Not yet released.
 
 - In Lean, `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) has one more conjunct: the selection proof passes the aggregator test for the size of each committee that the state of the vote gives ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
   A caller that destructures its result takes one more component.
+
 - In Lean, from Fulu, honest validators running fork choice or fast confirmation cannot broadcast a block with attester slashings if its slot falls in the EIP-8560 pause ([#7659](https://github.com/ethereum/EthLib/pull/7659)).
   The sender's clock does not affect this check.
   For `.block signed`, give `HonestSends` a proof of `attesterSlashingsAllowed config signed.message = true` in place of `trivial`.
