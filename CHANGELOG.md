@@ -289,6 +289,13 @@ Not yet released.
   It suffices that `(L - 1) * F > Q + S * E + i + (L - P) * (i / P)`, with integer division and subtraction stopping at zero.
   On mainnet, the presets of the Capella, Electra and Phase 0 beacon chain specifications give `L = 15`, `P = 8` and `S = 32`, so `14 * F > Q + 32 * E + i + 7 * (i / 8)` suffices.
 
+- In Lean, callers can derive the builder rows of a Glamsterdam block from its included direct submissions.
+  `ApplyBodyRun.builderSubmissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) takes the four deployed queues, their bounds and both live builder lists before transactions.
+  Every transaction must call a builder contract under the ordinary rules and meet the bounds of `BuilderQueue.DirectInputs` (new, same file).
+  `BuilderQueue.Kind.submissions` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) computes the accepted inputs in order, including duplicates.
+  `getExecutionRequests_of_directSubmissions` (new, `Engine/Proofs/BuilderRequests.lean`) gives the rows, their decoded requests under the mainnet limits and both remaining queues.
+  Each exit names its sender, and an empty list gives no row.
+
 - In Lean, callers can derive a surviving builder submission from the output of a direct Glamsterdam transaction ([#7675](https://github.com/ethereum/EthLib/pull/7675)).
   `BuilderQueue.Direct.submission` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) links the first frame to the queue before the transaction and after settlement.
   `Direct.accepted` gives success and the storage after one insertion, with the count plus one modulo `2^256`.
@@ -469,7 +476,7 @@ Not yet released.
   `ApplyBodyRun.builderQueues` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) links both calls to the same state after withdrawals.
   It takes the four contracts' code and counter bounds (`RequestQueue.QueueContract.Ready`, new, same file) and room in storage for the live builder records.
   `QueueContract.store` and `QueueContract.payload` (new, same file) name the storage of a queue and the bytes its call returns.
-  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs (`BuilderQueue.Live`, new, same file) and the decoding of the validator deposits.
+  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs (`BuilderQueue.Live`, now in `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) and the decoding of the validator deposits.
   It gives the typed lists in order under the mainnet limits and both remaining queues in the output state.
   `deserialize_withdrawalPayload` and `deserialize_consolidationPayload` (new, `Engine/Proofs/BuilderRequests.lean`) prove that the bytes of the withdrawal and consolidation calls always decode under the mainnet limits.
   `WithdrawalRequests.size_record` and `ConsolidationRequests.size_record` are now public.

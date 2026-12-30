@@ -3533,8 +3533,8 @@ The deposit amount stays big-endian in storage.
 An inhibited, underpaid or understaked request reverts without changing any slot (`BuilderQueue.Direct.rejected`, `BuilderQueue.Direct.inhibited`).
 Neither the exact storage nor the rejection needs ordered pointers or room for another record, but both assume the execution gas of an insertion.
 
-For a sequence of calls, the caller still supplies the surviving frames in order, the system calls and the storage links between them.
-The direct transaction proof does not cover nested callers or prove transaction inclusion.
+For a general `BuilderQueue.Run`, the caller supplies the surviving frames in order, the system calls and the storage links between them.
+The single transaction proof starts at `processTransaction`, after the inclusion check, and excludes nested calls.
 The proofs require the installed code, ordered pointers, and bounds that prevent the counters and record slots from wrapping.
 A submission must have the right input size and a writable frame.
 The fee loop must fit its step and arithmetic bounds unless the contract is inhibited.
@@ -3551,7 +3551,7 @@ For any input whose size fits a word, the contract drains up to the cap and rese
 A nonempty input sets the inhibitor even when records remain.
 A rejected submission, including one while inhibited, reverts and leaves the storage of the contract unchanged.
 The next empty system input clears the inhibitor.
-The proofs do not select surviving frames, prescribe a contract replacement or establish consensus acceptance.
+The system call proofs do not select surviving frames, prescribe a contract replacement or establish consensus acceptance.
 
 `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (`Engine/Proofs/BuilderRequests.lean`) prove that each return of a run decodes as an SSZ list under the mainnet limits.
 The caller gives the inputs of the records live at the start, such as deposits accepted before the fork.
@@ -3577,7 +3577,26 @@ An empty list contributes no row.
 The output state holds exactly the two suffixes.
 For a paid submission from a storage whose live records are that suffix, `BuilderQueue.Submission.queued` puts the new record after it.
 It also needs the head at most the tail and room in storage for one more record.
-The proofs do not establish transaction inclusion, signature validity or builder registration.
+These results start from the queues supplied by the caller and do not establish transaction inclusion, signature validity or builder registration.
+
+For a body whose transactions all submit builder requests directly, `ApplyBodyRun.builderSubmissions` starts before the transactions, after the opening system calls.
+It takes a successful Glamsterdam body without overrides.
+At that point `BuilderQueue.Queues` requires the code and counter bounds of all four queues, room for the live builder records and the inputs they encode.
+`BuilderQueue.DirectInputs` requires the sender, authorization, input size, gas and fee loop conditions of a direct call at each position.
+Each accepted request also needs room for its record and for the previous excess plus the new count.
+
+`BuilderQueue.Kind.submissions` reads the signed transactions in order for each queue.
+The body's inclusion check gives the same sender and intrinsic gas that the proof uses for the call.
+Only an accepted request to that queue adds a record and raises its count.
+A call to either builder contract preserves the other queues, even when a queue receives the block beneficiary's fees.
+Withdrawal credits preserve all four queues.
+Thus the live inputs after withdrawals are the initial inputs followed by the accepted submissions, including duplicates.
+
+`getExecutionRequests_of_directSubmissions` gives the rows, the decoded requests and the two remaining queues under the mainnet limits.
+The builder logs have no topics, and a transfer log has 32 bytes of data.
+A [validator deposit event](https://eips.ethereum.org/EIPS/eip-6110#block-validity) needs a first topic and 576 bytes of data, so the validator deposit row is absent.
+The proof excludes nested calls and contract replacement.
+Acceptance by the execution contract says nothing about [consensus checks](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing) on credentials or signatures, registration or credit.
 
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
