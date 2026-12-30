@@ -99,6 +99,10 @@ Not yet released.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
   It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
   At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
+- In Lean, an execution node recovers to the head and post-states of any valid post-merge chain ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
+  `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at a post-merge anchor and fed a valid chain after arbitrary prior Engine calls.
+  No payload of the chain is answered invalid, and one update naming the tip settles as valid with every post-state recorded.
+  Otherwise the node met a Keccak-256 collision on a header or body trie.
 
 - In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
