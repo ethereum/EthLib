@@ -280,6 +280,8 @@ private theorem processAttestation_budgetStep {budget scoreBound spent rest : Na
 
 /-- Attestations that pass at each state reached by earlier steps all succeed and flag voters. -/
 theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
+    -- The checks `checks` of the attestation steps.
+    {checks : SignatureChecks}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)
     -- The increment of effective balance is not 0.
@@ -308,9 +310,9 @@ theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
         funds + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 →
         -- Some list `earlier` of attestation steps takes `state` to `first`.
         ∀ earlier : List (Attestation preset fork),
-        earlier.foldlM (processAttestation config .bls · parentSlot ·) state = .ok first →
+        earlier.foldlM (processAttestation config checks · parentSlot ·) state = .ok first →
         -- The attestation step then succeeds.
-        ∃ middle, processAttestation config .bls first parentSlot attestation = .ok middle ∧
+        ∃ middle, processAttestation config checks first parentSlot attestation = .ok middle ∧
           -- It flags each validator that the item marks, in the flags of its epoch.
           ∀ index, marked item index →
             TargetFlagAt (recentParticipation middle altair (isCurrent item)) index.toNat)
@@ -321,7 +323,7 @@ theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
     -- The attestations before the list.
     (earlier : List (Attestation preset fork))
     -- The earlier steps take the original state to this one.
-    (prefixOk : earlier.foldlM (processAttestation config .bls · parentSlot ·) state = .ok first)
+    (prefixOk : earlier.foldlM (processAttestation config checks · parentSlot ·) state = .ok first)
     -- It is within the budget plus `spent` reward shares.
     (holds : WithinBudget (budget + spent * (state.validators.data.size *
       (64 * preset.baseRewardCeiling) / 448)) scoreBound first)
@@ -334,7 +336,8 @@ theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
       (64 * preset.baseRewardCeiling) / 448) +
         state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
     -- The attestation steps of the list succeed from the first state.
-    ∃ after, attestations.foldlM (processAttestation config .bls · parentSlot ·) first = .ok after ∧
+    ∃ after, attestations.foldlM (processAttestation config checks · parentSlot ·) first =
+        .ok after ∧
       -- The state after flags each validator that an item marks, in the flags of its epoch.
       ∀ item ∈ items, ∀ index, marked item index →
         TargetFlagAt (recentParticipation after altair (isCurrent item)) index.toNat := by
@@ -355,7 +358,7 @@ theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
         holds participation room processed
     -- Append the accepted entry to the prefix that the next step needs.
     have extended : (earlier ++ [attestation]).foldlM
-        (processAttestation config .bls · parentSlot ·) state = .ok middle := by
+        (processAttestation config checks · parentSlot ·) state = .ok middle := by
       rw [List.foldlM_append, prefixOk, ok_bind, List.foldlM_cons, processed]
       rfl
     obtain ⟨after, folded, rest⟩ := ih middle (spent + 1) (raisedShape shaped) _ extended

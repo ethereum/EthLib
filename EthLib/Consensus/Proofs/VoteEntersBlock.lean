@@ -5,17 +5,18 @@ public import EthLib.Consensus.Proofs.HonestAttestationList
 public import EthLib.Consensus.Proofs.Transition.AttestationAccepted
 import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
-import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
 import EthLib.Consensus.Proofs.ForkChoice.Handlers
-import EthLib.Consensus.Proofs.Participation
-import EthLib.Consensus.Proofs.Transition.ParticipationFlagsKept
 import EthLib.Consensus.Proofs.Transition.SigningContextKept
 import EthLib.Consensus.Proofs.Transition.RunKept
+import Batteries.Data.UInt
 
 /-!
-# Proofs: honest votes enter a proposer block across nodes
+# Proofs: an honest proposer's attestation steps accept honest votes across nodes
 
-From Electra, honest duty votes whose target lies on the proposer chain enter the proposer block.
+From Electra, the attestation steps accept honest duty votes at the advanced state of a proposer.
+
+Each vote must have its target on the proposer's chain, and each voter gets its target flag.
 -/
 
 @[expose] public section
@@ -135,18 +136,19 @@ private theorem follows_transition {engine : ExecutionEngine preset fork}
 
 /-- A checked vote passes in each later state through the next epoch and sets the target flag. -/
 private theorem vote_passes {budget scoreBound : Nat}
-    -- Hypothesis `electra`.
-    (electra : .pectra ≤ fork) 
+    -- The fork is Electra or later.
+    (electra : .pectra ≤ fork)
     {target other : BeaconState preset fork} {attestation : Attestation preset fork}
-    -- Hypothesis `parentSlot`.
+    -- The parent slot of the block, and the target state `target` runs on to `other`.
     (parentSlot : Slot) (follows : Follows target other)
     -- The RANDAO mix ring exceeds the seed lookahead by more than two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Hypothesis `roots`.
+    -- The buffer of block roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The root buffer covers at least two epochs.
-    (wide : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- Hypothesis `slotRoom`.
+    -- From Gloas the buffer of block roots covers two epochs.
+    (wide : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- The slot plus the length of the buffer of block roots fits in 64 bits.
     (slotRoom : other.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The effective balance increment is nonzero.
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
@@ -158,39 +160,39 @@ private theorem vote_passes {budget scoreBound : Nat}
     (room : budget + other.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
     -- The state of the target is in the target epoch, past the first two.
     (epoch : attestation.data.target.epoch = getCurrentEpoch target)
-    -- Hypothesis `late`.
+    -- The target epoch is past the first two.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch target)
-    -- Hypothesis `slotEpoch`.
+    -- The target is the epoch of the vote slot.
     (slotEpoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
-    -- Hypothesis `source`.
+    -- The source is the current justified checkpoint of the target state.
     (source : attestation.data.source = target.currentJustifiedCheckpoint)
-    -- Hypothesis `window`.
+    -- The state is at most one epoch past the target.
     (window : (getCurrentEpoch other).toNat ≤ (getCurrentEpoch target).toNat + 1)
-    -- Hypothesis `delay`.
+    -- The minimum inclusion delay has passed.
     (delay : attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
       other.slot.toNat)
-    -- Hypothesis `past`.
+    -- The vote predates the block.
     (past : attestation.data.slot.toNat < other.slot.toNat)
-    -- Hypothesis `committees`.
+    -- The vote passes the committee check at the target state.
     (committees : checkAttestationCommittees target attestation = .ok ())
-    -- Hypothesis `valid`.
+    -- The target state reads the indexed vote, with a valid signature.
     (valid : ∃ indexed, getIndexedAttestation target attestation
          = .ok indexed ∧
       isValidIndexedAttestation config checks target indexed = .ok true)
-    -- Hypothesis `payload`.
+    -- From Gloas, a vote for a block of its own slot has index 0.
     (payload : .glamsterdam ≤ fork →
       isAttestationSameSlot other attestation.data = .ok true → attestation.data.index = 0)
-    -- Hypothesis `paid`.
+    -- From Gloas, each pending payment has room.
     (paid : PaymentRoom other)
-    -- Hypothesis `proposer`.
+    -- The proposer is in the registry.
     (proposer : ∃ index, getBeaconProposerIndex other = .ok index ∧
       index.toNat < other.validators.data.size) :
-    -- Conclusion holds.
+    -- The attestation step succeeds.
     ∃ after, processAttestation config checks other parentSlot attestation = .ok after ∧
-      -- Conclusion holds.
+      -- When the target root is the root of its epoch in the state,
       ∀ attesters, getAttestingIndices other attestation = .ok attesters →
         getBlockRoot other attestation.data.target.epoch = .ok attestation.data.target.root →
-        -- Conclusion holds.
+        -- each attester then has the target flag of that epoch.
         ∀ attester ∈ attesters, TargetFlagAt
           (recentParticipation after (Nat.le_trans (by decide) electra)
             (attestation.data.target.epoch == getCurrentEpoch other)) attester.toNat := by
@@ -198,10 +200,8 @@ private theorem vote_passes {budget scoreBound : Nat}
   have lateNat := UInt64.lt_iff_toNat_lt.mp late
   have epochNat := congrArg UInt64.toNat epoch
   have slotNat := congrArg UInt64.toNat (slotEpoch.symm.trans epoch)
-  have fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch target := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := (computeEpochAtSlot preset attestation.data.slot).toNat_lt
-    omega
+  have fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch target :=
+    (slotEpoch.symm.trans epoch) ▸ getCurrentEpoch_le_activityFixedEpoch target
   obtain ⟨checked, indexedOk⟩ := (RunKept.refl target).attestationChecks electra
     follows.run (.refl target) follows.context (by omega) fixed (by omega) (by omega) slotEpoch
     committees valid
@@ -222,122 +222,61 @@ private theorem vote_passes {budget scoreBound : Nat}
         fun h => same (epoch.trans (UInt64.toNat_inj.mp h).symm)
       rw [ite_eq_right same, source, follows.next (by omega) late]
   exact processAttestation_exists_ok (Nat.le_trans (by decide) electra) parentSlot roots
-    (fun _ => wide) slotRoom increment scaled holds participation room recent
+    wide slotRoom increment scaled holds participation room recent
     slotEpoch past delay (fun h => absurd (Nat.le_trans (by decide) electra) (Nat.not_le_of_lt h))
     checked sourceOk payload paid indexedOk proposer
-
-private theorem follows_lookahead {state after : BeaconState preset fork} {slot : Slot}
-    (computed : lookaheadState config checks state slot = .ok after) : Follows state after := by
-  rcases lookaheadState_eq_ok_iff.mp computed with ⟨-, slots⟩ | ⟨-, rfl⟩
-  · exact follows_slots slots
-  · exact .refl _
 
 /-- The state of a checkpoint runs on to each state that a store advances from a descendant. -/
 private theorem follows_of_store {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
-    -- Hypothesis `reached`.
+    -- The handlers build the store from the anchor with one setting of the signature checks.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
     -- The anchor block sits at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot) {checkpoint : Checkpoint}
     {root : Root} {block : BeaconBlock preset fork} {start slot : Slot}
     {base target headState state : BeaconState preset fork}
-    -- Hypothesis `walk`.
+    -- In the chain of `root`, the checkpoint block of the checkpoint epoch is the checkpoint root.
     (walk : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
-    -- Hypothesis `found`.
+    -- The store holds the block `block` at `root`.
     (found : store.blocks[root]? = some block)
-    -- Hypothesis `startOk`.
+    -- The checkpoint epoch starts at the slot `start`.
     (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
-    -- Hypothesis `baseFound`.
+    -- The store holds the state `base` at the checkpoint root.
     (baseFound : store.blockStates[checkpoint.root]? = some base)
-    -- Hypothesis `targetOk`.
+    -- The lookahead of `base` at the start is the checkpoint state `target`.
     (targetOk : lookaheadState config checks base start = .ok target)
-    -- The proposer's store holds `parentState` at `parent`.
+    -- The store holds the state `headState` at `root`.
     (stateFound : store.blockStates[root]? = some headState)
-    -- Hypothesis `advanced`.
+    -- The lookahead of `headState` at `slot` is `state`.
     (advanced : lookaheadState config checks headState slot = .ok state)
     -- The advanced state is at or after the checkpoint start slot.
     (after : start ≤ state.slot) : Follows target state := by
-  by_cases atOrAfter : start ≤ block.slot
-  · obtain ⟨boundary, boundaryOk, follows⟩ := reached.relation_of_checkpointPrefix_with Follows
-      Follows.refl Follows.trans follows_transition
-      (fun mid le transition => relation_of_processSlots_of_stateTransition Follows
-        Follows.trans follows_slots follows_block mid le transition)
-      (UInt64.le_of_eq anchorSlot) walk found startOk atOrAfter baseFound stateFound
-    rw [targetOk, Except.ok.injEq] at boundaryOk
-    subst boundaryOk
-    exact follows.trans (follows_lookahead advanced)
-  · have before := UInt64.not_le.mp atOrAfter
-    have headSlot := reached.reachable.blockState_slot_eq anchorSlot found stateFound
-    have rootEq : root = checkpoint.root := by
-      unfold Store.getCheckpointBlock at walk
-      rw [startOk] at walk
-      simp only [Except.mapError, bind, Except.bind] at walk
-      rw [Store.getAncestor_of_le (node := ⟨root, .pending⟩) found (UInt64.le_of_lt before)] at walk
-      simpa [pure, Except.pure] using walk
-    subst rootEq
-    rw [stateFound] at baseFound
-    simp only [Option.some.injEq] at baseFound
-    subst baseFound
-    have low : headState.slot < start := headSlot ▸ before
-    rcases lookaheadState_eq_ok_iff.mp targetOk with ⟨-, targetSlots⟩ | ⟨le, -⟩
-    swap
-    · exact absurd le (UInt64.not_le.mpr low)
+  have headSlot := reached.reachable.blockState_slot_eq anchorSlot found stateFound
+  have bound : start ≤ max block.slot slot := by
+    have afterNat := UInt64.le_iff_toNat_le.mp after
+    apply UInt64.le_iff_toNat_le.mpr
+    rw [UInt64.toNat_max]
     rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slots⟩ | ⟨-, rfl⟩
-    swap
-    · exact absurd after (UInt64.not_le.mpr low)
-    rw [(processSlots_slot slots).2] at after
-    rcases UInt64.lt_or_eq_of_le after with lt | same
-    · obtain ⟨mid, midOk, rest⟩ := processSlots_split low lt slots
-      rw [targetSlots, Except.ok.injEq] at midOk
-      subst midOk
-      exact follows_slots rest
-    · subst same
-      rw [targetSlots, Except.ok.injEq] at slots
-      subst slots
-      exact .refl _
+    · rw [(processSlots_slot slots).2] at afterNat
+      omega
+    · rw [headSlot] at afterNat
+      omega
+  obtain ⟨boundary, boundaryOk, follows⟩ := reached.relation_of_checkpointLookahead Follows
+    Follows.refl Follows.trans follows_transition
+    (fun mid le transition => relation_of_processSlots_of_stateTransition Follows
+      Follows.trans follows_slots follows_block mid le transition)
+    follows_slots (UInt64.le_of_eq anchorSlot) walk found startOk bound baseFound stateFound
+    advanced
+  rw [targetOk, Except.ok.injEq] at boundaryOk
+  exact boundaryOk ▸ follows
 
-/-- What one attestation leaves in place for the next one. -/
-private structure Same (one two : BeaconState preset fork) : Prop where
-  follows : Follows one two
-  slot : two.slot = one.slot
-  validators : two.validators = one.validators
-  roots : two.blockRoots = one.blockRoots
-  proposer : getBeaconProposerIndex two = getBeaconProposerIndex one
-
-private theorem Same.refl (state : BeaconState preset fork) : Same state state :=
-  ⟨.refl _, rfl, rfl, rfl, rfl⟩
-
-private theorem Same.trans {one two three : BeaconState preset fork} (first : Same one two)
-    (second : Same two three) : Same one three :=
-  ⟨first.follows.trans second.follows, second.slot.trans first.slot,
-    second.validators.trans first.validators, second.roots.trans first.roots,
-    second.proposer.trans first.proposer⟩
-
-private theorem same_attestation {state after : BeaconState preset fork} {parentSlot : Slot}
-    {attestation : Attestation preset fork} (altair : .altair ≤ fork)
-    (computed : processAttestation config checks state parentSlot attestation = .ok after) :
-    Same state after := by
-  have frame := frame_processAttestation computed
-  have epoch : getCurrentEpoch after = getCurrentEpoch state := by
-    apply UInt64.toNat_inj.mp
-    rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, frame.slot]
-  have shape : ∃ balances previous current payments, after = { state with
-      balances := balances, previousEpochParticipation := previous,
-      currentEpochParticipation := current, builderPendingPayments := payments } := by
-    rw [processAttestation_of_altair altair] at computed
-    obtain ⟨run, rfl⟩ := processAttestationAltair_steps computed
-    obtain ⟨inside, -, raised⟩ := increaseBalance_eq_ok_iff.mp run.raisedOk
-    rw [run.result_writes, raised]
-    simp only [setEpochParticipation_eq]
-    exact ⟨_, _, _, _, rfl⟩
-  have runKept : RunKept state after := by
-    obtain ⟨_, _, _, _, rfl⟩ := shape
-    exact ⟨UInt64.le_refl _, Nat.le_refl _, fun _ _ => rfl, .refl _ _⟩
-  refine ⟨⟨runKept, .of_frame frame, fun _ => ⟨frame.currentJustified, frame.previousJustified⟩,
-    fun next => absurd next (by rw [epoch]; omega)⟩, frame.slot, ?_, ?_, ?_⟩
-  all_goals
-    obtain ⟨_, _, _, _, rfl⟩ := shape
-    rfl
+/-- A state that differs only by the writes of attestation steps follows the first. -/
+private theorem follows_of_writes {state other : BeaconState preset fork}
+    (shaped : DiffersByAttestationWrites state other) : Follows state other := by
+  obtain ⟨_, _, _, _, rfl⟩ := shaped
+  exact ⟨⟨UInt64.le_refl _, Nat.le_refl _, fun _ _ => rfl, .refl _ _⟩,
+    ⟨List.prefix_refl _, rfl, rfl⟩, fun _ => ⟨rfl, rfl⟩,
+    fun next => absurd next (Nat.succ_ne_self _).symm⟩
 
 /-- A vote that some earlier state of the same chain accepts, with the reads of its target. -/
 private structure Ready (config : Config) (checks : SignatureChecks)
@@ -359,113 +298,6 @@ private structure Ready (config : Config) (checks : SignatureChecks)
   payload : .glamsterdam ≤ fork →
     isAttestationSameSlot other attestation.data = .ok true → attestation.data.index = 0
 
-/-- A block takes every ready vote, and each attester ends with the target flag. -/
-private theorem votes_pass {budget scoreBound : Nat}
-    -- Hypothesis `electra`.
-    (electra : .pectra ≤ fork) 
-    {other : BeaconState preset fork} (parentSlot : Slot)
-    -- The RANDAO mix ring exceeds the seed lookahead by more than two epochs.
-    (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Hypothesis `roots`.
-    (roots : preset.RootsReachPreviousEpoch)
-    -- The root buffer covers at least two epochs.
-    (wide : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- Hypothesis `slotRoom`.
-    (slotRoom : other.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- The effective balance increment is nonzero.
-    (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
-    -- The product of effective balance increment and base reward factor fits in 64 bits.
-    (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- Hypothesis `proposer`.
-    (proposer : ∃ index, getBeaconProposerIndex other = .ok index ∧
-      index.toNat < other.validators.data.size) :
-    -- Conclusion holds.
-    ∀ {attestations : List (Attestation preset fork)} {spent : Nat}
-      {first : BeaconState preset fork}, Same other first →
-      WithinBudget (budget + spent * (other.validators.data.size *
-        (64 * preset.baseRewardCeiling) / 448)) scoreBound first →
-      ParticipationMatches first → PaymentRoom first →
-      budget + (spent + attestations.length) * (other.validators.data.size *
-        (64 * preset.baseRewardCeiling) / 448) +
-          other.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 →
-      (∀ attestation ∈ attestations, Ready config checks other attestation) →
-      -- Conclusion holds.
-      ∃ after, attestations.foldlM (processAttestation config checks · parentSlot ·) first =
-          .ok after ∧ Same other after ∧
-        -- Conclusion holds.
-        ∀ attestation ∈ attestations, ∀ attesters,
-          getAttestingIndices other attestation = .ok attesters →
-          -- Conclusion holds.
-          ∀ attester ∈ attesters, TargetFlagAt
-            (recentParticipation after (Nat.le_trans (by decide) electra)
-              (attestation.data.target.epoch == getCurrentEpoch other)) attester.toNat
-  | [], _, first, same, _, _, _, _, _ => ⟨first, rfl, same, fun _ member => by simp at member⟩
-  | attestation :: rest, spent, first, same, holds, participation, paid, room, ready => by
-    have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
-    rw [List.length_cons] at room
-    have now := ready attestation (List.mem_cons_self ..)
-    obtain ⟨target, follows, epoch, late, source, window, committees, valid⟩ := now.sound
-    have epochEq : getCurrentEpoch first = getCurrentEpoch other := by
-      apply UInt64.toNat_inj.mp
-      rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat, same.slot]
-    have one : budget + spent * (other.validators.data.size *
-        (64 * preset.baseRewardCeiling) / 448) +
-          other.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64 := by
-      have := Nat.mul_le_mul_right (other.validators.data.size *
-        (64 * preset.baseRewardCeiling) / 448) (show spent ≤ spent + (rest.length + 1) by omega)
-      omega
-    obtain ⟨middle, processed, flagged⟩ := vote_passes electra parentSlot
-      (follows.trans same.follows) ring roots wide (by rw [same.slot]; exact slotRoom) increment
-      scaled holds participation (by rw [same.validators]; exact one) epoch late now.slotEpoch
-      source (by rw [epochEq]; exact window) (by rw [same.slot]; exact now.delay)
-      (by rw [same.slot]; exact now.past) committees valid
-      (fun gloas yes => now.payload gloas
-        ((isAttestationSameSlot_congr same.slot same.roots attestation.data).symm.trans yes)) paid
-      (by rw [same.proposer, same.validators]; exact proposer)
-    have sameMiddle := same.trans (same_attestation altair processed)
-    have positive : 0 < other.validators.data.size := by
-      obtain ⟨_, -, inside⟩ := proposer
-      omega
-    obtain ⟨-, raised, matched⟩ := foldlM_processAttestation_withinBudget altair increment scaled
-      positive (attestations := [attestation]) (after := middle) same.validators holds
-      participation (by
-        have := Nat.mul_le_mul_right (other.validators.data.size *
-          (64 * preset.baseRewardCeiling) / 448)
-          (show spent + 1 ≤ spent + (rest.length + 1) by omega)
-        simp only [List.length_cons, List.length_nil, Nat.zero_add]
-        omega)
-      (by rw [List.foldlM_cons, processed]; rfl)
-    obtain ⟨after, folded, sameAfter, others⟩ := votes_pass electra parentSlot
-      ring roots wide slotRoom increment scaled proposer (attestations := rest)
-      (spent := spent + 1) sameMiddle (by simpa using raised) matched
-      (processAttestation_paymentRoom (by have := roots.twoSlots; omega)
-        (by have := roots.reach; have := preset.SLOTS_PER_HISTORICAL_ROOT.toNat_lt; omega)
-        processed paid)
-      (by rw [show spent + 1 + rest.length = spent + (rest.length + 1) by omega]; exact room)
-      (fun vote member => ready vote (List.mem_cons_of_mem _ member))
-    refine ⟨after, by rw [List.foldlM_cons, processed]; exact folded, sameAfter, ?_⟩
-    intro vote member attesters read attester inside
-    rcases List.mem_cons.mp member with rfl | member
-    · have beforeVote := same.follows
-      have readFirst : getAttestingIndices first vote = .ok attesters := by
-        have low := UInt64.le_iff_toNat_le.mp follows.run.later
-        have epochNat := congrArg UInt64.toNat epoch
-        have slotNat := congrArg UInt64.toNat (now.slotEpoch.symm.trans epoch)
-        have firstNat := congrArg UInt64.toNat epochEq
-        have fixed : computeEpochAtSlot preset vote.data.slot ≤ activityFixedEpoch target := by
-          rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-          have := (computeEpochAtSlot preset vote.data.slot).toNat_lt
-          omega
-        rw [(follows.trans same.follows).run.getAttestingIndices_eq (by omega) fixed (by omega),
-          ← follows.run.getAttestingIndices_eq (by omega) fixed (by omega)]
-        exact read
-      have flag := flagged attesters readFirst
-        (by unfold getBlockRoot getBlockRootAtSlot; rw [same.slot, same.roots]; exact now.root)
-        attester inside
-      rw [epochEq] at flag
-      exact foldlM_processAttestation_targetFlag altair _ _ folded flag
-    · exact others vote member attesters read attester inside
-
 variable {sources : BlockSources preset fork} {anchorState : BeaconState preset fork}
   {anchorBlock : BeaconBlock preset fork} {assignment : Assignment preset}
   {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
@@ -473,8 +305,8 @@ variable {sources : BlockSources preset fork} {anchorState : BeaconState preset 
     genesisTimeMs) J}
 
 /-- An honest vote is ready for the proposer that builds on a chain with the same target. -/
-private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra ≤ fork) 
-    -- Hypothesis `anchored`.
+private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra ≤ fork)
+    -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- The anchor block sits at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -482,20 +314,15 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
     (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- Every honest validator starts from that anchor store.
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
-    -- Hypothesis `agree`.
+    -- Honest stores up to `last` agree on every block they both hold.
     (agree : ∀ a ∈ J, ∀ b ∈ J, ∀ i j, (e.world i).time ≤ last → (e.world j).time ≤ last →
       ∀ (r : Root) (left right : BeaconBlock preset fork),
       ((e.world i).state a).blocks[r]? = some left →
       ((e.world j).state b).blocks[r]? = some right → left = right)
-    -- Hypothesis `nonzero`.
-    (nonzero : ∀ u ∈ J, ∀ i, (e.world i).time ≤ last → ∀ (r : Root)
-      -- Hypothesis `block`.
-      (block : BeaconBlock preset fork), ((e.world i).state u).blocks[r]? = some block →
-        block.stateRoot ≠ Vector.replicate 32 0)
-    -- Hypothesis `roots`.
+    -- No block that an honest store holds up to `last` has a zero state root.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- The buffer of block roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The root buffer covers at least two epochs.
-    (wide : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The proposer is honest and acts by time `last`.
     {p : ValidatorIndex} (proposer : p ∈ J) {k : ℕ} (kBound : (e.world k).time ≤ last)
     {parent : Root} {parentBlock : BeaconBlock preset fork}
@@ -507,39 +334,36 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
     (stateFound : ((e.world k).state p).blockStates[parent]? = some parentState)
     -- The proposer advances the parent state to its proposal slot.
     {slot : Slot} (advanced : lookaheadState config checks parentState slot = .ok state)
-    -- Hypothesis `slotRoom`.
+    -- The slot of `state` plus the length of the buffer of block roots fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The voter is honest.
     {v : ValidatorIndex} (honest : v ∈ J) {duty : Slot} {committeeIndex : CommitteeIndex}
     {time n : ℕ} {attestation : Attestation preset fork}
     {indexed : IndexedAttestation preset fork}
-    -- Hypothesis `vote`.
+    -- The voter sends the vote from its store after `n` events.
     (vote : VoteAt e v duty committeeIndex time n attestation indexed)
-    -- Hypothesis `nBound`.
+    -- That event is no later than `last`.
     (nBound : (e.world n).time ≤ last)
-    -- Hypothesis `committees`.
-    (committees : ∀ withTarget target,
-      ((e.world n).state v).storeTargetCheckpointState config checks attestation.data.target =
-        .ok withTarget →
-      withTarget.checkpointState attestation.data.target = .ok target →
-      checkAttestationCommittees target attestation = .ok ())
-    -- Hypothesis `sameTarget`.
+    -- The vote passes the committee check at the state of its target in the voter store.
+    (committees : VoteCommittees (config := config) (checks := checks) ((e.world n).state v)
+      attestation)
+    -- The chain of the proposer passes through the target of the vote.
     (sameTarget : ((e.world k).state p).getCheckpointBlock parent
       attestation.data.target.epoch = .ok attestation.data.target.root)
-    -- Hypothesis `late`.
+    -- The target epoch is past the first two.
     (late : GENESIS_EPOCH + 1 < attestation.data.target.epoch)
-    -- Hypothesis `window`.
+    -- The state is at most one epoch past the target.
     (window : (getCurrentEpoch state).toNat ≤ attestation.data.target.epoch.toNat + 1)
-    -- Hypothesis `delay`.
+    -- The minimum inclusion delay has passed.
     (delay : attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
       state.slot.toNat)
-    -- Hypothesis `past`.
+    -- The vote predates the block.
     (past : attestation.data.slot.toNat < state.slot.toNat)
     -- The RANDAO mix ring exceeds the seed lookahead by more than two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
-    -- Conclusion holds.
+    -- The vote is ready at the state of the proposer,
     Ready config checks state attestation ∧
-      -- Conclusion holds.
+      -- which reads the voter among its attesters.
       ∃ attesters, getAttestingIndices state attestation = .ok attesters ∧
         v ∈ attesters := by
   have reachable := e.reachable (fun u hu => (start u hu).symm ▸ Store.Reachable.anchor anchored)
@@ -583,10 +407,7 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
       some base := by
     have known : ∃ block, ((e.world k).state p).blocks[attestation.data.target.root]? =
         some block := by
-      have walk := sameTarget
-      unfold Store.getCheckpointBlock at walk
-      simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at walk
-      obtain ⟨_, -, node, walked, rooted⟩ := walk
+      obtain ⟨_, node, -, walked, rooted⟩ := Store.getCheckpointBlock_walk_root sameTarget
       obtain ⟨block, found, -⟩ := Store.getAncestor_le walked
       exact ⟨block, rooted ▸ found⟩
     obtain ⟨targetBlock, known⟩ := known
@@ -657,11 +478,9 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
       (by omega) (by omega) within (by omega)
     have walked := history rootRead anchorFirst
     have rootEq : root = attestation.data.target.root := by
-      have walk := sameTarget
-      unfold Store.getCheckpointBlock at walk
-      rw [firstOk] at walk
-      simp only [Except.mapError, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at walk
-      obtain ⟨_, rfl, node, reached, rooted⟩ := walk
+      obtain ⟨_, node, startOk, reached, rooted⟩ := Store.getCheckpointBlock_walk_root sameTarget
+      rw [firstOk, Except.ok.injEq] at startOk
+      subst startOk
       rw [reached] at walked
       simp only [Functor.map, Except.map, Except.ok.injEq] at walked
       exact walked.symm.trans rooted
@@ -714,10 +533,8 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
   obtain ⟨attesters, attestersOk, data⟩ := getAttestingIndices_of_getIndexedAttestation readable
   have low := UInt64.le_iff_toNat_le.mp follows.run.later
   have epochNat := congrArg UInt64.toNat (slotEpoch.symm.trans targetEpoch)
-  have fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch target := by
-    rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
-    have := (computeEpochAtSlot preset attestation.data.slot).toNat_lt
-    omega
+  have fixed : computeEpochAtSlot preset attestation.data.slot ≤ activityFixedEpoch target :=
+    (slotEpoch.symm.trans targetEpoch) ▸ getCurrentEpoch_le_activityFixedEpoch target
   refine ⟨attesters, (follows.run.getAttestingIndices_eq (by omega) fixed (by omega)).trans
     attestersOk, ?_⟩
   have alone := vote.alone
@@ -726,12 +543,12 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
   rw [alone]
   exact List.mem_singleton.mpr rfl
 
-/-- Every honest vote for the target of the proposer's chain enters the proposer's block. -/
+/-- At the proposer's advanced state, the attestation steps accept honest votes for its chain. -/
 theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store preset fork}
     {budget scoreBound : ℕ}
     -- The fork is Electra or later.
-    (electra : .pectra ≤ fork) 
-    -- Every honest store starts from one anchor, at the start of an epoch.
+    (electra : .pectra ≤ fork)
+    -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- The anchor block sits at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
@@ -739,15 +556,13 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
     (anchorAtBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
     -- Every honest validator starts from that anchor store.
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
-    -- No block that an honest store holds has a zero state root.
-    (nonzero : ∀ u ∈ J, ∀ i, (e.world i).time ≤ last →
-      ∀ (r : Root) (block : BeaconBlock preset fork),
-        ((e.world i).state u).blocks[r]? = some block →
-        block.stateRoot ≠ Vector.replicate 32 0)
-    -- The constants of the preset, which hold on mainnet.
+    -- No block that an honest store holds up to `last` has a zero state root.
+    (nonzero : HeldBlockStateRootsNonzero (e := e) last)
+    -- The buffer of block roots reaches the previous epoch.
     (roots : preset.RootsReachPreviousEpoch)
-    -- The root buffer covers at least two epochs.
-    (wide : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- From Gloas it covers two epochs.
+    (wide : .glamsterdam ≤ fork →
+      2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     -- The RANDAO mix ring exceeds the seed lookahead by more than two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The effective balance increment is nonzero.
@@ -769,7 +584,7 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
     (turn : getBeaconProposerIndex state = .ok p)
     -- The proposer index lies in the validator registry.
     (registered : p.toNat < state.validators.data.size)
-    -- The balances of that state leave room for the rewards of the block.
+    -- Its slot plus the length of the buffer of block roots fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The state is within the reward budget and its participation lists match the registry.
     (holds : WithinBudget budget scoreBound state) (participation : ParticipationMatches state)
@@ -784,11 +599,8 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
       VoteAt e v duty committeeIndex time n attestation indexed ∧ (e.world n).time ≤ last)
     -- It passes the committee check at the state of its target in the store of the voter.
     (committees : ∀ attestation ∈ votes, ∀ v ∈ J, ∀ duty committeeIndex time n indexed,
-      VoteAt e v duty committeeIndex time n attestation indexed → ∀ withTarget target,
-        ((e.world n).state v).storeTargetCheckpointState config checks
-          attestation.data.target = .ok withTarget →
-        withTarget.checkpointState attestation.data.target = .ok target →
-        checkAttestationCommittees target attestation = .ok ())
+      VoteAt e v duty committeeIndex time n attestation indexed →
+        VoteCommittees (config := config) (checks := checks) ((e.world n).state v) attestation)
     -- The chain of the proposer passes through the target of each vote.
     (sameTarget : ∀ attestation ∈ votes, ((e.world k).state p).getCheckpointBlock parent
       attestation.data.target.epoch = .ok attestation.data.target.root)
@@ -800,7 +612,7 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤
         state.slot.toNat ∧
       (getCurrentEpoch state).toNat ≤ attestation.data.target.epoch.toNat + 1) :
-    -- The proposer's block takes all of the votes, one after the other.
+    -- The attestation steps take all of the votes, one after the other.
     (∃ after, votes.foldlM (processAttestation config checks · parentBlock.slot ·) state =
         .ok after ∧
       -- Each voter ends with the target flag of the epoch of its vote.
@@ -820,20 +632,42 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
         ∃ attesters, getAttestingIndices state attestation = .ok attesters ∧
           v ∈ attesters := fun attestation member v _ _ _ _ _ honest vote bound =>
     ready_of_vote electra anchored anchorSlot anchorAtBoundary start agree nonzero roots
-      wide
       proposer kBound parentFound notAnchor stateFound advanced slotRoom honest vote bound
       (committees attestation member v honest _ _ _ _ _ vote)
       (sameTarget attestation member) (late attestation member)
       (timely attestation member).2.2 (timely attestation member).2.1
       (timely attestation member).1 ring
-  obtain ⟨after, folded, -, flagged⟩ := votes_pass electra parentBlock.slot
-    ring roots wide slotRoom increment scaled ⟨p, turn, registered⟩ (attestations := votes)
-    (spent := 0) (.refl state) (by simpa using holds) participation paid (by simpa using room)
-    (fun attestation member => by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
+  have twoSlots := roots.twoSlots
+  have reach := roots.reach
+  have fitsRoots := preset.SLOTS_PER_HISTORICAL_ROOT.toNat_lt
+  -- Each vote passes at every state that earlier votes of the list reach, and flags its voters.
+  obtain ⟨after, folded, flagged⟩ := foldlM_processAttestation_of_accepted_from altair increment
+    scaled (by omega) (by omega) (by omega)
+    (fun attestation index =>
+      ∃ attesters, getAttestingIndices state attestation = .ok attesters ∧ index ∈ attesters)
+    (fun attestation => attestation.data.target.epoch == getCurrentEpoch state)
+    (List.forall₂_same.mpr fun attestation member funds first shaped funded matched payments
+        enough _ _ => by
       obtain ⟨v, honest, _, _, _, _, _, vote, bound⟩ := sent attestation member
-      exact (each attestation member v _ _ _ _ _ honest vote bound).1)
+      have ready := (each attestation member v _ _ _ _ _ honest vote bound).1
+      obtain ⟨target, follows, epoch, targetLate, source, window, checked, valid⟩ := ready.sound
+      have kept := follows.trans (follows_of_writes shaped)
+      -- The earlier steps write no field that the committees read.
+      have unchanged : getAttestingIndices first attestation =
+          getAttestingIndices state attestation := by
+        obtain ⟨_, _, _, _, rfl⟩ := shaped
+        apply getAttestingIndices_eq_of_eq <;> rfl
+      obtain ⟨_, _, _, _, rfl⟩ := shaped
+      obtain ⟨middle, processed, flags⟩ := vote_passes electra parentBlock.slot kept ring roots
+        wide slotRoom increment scaled funded matched enough epoch targetLate ready.slotEpoch
+        source window ready.delay ready.past checked valid ready.payload payments
+        ⟨p, turn, registered⟩
+      refine ⟨middle, processed, fun index ⟨attesters, read, inside⟩ => ?_⟩
+      exact flags attesters (unchanged.trans read) ready.root index inside)
+    state 0 (.refl state) [] rfl (by simpa using holds) participation paid
+    (by simpa using room)
   refine ⟨after, folded, fun attestation member v _ _ _ _ _ honest vote bound => ?_⟩
-  obtain ⟨-, attesters, read, inside⟩ := each attestation member v _ _ _ _ _ honest vote bound
-  exact flagged attestation member attesters read v inside
+  exact flagged attestation member v (each attestation member v _ _ _ _ _ honest vote bound).2
 
 end EthLib.Consensus.Models.Network

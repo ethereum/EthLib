@@ -7547,10 +7547,6 @@ The skip is a second assumption: no theorem derives it, and a block at the first
 The confirmation and inclusion results below still require a block at the first slot.
 So an epoch whose first proposer misses its slot is never anchored.
 
-`Execution.foldlM_processAttestation_of_honest_votes` (`Consensus/Proofs/VoteEntersBlock.lean`) shows that from Electra, honest duty votes whose target lies on a proposer's chain are accepted by the block step until the next epoch ends.
-The proposer builds on a non-anchor block of its store, and each voter ends with its target participation flag set, unless two honest stores hold different blocks at one root.
-The theorem assumes mainnet-style preset bounds, balance and pending-payment room, and that each vote passes its committee check at the voter store's target state.
-
 A call of the fast confirmation rule can supply the later part of the cover.
 Take a call by an honest validator in epoch `e` that confirms `C`, or a block of `e` that descends from `C`.
 `ConfirmedCalls.CallInvariant.covers_boundary` (`Consensus/Proofs/ForkChoice/AnchoredCall.lean`) shows that every up-to-date honest head descends from `C` through the limit of the call invariant.
@@ -9565,6 +9561,19 @@ Under these conditions the attestation steps succeed in the order of the body, o
 Take an input whose target root matches the state after slashings.
 After the last step, each of its voters has the timely target flag in the participation list of its target epoch.
 The theorem says nothing of the source and head flags, and leaves the proposer's choice, the rest of block validation and finality open.
+
+`Execution.foldlM_processAttestation_of_honest_votes` (`Consensus/Proofs/VoteEntersBlock.lean`) derives the vote conditions of the attestation step from the network model, from Electra.
+An honest proposer advances the state of a block of its store, other than the anchor block, to its slot.
+The attestation steps then accept, in order, honest duty votes whose target checkpoint lies on the chain of that block, unless two honest stores hold different blocks at one root.
+Each voter then has the timely target flag in the participation list of its target epoch.
+The steps run on the advanced state, not on the state after the earlier operations of a block, and the list may be longer than the 8 entries of a block body.
+So the theorem does not show that a block holds the votes, and joining it to the operations of a block stays open.
+Each vote must pass the committee check at the state of its target in the voter's store, since a vote of the model fixes only its data and its one signer, not its bits.
+The target epoch must be past the first two, where the epoch step does not run justification.
+The blocks held by honest stores must have nonzero state roots, and the anchor block must sit at the slot of the anchor state, at the first slot of an epoch.
+The block must come at least the minimum inclusion delay after each vote, and at most one epoch after its target epoch.
+The state needs room in the reward budget for one proposer share per vote, participation lists of the registry size, and from Gloas room for the pending payments.
+The preset bounds of the theorem hold on mainnet.
 
 The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
 That function reads the parent of the head block before any test, at every fork, and so does `Store.getProposerHead`.
