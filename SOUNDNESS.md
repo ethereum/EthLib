@@ -17141,20 +17141,21 @@ So the recent blocks stay the same during the update without a condition on the 
 `VerifiedParents.consecutive_of_mixed` (`Engine/Proofs/WithdrawalDeferred.lean`) also covers a fresh `VALID` reply followed by `ACCEPTED` replies.
 From a node reachable from an execution anchor, `MixedSubmissions` (same file) links consecutive `engine_newPayloadV5` calls in ledger order.
 Each reply must be `ACCEPTED` or a fresh `VALID`.
-The next call must be `engine_forkchoiceUpdatedV4` naming the closing execution hash as head.
+The next call must be an update of any version naming the closing execution hash as head; Gloas calls `engine_forkchoiceUpdatedV4`.
 It must return `VALID`.
 The final node must know no block under the parent hash of the anchor.
 This keeps the chains used for fresh `VALID` replies unchanged through the update.
+Only fresh `VALID` replies need this assumption, so the theorem for all `ACCEPTED` replies stays separate.
 
 For example, A extends the head and gets a fresh `VALID` reply.
 Submitting A leaves the head in place, so the node answers `ACCEPTED` for a new payload C on A.
 A `VALID` update for C supplies the state after C.
-An `INVALID` reply gives no such guarantee.
+An update that answers `INVALID` gives no such guarantee.
 
-Once the node answers `ACCEPTED`, its next linked payload has no valid parent state to run on.
+The proof uses that once the node answers `ACCEPTED`, its next linked payload has no valid parent state to run on.
 So under these hypotheses all remaining submissions also get `ACCEPTED`.
 The proof needs no assumption that the hashes are distinct or that the update adopts the requested head.
-An update can return `VALID` without changing the head when the requested block is an ancestor of the latest known finalized block.
+An update can return `VALID` without changing the head when the requested block is a strict ancestor of the latest known finalized block.
 
 A `Node.Consecutive` chain (`Engine/Proofs/WithdrawalHistory.lean`) records, for each block, a successful transition on its parent's chain in the final node.
 In this model the node stores the result under the block's hash, and the next block starts from it.

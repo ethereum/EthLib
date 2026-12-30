@@ -3,7 +3,6 @@ module
 public import EthLib.Engine.Proofs.Node.Accepted
 public import EthLib.Engine.Proofs.WithdrawalHistory
 import all EthLib.Engine.Proofs.WithdrawalHistory
-import EthLib.Engine.Proofs.ConsensusRoute
 import EthLib.Engine.Proofs.Node.ConsensusStep
 
 /-!
@@ -232,8 +231,10 @@ private theorem AcceptedSubmissions.consecutive
     {reply : Except EngineError ForkchoiceUpdatedResponse}
     -- The update immediately follows the accepted calls.
     (step : pending.forkchoiceUpdatedCustodyStep builder version params = (reply, node))
-    -- The resulting node holds the state after the last block.
-    {s : Execution.State.State} (closing : node.validPostState tip = some s) :
+    -- The state after the last block.
+    {closingState : Execution.State.State}
+    -- The resulting node holds that state at the tip.
+    (closing : node.validPostState tip = some closingState) :
     -- The blocks run on the stored states between the two hashes.
     node.Consecutive opening blocks tip := by
   obtain ⟨reached, -, stored⟩ := calls.stored
@@ -247,7 +248,7 @@ private theorem AcceptedSubmissions.consecutive
   | nil =>
     simp only [List.map_nil, List.nil_append, List.cons.injEq, and_true] at links
     subst opening
-    exact ⟨⟨s, closing⟩, .nil, by simp⟩
+    exact ⟨⟨closingState, closing⟩, .nil, by simp⟩
   | @cons parent block parents blocks paid rest ih =>
     simp only [List.map_cons, List.cons_append, List.cons.injEq] at links
     obtain ⟨rfl, links⟩ := links
@@ -327,7 +328,7 @@ inductive MixedSubmissions :
     Node → List (VerifiedParent preset config checks) → Node → Prop where
   /-- An empty list leaves the node unchanged. -/
   | nil {n} : MixedSubmissions n [] n
-  /-- Only a valid answer needs evidence that the node had no settled entry at this hash. -/
+  /-- Only a valid answer needs evidence that the node knew the hash at most as accepted. -/
   | cons {n next final parent rest params answer}
       (json : ∃ bound, newPayloadRequestJson (parent.signed.message.newPayloadRequest
         (parent.post.latestExecutionPayloadBid (by decide)).blobKzgCommitments.data bound) =
@@ -352,22 +353,22 @@ theorem VerifiedParents.consecutive_of_mixed
     {initial : Execution.State.State} {total : Nat} {start : Node}
     -- The starting node holds the anchor.
     (made : Node.ofAnchor chainConfig transition anchor initial total = some start)
-    -- The steps reach the node of the first submission, so each accepted request decodes.
+    -- The steps reach the node of the first submission from the anchor.
     (prior : Node.Reachable start before)
-    -- The final node knows no block under the parent hash of the anchor.
+    -- Assumed: the final node knows no block under the parent hash of the anchor (no hash cycle).
     (root : node.blocks[anchor.header.parentHash]? = none)
     -- The node answers consecutive submissions in ledger order with `ACCEPTED` or a fresh `VALID`.
     (calls : MixedSubmissions before parents pending)
     -- The forkchoice state and optional payload attributes.
     {state : ForkchoiceState} {attributes : Option Lean.Json}
     -- The update decodes to that state.
-    (decoded : forkchoiceUpdatedParams 4 params = .ok (state, attributes))
+    (decoded : forkchoiceUpdatedParams version params = .ok (state, attributes))
     -- Its head is the last selected hash, or the opening hash for an empty ledger.
     (head : state.headBlockHash = last.latestBlockHash (by decide))
     -- The response of the successful update.
     {answer : ForkchoiceUpdatedResponse}
-    -- The V4 update immediately follows the submissions.
-    (step : pending.forkchoiceUpdatedCustodyStep builder 4 params = (.ok answer, node))
+    -- An update of any version immediately follows the submissions; Gloas calls version 4.
+    (step : pending.forkchoiceUpdatedCustodyStep builder version params = (.ok answer, node))
     -- The answer reports a valid payload.
     (valid : answer.payloadStatus.status = .valid) :
     -- The exact ledger blocks run on the recorded states from the opening to the closing hash.
@@ -414,7 +415,7 @@ theorem VerifiedParents.consecutive_of_mixed
       exact ⟨.inl deferred, deferred.consecutive allLinks (.cons paid restPaid) made prior step
         closing⟩
     · -- The parent was valid at submission and the transition still holds after the update.
-      have later := reached.forkchoiceUpdatedCustody builder 4 params
+      have later := reached.forkchoiceUpdatedCustody builder version params
       rw [step] at later
       obtain ⟨bound, encoded⟩ := json
       obtain ⟨_, _, pre, _, known, -, -⟩ :=
