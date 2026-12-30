@@ -29,6 +29,7 @@ public import EthLib.Engine.Proofs.Node.ConsensusStep
 public import EthLib.Engine.Proofs.Node.Custody
 public import EthLib.Engine.Proofs.Node.DeferredValidation
 public import EthLib.Engine.Proofs.Node.Grounded
+public import EthLib.Engine.Proofs.Node.InvalidPayloadUndo
 public import EthLib.Engine.Proofs.Node.LatestValid
 public import EthLib.Engine.Proofs.Node.Proposal
 public import EthLib.Engine.Proofs.Node.ProposalReplay

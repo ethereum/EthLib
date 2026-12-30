@@ -29,7 +29,7 @@ namespace Node
 variable {node : Node} {version : Nat} {params : Lean.Json}
 
 /-- A path of known invalid blocks, each the parent of the one before, down to a valid block. -/
-def InvalidDescent (node : Node) : List Hash32 → Hash32 → Prop
+@[expose] def InvalidDescent (node : Node) : List Hash32 → Hash32 → Prop
   -- The path ends at a block known as valid.
   | [], valid => ∃ post, node.validPostState valid = some post
   -- Each block of the path is known as invalid, and its parent comes next.
