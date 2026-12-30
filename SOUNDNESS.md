@@ -15519,14 +15519,17 @@ None states that the owner of an address agreed to it.
 
 `getBuildersSweepWithdrawals_address` (`Consensus/Proofs/Transition/Withdrawals.lean`) states that the sweep of builders pays each builder at its payout address.
 `getBuildersSweepWithdrawals_address_of_chainSteps` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) states that this is its address in any earlier state of the chain from Gloas.
-From Gloas through PQ, `Run.exitedBuilder_paid_of_fullParents` (`Consensus/Proofs/Transition/BuilderExitDeadline.lean`) proves an exited builder with stake is paid out once enough blocks build on full parents.
-The count covers the final builder registry, the initial payment queue and window, and nonzero bids along the run.
-It assumes a positive payment quorum, at least two slots per epoch, registries within `2 ^ 40`, and `places` payload slots left for the builder sweep.
 The exception is a builder whose position a new builder has taken since.
 That theorem is about the sweep of a state of the chain.
 The sweep inside a block runs after the requests of the parent payload, and the theorem does not cover it.
 The queued withdrawals of builders are not part of that sweep.
 Each of them pays the fee recipient of its entry (`getBuilderWithdrawals_pays`, `Consensus/Proofs/Transition/Withdrawals.lean`).
+
+From Gloas through PQ, `Run.exitedBuilder_paid_of_fullParents` (`Consensus/Proofs/Transition/BuilderExitDeadline.lean`) states that a block of a run debits all the stake of an exited builder.
+This is the sweep inside a block, after the requests of the parent payload.
+It needs enough blocks on full parents, counted against the final builders, the queued builder withdrawals at the start, the window of pending payments and the bids with a value.
+It assumes a positive payment quorum, at least two slots per epoch, registries within `2 ^ 40`, and `places` places in a payload left for the sweep of builders.
+It states only what the next payload must carry: a parent payload that never arrives pays nothing.
 
 From Gloas, builder payment settlement succeeds when an epoch has at least six slots.
 The registry must also be within its limit, and the sum of effective balances below `2^64`.
