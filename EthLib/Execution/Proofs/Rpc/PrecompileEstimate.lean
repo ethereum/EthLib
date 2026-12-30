@@ -9,8 +9,7 @@ import EthLib.Execution.Proofs.Transactions.Process
 /-!
 # Proofs: the least gas limit for a direct call to a precompile
 
-For a direct call to a precompile, EthLib's search finds the minimum when the call at its upper
-limit succeeds.
+A direct call to a precompile that succeeds at the search limit estimates to its least limit.
 
 The [cap][cap] limits the search and the [calldata floor][floor] sets a lower bound on the answer.
 

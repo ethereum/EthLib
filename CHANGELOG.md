@@ -14,7 +14,9 @@ Not yet released.
   `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
   It applies from Fusaka up to but excluding Glamsterdam, with the header environment and a recipient that does not delegate.
   The request sends no value, omits fees, blob hashes and authorizations, and may include an access list.
-  `ChainView.estimateGas_eq_of_completes_iff` (new, `Execution/Proofs/Rpc/Estimate.lean`) gives the estimate of any call whose limits that complete, up to the search limit, are exactly those from a positive threshold: it is that threshold.
+  `ChainView.estimateGas_eq_of_completes_iff` (new, `Execution/Proofs/Rpc/Estimate.lean`) covers any call.
+  If the limits that complete up to the search limit are exactly those from a positive threshold, the estimate is that threshold.
+  `ChainView.estimateRequestGas_of_capped` and `getAccount_ofBlock` (`Execution/Proofs/Rpc/Call.lean`) are now public.
   `ChainView.estimateRequestGas_of_capped` and `ChainView.getAccount_ofBlock` are now public.
 - In Lean, from Gloas, take a store that the handlers build and apply invalid payload removals with no handler between them ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
   Fork choice then computes a head exactly when the justified block survives.
