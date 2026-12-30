@@ -14,7 +14,7 @@ Not yet released.
   `callStep_value_skip_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) gives both out-of-gas cases and the exact frame and charge record on a skip under `StateGasMeter`.
   The caller pushes 0, clears the return data and recovers the grant and the stipend.
   The refill of the new account charge repays spill into execution gas first, then refills the reservoir.
-  The caller pushes 0, clears the return data and recovers the grant, the stipend and the new account charge.
+
 - In Lean, from Gloas, one arrival order of payload attestations gives a queried majority for both payload votes exactly when one choice of a candidate per committee member does ([#7711](https://github.com/ethereum/EthLib/pull/7711)).
   `PayloadVoteReceiver.both_majorities_in_some_order_iff` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) assumes `PayloadVoteReceiver.ReadyForFirstVotes`, as the single-bit majority results do.
   It takes one queried value for timeliness and one for data availability.
