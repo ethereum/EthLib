@@ -3497,8 +3497,9 @@ A failed frame rolls back before gas settlement, so the output has the original 
 The contract already held code, so deletion cannot clear it.
 For the builder contracts, `BuilderQueue.Direct.accepted` gives the exact storage after one insertion, including the new count.
 The deposit amount stays big-endian in storage.
-An inhibited or underpaid request reverts without changing any slot (`BuilderQueue.Direct.rejected`).
-Rejection needs no room for another record or a larger count.
+`BuilderQueue.Direct.queued` gives the new live record, under ordered pointers and room for its slots.
+An inhibited, underpaid or understaked request reverts without changing any slot (`BuilderQueue.Direct.rejected`).
+Rejection needs no room for another record or a larger count, but it still assumes the execution gas of an insertion.
 
 For a sequence of calls, the caller still supplies the surviving frames in order, the system calls and the storage links between them.
 The direct transaction proof does not cover nested callers or prove transaction inclusion.

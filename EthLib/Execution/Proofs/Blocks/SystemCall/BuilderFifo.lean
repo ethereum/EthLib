@@ -337,7 +337,7 @@ theorem Direct.submission
     unfold storageOf
     rw [after]
 
-/-- An inhibited or underpaid request reverts and leaves every slot unchanged. -/
+/-- An inhibited, underpaid or understaked request reverts and leaves every slot unchanged. -/
 theorem Direct.rejected
     -- The transaction returns an output.
     (call : Direct k env block included tx steps out)
@@ -354,45 +354,47 @@ theorem Direct.rejected
   rw [err, finish, ← start]
   exact frame.rejected reject
 
-/-- A paid transaction leaves exactly one more record and counts it for the next fee. -/
+/-- A paid transaction succeeds and leaves the storage of a single insertion. -/
 theorem Direct.accepted
+    -- The transaction returns an output.
+    (call : Direct k env block included tx steps out)
+    -- The value pays the counted fee and any required stake.
+    (paid : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
+      tx.data tx.value = true) :
+    -- The transaction reports success.
+    out.error = none ∧
+    -- Every slot reads as after the single insertion, including the incremented count.
+    storageOf out.state k.contract.entry.address = afterAdd k.width
+      (k.words included.sender tx.data) (storageOf (.ofBlock block) k.contract.entry.address) := by
+  obtain ⟨_, _, _, _, _, frame, caller, data, value, start, err, finish⟩ := call.submission
+  rw [← start, ← data, ← value] at paid
+  have result := frame.result
+  rw [ite_eq_left paid] at result
+  rw [err, finish, ← start, ← caller, ← data]
+  exact result
+
+/-- A paid transaction appends its record after all earlier records. -/
+theorem Direct.queued
     -- The transaction returns an output.
     (call : Direct k env block included tx steps out)
     -- The value pays the counted fee and any required stake.
     (paid : k.accepts (storageOf (.ofBlock block) k.contract.entry.address)
       tx.data tx.value = true)
     -- The head has not passed the tail.
-    (order : let r := storageOf (.ofBlock block) k.contract.entry.address
-      (r 2).toNat ≤ (r 3).toNat)
+    (order : (storageOf (.ofBlock block) k.contract.entry.address 2).toNat ≤
+      (storageOf (.ofBlock block) k.contract.entry.address 3).toNat)
     -- The new record fits in storage.
     (slots : firstSlot k.width (storageOf (.ofBlock block) k.contract.entry.address 3).toNat +
-      k.width ≤ 2 ^ 256)
-    -- The count can increase without overflow.
-    (count : (storageOf (.ofBlock block) k.contract.entry.address 1).toNat + 1 < 2 ^ 256) :
-    -- Read the queue before the transaction and after settlement.
-    let r := storageOf (.ofBlock block) k.contract.entry.address
-    let post := storageOf out.state k.contract.entry.address
-    -- The transaction reports success.
-    out.error = none ∧
-    -- Every slot reads as after the single insertion.
-    post = afterAdd k.width (k.words included.sender tx.data) r ∧
-    -- The stored excess stays.
-    post 0 = r 0 ∧
-    -- The count increases by one.
-    (post 1).toNat = (r 1).toNat + 1 ∧
-    -- The live records gain the submitted record at the tail.
-    queuedRecords k.contract.record post =
-      queuedRecords k.contract.record r ++ [k.encode included.sender tx.data] := by
-  obtain ⟨msg, entry, sub, stopped, _, frame, caller, data, value, start, err, finish⟩ :=
-    call.submission
-  dsimp only at order ⊢
+      k.width ≤ 2 ^ 256) :
+    -- The live records after settlement gain the submitted record at the tail.
+    queuedRecords k.contract.record (storageOf out.state k.contract.entry.address) =
+      queuedRecords k.contract.record (storageOf (.ofBlock block) k.contract.entry.address) ++
+        [k.encode included.sender tx.data] := by
+  obtain ⟨_, _, _, _, _, frame, caller, data, value, start, _, finish⟩ := call.submission
   rw [← start, ← data, ← value] at paid
-  rw [← start] at order slots count
-  obtain ⟨ok, excess, added⟩ := frame.accepted paid slots count
-  have result := frame.result
-  rw [ite_eq_left paid] at result
-  rw [err, finish, ← start, ← caller, ← data]
-  exact ⟨ok, result.2, excess, added, frame.queued paid order slots⟩
+  rw [← start] at order slots
+  rw [finish, ← start, ← caller, ← data]
+  exact frame.queued paid order slots
 
 /-! ## The system call -/
 
