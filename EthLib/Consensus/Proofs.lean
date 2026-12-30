@@ -93,6 +93,7 @@ public import EthLib.Consensus.Proofs.DirectSafety.IntervalBounds
 public import EthLib.Consensus.Proofs.DirectSafety.LeakBudget
 public import EthLib.Consensus.Proofs.DirectSafety.LossBudgetFork
 public import EthLib.Consensus.Proofs.DirectSafety.LeakFloor
+public import EthLib.Consensus.Proofs.DirectSafety.ManyBranches
 public import EthLib.Consensus.Proofs.DirectSafety.MassSlashing
 public import EthLib.Consensus.Proofs.DirectSafety.PayloadAttestationCalls
 public import EthLib.Consensus.Proofs.DirectSafety.PaymentWeightConflict

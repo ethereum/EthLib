@@ -252,6 +252,36 @@ noncomputable def stateDriftOn (reference : Finset BLSPubkey)
     (∑ k ∈ recentKeys y.state, (effectiveWeight y.state k -
       Models.supported reference (effectiveWeight x.state) k)) + 2 * boundaryStake y
 
+/-- A validator slashed at a quorum in a tail was slashed at `x`, or the tail has evidence. -/
+theorem view_quorum_slashed_evidence {g x z : ForkedBeaconState preset}
+    -- A shared run from `g` to `x`, and a tail from `x` to `z`.
+    (shared : Run config checks g x) (tail : Run config checks x z)
+    -- The preset meets the conditions of the direct safety proof.
+    (parameters : Parameters preset)
+    -- The state `x` is no later than the first slot of epoch `low`.
+    {low : Nat} (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
+    -- The quorum is a quorum call of the run, or the test of the step of the view of `z`.
+    {view : TerminalView z} (call : ViewQuorum (shared.append tail) view)
+    -- The quorum targets epoch `low` or later.
+    (lower : low ≤ call.target.epoch.toNat) :
+    -- Each slashed validator at the state of the quorum was slashed at `x` or named in the tail.
+    ∀ v ∈ call.state.state.validators.data.toList, v.slashed = true →
+      SlashedAt x.state v.pubkey ∨ tail.SlashingEvidence v.pubkey := by
+  cases call with
+  | inr c => exact tail.slashed_evidence
+  | inl c =>
+    intro v found flag
+    -- The call is in the tail, so the run up to it starts at `x`.
+    obtain ⟨pre, post, split⟩ := tail.contains_split (.slot c.advanced)
+      (call_after_reference shared tail parameters low starts c lower)
+    obtain ⟨_, _, _, _, validators, _⟩ := c.toEpochCall.selected_prefix
+    refine (pre.slashed_evidence v
+      (by simpa only [ViewQuorum.state, validators] using found) flag).imp_right ?_
+    rintro ⟨u, w, step, inside, evidence⟩
+    refine ⟨u, w, step, ?_, evidence⟩
+    rw [split]
+    exact (Run.contains_append _ post step).mpr (.inl (.earlier inside _))
+
 open Classical in
 /-- Two quorums with slashable common voters bound a subset of the unslashed stake at `x`. -/
 private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
@@ -315,22 +345,7 @@ private theorem view_pair_reference_bound {g x a b : ForkedBeaconState preset}
       (Nat.mul_le_mul_left 2 (Models.stake_mono (Finset.filter_subset _ _))).trans
         (view_quorum_count _ genesis enough terminal call within), ?_⟩
     -- A slashed validator at the state of the quorum was slashed at `x`, or the tail has evidence.
-    have slashed : ∀ v ∈ call.state.state.validators.data.toList, v.slashed = true →
-        SlashedAt x.state v.pubkey ∨ tail.SlashingEvidence v.pubkey := by
-      cases call with
-      | inr c => exact tail.slashed_evidence
-      | inl c =>
-        intro v found flag
-        -- The call is in the tail, so the run up to it starts at `x`.
-        obtain ⟨pre, post, split⟩ := tail.contains_split (.slot c.advanced)
-          (call_after_reference shared tail parameters low starts c lower)
-        obtain ⟨_, _, _, _, validators, _⟩ := c.toEpochCall.selected_prefix
-        refine (pre.slashed_evidence v
-          (by simpa only [ViewQuorum.state, validators] using found) flag).imp_right ?_
-        rintro ⟨u, w, step, inside, evidence⟩
-        refine ⟨u, w, step, ?_, evidence⟩
-        rw [split]
-        exact (Run.contains_append _ post step).mpr (.inl (.earlier inside _))
+    have slashed := view_quorum_slashed_evidence shared tail parameters starts call lower
     apply Finset.sum_le_sum_of_subset_of_nonneg
     · intro k hk
       obtain ⟨fresh, absent⟩ := Finset.mem_sdiff.mp hk
@@ -743,7 +758,7 @@ theorem accountable_safety_third {g x a b : ForkedBeaconState preset}
 The quorum targets an epoch from `low` to `high`, and `x` is no later than the first slot of `low`.
 
 The test of the step counts at the last state, at most one epoch past `high`. -/
-private theorem view_drift {g x a : ForkedBeaconState preset}
+theorem view_drift {g x a : ForkedBeaconState preset}
     (shared : Run config checks g x) (tail : Run config checks x a)
     (parameters : Parameters preset) (low high : Nat)
     (starts : x.state.slot.toNat ≤ low * preset.SLOTS_PER_EPOCH.toNat)
@@ -853,30 +868,17 @@ theorem accountable_justified_unique_terminal {g x a b : ForkedBeaconState prese
   classical
   by_cases same : j = k
   · exact .inl same
-  -- A quorum cannot target genesis, because its current epoch is at least two.
-  have positive {z : ForkedBeaconState preset} {run : Run config checks g z}
-      {view : TerminalView z} (quorum : ViewQuorum run view) :
-      0 < quorum.target.epoch.toNat := by
-    have one := toNat_genesisEpoch_add_one
-    cases quorum with
-    | inl call | inr call =>
-      have later := UInt64.lt_iff_toNat_lt.mp call.later
-      rw [one] at later
-      change 0 < call.target.epoch.toNat
-      rw [call.targetEpoch]
-      cases call.current <;> simp only [Bool.false_eq_true, ↓reduceIte,
-        getPreviousEpoch_toNat] <;> omega
   rcases view_justified_fields (shared.append left) genesis va j fieldA with
     initialA | ⟨one, targetA⟩ <;>
   rcases view_justified_fields (shared.append right) genesis vb k fieldB with
     initialB | ⟨two, targetB⟩
   · exact .inl (initialA.trans initialB.symm)
   · have zero : j.epoch.toNat = 0 := by rw [initialA]; rfl
-    have pos := positive two
+    have pos := view_quorum_target_epoch_pos two
     rw [targetB, ← epoch] at pos
     omega
   · have zero : k.epoch.toNat = 0 := by rw [initialB]; rfl
-    have pos := positive one
+    have pos := view_quorum_target_epoch_pos one
     rw [targetA, epoch] at pos
     omega
   have overlap := view_same_epoch _ _ parameters genesis one two

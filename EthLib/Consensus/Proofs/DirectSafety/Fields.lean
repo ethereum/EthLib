@@ -1488,7 +1488,7 @@ theorem view_quorum_count {g a : ForkedBeaconState preset} (run : Run config che
     exact c.passes.stake_le (run.pubkeysDistinct genesis) (terminal horizon c.later)
 
 /-- A quorum's target root is read at the end of a prefix of its run, after the epoch starts. -/
-private theorem view_target_prefix {g a : ForkedBeaconState preset}
+theorem view_target_prefix {g a : ForkedBeaconState preset}
     (run : Run config checks g a) (parameters : Parameters preset) {view : TerminalView a}
     (call : ViewQuorum run view) :
     ∃ (b : ForkedBeaconState preset) (pre : Run config checks g b) (tail : Run config checks b a),
@@ -1503,6 +1503,16 @@ private theorem view_target_prefix {g a : ForkedBeaconState preset}
     rw [getBlockRoot_processSlot c.cachedOk recent] at read
     exact ⟨c.before, pre, tail, same, read, early⟩
   | inr c => exact ⟨a, run, .nil, rfl, c.targetRoot, getBlockRoot_start_lt c.targetRoot⟩
+
+/-- A quorum never targets the genesis epoch, because it runs after epoch one. -/
+theorem view_quorum_target_epoch_pos {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} {view : TerminalView a} (call : ViewQuorum run view) :
+    0 < call.target.epoch.toNat := by
+  cases call with
+  | inl c | inr c =>
+    have later := UInt64.lt_iff_toNat_lt.mp c.later
+    rw [toNat_genesisEpoch_add_one] at later
+    exact Nat.lt_of_succ_lt_succ (later.trans_le c.currentEpoch_le)
 
 /-- Two quorums of the runs with one target have the same headers up to the target epoch.
 
