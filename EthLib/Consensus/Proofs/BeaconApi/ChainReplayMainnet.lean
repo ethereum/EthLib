@@ -591,7 +591,8 @@ private def Chain (anchorState : BeaconState Preset.mainnet fork) (blocks : List
 /-- The premises on the chain, the anchor and the clock. -/
 private structure Setup (anchorState : BeaconState Preset.mainnet fork)
     (anchorBlock : BeaconBlock Preset.mainnet fork) (blocks : List (Entry fork)) (current : Slot)
-    (J : Set ValidatorIndex) [DecidablePred (· ∈ J)] (startEpoch count : Nat) : Prop where
+    (J : Epoch → Set ValidatorIndex) [∀ epoch, DecidablePred (· ∈ J epoch)]
+    (startEpoch count : Nat) : Prop where
   electra : .pectra ≤ fork
   gloas : fork < .glamsterdam
   consensus : fork.consensus = fork
@@ -634,12 +635,12 @@ private structure Setup (anchorState : BeaconState Preset.mainnet fork)
           2 * stake (fun index => balanceAt state index.toNat)
             (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ∧
         3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat ∧
-        3 * stake (fun v => balanceAt state v.toNat) {v ∈ quorumVoters state | v ∉ J} <
-          2 * total.toNat
+        ∀ epoch, 3 * stake (fun v => balanceAt state v.toNat)
+          {v ∈ quorumVoters state | v ∉ J epoch} < 2 * total.toNat
   seen : ∀ before entry after parent advanced, blocks = before ++ entry :: after →
     Chain anchorState before parent →
     processSlots Config.mainnet .bls parent entry.2.message.slot = .ok advanced →
-    ∀ vote ∈ blockVotes Config.mainnet advanced entry.2.message, vote.1 ∈ J →
+    ∀ vote ∈ blockVotes Config.mainnet advanced entry.2.message, vote.1 ∈ J vote.2.target.epoch →
       getCurrentEpoch anchorState < vote.2.target.epoch →
       getBlockRoot advanced vote.2.target.epoch = .ok vote.2.target.root ∧
       ∃ block ∈ anchorBlock :: before.map (·.2.message),
@@ -649,7 +650,8 @@ private structure Setup (anchorState : BeaconState Preset.mainnet fork)
 
 /-- What the store of the node satisfies after the blocks `before`, whose last state is `state`. -/
 private structure Inv (anchorState : BeaconState Preset.mainnet fork)
-    (anchorBlock : BeaconBlock Preset.mainnet fork) (current : Slot) (J : Set ValidatorIndex)
+    (anchorBlock : BeaconBlock Preset.mainnet fork) (current : Slot)
+    (J : Epoch → Set ValidatorIndex)
     (before : List (Entry fork)) (state : BeaconState Preset.mainnet fork)
     (store : Store Preset.mainnet) : Prop where
   reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock
@@ -674,14 +676,15 @@ private structure Inv (anchorState : BeaconState Preset.mainnet fork)
     store.blocks[root]? = some ⟨fork, block⟩ →
     store.blockStates[block.parentRoot]? = some ⟨fork, parent⟩ →
     processSlots Config.mainnet .bls parent block.slot = .ok advanced →
-    ∀ vote ∈ blockVotes Config.mainnet advanced block, vote.1 ∈ J →
+    ∀ vote ∈ blockVotes Config.mainnet advanced block, vote.1 ∈ J vote.2.target.epoch →
       getCurrentEpoch anchorState < vote.2.target.epoch → ∃ held,
         store.checkpointState vote.2.target = .ok ⟨fork, held⟩
 
 section Steps
 
-variable {blocks before after : List (Entry fork)} {current : Slot} {J : Set ValidatorIndex}
-  [DecidablePred (· ∈ J)] {startEpoch count : Nat} {state : BeaconState Preset.mainnet fork}
+variable {blocks before after : List (Entry fork)} {current : Slot}
+  {J : Epoch → Set ValidatorIndex} [∀ epoch, DecidablePred (· ∈ J epoch)] {startEpoch count : Nat}
+  {state : BeaconState Preset.mainnet fork}
   {store fresh : Store Preset.mainnet}
 
 /-- The anchor state records the anchor block header with a zero state root. -/
@@ -720,7 +723,7 @@ private theorem Chain.snoc {entry : Entry fork} {next : BeaconState Preset.mainn
   rw [List.foldlM_append, chain]
   simp only [List.foldlM_cons, List.foldlM_nil, accepted, bind, Except.bind, pure, Except.pure]
 
-omit [DecidablePred (· ∈ J)] in
+omit [∀ epoch, DecidablePred (· ∈ J epoch)] in
 /-- A block that the store holds is the anchor block or a block of the chain. -/
 private theorem Inv.member (inv : Inv anchorState anchorBlock current J before state store)
     (split : blocks = before ++ after) {root : Root} {block : BeaconBlock Preset.mainnet fork}
@@ -786,20 +789,21 @@ private theorem Inv.justifiedHeld (inv : Inv anchorState anchorBlock current J b
   obtain ⟨current', currentOk', blocksLe, -⟩ := inv.reached.forwardReachable.slots_le_current
     (by decide) (UInt64.le_of_eq setup.anchorSlot)
   obtain rfl : current = current' := Except.ok.inj (inv.clock.symm.trans currentOk')
-  obtain ⟨root, vote, below, member, target, -⟩ := justified_has_voter (J := J) inv.reached
-    setup.holds.invariant setup.anchorSlot setup.header.1 setup.header.2
-    (inv.nonzero setup split) (by decide) (by decide) (by decide) setup.flags
-    (fun late => absurd late altair) setup.holds.early
-    (fun root base state total held shape totalOk => by
-      obtain ⟨one, two, eq, chain⟩ := inv.states _ _ held
-      have bounds := setup.stakes one (two ++ after) base (by rw [split, eq, List.append_assoc])
-        chain state total (shape.imp id fun ⟨slot, childRoot, child, found, _, le, ran⟩ =>
-          ⟨slot, UInt64.le_trans le (blocksLe _ _ found), ran⟩) totalOk
-      exact ⟨bounds.1, bounds.2.2⟩)
-    (epoch ▸ later)
+  obtain ⟨root, vote, below, member, target, -⟩ :=
+    justified_has_voter (J := J store.justifiedCheckpoint.epoch) inv.reached
+      setup.holds.invariant setup.anchorSlot setup.header.1 setup.header.2
+      (inv.nonzero setup split) (by decide) (by decide) (by decide) setup.flags
+      (fun late => absurd late altair) setup.holds.early
+      (fun root base state total held shape totalOk => by
+        obtain ⟨one, two, eq, chain⟩ := inv.states _ _ held
+        have bounds := setup.stakes one (two ++ after) base (by rw [split, eq, List.append_assoc])
+          chain state total (shape.imp id fun ⟨slot, childRoot, child, found, _, le, ran⟩ =>
+            ⟨slot, UInt64.le_trans le (blocksLe _ _ found), ran⟩) totalOk
+        exact ⟨bounds.1, bounds.2.2 _⟩)
+      (epoch ▸ later)
   obtain ⟨blockRoot, block, parent, advanced, found, -, parentHeld, slotsOk, cast⟩ := below
   rw [← target]
-  exact inv.voted _ _ _ _ found parentHeld slotsOk vote cast member
+  exact inv.voted _ _ _ _ found parentHeld slotsOk vote cast (by rw [target]; exact member)
     (by rw [target]; exact epoch ▸ later)
 
 /-- The store does not hold the parent of the anchor block. -/
@@ -1062,7 +1066,8 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
   -- A vote of the group inside the block is accepted, whatever votes were handled before it.
   let good : Attestation Preset.mainnet fork → Prop := fun attestation =>
     getCurrentEpoch anchorState < attestation.data.target.epoch ∧
-      ∃ vote ∈ attestationVotes Config.mainnet run.advanced attestation, vote.1 ∈ J
+      ∃ vote ∈ attestationVotes Config.mainnet run.advanced attestation,
+        vote.1 ∈ J vote.2.target.epoch
   have accepts : ∀ attestation ∈ entry.2.message.body.attestations.data.toList,
       good attestation → ∀ late : Store Preset.mainnet,
       late.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock →
@@ -1534,19 +1539,20 @@ public theorem getForkchoiceStore_replays_chain_mainnet
       DrawsEnd Config.mainnet .bls ⟨fork, states i⟩ (current.toNat - (states i).slot.toNat) ∧
       ∀ count spent, ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, states 0⟩
         count spent ⟨fork, states i⟩ → spent ≤ BlockStep.mainnet.allowance)
-    -- A group of validators.
-    {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
-    -- The active stake exceeds 1.5 increments, and validators outside `J` hold under two thirds.
+    -- A group of validators for each target epoch.
+    {J : Epoch → Set ValidatorIndex} [∀ epoch, DecidablePred (· ∈ J epoch)]
+    -- The active stake exceeds 1.5 increments, and outside each group lies under two thirds of it.
     (stakes : ∀ i ≤ n, ∀ state total, (state = states i ∨ ∃ slot ≤ current,
         processSlots Config.mainnet .bls (states i) slot = .ok state) →
         getTotalActiveBalance state = .ok total →
         3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat ∧
-          3 * stake (fun v => balanceAt state v.toNat) {v ∈ quorumVoters state | v ∉ J} <
-            2 * total.toNat)
-    -- Votes of `J` after the anchor epoch read their target on the chain, and name earlier blocks.
+          ∀ epoch, 3 * stake (fun v => balanceAt state v.toNat)
+            {v ∈ quorumVoters state | v ∉ J epoch} < 2 * total.toNat)
+    -- Votes past the anchor epoch, by the group of their target epoch, stay on the chain.
     (seen : ∀ i < n, ∀ advanced,
       processSlots Config.mainnet .bls (states i) (block i).message.slot = .ok advanced →
-      ∀ vote ∈ blockVotes Config.mainnet advanced (block i).message, vote.1 ∈ J →
+      ∀ vote ∈ blockVotes Config.mainnet advanced (block i).message,
+        vote.1 ∈ J vote.2.target.epoch →
         getCurrentEpoch (states 0) < vote.2.target.epoch →
         getBlockRoot advanced vote.2.target.epoch = .ok vote.2.target.root ∧
         ∃ j ≤ i, vote.2.beaconBlockRoot = roots j ∧ (states j).slot ≤ vote.2.slot ∧

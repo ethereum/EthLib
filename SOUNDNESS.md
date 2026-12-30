@@ -7460,7 +7460,8 @@ It does not feed the attester slashings of the blocks to the store.
 Every block succeeds in turn, leaving the store with every block, the final state, its justified checkpoint state, and a head.
 Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
 It assumes a fixed clock, the mainnet bounds of a chain run, data availability, the EIP-8560 check and the block limits.
-It assumes a group `J` whose complement holds less than two thirds of the stake, and whose votes in the blocks are on the chain.
+For each target epoch, it assumes a group whose complement holds less than two thirds of the stake.
+The votes of that group for that epoch in the blocks must be on the chain.
 It also assumes a total active balance above one and a half increments.
 It assumes that no root of the chain is the parent root of the anchor block.
 It also assumes that no block, the anchor included, has a zero state root.
