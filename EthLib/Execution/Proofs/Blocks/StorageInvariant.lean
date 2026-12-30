@@ -357,7 +357,7 @@ theorem ApplyBodyRun.goodAt_before_transaction
     (hTx b (t, index) inner txRun.included txRun.out txRun.includedOk txRun.outOk)
     hb) txRun.bodyOk
 
-/-- An invariant established by the opening calls holds after the transactions and withdrawals. -/
+/-- An invariant set by the opening calls holds after the withdrawals if transactions keep it. -/
 theorem ApplyBodyRun.goodAt_withdrawn
     -- The body runs without overrides.
     {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}

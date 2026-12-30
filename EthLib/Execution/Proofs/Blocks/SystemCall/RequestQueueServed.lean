@@ -9,9 +9,16 @@ import EthLib.Execution.Proofs.Evm.Logic.NatCode
 /-!
 # Proofs: queued EIP-7002 and EIP-7251 requests are served in order across blocks
 
-From Pectra on, a queued request comes out unchanged, in order, in the block of its turn.
+From Pectra on, a queued request comes out unchanged in a request list of the block of its turn.
 
-That block is its position divided by the per-block cap, where it follows the requests ahead.
+Counted from 0 in the run, that block is its position divided by the per-block cap.
+
+There it follows the requests ahead of it in that block.
+
+Sources: [EIP-7002][eip-7002-contract], [EIP-7251][eip-7251-contract].
+
+[eip-7002-contract]: https://eips.ethereum.org/EIPS/eip-7002#withdrawal-request-contract
+[eip-7251-contract]: https://eips.ethereum.org/EIPS/eip-7251#consolidation-request-contract
 -/
 
 namespace EthLib.Execution.Blocks.RequestQueue
@@ -341,20 +348,26 @@ section
 
 /-! ## The queue of a request contract -/
 
+-- The queue starts at slot 4, after the excess, count, head and tail (EIP-7002, Configuration).
 /-- The slot of word `k` of the record at an index. -/
 private def cell (D i k : Nat) : Bytes32 := U256.toBeBytes (BitVec.ofNat 256 (4 + D * i + k))
 
-/-- A storage, and how many records count from the start of the queue. -/
+/-- A storage, and a bound: each record with a lower index keeps its slots. -/
 private abbrev Old := (Bytes32 → U256) × Nat
 
-/-- The head is as in the old storage, and the records below the bound are too. -/
+/-- The head and the records below the bound are unchanged, and the tail is not below the bound.
+
+Slot 2 is the head, slot 3 the tail ([EIP-7002][eip-7002-config], [EIP-7251][eip-7251-config]).
+
+[eip-7002-config]: https://eips.ethereum.org/EIPS/eip-7002#configuration
+[eip-7251-config]: https://eips.ethereum.org/EIPS/eip-7251#configuration -/
 private def Queue (D : Nat) (old : Old) (S : Bytes32 → U256) : Prop :=
   S (U256.toBeBytes 2) = old.1 (U256.toBeBytes 2) ∧ old.2 ≤ (S (U256.toBeBytes 3)).toNat ∧
     ∀ i, i < old.2 → ∀ k, k < D → S (cell D i k) = old.1 (cell D i k)
 
 /-! ## A reader that knows some words of the stack -/
 
-/-- Abstract domain for stack words: constants, tail, caller, indices, or record slots. -/
+/-- What the reader knows of a stack word: nothing, a constant, the caller, or a tail value. -/
 private inductive Abs where
   | any
   | num (n : Nat)
@@ -364,10 +377,12 @@ private inductive Abs where
   | mul
   | slot (k : Nat)
 
+/-- A program counter, and what the reader knows of each stack word. -/
 private structure Spot where
   pc : Nat
   stack : List Abs
 
+/-- The words that a value of the reader allows, for a tail and a caller. -/
 private def Abs.Means (D : Nat) (now : Nat × Address) (x : U256) : Abs → Prop
   | .any => True
   | .num n => x.toNat = n
@@ -377,6 +392,7 @@ private def Abs.Means (D : Nat) (now : Nat × Address) (x : U256) : Abs → Prop
   | .mul => x.toNat = D * now.1
   | .slot k => x.toNat = 4 + D * now.1 + k
 
+/-- Each word of the stack is allowed by what the reader knows of it. -/
 private def Stacks (D : Nat) (who : Nat × Address) : List Abs → List U256 → Prop
   | [], [] => True
   | a :: as, x :: xs => a.Means D who x ∧ Stacks D who as xs
@@ -392,6 +408,7 @@ private def Abs.le : Abs → Abs → Bool
   | .slot a, .slot b => Nat.beq a b
   | _, _ => false
 
+/-- Each word of the first stack is known at least as well as the same word of the second. -/
 private def leStack : List Abs → List Abs → Bool
   | [], [] => true
   | a :: as, b :: bs => a.le b && leStack as bs
@@ -498,12 +515,13 @@ private def loadAbs : Abs → Abs
   | .num n => cond (Nat.beq n 3) .tail .any
   | _ => .any
 
-/-- The caller is not the system address. -/
+-- The literal is the system address of EIP-4788.
+/-- The comparison of the system address with the caller gives 0: the caller is another account. -/
 private def eqAbs : Abs → Abs → Abs
   | .num n, .who => cond (Nat.beq n 0xfffffffffffffffffffffffffffffffffffffffe) (.num 0) .any
   | _, _ => .any
 
-/-- Allowed contract writes stay outside the old queue, raise the tail, or append at the tail. -/
+/-- The reader accepts writes of the count, of the tail plus one, and of a new record word. -/
 private def writes (D : Nat) : Abs → Abs → Bool
   | .num 1, _ => true
   | .num 3, .up => true
@@ -516,6 +534,7 @@ private def after (a : Abs) (l : List Abs) : List Abs :=
   | .num 3 => List.replicate l.length .any
   | _ => l
 
+/-- The spots that the reader reaches after one opcode, or none when it rejects the opcode. -/
 private def next (D : Nat) (op : Op) (arg : Nat) (s : Spot) : Option (List Spot) :=
   match op with
   | .stop | .«return» | .revert => some []
@@ -1462,7 +1481,7 @@ end
   -- A call to another contract reaches only ordinary frames at `c`.
   (target ≠ c.entry.address →
     SystemCallAll (fun _ => OrdinaryQueueFrame c.entry.address) env b target data) ∧
-  -- At the call to `c`, the excess and the count fit the fee rule, and the tail is below `2^250`.
+  -- At the call to `c`, the excess plus the count is below `2^256`, and the tail is below `2^250`.
   (target = c.entry.address →
     previousExcess (storageOf (.ofBlock b) target 0) + (storageOf (.ofBlock b) target 1).toNat <
       2 ^ 256 ∧ (storageOf (.ofBlock b) target 3).toNat < 2 ^ 250)
@@ -1474,7 +1493,7 @@ public structure QueueBlock (c : QueueContract) (chain : BlockChain) (fork : For
   active : .pectra ≤ fork
   /-- Assumed: no frame or authorization outputs another code with the hash of the code of `c`. -/
   apart : BlockApart c.code chain block
-  /-- Assumed: the frames at `c` are ordinary, and the call of the block to `c` keeps its bounds. -/
+  /-- Assumed: the frames at `c` are ordinary, and the request call to `c` meets its two bounds. -/
   checks : ∀ hashes, recentHashes chain.recent = .ok hashes →
     let env := blockEnvironment chain.config hashes block.header
     BodyChecks chain.config env block ⟨chain.state, ∅, ∅, ∅, ∅⟩ (QueueCallChecks c env)
@@ -1795,16 +1814,21 @@ private theorem chain_serves (facts : QueueFacts c D size n long marks) :
         GoodAt c.entry.address c.code (Front c.record L) (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) →
         -- Record `R` is at place `p`, and the run reaches the block of its turn.
         L[p]? = some R → p / c.maxPerBlock < blocks.length →
-        -- Block number `p / maxPerBlock` of the run runs from the chain before it,
+        -- The run splits at the block of the turn, whose index is the place over the cap.
         ∃ earlier fork block later mid hashes output,
           blocks = earlier ++ ⟨fork, block⟩ :: later ∧ earlier.length = p / c.maxPerBlock ∧
+          -- The blocks before it run the chain to `mid`, which gives the recent hashes.
           ChainRunTo chain earlier mid ∧ recentHashes mid.recent = .ok hashes ∧
+          -- The body of that block runs from the state of `mid` to `output`.
           applyBody mid.config (blockEnvironment mid.config hashes block.header) block
             ⟨mid.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-          -- and its request list of `c` has `R` after the records of `L` ahead of it in the block.
+          -- Its requests hold a request list of `c` with `R` after `front`.
           ∃ front back, ByteArray.mk #[c.type.toByte] ++ (front ++ R ++ back) ∈ output.requests ∧
+            -- `front` joins the records of `L` ahead of `R` in that block.
             front = ((L.drop (p / c.maxPerBlock * c.maxPerBlock)).take (p % c.maxPerBlock)).foldl
-              (· ++ ·) .empty ∧ front.size = size * (p % c.maxPerBlock) := by
+              (· ++ ·) .empty ∧
+            -- They are the place modulo the cap, each of `size` bytes.
+            front.size = size * (p % c.maxPerBlock) := by
   intro chain last blocks run
   induction run with
   | nil => intro _ _ _ _ _ _ no; exact absurd no (Nat.not_lt_zero _)
@@ -1896,7 +1920,7 @@ private theorem walk_consolidations : once (fun n =>
     ConsolidationRequests.CODE_NUMBER = true := by
   decide +kernel
 
--- The two hashes differ in their first byte, which the kernel computes.
+-- The code hash and the empty code hash differ in their first byte, which the kernel computes.
 private theorem codeHyp_withdrawal : CodeHyp WithdrawalRequests.CODE where
   hash_ne h := by
     have := congrArg (fun v : Vector UInt8 32 => v[0]) h
@@ -1904,7 +1928,7 @@ private theorem codeHyp_withdrawal : CodeHyp WithdrawalRequests.CODE where
     decide +kernel
   noDelegate := WithdrawalRequests.delegatedAddress_CODE
 
--- The two hashes differ in their first byte, which the kernel computes.
+-- The code hash and the empty code hash differ in their first byte, which the kernel computes.
 private theorem codeHyp_consolidation : CodeHyp ConsolidationRequests.CODE where
   hash_ne h := by
     have := congrArg (fun v : Vector UInt8 32 => v[0]) h
@@ -1985,19 +2009,23 @@ public theorem request_served_at_block
         some record)
     -- The run reaches the block of its turn.
     (enough : position / queue.maxPerBlock < blocks.length) :
-    -- Block number `position / maxPerBlock` of the run runs from the chain before it,
+    -- The run splits at the block of the turn, whose index is the position over the cap.
     ∃ earlier fork block later mid hashes output,
       blocks = earlier ++ ⟨fork, block⟩ :: later ∧ earlier.length = position / queue.maxPerBlock ∧
+      -- The blocks before it run the chain to `mid`, which gives the recent hashes.
       ChainRunTo chain earlier mid ∧ recentHashes mid.recent = .ok hashes ∧
+      -- The body of that block runs from the state of `mid` to `output`.
       applyBody mid.config (blockEnvironment mid.config hashes block.header) block
         ⟨mid.state, ∅, ∅, ∅, ∅⟩ = .ok output ∧
-      -- and its request list of the queue has the record, after the requests ahead of it there.
+      -- Its requests hold a request list of the queue with the record after `front`.
       ∃ front back, ByteArray.mk #[queue.type.toByte] ++ (front ++ record ++ back) ∈
           output.requests ∧
+        -- `front` joins the requests ahead of the record in that block.
         front = (((queuedRecords queue.record
           (storageOf (.ofBlock ⟨chain.state, ∅, ∅, ∅, ∅⟩) queue.entry.address)).drop
             (position / queue.maxPerBlock * queue.maxPerBlock)).take
               (position % queue.maxPerBlock)).foldl (· ++ ·) .empty ∧
+        -- They are the position modulo the cap, each of the size of the record.
         front.size = record.size * (position % queue.maxPerBlock) := by
   obtain ⟨D, size, n, long, marks, facts⟩ :
       ∃ D size n long marks, QueueFacts queue D size n long marks := by

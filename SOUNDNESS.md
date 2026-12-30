@@ -3683,15 +3683,19 @@ For a number that old or older, or at least `n`, the call reverts with no output
 ### Served withdrawal and consolidation requests
 
 From Pectra, `RequestQueue.request_served_at_block` (`Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows a request queued in the contract of EIP-7002 or EIP-7251 over a run of blocks.
-It starts from a chain where the account at the queue address holds the deployed code under its hash, with any storage.
+The block takes the requests in the order of the queue, as the system call of [EIP-7002](https://eips.ethereum.org/EIPS/eip-7002#system-call) and [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#system-call) dequeues them.
+The run starts from a chain where the account at the queue address holds the deployed code under its hash, with any storage.
 Each block must pass its transition and meet `QueueBlock` for that contract.
 It includes `BlockApart` for that code, so it assumes that no frame or authorization outputs other code with its hash, a Keccak-256 collision.
 `OrdinaryQueueFrame` asks that each frame at the queue address, in the transactions and the other system calls, has a caller other than the system address and a tail counter below `2^250`.
-It is an assumption: such a call needs code or a key at the system address, and each added request raises the tail by one.
-`QueueCallChecks` covers the request call of the block to the queue.
-There the previous excess plus the count must be below `2^256`, and the tail must be below `2^250`.
-A request with `position` requests ahead of it is in the request list of block `position / maxPerBlock` of the run, with `maxPerBlock` the per-block cap of the contract.
-There its bytes follow the records of the `position % maxPerBlock` requests ahead of it in that block.
+The caller assumption holds unless code or a key exists at the system address.
+The tail bound keeps every record slot below `2^256`, since a record has at most four words, and each added request raises the tail by one.
+`QueueCallChecks` covers the request calls of the block.
+A call to another request contract reaches only frames at the queue that `OrdinaryQueueFrame` allows.
+At the call to the queue, the previous excess plus the count must be below `2^256`, and the tail must be below `2^250`.
+A request with `position` requests ahead of it is in block `position / maxPerBlock` of the run, counted from 0, when the run reaches that block.
+`maxPerBlock` is the per-block cap of the contract ([EIP-7002](https://eips.ethereum.org/EIPS/eip-7002#configuration), [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#configuration)).
+The request list of that block holds its bytes after the records of the `position % maxPerBlock` requests ahead of it in that block.
 The proof reads every path of the deployed code for a caller other than the system address, under any gas meter.
 No path writes the head or a stored record.
 
