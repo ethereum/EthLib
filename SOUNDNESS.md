@@ -3141,7 +3141,7 @@ It gets the grant, the stipend of 2300 (Yellow Paper Appendix G) and the entire 
 
 If the caller started with zero spill or an empty reservoir and the child halts exceptionally, the caller pushes 0 and the new account charge is refilled.
 The rule assumes the actual message run ended with an error other than REVERT.
-This can happen only at a precompile address, since an absent account with no precompile runs empty code and succeeds.
+This can happen only at a precompile address, since a message with empty code and no precompile ends with no error (`Logic.error_processMessage_of_empty`).
 The caller's meter on return then differs from its starting meter only in execution gas.
 It loses the access, the value charge, the growth of memory and the grant.
 

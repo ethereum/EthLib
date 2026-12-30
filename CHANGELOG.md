@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
+- In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
   It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
   If the child halts exceptionally and the caller started with an empty reservoir or zero spill, it also gives the exact meter on return.
