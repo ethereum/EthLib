@@ -30,9 +30,9 @@ open GasCosts
 
 variable {fork : Fork}
 
-/-- A creation short of its execution price fails before any read (EIP-7928). -/
+/-- Under the state gas meter, a creation short of its execution price fails. -/
 theorem createStep_eq_error_of_gasLeft_lt
-    -- From Glamsterdam, the reservoir cannot pay the execution price.
+    -- From Glamsterdam, the base price is the account access of EIP-8038.
     (hf : .glamsterdam ≤ fork)
     -- The frame and the operands, including the salt for CREATE2.
     {evm : Evm fork StateGasMeter} {scheme : CreateScheme}
@@ -96,6 +96,11 @@ theorem createStep_skip_of_preflight
       STACK_DEPTH_LIMIT < evm.message.depth + 1) :
     -- The creator advances without a child.
     ∃ after, createStep scheme.kind evm = .ok (.next after) ∧
+      -- The code, its jump destinations, the message and the output stay.
+      after.code = evm.code ∧
+      after.validJumpDestinations = evm.validJumpDestinations ∧
+      after.message = evm.message ∧
+      after.output = evm.output ∧
       after.pc = evm.pc + 1 ∧
       after.running = evm.running ∧
       after.error = evm.error ∧
@@ -154,6 +159,10 @@ theorem createStep_halts_of_newAccount
     (short : evm.gas.reservoir + left < NEW_ACCOUNT_STATE_GAS) :
     -- The creator halts at the instruction without launching a child.
     ∃ after, createStep scheme.kind evm = .ok (.next after) ∧
+      -- The code, its jump destinations and the message stay.
+      after.code = evm.code ∧
+      after.validJumpDestinations = evm.validJumpDestinations ∧
+      after.message = evm.message ∧
       after.pc = evm.pc ∧
       after.running = false ∧
       after.error = some .outOfGas ∧

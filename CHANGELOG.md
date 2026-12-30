@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can prove where CREATE and CREATE2 stop before a child starts under `StateGasMeter` from Glamsterdam ([#7714](https://github.com/ethereum/EthLib/pull/7714)).
+  `createStep_of_stack` (new, `Execution/Proofs/Evm/Logic/Create.lean`) reduces both instructions to the static check, the execution charge and the creation with its operands, under any meter.
+  `createStep_eq_error_of_gasLeft_lt` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the error when execution gas alone falls short of the price.
+  Suppose a nonstatic frame pays the price and the init code fits the size limit.
+  For insufficient balance, a maximal nonce or excessive depth, `createStep_skip_of_preflight` (new, same file) gives zero and only the creator read.
+  If those checks pass, the step reads the destination.
+  When both gas pools together cannot pay for a new account, `createStep_halts_of_newAccount` (new, same file) gives the halted frame with both reads and the original nonce.
 - In Lean, from Glamsterdam, a nonstatic CALL with nonzero value to an absent account has an exact gas rule when it skips the child ([#7709](https://github.com/ethereum/EthLib/pull/7709)).
   The caller must pay for the new account before a low balance or the depth limit can stop the call.
   `callStep_value_skip_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) gives both out-of-gas cases and the exact frame and charge record on a skip under `StateGasMeter`.
@@ -272,14 +279,6 @@ Not yet released.
   `Execution.foldlM_processAttestation_of_honest_votes` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that folding `processAttestation` over honest duty votes from honest nodes' own stores succeeds and sets each voter's target flag, unless two honest stores hold different blocks at one root.
   The advanced state must come at least the minimum inclusion delay after each vote, and within one epoch after its target epoch.
   `foldlM_processAttestation_of_accepted_from` (`Consensus/Proofs/HonestAttestationList.lean`) now takes any signature checks, not only BLS.
-
-- In Lean, callers can prove where CREATE and CREATE2 stop before a child starts under `StateGasMeter` from Glamsterdam.
-  `createStep_of_stack` (new, `Execution/Proofs/Evm/Logic/Create.lean`) reduces both instructions to the static check, the execution charge and the creation with its operands, under any meter.
-  `createStep_eq_error_of_gasLeft_lt` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the error when execution gas alone falls short of the price.
-  Suppose a nonstatic frame pays the price and the init code fits the size limit.
-  For insufficient balance, a maximal nonce or excessive depth, `createStep_skip_of_preflight` (new, same file) gives zero and only the creator read.
-  If those checks pass, the step reads the destination.
-  When both gas pools together cannot pay for a new account, `createStep_halts_of_newAccount` (new, same file) gives the halted frame with both reads and the original nonce.
 
 - In Lean, from Glamsterdam, CREATE and CREATE2 at a deployable address have an exact gas rule up to the child and after a halt of the child, under `StateGasMeter` ([#7661](https://github.com/ethereum/EthLib/pull/7661)).
   `createStep_of_deployable` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the child's grant and reservoir after the account charge, which is 183600 state gas at a dead address and 0 at an existing one.

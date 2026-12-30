@@ -10,7 +10,7 @@ CREATE and CREATE2 send a message that runs init code from memory at a new addre
 
 Popping operands, sending the message and resuming the creator work under any gas meter.
 
-The other rules use one counter and send messages only from Berlin to BPO5.
+The other rules use one counter; those that send a message hold from Berlin to BPO5.
 
 Out of scope: the deposit, and a creation that goes on in a static frame (see `Logic/Static.lean`).
 
@@ -429,40 +429,31 @@ theorem createStep_collision {scheme : CreateScheme}
   have hmg := not_lt_createMessageGas (fork := fork)
   have hgd : ∀ (tx : State.TransactionState) (x y : Address),
       (tx.recordAccountRead x).accountDeployable y = tx.accountDeployable y := fun _ _ _ => rfl
-  have hread := size_memoryReadBytes_le (memoryExtend evm.memory
-    (extendMemory evm.memory.size [(start, size)]).expandBy) start.toNat size.toNat
-  rcases evm with ⟨pc, ⟨l, hl⟩, memory, code, valid, gas, running, message, output, returnData,
-    state, substate, error⟩
-  simp only at hst hstatic hbal hnonce hdepth haddr hclash hgas hread ⊢
-  subst hst
-  have hlim := maxInitCodeSize_any_lt_eq_false hinit hread
-  have hlen : rest.length ≠ STACK_LIMIT := by
-    cases scheme <;> simp [CreateScheme.words] at hl <;> omega
+  obtain ⟨tail, words, room, step⟩ := createStep_of_stack hst
+  subst rest
+  have hlim := maxInitCodeSize_any_lt_eq_false hinit (size_memoryReadBytes_le
+    (memoryExtend evm.memory (extendMemory evm.memory.size [(start, size)]).expandBy)
+    start.toNat size.toNat)
   -- An address with code or a nonce is alive, so the creation pays no state gas for it.
-  have halive : state.isAccountAlive address = true := by
-    cases h : state.isAccountAlive address
+  have halive : evm.state.isAccountAlive address = true := by
+    cases h : evm.state.isAccountAlive address
     · rw [State.TransactionState.accountDeployable,
         State.TransactionState.isAccountAlive_eq_false_iff_getAccount_eq_empty.mp h] at hclash
       simp [State.EMPTY_ACCOUNT] at hclash
     · rfl
   obtain ⟨state', hinc⟩ := State.TransactionState.incrementNonce_isOk fork
-    ((state.recordAccountRead message.currentTarget).recordAccountRead address)
-    message.currentTarget
+    ((evm.state.recordAccountRead evm.message.currentTarget).recordAccountRead address)
+    evm.message.currentTarget
+  rw [step]
   -- Before Berlin, the access to the new address changes nothing.
   by_cases hfork : Fork.berlin ≤ fork <;>
-  cases scheme <;>
-  simp only [CreateScheme.kind, CreateScheme.words, CreateKind.hashCost,
-    Nat.add_zero, ge_iff_le,
-    List.nil_append, List.cons_append] at haddr hgas ⊢ <;>
-  simp [createStep, createStepUsing, popWord, Stack.pop,
-    CreateKind.popScheme, CreateKind.hashCost,
-    bind, Except.bind, pure,
-    Except.pure, chargeGasAndMemory, chargeGas, GasMeter.charge, Nat.not_lt.mpr hgas,
-    genericCreateUsing, hlim, hstatic, launchCreateUsing, recordAccountRead, hgd,
-    BitVec.not_lt.mpr hbal, hnonce,
+  simp [hstatic, bind, Except.bind, pure, Except.pure, chargeGasAndMemory, chargeGas,
+    GasMeter.charge, Nat.not_lt.mpr hgas, genericCreate, genericCreateUsing, hlim,
+    launchCreateUsing, recordAccountRead, hgd, BitVec.not_lt.mpr hbal, hnonce,
     Nat.not_lt.mpr hdepth, haddr, accessAddress, hfork, keepReads, createNewAccountStateGas,
     chargeStateGas, GasMeter.chargeState, hmg, hclash, halive, hinc, Except.mapError,
-    GasMeter.gasLeft, refillStateGas, GasMeter.refill, pushWord, Stack.push, hlen, advance]
+    GasMeter.gasLeft, refillStateGas, GasMeter.refill, pushWord, Stack.push, Nat.ne_of_lt room,
+    advance]
 
 /-- With one counter of gas, a creation short of its price before its message ends in an error. -/
 theorem createStep_eq_error_of_gas_lt
