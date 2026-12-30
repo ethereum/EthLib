@@ -396,6 +396,22 @@ private theorem processParentExecutionPayload_honest {checks : SignatureChecks}
       settledInputs.latestBlockHeader, rfl, settledInputs.latestExecutionPayloadBid,
       settledInputs.proposerLookahead⟩
 
+/-- From Gloas the parent payload of an honest block with no parent request passes. -/
+theorem processParentExecutionPayload_exists_of_honest {checks : SignatureChecks}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {state : BeaconState preset fork} {key : Signatures.SecretKey}
+    {vrfSeed : Bytes32}
+    -- The block is one that an honest proposer may build at the slot of the state.
+    {block : BeaconBlock preset fork} (honest : HonestBlock config state key vrfSeed block)
+    -- The block carries no request of the parent payload.
+    (noRequest : (block.body.parentExecutionRequests gloas).isEmpty gloas = true) :
+    -- The parent payload passes.
+    ∃ parented, processParentExecutionPayload config checks state gloas block.body =
+      .ok parented :=
+  let ⟨parented, passed, _⟩ :=
+    processParentExecutionPayload_honest (checks := checks) gloas honest noRequest
+  ⟨parented, passed⟩
+
 
 /-- The header of a block passes, when it is at the slot and names the proposer and the parent. -/
 private theorem processBlockHeader_honest

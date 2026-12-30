@@ -10225,7 +10225,8 @@ For each vote whose target root matches the state, every honest member of its co
 At Gloas a full parent with requests remains outside these block theorems.
 The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
 From PQ `ProposalConditions` lets the block carry the requests of the parent payload.
-That payload must then pass, and the budget raised by its deposits must have room, two assumptions.
+That payload must pass, with requests or not, and the budget raised by its deposits must have room, two assumptions.
+With no request, `processParentExecutionPayload_exists_of_honest` (`Consensus/Proofs/HonestBlockInput.lean`) proves that the payload passes.
 The budget must also hold the least exit churn and one increment, and the theorems from PQ take the activation balance within the largest effective balance.
 From PQ the room of the budget and of the payments without those deposits is not asked for.
 
@@ -10299,7 +10300,7 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block.
   It needs a parent payload with no request, which the honest block gives before PQ.
-  From PQ a parent payload with requests leaves the withdrawals an assumption.
+  From PQ the withdrawals stay an assumption.
   It also needs a registry that is not empty, which holds since the registry holds the proposer.
   Without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.

@@ -103,7 +103,7 @@ theorem honestAttestation_eq_of_kept {state input : BeaconState preset fork}
 
 The two states must agree on the slot, the fork versions and the genesis validators root.
 
-They must also agree on the count of committees of the slot of the data, and on its committees. -/
+They must also agree on the committees of the slot of the data, and on their count per slot. -/
 theorem honestSlotAggregate_eq_of_committees
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)

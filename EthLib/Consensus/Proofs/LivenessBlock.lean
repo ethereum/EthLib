@@ -176,9 +176,9 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
   - The withdrawals pass after its parent payload and its header; only a full parent can fail them.
   - Every count of the state after it fits in 256 bits, an assumption, so that it has a root.
 
-  From PQ the block may carry the requests of the parent payload, under two assumptions.
+  From PQ the block may carry the requests of the parent payload.
 
-  That payload passes, and the budget raised by its deposits has room. -/
+  That payload must pass, with requests or not, and the budget raised by its deposits has room. -/
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
     ∀ proof : Since .pq fork (AttestationProof preset),

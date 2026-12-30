@@ -8662,7 +8662,8 @@ Not yet released.
   The PQ liveness theorems no longer take the eth1 voting period, the bound of the increment by the largest cap or a nonempty sync committee, and take the activation balance within the largest effective balance.
   They are `exists_honestBlock_gathersIncludedVotes`, `exists_honestBlock_gathersCurrentVotes`, `exists_epochContinuationPq`, `exists_epochContinuationPqLate` and `plausible_liveness_beacon_pq_of_quorum` (changed).
   `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share`, `plausible_liveness_beacon_pq_late` and `plausible_liveness_beacon_pq_late_of_steps` (changed) read that bound from their caps.
-  Migration: give the parent payload result and the room in place of the empty requests, and prove the new field.
+  `processParentExecutionPayload_exists_of_honest` (new, `Consensus/Proofs/HonestBlockInput.lean`) states that the parent payload of an honest block with no request passes.
+  Migration: give the parent payload result and the room in place of the empty requests, and prove the new field; with no request, the new lemma gives the result.
   Drop the `periodFits` and `incrementLe` arguments and the sync committee instance.
   The first five theorems take the activation balance bound where `incrementLe` was; the four with caps take nothing new.
 
