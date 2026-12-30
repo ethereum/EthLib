@@ -17,6 +17,7 @@ Not yet released.
   `PayloadVoteReceiver.majority_in_every_order_iff` (new, same file) shows that a value wins in every order exactly when its minimum count exceeds half the committee size, rounded down.
   `PayloadVoteReceiver.majority_in_some_order_iff` (new, same file) shows that it wins in some order exactly when its maximum count does.
   `validatePayloadAttestationMessage_accept_after_record` (new, `Consensus/Proofs/Gossip/Message.lean`) shows that recording a vote turns away exactly the votes with its key.
+
 - In Lean, the opcode trace of `debug_traceTransaction` relates the cost of a call to the gas its child receives ([#7679](https://github.com/ethereum/EthLib/pull/7679)).
   `traceRun_call_gas` (new, `Execution/Proofs/Rpc/TraceGas.lean`) takes a CALL, CALLCODE, DELEGATECALL or STATICCALL entry followed by an entry one level deeper.
   The child starts with the gas granted plus any stipend.
