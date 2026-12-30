@@ -18,7 +18,7 @@ Not yet released.
   Take a request that gives an upper limit, and a positive threshold at most that limit.
   If the limits that complete up to the upper limit are exactly those from the threshold, the estimate is the threshold.
   `ChainView.estimateRequestGas_of_capped` and `getAccount_ofBlock` (`Execution/Proofs/Rpc/Call.lean`) are now public.
-  `ChainView.estimateRequestGas_of_capped` and `ChainView.getAccount_ofBlock` are now public.
+
 - In Lean, from Gloas, take a store that the handlers build and apply invalid payload removals with no handler between them ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
   Fork choice then computes a head exactly when the justified block survives.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
