@@ -2201,6 +2201,14 @@ touched dencun EthLib.Consensus.BeaconApi.treeParent
 touched pectra EthLib.Consensus.BeaconApi.treeParent
 touched fusaka EthLib.Consensus.BeaconApi.treeParent
 touched glamsterdam EthLib.Consensus.BeaconApi.treeParent
+touched phase0 EthLib.Consensus.BeaconApi.uintJson
+touched altair EthLib.Consensus.BeaconApi.uintJson
+touched bellatrix EthLib.Consensus.BeaconApi.uintJson
+touched shapella EthLib.Consensus.BeaconApi.uintJson
+touched dencun EthLib.Consensus.BeaconApi.uintJson
+touched pectra EthLib.Consensus.BeaconApi.uintJson
+touched fusaka EthLib.Consensus.BeaconApi.uintJson
+touched glamsterdam EthLib.Consensus.BeaconApi.uintJson
 touched phase0 EthLib.Consensus.BeaconApi.updatesInRange
 touched altair EthLib.Consensus.BeaconApi.updatesInRange
 touched bellatrix EthLib.Consensus.BeaconApi.updatesInRange
