@@ -8432,6 +8432,14 @@ touched dencun EthLib.Consensus.chooseHeaviest
 touched pectra EthLib.Consensus.chooseHeaviest
 touched fusaka EthLib.Consensus.chooseHeaviest
 touched glamsterdam EthLib.Consensus.chooseHeaviest
+touched phase0 EthLib.Consensus.columnRequestWindowStart
+touched altair EthLib.Consensus.columnRequestWindowStart
+touched bellatrix EthLib.Consensus.columnRequestWindowStart
+touched shapella EthLib.Consensus.columnRequestWindowStart
+touched dencun EthLib.Consensus.columnRequestWindowStart
+touched pectra EthLib.Consensus.columnRequestWindowStart
+touched fusaka EthLib.Consensus.columnRequestWindowStart
+touched glamsterdam EthLib.Consensus.columnRequestWindowStart
 touched phase0 EthLib.Consensus.columnsValid
 touched altair EthLib.Consensus.columnsValid
 touched bellatrix EthLib.Consensus.columnsValid

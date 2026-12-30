@@ -5,6 +5,7 @@ public import EthLib.Consensus.ReqResp.ColumnServing
 import EthLib.Base.Proofs.List
 import EthLib.Consensus.Proofs.ReqResp.ColumnJoin
 import EthLib.Consensus.Proofs.ReqResp.Serving
+import Batteries.Data.UInt
 
 /-!
 # `Consensus.Proofs.ReqResp.ColumnServing`
@@ -18,6 +19,8 @@ The exact answer has one premise: the slots of the held blocks increase.
 That answer passes its check exactly when it is empty or the node holds each requested column.
 
 The fact on the check has one more premise: each requested held column is below the column count.
+
+It also gives the column window's first slot in closed form, and when a node serves from a slot.
 -/
 
 @[expose] public section
@@ -35,6 +38,39 @@ theorem serveColumnsByRange_eq_resourceUnavailable_iff :
       request.startSlot < history.earliestAvailableSlot := by
   unfold serveColumnsByRange
   split <;> simp_all
+
+/-- The first slot of the window of column requests, in closed form, when it has a 64-bit value.
+
+It is the first slot of the Fulu epoch or of the epoch `m` epochs ago, whichever is later.
+
+Before epoch `m`, the difference is zero, so the window starts at the Fulu epoch. -/
+theorem columnRequestWindowStart_ok_iff {currentEpoch : Epoch} {start : Slot} :
+    -- The window of column requests starts at the slot.
+    columnRequestWindowStart (preset := preset) config currentEpoch = .ok start ↔
+      -- The first slot of the later epoch is below `2^64`.
+      max (currentEpoch.toNat - config.MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS.toNat)
+          config.FULU_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 ∧
+        -- The window starts at that slot.
+        start.toNat =
+          max (currentEpoch.toNat - config.MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS.toNat)
+            config.FULU_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat := by
+  unfold columnRequestWindowStart
+  rw [computeStartSlotAtEpoch_ok_iff, UInt64.toNat_max, Base.Uint64.toNat_saturatingSub]
+
+/-- A node does not refuse any request from a slot exactly when it holds its columns from there.
+
+Applied at the start of the column window, it says when a node serves the whole window.
+
+That is the window that the networking text asks a node to serve. -/
+theorem serveColumnsByRange_ne_resourceUnavailable_from_iff {start : Slot} :
+    -- Every request from the slot is not refused with ResourceUnavailable.
+    (∀ request : DataColumnSidecarsByRangeRequest preset, start ≤ request.startSlot →
+        serveColumnsByRange config history request ≠ .resourceUnavailable) ↔
+      -- The earliest available slot is at most the slot.
+      history.earliestAvailableSlot ≤ start := by
+  simp only [ne_eq, serveColumnsByRange_eq_resourceUnavailable_iff, UInt64.not_lt]
+  exact ⟨fun served => served ⟨start, 0, ⟨#[], Nat.zero_le _⟩⟩ (UInt64.le_refl _),
+    fun held _ fromStart => UInt64.le_trans held fromStart⟩
 
 /-- The sidecars of an answer are the join of the blocks in the range, for the held columns only.
 

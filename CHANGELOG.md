@@ -9013,6 +9013,11 @@ Not yet released.
 
 ### Additions
 
+- In Lean, the first slot of the window over which a Fulu node keeps and serves data column sidecars ([#7737](https://github.com/ethereum/EthLib/pull/7737)).
+  `columnRequestWindowStart` (new, `Consensus/ReqResp/ColumnServing.lean`) is the first slot of epoch `max(e - MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS, FULU_FORK_EPOCH)`.
+  `columnRequestWindowStart_ok_iff` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) gives it in closed form.
+  No by-range request from a slot is refused with ResourceUnavailable exactly when the earliest available slot is at most that slot (`serveColumnsByRange_ne_resourceUnavailable_from_iff`, new, same file).
+
 - In Lean, a node on snap/1 or snap/2 can answer GetAccountRange from its flat state without the original addresses or slot keys ([#7678](https://github.com/ethereum/EthLib/pull/7678)).
   `FlatState.accountsByHash` (new, `Execution/Network/SnapFlatState.lean`) rebuilds each storage root and lists the slim accounts in hash order.
   `accountRangeOfFlatState` (new, `Execution/Network/SnapServing.lean`) uses the same byte cut and boundary proof as `accountRangeOfState`.
