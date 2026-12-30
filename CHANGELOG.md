@@ -15,12 +15,7 @@ Not yet released.
   `processParentExecutionPayload_keepsUnlessAsked` (`Consensus/Proofs/Transition/BuilderStakePq.lean`) is now public, with `BuilderKeptWithBalance` and `BuilderExitRequested`, public forms of private definitions; a builder kept also keeps its version and deposit epoch.
   `pendingBuilderTotal_settleParentPayment_le` and `pendingBuilderTotal_processParentExecutionPayload_le` (new, `Consensus/Proofs/Transition/BuilderDebtBid.lean`) bound what the parent payload adds to what a builder owes.
   `getBuilder_processWithdrawals` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) and `processParentExecutionPayload_validators_size` (new, `Consensus/Proofs/Transition/Invariants.lean`) name two facts that were proved inline.
-  `stateBeforeOperations_externalBid_of_pq` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) runs a bid signed with leanXMSS by an active builder that covers it.
-  `processParentExecutionPayload_keepsUnlessAsked` (`Consensus/Proofs/Transition/BuilderStakePq.lean`) is now public and also keeps the version and deposit epoch of the builder.
-- In Lean on the PQ branch, from PQ, a block with a signed external builder bid passes its pre-operation steps ([#7698](https://github.com/ethereum/EthLib/pull/7698)).
-  `processBlock_externalBid_of_pq` (new, `Consensus/Proofs/HonestBlockExternalBid.lean`) joins a leanXMSS-signed external bid into `stateBeforeOperations`, `processBlock`, and `applySignedBlock`.
-  It keeps attestation reads, other RANDAO mixes, the latest bid, and its weight-zero pending payment slot.
-  When operations pass on a sized state, the signed block passes and keeps `BuilderDebtCovered`.
+
 - In Lean on the PQ branch, on mainnet from Electra before Gloas, a validator on duty can vote ([#7700](https://github.com/ethereum/EthLib/pull/7700)).
   `Store.ForwardReachableWith.validator_can_vote_mainnet` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) proves that the head and the attestation data exist.
   A secret key whose public key the registry holds builds the vote, if its signature of the data is not the point at infinity.
