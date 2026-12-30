@@ -178,6 +178,8 @@ def MaySign (validator : ValidatorIndex) (time : ℕ) (view : Set (Message prese
 
 Each statement of its own is a statement of its view, or a vote that it may sign then.
 
+A standalone attester slashing also needs a store that still accepts one.
+
 EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Attester Slashings Outside Blocks. -/
 def HonestSends (validator : ValidatorIndex) (time : ℕ) (view : Set (Message preset fork))
     (store : Store preset fork) (message : Message preset fork) : Prop :=
@@ -205,8 +207,11 @@ variable {config checks sources anchorState anchorBlock assignment genesisTimeMs
 theorem honestSends_attesterSlashing_iff_of_not_mem {v : ValidatorIndex} {time : ℕ}
     {view : Set (Message preset fork)} {store : Store preset fork}
     {slashing : AttesterSlashing preset fork}
+    -- The first vote does not name the sender.
     (first : v ∉ slashing.attestation1.attestingIndices.data)
+    -- The second vote does not name the sender.
     (second : v ∉ slashing.attestation2.attestingIndices.data) :
+    -- The sender may send the slashing iff its store still accepts standalone slashings.
     HonestSends config checks sources anchorState anchorBlock assignment genesisTimeMs
       v time view store (.attesterSlashing slashing) ↔ StandaloneSlashingsOpen config store := by
   refine ⟨fun send => send.1, fun allowed => ⟨allowed, ?_⟩⟩

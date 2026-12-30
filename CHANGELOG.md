@@ -8936,9 +8936,10 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, from Fulu, honest validators running fork choice or fast confirmation stop broadcasting standalone attester slashings when their store reaches the EIP-8560 pause.
+- In Lean, from Fulu, honest validators running fork choice or fast confirmation stop broadcasting standalone attester slashings when their store reads an epoch of the EIP-8560 pause or cannot read its epoch ([#7646](https://github.com/ethereum/EthLib/pull/7646)).
   `HonestSends` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) is now a conjunction.
-  Pair a proof of `StandaloneSlashingsOpen` for a standalone slashing, or `trivial` for any other message, with the existing proof about the sender's votes.
+  Pair a proof of `StandaloneSlashingsOpen` for a standalone slashing, or `trivial` for any other constructor, with the existing proof about the sender's votes.
+  For a message held in a variable, split on its constructor first.
   Read that proof with `.2`.
   `honestSends_attesterSlashing_iff_of_not_mem` (new, same file) reduces the send rule to the pause check when neither vote names the sender.
 
