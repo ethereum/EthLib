@@ -527,9 +527,11 @@ private theorem filterM_entries_isEmpty_iff {β ε : Type} {test : Root × β �
     rw [← none]
     exact ⟨fun same => ⟨all, by rw [same]⟩, fun ⟨_, same⟩ => Bool.eq_iff_iff.mpr same.symm⟩
 
-/-- No block of the parent's proposer but the parent is timely and a slot before the child.
+/-- Apart from the parent, no block of the parent's proposer one slot before the child is timely.
 
-Timely means that it arrived before the deadline of the payload committee.
+The parent is the block at the child's parent root.
+
+Timely means that it arrived in its slot before the deadline of the payload committee.
 
 Such a block is an early equivocation, which stops the boost after a weak parent. -/
 def NoEarlyEquivocation (store : Store preset fork) (gloas : .glamsterdam ≤ fork)

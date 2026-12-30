@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, two reachable stores with a common nonzero proposer boost choose the same Gloas head when both reads succeed ([#7660](https://github.com/ethereum/EthLib/pull/7660)).
+- In Lean, two reachable stores with a common proposer boost root choose the same Gloas head when both reads succeed ([#7660](https://github.com/ethereum/EthLib/pull/7660)).
   `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the premises of `Store.getHead_eq_of_shared_finalized_of_gloas` except zero boost.
   For a parent one slot before the boosted block, `Store.BoostAgreement` (new, same file) requires agreement on committee equivocators and, after a weak parent, on an early equivocation of its proposer.
   `Store.NoEarlyEquivocation` (new, `Consensus/Proofs/ForkChoice/Head.lean`) names that test, and `Store.shouldApplyProposerBoost_eq_ok_iff` now states its last case with it.

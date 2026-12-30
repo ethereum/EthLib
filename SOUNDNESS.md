@@ -8964,7 +8964,7 @@ The boost can then apply in one store only, or the payload tie can go differentl
 When the parent is one slot before the boosted block, the stores must agree on which members of the parent's beacon committees equivocated.
 The parent is weak if its votes plus the effective balances of those equivocators fall below `REORG_HEAD_WEIGHT_THRESHOLD` percent of a committee.
 The committees come from the state after the parent and the balances from the justified state.
-An early equivocation is another block by the parent's proposer, from the parent's slot, that arrived before the payload committee deadline (`Store.NoEarlyEquivocation`, `Consensus/Proofs/ForkChoice/Head.lean`).
+An early equivocation is another block by the parent's proposer, from the parent's slot, that arrived in its slot before the payload committee deadline (`Store.NoEarlyEquivocation`, `Consensus/Proofs/ForkChoice/Head.lean`).
 A weak parent with an early equivocation stops the proposer boost.
 So after a weak parent of the previous slot, both stores must hold an early equivocation or neither may hold one.
 The search covers every block of each store, not only the shared blocks above finality.
