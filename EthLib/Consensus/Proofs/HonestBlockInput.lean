@@ -640,9 +640,9 @@ theorem stateBeforeOperations_honestBlock_deposits
     unfold getValidator
     rw [validatorsP]
     exact found
-  obtain ⟨headed, headerOk⟩ := processBlockHeader_honest (block := carrying) (honest.slot.trans slotP.symm)
-    proposesP (by rw [headerP]; exact honest.parent) foundP notSlashed
-    (by rw [headerP, slotP]; exact fresh) sizedBody
+  obtain ⟨headed, headerOk⟩ := processBlockHeader_honest (block := carrying)
+    (honest.slot.trans slotP.symm) proposesP (by rw [headerP]; exact honest.parent) foundP
+    notSlashed (by rw [headerP, slotP]; exact fresh) sizedBody
   have headedKept : keptOf headed = keptOf state := by
     obtain ⟨_, _, rfl⟩ := processBlockHeader_eq headerOk
     exact parentedKept

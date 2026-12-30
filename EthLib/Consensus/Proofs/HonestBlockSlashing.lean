@@ -22,6 +22,8 @@ At Electra and Fulu, an honest proposer can put an attester slashing into its bl
 The block passes the state transition, and slashes the offender alone.
 -/
 
+@[expose] public section
+
 namespace EthLib.Consensus
 
 open EthLib EthLib.Base EthLib.Cryptography.Bls
@@ -99,8 +101,8 @@ private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHI
       preset.EFFECTIVE_BALANCE_INCREMENT.toNat) < 2 ^ 64)
     -- The vector of slashings, read from the current epoch, fits in 64 bits.
     (window : (getCurrentEpoch state).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64)
-    -- The bound `bound` is at least the first epoch at which an exit may start now.
     {bound : Nat}
+    -- The bound `bound` is at least the first epoch at which an exit may start now.
     (firstExit : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ bound)
     -- The exit queue ends at or before `bound`.
     (queue : (state.earliestExitEpoch electra).toNat ≤ bound)
@@ -198,13 +200,15 @@ private theorem processOperations_evidence
     electra, noDepositRequests, noWithdrawals, noConsolidations, Array.foldlM_empty,
     Array.size_empty, ensure, ↓reduceIte, bind, Except.bind, pure, Except.pure]
 
-/-- At Electra and Fulu, whoever proposes next can punish a double or surround vote.
+/-- At Electra and Fulu, the proposer of the slot can punish a double or surround vote.
 
 The proposer holds the two votes of one validator, with their signatures.
 
 It puts them, as one attester slashing, into the block it would build with no other operation.
 
-That block, signed and with its state root, passes the state transition with every check on.
+That block, signed and with its state root, passes the state transition with the BLS checks.
+
+Its execution part passes by assumption.
 
 After it the offender is slashed, and no other validator gains or loses a slashed flag.
 
@@ -229,14 +233,11 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     -- The proposer holds the public key of the secret key, and is not slashed.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
-    -- The block `carrying` is that block with other attester slashings.
-    {carrying : BeaconBlock preset fork} {slashing : AttesterSlashing preset fork}
-    (carried : carrying = { block with
-      body := { block.body with attesterSlashings := carrying.body.attesterSlashings } })
-    -- Its one attester slashing is `slashing`.
-    (evidence : carrying.body.attesterSlashings.data = #[slashing])
-    -- The first vote of the slashing names the validator `offender` alone.
+    {slashing : AttesterSlashing preset fork} {slashings : AttesterSlashings preset fork}
+    -- The list `slashings` of attester slashings holds `slashing` alone.
+    (evidence : slashings.data = #[slashing])
     {offender : ValidatorIndex} {guilty : Validator}
+    -- The first vote of the slashing names the validator `offender` alone.
     (first : slashing.attestation1.attestingIndices.data.toList = [offender])
     -- The second vote names `offender` alone too.
     (second : slashing.attestation2.attestingIndices.data.toList = [offender])
@@ -261,10 +262,11 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
-    -- The execution part of the block passes after its header, an assumption.
-    (executes : ∀ headed, processBlockHeader state carrying = .ok headed →
-      ∀ bellatrix : .bellatrix ≤ fork, ∃ executed,
-        processBlockExecution config .bls engine headed carrying.body bellatrix = .ok executed)
+    -- With that list, the execution part of the block passes after its header, an assumption.
+    (executes : ∀ headed, processBlockHeader state
+        { block with body := { block.body with attesterSlashings := slashings } } = .ok headed →
+      ∀ bellatrix : .bellatrix ≤ fork, ∃ executed, processBlockExecution config .bls engine headed
+        { block.body with attesterSlashings := slashings } bellatrix = .ok executed)
     -- Each key of the current sync committee is the key of a validator of the registry.
     (syncKeys : ∀ altair : .altair ≤ fork,
       ∀ pubkey ∈ (state.currentSyncCommittee altair).value.pubkeys.toList,
@@ -298,8 +300,8 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The vector of slashings, read from the current epoch, fits in 64 bits.
     (window : (getCurrentEpoch state).toNat + preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat < 2 ^ 64)
-    -- The bound `bound` is at least the first epoch at which an exit may start now.
     {bound : Nat}
+    -- The bound `bound` is at least the first epoch at which an exit may start now.
     (firstExit : (getCurrentEpoch state).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ bound)
     -- The exit queue ends at or before `bound`.
     (queue : (state.earliestExitEpoch electra).toNat ≤ bound)
@@ -311,11 +313,15 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     -- The state `after` after the block has a root.
     ∃ (after : BeaconState preset fork) (root : Root) (signature : BLSSignature),
       hashTreeRoot after = .ok root ∧
-      -- The proposer signs the block with that state root.
-      getBlockSignature config state { carrying with stateRoot := root } key = .ok signature ∧
+      -- The proposer signs the block with that list and that state root.
+      getBlockSignature config state { block with
+        body := { block.body with attesterSlashings := slashings }, stateRoot := root } key =
+          .ok signature ∧
       -- The signed block passes the step of a run with its signature and state root checked.
       applySignedBlock config .bls engine state
-        { message := { carrying with stateRoot := root }, signature } true = .ok after ∧
+        { message := { block with
+            body := { block.body with attesterSlashings := slashings }, stateRoot := root },
+          signature } true = .ok after ∧
       -- The offender is slashed.
       slashedFlag after offender = .ok true ∧
       -- No other validator gains or loses a slashed flag.
@@ -323,13 +329,15 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
         slashedFlagAt after position = slashedFlagAt state position := by
   have altair : .altair ≤ fork := Nat.le_trans (by decide) electra
   obtain ⟨proposer, found, pubkey, notSlashed⟩ := owned
-  have indexC : carrying.proposerIndex = block.proposerIndex := by rw [carried]
+  -- The block that carries the slashing.
+  set carrying : BeaconBlock preset fork :=
+    { block with body := { block.body with attesterSlashings := slashings } }
   -- The steps before the operations pass, and keep what the slashing and the aggregate read.
   obtain ⟨input, computed, proposerI, kept, -⟩ :=
     stateBeforeOperations_honestBlock_deposits apart honest
       ⟨proposer, found, pubkey, notSlashed⟩ fresh votesRoom periodFits
       (fun later => absurd later (Nat.not_le_of_lt gloas)) (fun _ => executes)
-      (fun later => absurd later (Nat.not_le_of_lt gloas)) carried
+      (fun later => absurd later (Nat.not_le_of_lt gloas)) rfl
   have holdsI := kept.budget _ _ holds
   have validatorsI := kept.validators
   have epochI : getCurrentEpoch input = getCurrentEpoch state := by
@@ -349,8 +357,9 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     exact domained
   -- The offender can be slashed, and the slashing does exactly that.
   obtain ⟨slashed, slashedOk⟩ := slashValidator_exists_of_budget electra gloas divisors
-    ((read offender).trans offenderFound) (indexC ▸ proposerI) ((read _).trans found) increment quotient
-    minimum maximum holdsI room (by rw [epochI]; exact window) (by rw [epochI]; exact firstExit)
+    ((read offender).trans offenderFound) proposerI ((read _).trans found) increment
+    quotient minimum maximum holdsI room (by rw [epochI]; exact window)
+    (by rw [epochI]; exact firstExit)
     (by rw [earliestExitEpoch_stateBeforeOperations gloas computed]; exact queue)
     (fun validator member => exits validator (validatorsI ▸ member))
     (by unfold exitCost at exitRoom ⊢; rw [validatorsI]; exact exitRoom)
@@ -364,9 +373,8 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     rw [kept.deposits, honest.deposits, noDeposits]
     rfl
   have operated : processOperations config .bls input carrying.body
-      state.latestBlockHeader.slot = .ok slashed := by
-    rw [carried]
-    exact processOperations_evidence electra gloas honest evidence noAttestations noDeposits
+      state.latestBlockHeader.slot = .ok slashed :=
+    processOperations_evidence electra gloas honest evidence noAttestations noDeposits
       counted punished
   -- The slashing keeps what the empty sync aggregate reads.
   have frameS := frame_processAttesterSlashing punished
@@ -402,10 +410,10 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
   have offenderInside : offender.toNat < input.validators.data.size :=
     (Array.getElem?_eq_some_iff.mp
       (getValidator_eq_ok_iff.mp ((read offender).trans offenderFound))).1
-  have rewardedS := syncParticipantReward_exists (budget := budget) withinS
-    (by rw [sumS]; exact holdsI.effectiveBalanceSum_le) summedS increment scaled incrementLe
+  have sumLe := holdsI.effectiveBalanceSum_le
+  have rewardedS := syncParticipantReward_exists withinS summedS increment scaled incrementLe
     slots Uint64.ne_zero_of_neZero_toNat (by rw [sizesS.1]; omega)
-    (by rw [sizesS.1, validatorsI]; exact rewardRoom)
+    (by rw [sumS, sizesS.1, validatorsI]; omega)
   have keysS : ∀ pubkey ∈ (slashed.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ slashed.validators.data.toList, validator.pubkey = pubkey := by
     intro pubkey member
@@ -425,13 +433,12 @@ theorem HonestBlock.punish_doubleVoter [LawfulSszType (BeaconBlockBody preset fo
     obtain ⟨started, rfl⟩ := stateBeforeOperations_ok computed
     refine processBlock_eq_result ⟨started, slashed, operated, after, fun _ => ?_,
       fun early => absurd altair (Nat.not_le_of_lt early)⟩
-    rw [carried]
     exact synced
   obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
   obtain ⟨flag, others⟩ := slashValidator_slashedFlag slashedOk
-  obtain ⟨root, signature, rooted, signatureOk, applied⟩ := applySignedBlock_of_processBlock
-    (by rw [carried]; exact honest.slot) ⟨proposer, by rw [carried]; exact found, pubkey⟩
-    processed (fun later => absurd later (Nat.not_le_of_lt gloas))
+  obtain ⟨root, signature, rooted, signatureOk, applied⟩ :=
+    applySignedBlock_of_processBlock (block := carrying) honest.slot ⟨proposer, found, pubkey⟩
+      processed (fun later => absurd later (Nat.not_le_of_lt gloas))
   refine ⟨_, root, signature, rooted, signatureOk, applied, flag, fun position distinct => ?_⟩
   refine (others position distinct).trans ?_
   unfold slashedFlagAt

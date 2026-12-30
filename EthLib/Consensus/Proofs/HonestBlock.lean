@@ -95,13 +95,11 @@ theorem honestSlotAggregate_eq_of_kept
 
 /-! ## The sync aggregate of an honest block -/
 
-/-- The sync reward of one member has a value, when the budget leaves room for it. -/
-theorem syncParticipantReward_exists {budget : Nat} {state : BeaconState preset fork}
+/-- The sync reward of one member has a value, when 64 bits leave room for it. -/
+theorem syncParticipantReward_exists {state : BeaconState preset fork}
     -- The registry of `state` is within its limit.
     (within : state.RegistryWithinLimit)
-    -- The effective balances of `state` sum to at most the budget.
-    (sumLe : effectiveBalanceSum state ≤ budget)
-    -- They sum to at most the largest cap of an effective balance for each validator.
+    -- The effective balances sum to at most the largest cap of one for each validator.
     (summed : effectiveBalanceSum state ≤
       state.validators.data.size * preset.largestEffectiveBalance)
     -- The increment of effective balance is not 0.
@@ -116,8 +114,9 @@ theorem syncParticipantReward_exists {budget : Nat} {state : BeaconState preset 
     (members : preset.SYNC_COMMITTEE_SIZE ≠ 0)
     -- The registry is not empty.
     (positive : 0 < state.validators.data.size)
-    -- The budget plus 64 base reward bounds per validator fits in 64 bits.
-    (fits : budget + state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
+    -- The effective balances plus 64 base reward bounds per validator fit in 64 bits.
+    (fits : effectiveBalanceSum state +
+      state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64) :
     -- The reward of a member of the sync committee has a value.
     ∃ reward, syncParticipantReward state = .ok reward := by
   -- The whole increments of the total active balance are at most twice those of the largest cap.
@@ -646,8 +645,9 @@ private theorem processBlock_honestBlock_of_attested
         (f := (·.effectiveBalance.toNat)) fun validator inside =>
           (UInt64.le_iff_toNat_le.mp (holds.capped validator (by simpa using inside))).trans
             (maxEffectiveBalanceAtFork_le_largestEffectiveBalance preset fork validator)
-    exact syncParticipantReward_exists holds.within holds.effectiveBalanceSum_le summed increment
-      scaled incrementLe slots Uint64.ne_zero_of_neZero_toNat (by omega) (by omega)
+    have sumLe := holds.effectiveBalanceSum_le
+    exact syncParticipantReward_exists holds.within summed increment scaled incrementLe slots
+      Uint64.ne_zero_of_neZero_toNat (by omega) (by omega)
   -- Each key of the sync committee stays the key of a validator, since the registry only grows.
   have keysD : ∀ pubkey ∈ (deposited.currentSyncCommittee altair).value.pubkeys.toList,
       ∃ validator ∈ deposited.validators.data.toList, validator.pubkey = pubkey := by

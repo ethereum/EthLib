@@ -10,11 +10,13 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove an honest proposer at Electra or Fulu can put an attester slashing in a valid block that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
-  `HonestBlock.punish_doubleVoter` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two signed votes of one slashable validator that conflict.
-  The block with that one attester slashing, signed and with its state root, passes `applySignedBlock` with the BLS checks; it sets the offender's slashed flag and no other.
-  The state must be within a budget, with room in 64 bits for the slashing, the exit and the sync rewards, and the execution part of the block passes by assumption.
+  `HonestBlock.punish_doubleVoter` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes of one slashable validator, each signed by its key.
+  That block with the one attester slashing, signed and with its state root, passes `applySignedBlock` with the BLS checks.
+  It sets the offender's slashed flag and no other.
+  The state must be within a budget with room in 64 bits, and the execution part of the block passes by assumption.
   `stateBeforeOperations_honestBlock_deposits` (changed, `Consensus/Proofs/HonestBlockInput.lean`) also covers the honest block with other attester slashings, which the steps before the operations never read; callers pass `rfl`.
-  `syncParticipantReward_exists` and `processSyncAggregate_none` (`Consensus/Proofs/HonestBlock.lean`) are now public, and the first takes the registry limit and two bounds on the sum of effective balances instead of a budget.
+  `syncParticipantReward_exists` and `processSyncAggregate_none` (`Consensus/Proofs/HonestBlock.lean`) are now public.
+  The first takes the registry limit, a cap on the sum of effective balances and room for that sum in 64 bits, instead of a budget.
 - In Lean, prove an honest proposer at Electra or Fulu can include a valid attester slashing that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
   The signed block carrying that single attester slashing passes `applySignedBlock`, sets the offender's slashed flag, and leaves every other validator's slashed flag unchanged.
 - In Lean, state EIP-2124 fork identifier rules 2 and 3 for any peer fork identifier ([#7739](https://github.com/ethereum/EthLib/pull/7739)).
