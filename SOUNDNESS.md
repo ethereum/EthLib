@@ -9357,6 +9357,15 @@ The gossip checks read the store before delivery, while a receiver checks each a
 The two agree because the checks read no vote and delivery changes only the votes.
 These results end before any later store change or choice of head.
 
+Under the same conditions, `PayloadVoteReceiver.both_majorities_in_some_order_iff` tests whether one arrival order makes each bit's decision confirm its queried value after delivery.
+Choose one candidate for each committee member with candidates.
+A choice for another block contributes to neither count at the target block.
+All positions of a member use the same choice.
+Such an order exists exactly when some choice gives more than half the positions for each queried value.
+With both values true, these are the two decisions that `Store.shouldExtendPayload` reads first for a verified payload of the previous slot.
+The rule runs at the next slot, so it reads these decisions only if no later write, such as votes carried by the next block, changes the votes.
+Otherwise the rule still extends the payload when no block is boosted, or when the boosted block does not build on this block or builds on its full node.
+
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
 Its answer is then whether the validator's key is in the current or the next committee.
 `computeSubnetsForSyncCommittee_ok` shows that its sync committee subnets come once each, in increasing order, from the seats of its key.

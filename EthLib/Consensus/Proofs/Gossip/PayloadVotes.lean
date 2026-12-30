@@ -603,6 +603,12 @@ private theorem candidatesAtCurrentSlot_perm {order : List PayloadAttestationMes
     r.CandidatesAtCurrentSlot initial order :=
   fun m mem => current m (perm.mem_iff.mp mem)
 
+/-- Reordering the arrivals reorders each member's candidates. -/
+private theorem candidates_perm {order : List PayloadAttestationMessage}
+    (perm : order.Perm arrivals) (i : ValidatorIndex) :
+    (r.candidates initial order i).Perm (r.candidates initial arrivals i) :=
+  perm.filter _
+
 /-- Every order gives support between the minimum and maximum counts. -/
 theorem support_bounds
     -- The order keeps all arrivals, including repetitions.
@@ -614,8 +620,7 @@ theorem support_bounds
       -- Only positions with a supporting candidate can contribute.
       count ≤ r.maximumSupport initial arrivals root ptc bit value := by
   intro count
-  have same (i : ValidatorIndex) :
-      (r.candidates initial order i).Perm (r.candidates initial arrivals i) := perm.filter _
+  have same := r.candidates_perm initial arrivals perm
   constructor
   · apply List.countP_mono_left
     intro i _ forced
@@ -898,6 +903,109 @@ theorem majority_in_some_order_iff
       (r.reads initial arrivals root ptc value ready).1,
     r.some_order_iff initial arrivals root ptc _ value ready.current _
       (r.reads initial arrivals root ptc value ready).2⟩
+
+/-! ## Both majorities in one order -/
+
+/-- Putting the chosen messages first realizes every member's choice in the same order. -/
+private theorem exists_order_of_choices
+    -- The proposed first message of each member.
+    (pick : ValidatorIndex → Option PayloadAttestationMessage)
+    -- Choose one message for each member with candidates.
+    (valid : ∀ i ∈ ptc.toList, match pick i with
+      | none => r.candidates initial arrivals i = []
+      | some m => m ∈ r.candidates initial arrivals i) :
+    -- Keep every arrival, including repetitions.
+    ∃ order, List.Perm order arrivals ∧
+      -- Each member's first candidate is its chosen message.
+      ∀ i ∈ ptc.toList, (r.candidates initial order i).head? = pick i := by
+  let chosen := fun m : PayloadAttestationMessage => pick m.validatorIndex == some m
+  refine ⟨matchingFirst chosen arrivals, List.filter_append_perm chosen arrivals, ?_⟩
+  intro i seat
+  rw [candidates_matchingFirst]
+  specialize valid i seat
+  cases choice : pick i with
+  | none =>
+    rw [choice] at valid
+    simp [show r.candidates initial arrivals i = [] from valid, matchingFirst]
+  | some m =>
+    rw [choice] at valid
+    have sender (x) (mem : x ∈ r.candidates initial arrivals i) : x.validatorIndex = i :=
+      eq_of_beq (Bool.and_eq_true_iff.mp (List.mem_filter.mp mem).2).2
+    -- In this candidate list, only copies of the chosen message match.
+    have first := matchingFirst_head_any chosen (r.candidates initial arrivals i)
+    rw [List.any_eq_true.mpr ⟨m, valid, by simp [chosen, sender m valid, choice]⟩] at first
+    obtain ⟨x, head, chosen_x⟩ := (Option.any_eq_true _ _).mp first
+    have mem := (List.filter_append_perm chosen (r.candidates initial arrivals i)).mem_iff.mp
+      (List.mem_of_head? head)
+    rw [head]
+    simpa [sender x mem, choice] using (eq_of_beq chosen_x : pick x.validatorIndex = some x).symm
+
+/-- One order gives both queried majorities exactly when one choice per member gives both. -/
+theorem both_majorities_in_some_order_iff
+    -- The receiver starts with empty votes for a verified payload.
+    (ready : r.ReadyForFirstVotes initial arrivals root ptc)
+    -- The queried values of timeliness and data availability, both true in the extension rule.
+    (timelyValue availableValue : Bool) :
+    -- One permutation of the raw arrivals gives one successful delivery.
+    (∃ order after, List.Perm order arrivals ∧ r.deliverAccepted initial order = .ok after ∧
+      -- The timeliness decision confirms the queried value.
+      after.payloadTimeliness gloas root timelyValue = .ok true ∧
+      -- The data availability decision of the same store confirms its queried value.
+      after.payloadDataAvailability gloas root availableValue = .ok true) ↔
+    -- Choose once per validator, even for a member with several positions.
+    ∃ pick : ValidatorIndex → Option PayloadAttestationMessage,
+      -- A member with candidates must choose one, which may name another block.
+      (∀ i ∈ ptc.toList, match pick i with
+        | none => r.candidates initial arrivals i = []
+        | some m => m ∈ r.candidates initial arrivals i) ∧
+      -- More than half the positions report the queried timeliness of this payload.
+      ptcThreshold preset < ptc.toList.countP (fun i =>
+        (pick i).any (supports root (·.payloadPresent) timelyValue)) ∧
+      -- The same choices give a strict majority for the queried data availability.
+      ptcThreshold preset < ptc.toList.countP (fun i =>
+        (pick i).any (supports root (·.blobDataAvailable) availableValue)) := by
+  -- Read both decisions from the first candidates of a single permutation.
+  have counts (order) (perm : List.Perm order arrivals)
+      (pick : ValidatorIndex → Option PayloadAttestationMessage)
+      (first : ∀ i ∈ ptc.toList, (r.candidates initial order i).head? = pick i)
+      (bit : PayloadAttestationData → Bool) (value : Bool) :
+      votedPositions (r.acceptedArrivals initial order) root ptc bit value =
+        ptc.toList.countP (fun i => (pick i).any (supports root bit value)) := by
+    rw [votedPositions_acceptedArrivals r initial order root ptc bit value
+      (r.candidatesAtCurrentSlot_perm initial arrivals ready.current perm)]
+    exact List.countP_congr fun i seat => by rw [first i seat]
+  constructor
+  · rintro ⟨order, after, perm, run, timely, available⟩
+    have reordered := ReadyForFirstVotes.perm r initial arrivals root ptc ready perm
+    obtain ⟨_, delivered, -, t, -⟩ :=
+      r.deliverAccepted_majorities initial order root ptc timelyValue reordered
+    obtain ⟨_, delivered', -, -, a⟩ :=
+      r.deliverAccepted_majorities initial order root ptc availableValue reordered
+    cases Except.ok.inj (run.symm.trans delivered)
+    cases Except.ok.inj (run.symm.trans delivered')
+    let pick := fun i => (r.candidates initial order i).head?
+    rw [counts order perm pick (fun _ _ => rfl)] at t a
+    refine ⟨pick, ?_, of_decide_eq_true (Except.ok.inj (t.symm.trans timely)),
+      of_decide_eq_true (Except.ok.inj (a.symm.trans available))⟩
+    intro i _
+    -- A permutation keeps each member's candidates up to order, including those for other roots.
+    have same := r.candidates_perm initial arrivals perm i
+    cases head : pick i with
+    | none =>
+      rw [List.head?_eq_none_iff.mp head] at same
+      exact same.symm.eq_nil
+    | some m => exact same.mem_iff.mp (List.mem_of_head? head)
+  · rintro ⟨pick, valid, timely, available⟩
+    obtain ⟨order, perm, first⟩ := r.exists_order_of_choices initial arrivals ptc pick valid
+    have reordered := ReadyForFirstVotes.perm r initial arrivals root ptc ready perm
+    obtain ⟨after, run, -, t, -⟩ :=
+      r.deliverAccepted_majorities initial order root ptc timelyValue reordered
+    obtain ⟨_, run', -, -, a⟩ :=
+      r.deliverAccepted_majorities initial order root ptc availableValue reordered
+    cases Except.ok.inj (run.symm.trans run')
+    rw [counts order perm pick first] at t a
+    exact ⟨order, after, perm, run, by rw [t, decide_eq_true timely],
+      by rw [a, decide_eq_true available]⟩
 
 end PayloadVoteReceiver
 
