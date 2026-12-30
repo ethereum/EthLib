@@ -16,11 +16,9 @@ The dependent root of an epoch is the root of its last block before its lookahea
 
 Two blocks of one store with that root run on from one state, at or after that start.
 
-The beacon committees agree if that state fixes activity and both branches retain the seed mix.
+The beacon committees agree when the states retain the seed mix and activity is fixed that far.
 
 From Gloas, the states after them give a slot of the epoch the same payload timeliness committee.
-
-The slot must be in the lookahead of the second state, and not before its previous epoch.
 
 The two blocks can also be in the stores of two honest nodes, unless those stores collide on a hash.
 -/
@@ -173,7 +171,7 @@ theorem Store.ForwardReachableWith.committees_of_dependentRoot
     -- The first state retains the mix for the attester seed.
     (oneMix : (getCurrentEpoch oneState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The second state still holds that mix too.
+    -- So does the second.
     (twoMix : (getCurrentEpoch twoState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
       epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
     -- Every slot and committee index of the epoch gives the same committee.
@@ -353,7 +351,9 @@ private theorem PtcKept.getPtc_eq {gloas : .glamsterdam ≤ fork}
 
 /-- From Gloas, in one store, one dependent root gives a slot the same payload committee.
 
-The dependent root is the one for the epoch of the slot. -/
+The dependent root is the one for the epoch of the slot.
+
+The slot must be in the lookahead of the second state, and not before its previous epoch. -/
 theorem Store.ForwardReachableWith.getPtc_of_dependentRoot
     -- The handlers build the store from the anchor, with one check setting and a forward clock.
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)

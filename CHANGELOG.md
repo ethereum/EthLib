@@ -16,6 +16,7 @@ Not yet released.
   The clock must allow the vote and the network must have at least one attestation subnet.
   `Store.ForwardReachableWith.committees_of_dependentRoot` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) gives committee agreement across skipped slots.
   `dependentRoot_atDependentSlot` (now public, moved to `Consensus/Proofs/BeaconApi/Duties.lean`) identifies the slot that the API and the store use.
+  `uintJson_injective` and `AttesterDuty.toJson_injective` (new, `Consensus/Proofs/BeaconApi/CachedAttester.lean`) show that a row of the answer determines its duty.
   `uintJson_injective` and `AttesterDuty.toJson_injective` (new, same file as the first) show that a row of the answer determines its duty.
 - In Lean, an honest vote can target a block before the first slot of its epoch ([#7653](https://github.com/ethereum/EthLib/pull/7653), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
   Every up-to-date honest head in the covered interval must descend from that block.

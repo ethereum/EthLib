@@ -243,7 +243,7 @@ theorem AttesterDuty.committee_and_voteSubnet_of_dependentRoot
     votedBlockOutcome_eq_accept.mpr
       ⟨Std.TreeMap.mem_iff_isSome_getElem?.mpr (by rw [votedKnown]; rfl),
        Std.TreeMap.mem_iff_isSome_getElem?.mpr (by rw [found]; rfl)⟩
-  -- The committee bound rules out arithmetic failure in the subnet calculation.
+  -- The committee bound keeps the subnet arithmetic from failing.
   have subnet := computeSubnetForAttestation_of_lt_committeeCountOf (slot := data.slot)
     subnets bound
   have picked := voteSubnet_eq (context := context) (state := voted) valid clock
