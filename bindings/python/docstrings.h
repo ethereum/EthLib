@@ -939,7 +939,7 @@
   "The handler outcomes of each step of a fork choice case, from an anchor state and block."
 
 #define DOC_consensus_fork_choice_with_sampling \
-  "The handler outcomes of a Fulu fork choice case with the sampling columns of a node."
+  "Replay fork choice with the sampling columns of a node at Fulu or Gloas."
 
 #define DOC_consensus_gossip_validation \
   "Validate the messages of a topic in turn, against the store of an anchor and later blocks."

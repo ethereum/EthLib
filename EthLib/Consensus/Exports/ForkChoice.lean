@@ -126,7 +126,7 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
     let slashing ← decodeInput (AttesterSlashing preset fork) data
     return (·, none) <$> store.onAttesterSlashing config checks slashing
   | .checks read => return (fun r => (store, some (.store r))) <$> storeRead config store read
-  | .executionPayload data => do
+  | .executionPayload data | .executionPayloadWithColumns data _ => do
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
     if gloas : .glamsterdam ≤ fork then
       return (·, none) <$> store.onExecutionPayloadEnvelope config checks sources gloas signed
@@ -234,13 +234,13 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
       | .error e => outcomes := outcomes.push [toResult none (.error e)]
       continue
     | _ => pure ()
-    -- The blobs, the columns and the verdict of a block serve only that block.
+    -- Only this step can use the blobs or columns that come with it.
     let (held, returned) ← match step with
       | .block (.withBlobs _ blobs proofs) => do
         let held ← heldBlobs blobs proofs
         pure (held, some #[])
-      | .block (.withColumns _ []) => pure ((#[], #[]), none)
-      | .block (.withColumns _ columns) => do
+      | .block (.withColumns _ []) | .executionPayloadWithColumns _ [] => pure ((#[], #[]), none)
+      | .block (.withColumns _ columns) | .executionPayloadWithColumns _ columns => do
         let columns ← columns.toArray.mapM (decodeInput (DataColumnSidecar preset fork))
         pure ((#[], #[]), some columns)
       | _ => pure ((#[], #[]), some #[])
@@ -248,7 +248,7 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
     -- A verdict judges the next payload: in a block before Gloas, in an envelope from Gloas.
     let judged : Bool := match step with
       | .block _ => fork < .glamsterdam
-      | .executionPayload _ => .glamsterdam ≤ fork
+      | .executionPayload _ | .executionPayloadWithColumns _ _ => .glamsterdam ≤ fork
       | _ => false
     let invalid := if judged then verdict else none
     if judged then verdict := none
@@ -290,7 +290,7 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
       let judgedBlock ← match step with
         | .block input => do
           pure (some (← decodeInput (SignedBeaconBlock preset fork) input.block).message)
-        | .executionPayload data => do
+        | .executionPayload data | .executionPayloadWithColumns data _ => do
           let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
           if gloas : .glamsterdam ≤ fork then
             pure (after.blocks[signed.message.beaconBlockRoot]?.filter fun block =>
@@ -370,8 +370,7 @@ private def replayForNode (args : ForkChoiceArgs)
   let adjust ← match node with
     | none => pure id
     | some (nodeId, count) => do
-      -- The replay can supply columns with a block, but not with a payload envelope.
-      unless fork = .fusaka do rejectArgument none "sampling in block replay needs Fulu"
+      unless .fusaka ≤ fork do rejectArgument none "sampling in block replay needs Fulu"
       -- An invalid selection is an error of the call, before any step can fail.
       toResult none ((BlockSources.withSampling (fork := fork) config preset nodeId count
         custodyFuel).mapError fun e => UnreadArgument.mk (custodyErrorText e))
@@ -385,17 +384,21 @@ A step that the store rejects gives the error as its outcome, and the run goes o
 def forkChoice (args : ForkChoiceArgs) : Result (List (List StepOutcome)) :=
   replayForNode args none
 
-/-- At Fulu, check the sampling columns of a node as well as each column a step supplies. -/
+/-- Check the sampling columns of a node as well as each column a step supplies. -/
 def forkChoiceWithSampling (args : DataAvailability.NodeID × UInt64 × ForkChoiceArgs) :
     Result (List (List StepOutcome)) :=
   let (nodeId, count, rest) := args
   replayForNode rest (some (nodeId, count))
 
-/-- The handler outcomes of a Fulu fork choice case with the sampling columns of a node.
+/-- Replay fork choice with the sampling columns of a node at Fulu or Gloas.
+
+At Fulu, supply columns with the block.
+
+At Gloas, the step `("execution_payload_with_columns", envelope, columns)` supplies them.
 
 The node ID and custody group count precede the usual arguments of the replay.
 
-A fork other than Fulu, or a failed selection, fails the call with code 0. -/
+A fork before Fulu, or a failed selection, fails the call with code 0. -/
 @[export eth_consensus_fork_choice_with_sampling]
 def forkChoiceWithSamplingExport (args : PyValue) : Result PyValue :=
   pyExport forkChoiceWithSampling args

@@ -1076,7 +1076,7 @@ def fork_choice(
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
     """
-    # A step is (kind, data), and its data is one of these:
+    # A step starts with its kind, followed by the data for that step.
     # - the tick in seconds
     # - the SSZ bytes of a block, an attestation, an attester slashing or a PoW block
     # - for "checks", what the read asks
@@ -1087,13 +1087,14 @@ def fork_choice(
     # A root asks for the votes of the payload committee on the block of the root.
     #
     # From Gloas an "execution_payload" step is a signed envelope in SSZ.
+    # ("execution_payload_with_columns", envelope, columns) adds its sampled sidecars in SSZ.
     # From Gloas a "payload_attestation_message" step is a vote of the payload committee in SSZ.
     # From Deneb a block may come as (block, blobs, proofs): the node holds those for it.
     # From Fulu a block may come as (block, columns): the node samples those SSZ columns for it.
     # An empty list of columns means that the node cannot get them.
     # A "payload" step is (status, latest valid hash or None).
     # It is the verdict of the execution layer on the payload of the next block before Gloas.
-    # From Gloas it judges the payload of the next "execution_payload" step instead.
+    # From Gloas it judges the next envelope, with or without columns.
     # The status is given by its Engine API name.
     # A "fast_confirmation" step, with data None, runs the fast confirmation of the slot.
     return _native.consensus_fork_choice(
@@ -1113,7 +1114,14 @@ def fork_choice_with_sampling(
     # `Any`, because `dict` is invariant in its values.
     config: dict[str, Any] | None = None,
 ) -> list[list[StepRead | ForkChoiceError | None]]:
-    """Replay a Fulu fork choice case that also requires each sampling column of a node."""
+    """
+    Replay fork choice with the sampling columns of a node at Fulu or Gloas.
+
+    At Fulu, use ("block", (block, columns)).
+    At Gloas, use ("execution_payload_with_columns", envelope, columns).
+    An empty list means the columns are unavailable.
+    For a bid without blobs, use ("execution_payload", envelope).
+    """
     return _native.consensus_fork_choice_with_sampling(
         node_id,
         custody_group_count,
