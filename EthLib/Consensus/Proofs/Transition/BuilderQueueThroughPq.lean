@@ -296,7 +296,7 @@ private def epochCredit (k : Nat) (r : Run c checks first z) (e : Epoch) :=
 private theorem queueBudget_run {k : Nat}
     -- A computed payment quorum is at least one gwei.
     (positive : preset.PaymentQuorumPositive)
-    -- A block on a full parent takes at least one entry net of its own payment.
+    -- A block on a full parent removes at least the payment it settles.
     (wide : 2 ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
     -- `k` such blocks drain one epoch of payments.
     (drains : preset.SLOTS_PER_EPOCH.toNat ≤ k * (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 2))
@@ -398,7 +398,7 @@ theorem builderPendingWithdrawals_size_le_of_fullParents {config : Config}
       preset.SLOTS_PER_EPOCH.toNat ≤ fullParents * (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 2))
     -- The run records both slots and signed blocks.
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
-    -- Builder withdrawals exist from Gloas on.
+    -- The run starts at Gloas or later.
     (start : .glamsterdam ≤ first.fork)
     -- The run starts from an empty builder withdrawal queue, as the Gloas upgrade leaves it.
     (empty : (first.state.builderPendingWithdrawals start).data.size = 0)
@@ -419,7 +419,7 @@ theorem builderPendingWithdrawals_size_le_of_fullParents {config : Config}
       if first.fork < .pq ∧ .pq ≤ last.fork ∧
         getCurrentEpoch last.state = config.PQ_FORK_EPOCH
       then 2 * preset.SLOTS_PER_EPOCH.toNat else preset.SLOTS_PER_EPOCH.toNat := by
-  -- A positive quorum gives an epoch a slot, so the drain needs over two withdrawals per payload.
+  -- A positive quorum gives an epoch a slot, so the drain needs two withdrawals per payload.
   have wide : 2 ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat := by
     have filled : 0 < preset.SLOTS_PER_EPOCH.toNat := by
       refine Nat.pos_of_ne_zero fun zero => ?_
