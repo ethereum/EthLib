@@ -3,9 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
-import EthLib.Consensus.Proofs.ForkChoice.HonestProposal
 import EthLib.Consensus.Proofs.Preset
-import EthLib.Consensus.Proofs.Time
 import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
@@ -20,6 +18,8 @@ If a held block carried it, the receiver holds one such block.
 Some state on both justified chains registers its signers.
 
 If it came alone, standalone slashings are still open at the receiver.
+
+From Fulu, a snapshot taken once the clock and finality reach activation bounds new equivocators.
 -/
 
 @[expose] public section
@@ -125,7 +125,7 @@ private theorem Handles.new_equivocator {time : ℕ} {view : Set (Message preset
       member).resolve_left fresh
     exact ⟨_, slashed, both.1, both.2, .inl allowed⟩
 
-/-- The move that first lists a validator after an event where it was absent. -/
+/-- Some move between two events lists a validator that was absent at the first event. -/
 private theorem Execution.first_seen_equivocator {v i : ValidatorIndex} {n k : ℕ}
     -- The events are in order.
     (later : n ≤ k)
@@ -183,12 +183,12 @@ theorem Execution.mem_equivocatingIndices_of_le
 
 /-! ## Equivocators during the pause
 
-EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, sets two tests.
+A block is in the pause by its slot, and a standalone slashing by the store clock.
 
-§Blocks uses the block slot and §Attester Slashings Outside Blocks uses the store clock.
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End.
 -/
 
-/-- Once finality reaches activation, no new block can carry an attester slashing. -/
+/-- From Fulu, once finality reaches activation, a held block with a slashing was held already. -/
 private theorem Execution.blocks_of_carried_slashing
     {v : ValidatorIndex} {n k : ℕ} {root : Root} {block : BeaconBlock preset fork}
     -- The fork is Fulu or later.
@@ -221,7 +221,9 @@ private theorem Execution.blocks_of_carried_slashing
   have empty := Store.validateOnBlock_attesterSlashings_empty run.validOk fulu paused
   simp [Array.isEmpty_iff.mp empty] at carried
 
-/-- Once the clock and finality reach the pause, held blocks bound all later new equivocators. -/
+/-- Once the clock and finality reach activation, new equivocators come from blocks held then.
+
+The other outcome is a block of the view whose body differs from the block stored at its root. -/
 theorem Execution.exists_slashing_of_new_equivocator
     {v i : ValidatorIndex} {n k : ℕ} {epoch : Epoch}
     -- The fork is Fulu or later.
@@ -235,24 +237,28 @@ theorem Execution.exists_slashing_of_new_equivocator
     -- So has its finalized epoch.
     (finalized : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤
       ((e.world n).state v).finalizedCheckpoint.epoch)
-    -- At k the view and store agree on the block body at each shared root.
-    (agree : ∀ signed : SignedBeaconBlock preset fork, .block signed ∈ (e.world k).view v →
-      ∀ root, SszType.hashTreeRoot signed.message = .ok root →
-      ∀ block : BeaconBlock preset fork, ((e.world k).state v).blocks[root]? = some block →
-        signed.message.body = block.body)
     -- The snapshot does not list the validator as an equivocator.
     (absent : i ∉ ((e.world n).state v).equivocatingIndices)
     -- The later store lists it.
     (member : i ∈ ((e.world k).state v).equivocatingIndices) :
-    -- The snapshot holds a block
-    ∃ (root : Root) (block : BeaconBlock preset fork),
+    -- The snapshot holds a block.
+    (∃ (root : Root) (block : BeaconBlock preset fork),
       ((e.world n).state v).blocks[root]? = some block ∧
-      -- with an attester slashing
+      -- The block carries an attester slashing.
       ∃ slashing ∈ block.body.attesterSlashings.data,
-        -- whose first vote names the validator
+        -- The first vote of the slashing names the validator.
         i ∈ slashing.attestation1.attestingIndices.data ∧
-        -- and whose second vote names it too.
-        i ∈ slashing.attestation2.attestingIndices.data := by
+        -- The second vote names it too.
+        i ∈ slashing.attestation2.attestingIndices.data) ∨
+      -- Or, at k, a block of the view and the block stored at its root differ in body.
+      ∃ (signed : SignedBeaconBlock preset fork) (root : Root) (block : BeaconBlock preset fork),
+        .block signed ∈ (e.world k).view v ∧ SszType.hashTreeRoot signed.message = .ok root ∧
+        ((e.world k).state v).blocks[root]? = some block ∧ signed.message.body ≠ block.body ∧
+        -- The block of the view carries an attester slashing.
+        ∃ slashing ∈ signed.message.body.attesterSlashings.data,
+          -- Both votes of the slashing name the validator.
+          i ∈ slashing.attestation1.attestingIndices.data ∧
+            i ∈ slashing.attestation2.attestingIndices.data := by
   obtain ⟨m, since, lt, fresh, listed, moved⟩ := e.first_seen_equivocator later absent member
   obtain ⟨slashing, -, one, two, source⟩ := moved.new_equivocator listed fresh
   rcases source with ⟨-, opened⟩ | ⟨signed, root, seen, hashed, held, carried⟩
@@ -265,13 +271,16 @@ theorem Execution.exists_slashing_of_new_equivocator
     refine (not_standaloneSlashingsOpen_of_le fulu ?_ reached opened).elim
     rw [Store.getCurrentStoreEpoch, nowOk]
     rfl
-  · -- The view and the stored entry persist to k, where their bodies agree.
+  · -- The view and the stored entry persist to k, where their bodies agree or differ.
     obtain ⟨block, found⟩ := Option.isSome_iff_exists.mp
       (Std.TreeMap.contains_eq_isSome_getElem?.symm.trans held)
     have atK := e.blocks_of_le (Nat.le_of_lt lt) found
-    rw [agree signed (e.monotone_view v (Nat.le_of_lt lt) seen) root hashed block atK] at carried
-    exact ⟨root, block, e.blocks_of_carried_slashing fulu finalized found carried,
-      slashing, carried, one, two⟩
+    by_cases same : signed.message.body = block.body
+    · rw [same] at carried
+      exact .inl ⟨root, block, e.blocks_of_carried_slashing fulu finalized found carried,
+        slashing, carried, one, two⟩
+    · exact .inr ⟨signed, root, block, e.monotone_view v (Nat.le_of_lt lt) seen, hashed, atK, same,
+        slashing, carried, one, two⟩
 
 /-! ## Delivery between honest stores -/
 

@@ -11698,13 +11698,23 @@ The handler keeps every earlier mark (`Store.mem_equivocatingIndices_of_onAttest
 
 One snapshot of an honest fork choice store bounds all later additions to its equivocator list.
 From Fulu, take the snapshot when both the store epoch and the finalized epoch are at least the activation epoch.
-At the later event, assume that the view and store agree on the block body at each shared root.
 Then each validator added since the snapshot occurs in both votes of one attester slashing in a block the snapshot holds (`Execution.exists_slashing_of_new_equivocator`, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`).
+The other outcome is that, at the later event, a block of the view and the block the store holds at its root differ in body.
+The block of the view then carries such a slashing.
+The store keeps each imported block under its own root, so for a store built from an anchor by `getForkchoiceStore`, that outcome is a collision of `hash_tree_root`.
+The slashing move reads the block of the view, not the stored block.
+So the theorem names this outcome instead of assuming that no two blocks share a root.
 
 The store clock keeps standalone slashings closed.
-Finality rules out a new block from before activation because the block must follow the first slot of the finalized epoch.
-Until finality reaches activation, such a block can still arrive.
-The bound includes the trusted anchor without assuming that it passed block validation.
+Finality bounds which blocks `onBlock` can still import: a new block must follow the first slot of the finalized epoch.
+Such a block is in the pause, so it carries no attester slashing (EIP-8560, §Activation and End).
+Until finality reaches activation, a block from before activation can still be imported if its slot follows the first slot of the finalized epoch.
+Its slashings can then add validators.
+Blocks that carry slashings can still arrive in the view at any time; finality only limits what the store imports.
+The theorem assumes both conditions.
+No theorem proves that the finalized epoch of a reachable store stays at or below its store epoch, which would make the clock condition follow from finality.
+It can fail once `onBlock` imports a child of an anchor whose state records a finalized epoch beyond its own epoch.
+The anchor block counts as held at the snapshot, though the store never validated it.
 A store can process a held block's slashing later, so its list can still grow.
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.

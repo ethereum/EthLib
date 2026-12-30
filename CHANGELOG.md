@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Fulu, one snapshot of an honest fork choice store bounds the validators it can later list as equivocators ([#7667](https://github.com/ethereum/EthLib/pull/7667)).
+  Both the store epoch and the finalized epoch must have reached the activation epoch of EIP-8560.
+  `Execution.exists_slashing_of_new_equivocator` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) locates an attester slashing in a block the snapshot holds.
+  Both votes in that slashing name the newly listed validator.
+  The other outcome is a block of the later view that carries such a slashing and whose body differs from the block the store holds at its root.
+  `Handles.clock` and `Execution.clock_of_le` (now public, moved to `Consensus/Proofs/ForkChoice/Network.lean`) prove that the store keeps its genesis time and that its clock and slot never go back.
 - In Lean, from Glamsterdam, the net state gas of a message is proved through nested DELEGATECALLs and STATICCALLs, even when a child reverts ([#7668](https://github.com/ethereum/EthLib/pull/7668)).
   A fresh slot holds a nonzero word that was zero before the transaction.
   `stateGasUsed_processMessageWith_of_ledgerTrace` gives 97920 times the signed change in the number of fresh slots, including the effects of rollback.
@@ -198,13 +204,6 @@ Not yet released.
   No dishonest voter that the first store does not count as an equivocator signs two votes for one target epoch.
   `Store.getHead_eq_of_shared_finalized` and `Store.SameVote` (new, same file) give the store-level head equality from shared blocks above finality.
   `Store.Reachable.proposerBoostRoot_held` (now public, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) and `flatMapM_congr` (new, `Base/Proofs/MapM.lean`) serve the proof.
-
-- In Lean, from Fulu, one snapshot of an honest fork choice store bounds the validators it can later list as equivocators.
-  Both the store epoch and the finalized epoch must have reached the activation epoch of EIP-8560.
-  At the later event, the view and store must agree on block bodies at shared roots.
-  `Execution.exists_slashing_of_new_equivocator` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) locates an attester slashing in a block the snapshot holds.
-  Both votes in that slashing name the newly listed validator.
-  `Execution.clock_of_le` (now public, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) proves that the store clock and its slot never go back.
 
 - In Lean, an equivocator known to one honest node reaches an up-to-date honest node one delay after the later of that event and `GST` ([#7633](https://github.com/ethereum/EthLib/pull/7633)).
   `Execution.mem_equivocatingIndices_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) proves it stays known at every later event.
