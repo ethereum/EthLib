@@ -9334,6 +9334,7 @@ Not yet released.
   The two `_of_runs` theorems take the common, duty and head states at their own forks, with `commonAltair` and `dutyAltair` beside `altair` for the head.
   `syncCommitteeDomain_eq_getDomain` and `isValidSyncSignature_eq_isValidSignatureAtSlot` relate the two checks under that agreement and equal genesis validators roots.
   For `getSyncCommitteeSelectionProof_eq_of_requestSigningRoot`, supply the same genesis validators root and the scheduled version in the request instead of the state's full fork info.
+
 - In Lean, from Gloas, the forkchoice update of a proposer passes the state checks when the safe or finalized block is the checkpoint sync anchor ([#7712](https://github.com/ethereum/EthLib/pull/7712)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` and `forkchoiceUpdated_ne_error_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) take `anchored` in place of `pastAnchor`.
   `anchored` holds when neither block is the anchor block, or when the anchor state and block satisfy `BidHashesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
