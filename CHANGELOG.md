@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a timely signed payload vote reaches every assigned seat at an up-to-date peer within 32 slots ([#7673](https://github.com/ethereum/EthLib/pull/7673)).
+  `Models.Network.payloadAttestation_reaches_peer_seats` (new, `Consensus/Proofs/PtcDelivery.lean`) proves this under partial synchrony when both peers start from forward-reachable stores of one anchor.
 - In Lean, after a sequence of `forkchoiceUpdated` calls with custody, a block entry of an execution node changes to a value exactly when some call alone gives that value on the initial node ([#7672](https://github.com/ethereum/EthLib/pull/7672)).
   So the order of the calls never changes what the node knows of its blocks; a `newPayload` between the calls is not covered.
   `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_iff`, `Node.forkchoiceUpdatedCustodyStep_foldl_blocks_of_perm` and `Node.ForkchoiceUpdateCall` (new, `Engine/Proofs/Node/DeferredValidation.lean`) state it.
