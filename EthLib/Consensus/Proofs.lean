@@ -141,6 +141,7 @@ public import EthLib.Consensus.Proofs.Preset
 public import EthLib.Consensus.Proofs.ProposerPayment
 public import EthLib.Consensus.Proofs.Proposers
 public import EthLib.Consensus.Proofs.ProposerSlots
+public import EthLib.Consensus.Proofs.PtcDelivery
 public import EthLib.Consensus.Proofs.RelayApi
 public import EthLib.Consensus.Proofs.RemoteSigningApi.Endpoints
 public import EthLib.Consensus.Proofs.RemoteSigningApi.Request
