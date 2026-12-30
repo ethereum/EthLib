@@ -14,7 +14,7 @@ Along a chain, the drift of direct safety bounds the change of the sets and weig
 
 The change is that of the slack links of the FFG refinement, outside the slack itself.
 
-Two terms for slashed validators stay open.
+For slashed validators, the correction counts each loss twice and each gain once.
 
 The model with weights is Gasper §8.6, [arXiv 2003.03052v3](https://arxiv.org/abs/2003.03052v3).
 -/
@@ -37,6 +37,56 @@ def unslashedSetAt {fork : Fork} (state : BeaconState preset fork) :
 def slashedIn {fork : Fork} (state : BeaconState preset fork)
     (S : Finset ValidatorIndex) : Finset ValidatorIndex :=
   S.filter fun i => (state.validators.data[i.toNat]?).map (·.slashed) = some true
+
+/-- The change from reference `x` to set `V` weighed at `y`, on the indices slashed at `y`. -/
+def slashedChange (x y : ForkedBeaconState preset) (V : Finset ValidatorIndex) : Nat :=
+  -- Twice the loss of each slashed reference validator; outside `V` it loses its whole weight.
+  2 * stake (fun i => balanceAt x.state i.toNat -
+      supported V (fun j => balanceAt y.state j.toNat) i)
+    (slashedIn y.state (unslashedSetAt x.state)) +
+  -- The gain of each slashed validator of `V`; new or already slashed indices start at zero.
+  stake (fun i => balanceAt y.state i.toNat -
+      supported (unslashedSetAt x.state) (fun j => balanceAt x.state j.toNat) i)
+    (slashedIn y.state V)
+
+/-- The change plus three times the smaller weight of slashed indices in both sets is the charge. -/
+theorem slashedChange_add_three_mul_stake_eq (x y : ForkedBeaconState preset)
+    (V : Finset ValidatorIndex) :
+    -- Each index in both sets keeps the smaller of its two weights.
+    slashedChange x y V +
+        3 * stake (fun i => min (balanceAt x.state i.toNat) (balanceAt y.state i.toNat))
+          (slashedIn y.state (unslashedSetAt x.state ∩ V)) =
+      -- The full charge counts the reference twice and the checkpoint once.
+      2 * stake (fun i => balanceAt x.state i.toNat) (slashedIn y.state (unslashedSetAt x.state)) +
+        stake (fun i => balanceAt y.state i.toNat) (slashedIn y.state V) := by
+  -- In each direction the difference and the common weight add to the original weight.
+  have split (A B : Finset ValidatorIndex) (f g : ValidatorIndex → Nat) :
+      stake (fun i => f i - supported B g i) (slashedIn y.state A) +
+        stake (fun i => min (f i) (g i)) (slashedIn y.state (A ∩ B)) =
+      stake f (slashedIn y.state A) := by
+    have inter : slashedIn y.state (A ∩ B) = slashedIn y.state A ∩ B := by
+      ext
+      simp [slashedIn, and_assoc, and_comm, and_left_comm]
+    rw [inter, ← stake_supported]
+    unfold stake
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    by_cases h : i ∈ B <;> simp [supported, h]
+  let f := fun i : ValidatorIndex => balanceAt x.state i.toNat
+  let g := fun i : ValidatorIndex => balanceAt y.state i.toNat
+  have loss := split (unslashedSetAt x.state) V f g
+  have gain := split V (unslashedSetAt x.state) g f
+  simp only [Finset.inter_comm V, min_comm (g _)] at gain
+  unfold slashedChange
+  dsimp only [f, g] at loss gain
+  omega
+
+/-- The change of slashed validators is at most the charge for their whole balances. -/
+theorem slashedChange_le (x y : ForkedBeaconState preset) (V : Finset ValidatorIndex) :
+    slashedChange x y V ≤
+      2 * stake (fun i => balanceAt x.state i.toNat) (slashedIn y.state (unslashedSetAt x.state)) +
+        stake (fun i => balanceAt y.state i.toNat) (slashedIn y.state V) :=
+  (Nat.le_add_right _ _).trans_eq (slashedChange_add_three_mul_stake_eq x y V)
 
 section Bridge
 
@@ -95,7 +145,7 @@ private theorem supported_unslashedSetAt {i : ValidatorIndex} {vy : Validator}
         by simp [atX, flag]⟩)
     simp [supported, member, keyOut]
 
-/-- The gains of the set of an epoch of `y` are at most those of its keys and its slashed stake. -/
+/-- The gains of the keys and of the slashed validators bound the gains of the set. -/
 private theorem gain_le {epoch : Epoch}
     -- The epoch is the current or the previous epoch of `y`.
     (recent : epoch = getCurrentEpoch y.state ∨ epoch = getPreviousEpoch y.state) :
@@ -105,8 +155,9 @@ private theorem gain_le {epoch : Epoch}
           supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat) i) ≤
       -- The sum is at most the gains of the keys over the unslashed reference stake.
       referenceGain x y +
-        -- The stake at `y` of the validators of the set that `y` records as slashed adds to it.
-        stake (fun i => balanceAt y.state i.toNat)
+        -- For slashed validators, add only the gain over the supported reference weight.
+        stake (fun i => balanceAt y.state i.toNat -
+            supported (unslashedSetAt x.state) (fun j => balanceAt x.state j.toNat) i)
           (slashedIn y.state (getActiveValidatorIndices y.state epoch).toFinset) := by
   classical
   let V := (getActiveValidatorIndices y.state epoch).toFinset
@@ -117,7 +168,7 @@ private theorem gain_le {epoch : Epoch}
     (mem_getActiveValidatorIndices_of_indexable indexable).mp (List.mem_toFinset.mp member)
   rw [← Finset.sum_filter_add_sum_filter_not V
     (fun i => (y.state.validators.data[i.toNat]?).map (·.slashed) = some true), Nat.add_comm]
-  refine Nat.add_le_add ?_ (Finset.sum_le_sum fun i _ => Nat.sub_le _ _)
+  refine Nat.add_le_add_right ?_ _
   -- Outside slashed validators, the gain of an index is the gain of its key.
   have point : ∀ i ∈ V.filter
       (fun i => ¬(y.state.validators.data[i.toNat]?).map (·.slashed) = some true),
@@ -150,7 +201,7 @@ private theorem gain_le {epoch : Epoch}
     · exact Finset.mem_union_right _ ((mem_keysAt_epoch_iff indexable unique atY _).mpr active)
   · exact not_slashedAt unique (by simpa using Array.mem_of_getElem? atY) flag slashed
 
-/-- The losses of the unslashed set of `x` are at most those of its keys, plus its slashed stake. -/
+/-- The losses on keys, boundary stake and losses on slashed indices bound reference losses. -/
 private theorem loss_le {epoch : Epoch}
     -- The epoch is the current or the previous epoch of `y`.
     (recent : epoch = getCurrentEpoch y.state ∨ epoch = getPreviousEpoch y.state)
@@ -165,8 +216,10 @@ private theorem loss_le {epoch : Epoch}
       referenceLoss x y +
         -- A validator that left the set, yet recent and unslashed at `y`, is in the boundary stake.
         boundaryStake y +
-        -- The stake at `x` of the unslashed set of `x` that `y` records as slashed adds to it.
-        stake (fun i => balanceAt x.state i.toNat)
+        -- For slashed validators, add only the loss against the supported checkpoint weight.
+        stake (fun i => balanceAt x.state i.toNat -
+            supported (getActiveValidatorIndices y.state epoch).toFinset
+              (fun j => balanceAt y.state j.toNat) i)
           (slashedIn y.state (unslashedSetAt x.state)) := by
   classical
   obtain ⟨kept, uniqueX, indexableX⟩ := prefix_distinct_indexable steps unique indexable
@@ -193,7 +246,7 @@ private theorem loss_le {epoch : Epoch}
     exact ⟨vx, u, atX, by simpa [atX] using unslashed, atY, same, activeY⟩
   rw [← Finset.sum_filter_add_sum_filter_not V₀
     (fun i => (y.state.validators.data[i.toNat]?).map (·.slashed) = some true), Nat.add_comm]
-  refine Nat.add_le_add ?_ (Finset.sum_le_sum fun i _ => Nat.sub_le _ _)
+  refine Nat.add_le_add_right ?_ _
   let boundary := recentKeys y.state \ activeKeys y.state
   -- Outside slashed validators, the loss of an index is the loss of its key and its boundary stake.
   have point : ∀ i ∈ V₀.filter
@@ -277,6 +330,29 @@ private theorem loss_le {epoch : Epoch}
     exact Finset.sum_le_sum_of_subset_of_nonneg (fun k member => (Finset.mem_filter.mp member).2)
       fun _ _ _ => Nat.zero_le _
 
+/-- The drift and the change on slashed validators bound the change of a recent set. -/
+theorem change_le_stateDrift_add_slashedChange {epoch : Epoch}
+    -- The epoch is the current or the previous epoch of `y`.
+    (recent : epoch = getCurrentEpoch y.state ∨ epoch = getPreviousEpoch y.state)
+    -- The epoch is at least the current epoch of `x`.
+    (after : getCurrentEpoch x.state ≤ epoch) :
+    -- The reference weight of `x` on the joining validators, 0 as it lies on the unslashed set.
+    stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        ((getActiveValidatorIndices y.state epoch).toFinset \ unslashedSetAt x.state) +
+      -- Twice the reference weight of `x` on the unslashed validators of `x` that leave the set.
+      2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (unslashedSetAt x.state \ (getActiveValidatorIndices y.state epoch).toFinset) +
+      -- The change on the set from the reference weight of `x` to the balances at `y`.
+      weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (fun i => balanceAt y.state i.toNat) (getActiveValidatorIndices y.state epoch).toFinset ≤
+      -- Add the change on slashed indices to the drift on unslashed keys.
+      stateDrift x y + slashedChange x y (getActiveValidatorIndices y.state epoch).toFinset := by
+  rw [stake_add_weightChange_supported]
+  have gain := gain_le steps unique indexable recent
+  have loss := loss_le steps unique indexable recent after
+  unfold stateDrift slashedChange
+  omega
+
 /-- The change from the unslashed set of `x` to the set of an epoch of `y` is at most the drift. -/
 theorem change_le_stateDrift {epoch : Epoch}
     -- The epoch is the current or the previous epoch of `y`.
@@ -300,13 +376,77 @@ theorem change_le_stateDrift {epoch : Epoch}
         -- The stake of the set slashed at `y` stays open.
         stake (fun i => balanceAt y.state i.toNat)
           (slashedIn y.state (getActiveValidatorIndices y.state epoch).toFinset) := by
-  rw [stake_add_weightChange_supported]
-  have gain := gain_le steps unique indexable recent
-  have loss := loss_le steps unique indexable recent after
-  unfold stateDrift
+  have bound := change_le_stateDrift_add_slashedChange steps unique indexable recent after
+  have le := slashedChange_le x y (getActiveValidatorIndices y.state epoch).toFinset
   omega
 
 end Bridge
+
+/-- At every fork, the window drift and the slashed change bound the change of a set at a step. -/
+theorem change_le_forkDrift_add_slashedChange_of_chainSteps
+    {forked after last : ForkedBeaconState preset}
+    -- A step of the chain leads from the state to `after`.
+    (step : ChainStep config checks forked after)
+    -- Steps of the chain lead on from `after` to `last`.
+    (toLast : Relation.ReflTransGen (ChainStep config checks) after last) {epoch : Epoch}
+    -- The epoch is the current or the previous epoch of the state.
+    (recent : epoch = getCurrentEpoch forked.state ∨ epoch = getPreviousEpoch forked.state)
+    -- A run reaches `x` from `g`.
+    {g x : ForkedBeaconState preset} (shared : Run config checks g x)
+    -- A branch continues that run from `x` to the state.
+    (tail : Run config checks x forked)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis config checks g)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The effective-balance caps of the preset are in order.
+    (caps : CapOrder preset)
+    -- Each largest effective balance of the preset is a whole number of increments.
+    (aligned : MaxEffectiveBalancesAligned preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- Assume that from Gloas the registry at the state has at most `2^40` keys.
+    (room : .glamsterdam ≤ forked.fork → forked.state.validators.data.size ≤ 2 ^ 40)
+    -- Assume the current epoch of the state is at most `high + 1`.
+    {high : Nat} (window : (getCurrentEpoch forked.state).toNat ≤ high + 1)
+    -- Assume the guard of the window up to `high + 1` holds at `x`, at every fork.
+    (guard : Apriori.forkGuardAt config x high)
+    -- Assume the epoch is at least the current epoch of `x`.
+    (later : (getCurrentEpoch x.state).toNat ≤ epoch.toNat) :
+    -- The joiners of the set weigh zero under the reference weight: a join counts as a gain.
+    stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (activeSetAt last.state epoch.toNat \ unslashedSetAt x.state) +
+      -- Twice the reference weight of `x` on the unslashed validators of `x` that leave the set.
+      2 * stake (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (unslashedSetAt x.state \ activeSetAt last.state epoch.toNat) +
+      -- The change on that set from the reference weight of `x` to the balances of the state.
+      weightChange (supported (unslashedSetAt x.state) (fun i => balanceAt x.state i.toNat))
+        (fun i => balanceAt forked.state i.toNat) (activeSetAt last.state epoch.toNat) ≤
+    -- The sum is at most the a priori drift of the window from `x`, at every fork.
+    Apriori.forkDrift (config := config) x high +
+      -- The correction reads the slashed indices at the state of the weight.
+      slashedChange x forked (activeSetAt last.state epoch.toNat) := by
+  -- The epoch is at most the current one, so the chain keeps its activity without seed lookahead.
+  have previous := getPreviousEpoch_toNat forked.state
+  have atMost : epoch ≤ getCurrentEpoch forked.state := by
+    rw [UInt64.le_iff_toNat_le]
+    rcases recent with h | h
+    · rw [h]
+    · rw [h]
+      omega
+  have same : activeSetAt last.state epoch.toNat = activeSetAt forked.state epoch.toNat :=
+    (activeSetAt_eq_of_chainSteps .refl (.head step toLast)
+      (UInt64.le_trans atMost (getCurrentEpoch_le_activityFixedEpoch forked.state))).symm
+  have unique := (shared.append tail).pubkeysDistinct genesis
+  have indexable :=
+    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
+  have bound := change_le_stateDrift_add_slashedChange tail.chainSteps unique indexable
+    recent (UInt64.le_iff_toNat_le.mpr later)
+  have drift := stateDrift_le_forkDrift shared tail genesis parameters caps aligned twoSlots room
+    window guard
+  change _ + 2 * _ + _ ≤ _ at bound
+  rw [same, activeSetAt_toNat]
+  omega
 
 /-- At every fork, the weight of a state changes from `x` by at most the drift and slashed terms. -/
 theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState preset}
@@ -355,26 +495,9 @@ theorem change_le_forkDrift_of_chainSteps {forked after last : ForkedBeaconState
       -- So does the stake, under the weight of the state, of the set's validators slashed there.
       stake (fun i => balanceAt forked.state i.toNat)
         (slashedIn forked.state (activeSetAt last.state epoch.toNat)) := by
-  -- The epoch is at most the current one, so the chain keeps its activity without seed lookahead.
-  have previous := getPreviousEpoch_toNat forked.state
-  have atMost : epoch ≤ getCurrentEpoch forked.state := by
-    rw [UInt64.le_iff_toNat_le]
-    rcases recent with h | h
-    · rw [h]
-    · rw [h]
-      omega
-  have same : activeSetAt last.state epoch.toNat = activeSetAt forked.state epoch.toNat :=
-    (activeSetAt_eq_of_chainSteps .refl (.head step toLast)
-      (UInt64.le_trans atMost (getCurrentEpoch_le_activityFixedEpoch forked.state))).symm
-  have unique := (shared.append tail).pubkeysDistinct genesis
-  have indexable :=
-    (Run.invariant (Genesis.invariant genesis) (shared.append tail)).registryIndexable
-  have bound := change_le_stateDrift tail.chainSteps unique indexable recent
-    (UInt64.le_iff_toNat_le.mpr later)
-  have drift := stateDrift_le_forkDrift shared tail genesis parameters caps aligned twoSlots room
-    window guard
-  change _ + 2 * _ + _ ≤ _ at bound
-  rw [same, activeSetAt_toNat]
+  have bound := change_le_forkDrift_add_slashedChange_of_chainSteps step toLast recent shared
+    tail genesis parameters caps aligned twoSlots room window guard later
+  have le := slashedChange_le x forked (activeSetAt last.state epoch.toNat)
   omega
 
 /-- The set and each weight of a checkpoint along a chain change from `x` by at most the drift. -/
