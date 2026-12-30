@@ -14,7 +14,7 @@ Not yet released.
   At Gloas, `onBlock` also replays the payload committee votes of the block.
   It no longer takes an upper fork bound, which the mainnet fork epochs imply.
   At Gloas it takes sized empty-slot states and registered active equivocators, as `Store.ForwardReachableWith.gloas_vote_data_mainnet` does.
-  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) now holds from Electra onward.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) now holds from Electra before PQ.
   From Gloas it assumes that a block built on the full payload of its parent has a full head.
   `Store.recordPtcVotes_exists_ok_of_sized` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) proves that recording committee votes succeeds when the store holds both vote arrays of the block, one entry per seat.
 

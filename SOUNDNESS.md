@@ -7434,6 +7434,7 @@ Both results take a store anchored at the fork of the vote, not one that crossed
 For every block that passes `validateOnBlock`, `onBlock` succeeds, through the proposer boost and the pulled-up justification.
 At Gloas this includes the step that replays the payload timeliness committee votes that the block carries.
 At Gloas it gets the head from `Store.ForwardReachableWith.gloas_vote_data_mainnet`, so it also takes that theorem's sized empty-slot states and registered active equivocators.
+Like every fork it covers, Gloas needs a store anchored at Gloas, not one that crossed into it.
 The block must stay within the mainnet block limits of the chain bounds, which cap its deposits and its slashed validators.
 It takes the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`, and that every target flag of the anchor state comes from a vote.
 So the current epoch is at most 6500 epochs after the start of the chain, and the anchor and the current epoch share one fork.
@@ -7444,7 +7445,7 @@ The proposer boost walks back from the block and the head to the shuffling depen
 In the specification that walk raises at the anchor, whose parent the store does not hold, so `on_block` raises for every new block in the anchor's epoch and the next.
 No theorem here proves that failure.
 
-`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset from Electra onward that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
+`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset from Electra before PQ that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
 The block is at the current slot, after the anchor state and before the next consensus fork.
 The anchor state has the properties that each valid block keeps, and the filtered node tree is not empty.
 It assumes the proposer's signature, the data availability and the attester slashing pause.
