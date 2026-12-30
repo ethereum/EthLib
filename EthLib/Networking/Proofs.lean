@@ -74,6 +74,7 @@ public import EthLib.Networking.Proofs.Quic.Tls
 public import EthLib.Networking.Proofs.Quic.Tls.Extensions
 public import EthLib.Networking.Proofs.Quic.Tls.Crypto
 public import EthLib.Networking.Proofs.Quic.Tls.Handshake
+public import EthLib.Networking.Proofs.Quic.Tls.Reachable
 public import EthLib.Networking.Proofs.Quic.Tls.Agreement
 public import EthLib.Networking.Proofs.Quic.Tls.ServerFlight
 public import EthLib.Networking.Proofs.Quic.Tls.ClientFlight

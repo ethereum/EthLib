@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every reachable QUIC TLS handshake state stays in its role's phases, and each accepted step follows the RFC 9846 Appendix A state machines ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
+  A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved.
+  `Reachable.invariant`, `clientStep_phase_graph` and `serverStep_phase_graph` (new, `Networking/Proofs/Quic/Tls/Reachable.lean`) state them.
+  `emit_eq` and `appendReceived_eq` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) replace two private copies.
+
 - In Lean, two execution nodes from one starting block never disagree on block validity unless Keccak-256 collides ([#7637](https://github.com/ethereum/EthLib/pull/7637)).
   `Reachable.valid_eq_or_collision`, `Reachable.newPayloadStep_not_invalid_or_collision`, and `Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision` (new) prove agreement on judged blocks, payload answers, and updated post-states.
   Each assumes that neither node, after its last step, knows a block under the parent hash of the starting block.
