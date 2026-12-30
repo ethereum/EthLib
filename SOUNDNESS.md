@@ -2991,19 +2991,19 @@ A caller that sends a value must have a nonce that is not 0, or code, as in `sta
 The run of `processMessageWith` must return a frame and the complete list of events, newest first.
 `LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT at every executed step, at every depth.
 This holds even in a child that reverts, in a STATICCALL child, and for a step that fails.
-So a zero-value CALL is excluded, although it makes no new account under EIP-8037.
+So a zero-value CALL is excluded, although it makes no new account under [EIP-8037, Gas accounting for new accounts](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts).
 Bytes that never run are not checked.
 It allows DELEGATECALL and STATICCALL at any depth the interpreter reaches.
-The proof derives each child's accounting from its run.
+No hypothesis assumes the accounting of a child; the proof derives it by induction on the gas of the message.
 
 A fresh slot holds a nonzero word that was zero before the transaction.
-The state gas used is `97920 * (final count - initial count)`, with signed subtraction.
-The 97920 is `STATE_BYTES_PER_STORAGE_SET × CPSB` = 64 × 1530, by the [SSTORE rows of EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level).
+The state gas used is `97920 * (final fresh-slot count - initial fresh-slot count)`, with signed subtraction.
+The 97920 is `STATE_BYTES_PER_STORAGE_SET × CPSB` = 64 × 1530, from the [new parameters of EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters), the charge of the [SSTORE rows](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level).
 Clearing a slot that was already fresh when the message started can therefore contribute -97920.
 If the message or a child reverts or halts exceptionally, its writes and its state gas cancel together, by [Gas accounting for halts and reverts](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts).
 The result concerns the message before transaction settlement.
 It and `stateGasUsed_processMessage_of_ledgerCode` complement each other.
-The earlier theorem lets a STATICCALL child run any code, but it needs code with no other call and a run with no error.
+`stateGasUsed_processMessage_of_ledgerCode` lets a STATICCALL child run any code, but it needs code with no other call and a run with no error.
 
 `Logic.AccountFact` gives the address, the nonce, the balance and the code of an account that exists.
 `Logic.Change` names the slots that a message may touch and the addresses whose balances it may move.

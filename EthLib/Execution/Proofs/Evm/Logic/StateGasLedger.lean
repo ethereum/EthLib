@@ -24,6 +24,8 @@ A call that makes no new account adds the state gas that its child used to that 
 
 A static message uses no state gas, so a run of code whose only call is STATICCALL keeps it.
 
+A message whose executed calls are only DELEGATECALL or STATICCALL keeps it, even if a child fails.
+
 [eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
 -/
 
@@ -755,8 +757,10 @@ private theorem callStep_noTransfer {kind : CallKind} {evm caller : Evm fork Sta
     (noValue : kind.sendsValue = false)
     -- The call sends a child message.
     (h : callStep kind evm = .ok (.child caller message resume)) :
-    -- The message is a call without a transfer, even if it inherits a nonzero value.
-    message.target ≠ none ∧ ¬ (message.shouldTransferValue = true ∧ message.value ≠ 0) ∧
+    -- The message is a call, not a creation.
+    message.target ≠ none ∧
+      -- It moves no value, even if it inherits a nonzero value.
+      ¬ (message.shouldTransferValue = true ∧ message.value ≠ 0) ∧
       -- STATICCALL also guarantees a static child.
       (kind = .staticcall → StaticMessage caller.state message) := by
   rw [callStep_eq] at h
@@ -776,7 +780,8 @@ private theorem callStep_noTransfer {kind : CallKind} {evm caller : Evm fork Sta
       · cases hr
       · cases hr
         refine ⟨by simp, ?_, ?_⟩
-        · -- DELEGATECALL keeps its caller's value and has no value operand (EIP-7, Specification).
+        · -- DELEGATECALL has no value operand (EIP-7, Specification).
+          -- It keeps its caller's value (EIP-7, Notes on sender).
           by_cases hk : kind = .delegatecall <;> simp [hk, hv noValue]
         intro hk
         subst kind
@@ -1152,12 +1157,12 @@ def LedgerTrace (trace : List (RunEvent fork StateGasMeter)) : Prop :=
   ∀ evm result, .step evm result ∈ trace → ∀ (inside : evm.pc < evm.code.size) (op : Op),
     Op.ofByte fork evm.code[evm.pc] = some op → ledgerOp op = true ∨ op = .delegatecall
 
-private theorem LedgerTrace.tail {event : RunEvent fork StateGasMeter} {s}
+private theorem LedgerTrace.of_cons {event : RunEvent fork StateGasMeter} {s}
     (h : LedgerTrace (event :: s)) : LedgerTrace s :=
   fun e r mem => h e r (List.mem_cons_of_mem _ mem)
 
--- A rollback keeps the record of created accounts, which affects the original words.
-private theorem createdRules :
+-- No step changes the created accounts, on which the original word of a slot depends.
+private theorem stepRules_sameCreated :
     StepRules fork (fun a b : Evm fork StateGasMeter =>
       b.state.createdAccounts = a.state.createdAccounts) where
   trans ab bc := bc.trans ab
@@ -1176,8 +1181,8 @@ private def TracedResult (evm : Evm fork StateGasMeter) : StepResult fork StateG
     ResultLedger evm (.child caller message resume) ∧ message.target ≠ none ∧
       ¬ (message.shouldTransferValue = true ∧ message.value ≠ 0)
 
--- Neither call creates an account (EIP-7, Notes on gas; EIP-8037, Gas accounting for new accounts).
-private theorem traced_call {kind : CallKind} {evm : Evm fork StateGasMeter}
+-- Neither call moves value, so neither creates an account (EIP-8037, new accounts).
+private theorem tracedResult_callStep {kind : CallKind} {evm : Evm fork StateGasMeter}
     {result : StepResult fork StateGasMeter} (noValue : kind.sendsValue = false)
     (h : callStep kind evm = .ok result) : TracedResult evm result := by
   have ledger := resultLedger_callStep (fun _ _ _ _ => by
@@ -1189,7 +1194,7 @@ private theorem traced_call {kind : CallKind} {evm : Evm fork StateGasMeter}
     obtain ⟨target, noMove, -⟩ := callStep_noTransfer noValue h
     exact ⟨ledger, target, noMove⟩
 
-private theorem traced_step (hfork : .glamsterdam ≤ fork)
+private theorem tracedResult_step (hfork : .glamsterdam ≤ fork)
     {evm : Evm fork StateGasMeter} {result : StepResult fork StateGasMeter} {s}
     (allowed : LedgerTrace (.step evm (.ok result) :: s))
     (h : step fork evm = .ok result) : TracedResult evm result := by
@@ -1201,9 +1206,9 @@ private theorem traced_step (hfork : .glamsterdam ≤ fork)
     exact absurd (allowed _ _ List.mem_cons_self inside _ decoded) (by decide)
   · rcases allowed _ _ List.mem_cons_self inside _ decoded with hop | rfl
     · rw [messageInstruction_of_ledgerOp hop hcall] at hr
-      exact traced_call rfl hr
+      exact tracedResult_callStep rfl hr
     · rw [Logic.step_of_callKindOf inside decoded (kind := .delegatecall) rfl] at h
-      exact traced_call rfl h
+      exact tracedResult_callStep rfl h
 
 private abbrev LedgerEvents (fork : Fork) := List (RunEvent fork StateGasMeter)
 
@@ -1225,7 +1230,7 @@ private theorem traced_frame (hfork : .glamsterdam ≤ fork) {bound : Nat}
     -- The observer records every step and every child that ends.
     (run : runFrameWith (fun event => modify (List.cons event)) (step fork)
       (step_decreases fork) bound runChild evm within events = .ok ended)
-    -- Only the two permitted calls may send a message.
+    -- Each recorded step runs an opcode that the ledger follows, or DELEGATECALL.
     (allowed : LedgerTrace ended.2) :
     -- The earlier events also pass the check.
     LedgerTrace events ∧
@@ -1233,6 +1238,7 @@ private theorem traced_frame (hfork : .glamsterdam ≤ fork) {bound : Nat}
       ended.1.val.state.createdAccounts = evm.state.createdAccounts ∧
       -- A frame that ends without an error keeps the ledger.
       LedgerKept evm ended.1.val := by
+  -- The check of each step comes from the final trace, so induct on the frame, not forward.
   induction h : measure evm using Nat.strongRecOn generalizing evm events ended with
   | _ n ih =>
   subst h
@@ -1244,11 +1250,11 @@ private theorem traced_frame (hfork : .glamsterdam ≤ fork) {bound : Nat}
     split at hm <;> rename_i hs <;> subst hm
     · rename_i e
       by_cases aborts : e.aborts <;> simp only [aborts, ↓reduceIte] at run <;> cases run
-      exact ⟨allowed.tail, rfl, ledgerKept_exceptionalHalt _ _ _⟩
+      exact ⟨allowed.of_cons, rfl, ledgerKept_exceptionalHalt _ _ _⟩
     · rename_i after
       obtain ⟨mid, created, kept⟩ := ih _ (step_decreases fork running hs) _ _ run allowed rfl
-      have stepLedger : LedgerKept evm after := traced_step hfork mid hs
-      exact ⟨mid.tail, created.trans (createdRules.step hs), stepLedger.trans kept⟩
+      have stepLedger : LedgerKept evm after := tracedResult_step hfork mid hs
+      exact ⟨mid.of_cons, created.trans (stepRules_sameCreated.step hs), stepLedger.trans kept⟩
     · rename_i caller message resume
       obtain ⟨_, hobs, run⟩ := Base.stateT_bind_eq_ok run
       cases hobs
@@ -1260,18 +1266,18 @@ private theorem traced_frame (hfork : .glamsterdam ≤ fork) {bound : Nat}
       | error e =>
         rw [runFrameWith_match_error hres] at run
         by_cases aborts : e.aborts <;> simp only [aborts, ↓reduceIte] at run <;> cases run
-        exact ⟨(children _ _ _ _ _ hr allowed.tail).1.tail, rfl,
+        exact ⟨(children _ _ _ _ _ hr allowed.of_cons).1.of_cons, rfl,
           ledgerKept_exceptionalHalt _ _ _⟩
       | ok after =>
         rw [runFrameWith_match_ok hres] at run
         -- The rest of the caller's run leaves the child's entire trace in the record.
         obtain ⟨back, created, kept⟩ := ih _ ((step_decreases fork running hs).2 child _ used hres)
           _ _ run allowed rfl
-        obtain ⟨mid, ends⟩ := children _ _ _ _ _ hr back.tail
-        obtain ⟨ledger, target, noMove⟩ := traced_step hfork mid hs
+        obtain ⟨mid, ends⟩ := children _ _ _ _ _ hr back.of_cons
+        obtain ⟨ledger, target, noMove⟩ := tracedResult_step hfork mid hs
         -- The child has already rolled back if it failed.
         obtain ⟨same, paid⟩ := ends target noMove
-        exact ⟨mid.tail, created.trans ((createdRules.step hs).2 _ _ hres same),
+        exact ⟨mid.of_cons, created.trans ((stepRules_sameCreated.step hs).2 _ _ hres same),
           (ResultLedger.resume ledger paid hres).trans kept⟩
   · simp only [running] at hm
     subst hm
@@ -1356,8 +1362,7 @@ private theorem traced_message (hfork : .glamsterdam ≤ fork) (n : Nat) :
     case' neg =>
       simp only [moves, ite_false, pure, bind, StateT.bind, StateT.pure, Except.bind,
         Except.pure] at body
-      have created1 : (startState fork message state).createdAccounts = state.createdAccounts := by
-        rw [start]
+      have created1 := createdAccounts_startState message state
       have fresh1 : (startState fork message state).freshSlots = state.freshSlots := by
         rw [start]
     all_goals
@@ -1370,11 +1375,11 @@ private theorem traced_message (hfork : .glamsterdam ≤ fork) (n : Nat) :
         let inv := fun t : LedgerEvents fork => LedgerTrace t → LedgerTrace before
         cases ht : child.target <;> simp only [ht] at hr
         · have earlier := processCreateMessageWith_inv_of (fun _ => True) inv List.cons
-            (fun _ _ _ _ _ prev h => prev h.tail) (fun _ _ prev h => prev h.tail)
+            (fun _ _ _ _ _ prev h => prev h.of_cons) (fun _ _ prev h => prev h.of_cons)
             (fun _ _ _ _ _ _ _ _ => trivial) trivial _ _ _ _ (fun h => h) hr
           exact ⟨earlier ok, fun target => absurd rfl target⟩
         · have earlier := processMessageWith_inv_of (fun _ => True) inv List.cons
-            (fun _ _ _ _ _ prev h => prev h.tail) (fun _ _ prev h => prev h.tail)
+            (fun _ _ _ _ _ prev h => prev h.of_cons) (fun _ _ prev h => prev h.of_cons)
             (fun _ _ _ _ _ _ _ _ => trivial) trivial _ _ _ _ (fun h => h) hr
           refine ⟨earlier ok, fun _ noTransfer => ?_⟩
           -- The actual child runs with less gas, so its net charge follows by induction.
@@ -1433,7 +1438,7 @@ theorem stateGasUsed_processMessageWith_of_ledgerTrace
       (GasMeter.start message.gas message.reservoir) held [] = .ok (ended, trace))
     -- No step runs CALL, CALLCODE, CREATE, CREATE2 or SELFDESTRUCT.
     (allowed : LedgerTrace trace) :
-    -- A clear can make this signed difference negative.
+    -- The state gas used is that of a new slot per net fresh slot; a clear can make it negative.
     ended.val.gas.stateGasUsed = STORAGE_SET_STATE_GAS *
       ((ended.val.state.freshSlots.card : Int) - state.freshSlots.card) :=
   (traced_message hfork _ message rfl state substate held [] _ caller run allowed).2.2.2
