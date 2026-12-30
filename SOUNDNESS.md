@@ -10787,7 +10787,7 @@ The run to the state of the weight is a premise for the same reason as above: no
 The reference weights are zero outside the reference set, so the joins weigh zero, and the weight of a validator that joins counts as a gain.
 `stateDrift` charges, by public key, each loss of weight of an unslashed reference validator twice, each gain or join once, and twice the boundary stake, the unslashed validators active at the previous epoch of the state of the weight and not at its current one.
 `stateDrift_le_forkDrift` bounds it by `forkDrift`, the a priori drift of the window, which reads only `x` and the epoch `high`.
-The theorem leaves two terms unbounded.
+The bound in `change_le_stateDrift` adds two terms to the drift.
 The first is twice the stake at `x` of the reference validators that the state of the weight records as slashed.
 The second is the stake, under the weight, of the validators of the set of the checkpoint that the state of the weight records as slashed, among them those already slashed at `x` that are still active.
 The drift charges neither term, since it reads only keys unslashed at the state of the weight: `referenceLoss` skips a key slashed there, and `recentKeys` holds only unslashed keys.
@@ -10799,7 +10799,21 @@ Likewise, a validator slashed before `x` and still active in the epoch of the ch
 Both terms charge the whole stake of a slashed validator, not its change: a slashed reference validator still in the set costs twice its stake at `x` plus its weight.
 So an FFG offence that a block of the window includes as an attester slashing puts each offender in the first term when it is in the reference set, and in the second when it is in the set of the checkpoint.
 The bound of `accountable_safety_of_change_slack` then charges its stake as change, in addition to or instead of accountable stake.
-A slashed validator leaves through the exit churn, which the departure queues bound from Electra to before Gloas, as above; what is missing is a bound on the weight of slashed validators that are still active, which the drift does not read.
+
+`change_le_stateDrift_add_slashedChange` (same file) tightens this bound under the same hypotheses.
+For each validator slashed at the state of the weight, `slashedChange` compares the reference and checkpoint weights, each zero outside its own set.
+It charges twice each loss and once each gain.
+Take a reference validator with 32 ETH that the state of the weight records as slashed.
+If it stays active at 32 ETH, it adds zero.
+A fall to 31 ETH adds 2 ETH, and leaving the checkpoint set adds 64 ETH.
+An index already slashed at `x` or new since `x` has zero reference weight.
+If the state of the weight records it as slashed, its whole checkpoint weight counts as a gain.
+
+`slashedChange_add_three_mul_stake_eq` (same file) gives the exact saving over the two terms.
+For each slashed index in both sets it saves three times the smaller weight.
+`change_le_forkDrift_add_slashedChange_of_chainSteps` (same file) keeps this correction when it replaces the state drift with the a priori drift.
+The correction still reads the state of the weight.
+The departure queues bound exit churn from Electra to before Gloas as above, but they do not bound the weight of slashed validators still active.
 
 On mainnet Gloas, [EIP-7732](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition) processes the requests of the parent block first, so one of them can assign an exit before the same block slashes the validator.
 `newlySlashedStake_exitBy_le_of_gloas` (`Consensus/Proofs/DirectSafety/MassSlashing.lean`) counts each selected validator once, at its effective balance on entry to its first slashing block.
@@ -10849,7 +10863,7 @@ The registry of each state of a run from genesis fits 64-bit indices (`Run.invar
 No theorem bounds the slashed keys active at `x`, or the slashings of the run, from the window alone.
 `RunWindowQueueBounds.toRunWindowBounds` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) turns the other caller bounds of a run into `RunWindowBounds`, with this bound as `slashed`.
 It needs the window to start at or after the current epoch of `x`.
-`accountable_safety_slack_of_forked_runs_slashingCount` (same file) is the form over two runs with no slashed premise.
+`accountable_safety_slack_of_forked_runs_slashingCount` (same file) is the form over two runs that uses the slashing counts.
 Its slashed charge counts three times the slashings of the branch with more of them.
 It adds the slashed keys active at `x`, each at `largestEffectiveBalance`.
 It adds a positive `MIN_VALIDATOR_WITHDRAWABILITY_DELAY` to the premises.
@@ -10872,7 +10886,7 @@ The caller supplies three bounds, each for every such state of the window.
 `inherited` bounds the exits already set at `x` for the next epoch, which no theorem bounds from `x`.
 `rise` bounds the rise of the balances that the run charges there; `Run.departureRise_le` bounds it for each run, but not uniformly from `x`.
 `slashed` bounds the two terms of the validators slashed at the state of the weight.
-The bounds above give it only from the slashings of the run and the keys slashed at `x`.
+The count bound above uses the slashings of the run and the keys slashed at `x`.
 The theorem takes the two checkpoints from the current epoch of `x` to `high`, and the premises of both bounds for the state of each weight.
 It assumes a run from `x` to each state of the chain at the last slot of an epoch, followed by a slot step, from the lower checkpoint epoch to one past the higher one.
 No theorem gives that run from the chain, even for a chain that comes from a run, since `Run.chainSteps` goes one way.
@@ -10945,7 +10959,21 @@ Besides the conditions on genesis, the preset and the fork of `x`, four conditio
 - the guard of the window at `x`, and both finalized epochs at or before its end;
 - the queue bounds of each branch (`RunWindowQueueBounds`), `inherited` included, which is zero when no exit already assigned at the split state falls after `lo` and by `hi + 1`.
 
-The error keeps the slashed charge of the form with slashing counts, and so its looseness.
+The error in this form keeps the charge from slashing counts.
+
+`accountable_safety_slack_of_forked_runs_slashedChange` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) uses the actual changes on both branches.
+At each step after `x` that ends an epoch, `windowSlashedChange` reads the balances and slashed flags before the step.
+It considers the current and previous epochs separately and keeps each one that lies in `[lo, hi]`.
+It takes the largest correction over these choices, or zero if there are none.
+The active set for each epoch comes from the last state of that branch.
+`forkSlashedChange` takes the larger of the two branch maxima.
+This replaces `slashed` in `b`, with the same a priori drift and twice the same queue terms.
+The caller supplies the queue bounds and the order and maps of the forked form.
+The correction needs neither a caller bound on slashed weight nor a count of slashings.
+
+`accountable_safety_slack_of_forked_runs_recorded_slashedChange` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) uses this bound under the same hypotheses as the recorded form above.
+Unless the runs hold hash evidence, it also proves that the correction is at most the charge from slashing counts.
+A strict saving at one step need not lower the maximum.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
