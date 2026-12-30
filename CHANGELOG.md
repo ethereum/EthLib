@@ -161,6 +161,13 @@ Not yet released.
   `Store.ForwardReachableWith.relation_of_checkpointLookahead` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) carries a relation from the checkpoint state at the epoch start to the state used for voting.
   No existing statement changes.
 
+- In Lean, a Gloas receiver can compute the least and greatest support for either payload vote bit before the messages arrive.
+  `PayloadVoteReceiver.dispatch` (new, `Consensus/Proofs/Gossip/Message.lean`) passes the record of seen keys from one BLS gossip check to the next.
+  `PayloadVoteReceiver.support_bounds` and `PayloadVoteReceiver.support_attained` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) count committee positions and prove that some order attains each bound.
+  The validation time is fixed and every message that passes on the initial record must be for the store's current slot.
+  In a reachable store with the anchor block at its state's slot, `PayloadVoteReceiver.deliver_majorities` (new, same file) gives both decisions after wire delivery for a verified payload with empty initial votes.
+  `PayloadVoteReceiver.majorities_iff` (new, same file) tests each value in every order by its minimum count.
+
 - In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender ([#7654](https://github.com/ethereum/EthLib/pull/7654)).
   `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
   The store clock must be at the slot of every vote, and the anchor block at the slot of the anchor state.

@@ -9297,6 +9297,23 @@ For a verified payload with both vote vectors initially empty, `AcceptedPayloadV
 A count equal to half the committee, rounded down, does not suffice, and one more does.
 A validator in two positions contributes twice to each count of the value it votes.
 
+`PayloadVoteReceiver.dispatch_accepted` starts from the raw arrivals at one receiver with a fixed validation time and an initial record of seen keys.
+An error, rejection or ignore leaves the record unchanged.
+A candidate is a message that passes BLS gossip on the initial record.
+All candidates must be for the store's current slot in the results below.
+For each member the first candidate wins, even when it names another block (`PayloadVoteReceiver.voteFor_dispatch`).
+
+For a given block, bit and value, the minimum counts positions whose member has at least one candidate and whose candidates all support that value at that block.
+The maximum counts positions whose member has any such candidate.
+`PayloadVoteReceiver.support_bounds` covers every order of the raw arrivals.
+`PayloadVoteReceiver.support_attained` gives orders that attain each bound separately.
+The same order need not maximize both counts.
+
+Under the reachability, anchor, verification and empty vote conditions above, `PayloadVoteReceiver.deliver_majorities` gives both decisions after the wire calls.
+The committee comes from the state of the target block.
+For each bit, every order gives a strict majority for a value exactly when its minimum count exceeds half the committee (`PayloadVoteReceiver.majorities_iff`).
+These results end before any later store change or choice of head.
+
 `isAssignedToSyncCommittee_ok_iff` states when the sync committee seat check succeeds.
 Its answer is then whether the validator's key is in the current or the next committee.
 `computeSubnetsForSyncCommittee_ok` shows that its sync committee subnets come once each, in increasing order, from the seats of its key.
