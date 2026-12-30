@@ -58,6 +58,16 @@ theorem Point.mul_ne_infinity {k : Fn} (hk : k ≠ 0) {p : Point} (hp : p.isOnCu
     (hinf : p ≠ .infinity) : mul k p ≠ .infinity :=
   laws.mul_ne_infinity hk hp hinf
 
+/-- `k (-P) = -(k P)`, for a point `P` on the curve. -/
+theorem Point.mul_neg_eq_neg_mul (k : Fn) {p : Point} (hp : p.isOnCurve = true) :
+    mul k (-p) = -mul k p :=
+  laws.mul_neg_eq_neg_mul k hp
+
+/-- `k P = k Q` exactly when `P = Q`, for a nonzero `k` and points on the curve. -/
+theorem Point.mul_inj {k : Fn} (hk : k ≠ 0) {p q : Point} (hp : p.isOnCurve = true)
+    (hq : q.isOnCurve = true) : mul k p = mul k q ↔ p = q :=
+  laws.mul_inj hk hp hq
+
 /-- A valid signature has `r` and `s` in `[1, n - 1]`. -/
 theorem verify_range {q : Point} {e r s : Nat} (h : verify q e r s = true) :
     (0 < r ∧ r < Fn.modulus) ∧ (0 < s ∧ s < Fn.modulus) :=

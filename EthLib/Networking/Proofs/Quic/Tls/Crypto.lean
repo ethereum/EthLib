@@ -183,6 +183,65 @@ theorem sharedSecret_p256_agree {a b : Vector UInt8 32} {shareA shareB : ByteArr
     (sharedSecret_p256_eq_ok_iff a _ _).mpr ⟨d, _, x, y, hd, decodedB, sideA, rfl⟩,
     (sharedSecret_p256_eq_ok_iff b _ _).mpr ⟨e, _, x, y, he, decodedA, sideB, rfl⟩⟩
 
+/-- The 32-octet coordinate encoding is injective on P-256 field elements. -/
+private theorem coordinate_inj {u v : Secp256r1.Fp} (same : coordinate u = coordinate v) :
+    u = v :=
+  -- A field element is below `p`, and `p < 256 ^ 32`, so its 32 big-endian octets determine it.
+  Fin.ext (ByteOrder.toBE_inj (Nat.lt_trans u.isLt (by decide))
+    (Nat.lt_trans v.isLt (by decide)) same)
+
+/-- Under a valid key, a share gives the secret of a curve point `P` exactly when it encodes ±P. -/
+theorem sharedSecret_p256_eq_iff {a : Vector UInt8 32} {d : Secp256r1.Fn}
+    {x y : Secp256r1.Fp} {peer : ByteArray}
+    -- The private key reads as a valid nonzero scalar.
+    (key : readScalar a .privateKey = .ok d)
+    -- The reference point lies on the P-256 curve.
+    (onCurve : (Secp256r1.Point.affine x y).isOnCurve = true) :
+    -- The peer share yields the same shared secret as the reference point.
+    sharedSecret 0x0017 a peer =
+      sharedSecret 0x0017 a (Secp256r1.Point.affine x y).encodeUncompressed ↔
+      -- Either the peer sends the same uncompressed point,
+      peer = (Secp256r1.Point.affine x y).encodeUncompressed ∨
+      -- or it sends the negated point with the same x-coordinate.
+      peer = (Secp256r1.Point.affine x (-y)).encodeUncompressed := by
+  have nonzero : d ≠ 0 := ((readScalar_eq_ok_iff a _ d).mp key).2
+  have onNeg : (Secp256r1.Point.affine x (-y)).isOnCurve = true :=
+    Secp256r1.laws.isOnCurve_neg onCurve
+  obtain ⟨X, Y, mulRef, honest⟩ := sharedSecret_p256_eq_ok_of_valid key
+    (Secp256r1.Point.decodeUncompressed_encodeUncompressed onCurve)
+  -- The negated point gives the negated product: `d (-P) = -(d P)`.
+  have mulNeg : Secp256r1.Point.mul d (.affine x (-y)) = .affine X (-Y) := by
+    have step : Secp256r1.Point.mul d (.affine x (-y)) = -Secp256r1.Point.mul d (.affine x y) :=
+      Secp256r1.Point.mul_neg_eq_neg_mul d onCurve
+    rw [mulRef] at step
+    exact step
+  rw [honest]
+  constructor
+  · intro same
+    obtain ⟨d', q, x', y', key', decoded, mulPeer, coordEq⟩ :=
+      (sharedSecret_p256_eq_ok_iff a peer (coordinate X)).mp same
+    rw [key] at key'
+    cases key'
+    -- Equal coordinate octets give the two products one x-coordinate `X`.
+    obtain rfl : X = x' := coordinate_inj coordEq
+    obtain ⟨qx, qy, rfl, onQ, peerEq⟩ := Secp256r1.Point.decodeUncompressed_eq_some_iff.mp decoded
+    have mulRefOn : (Secp256r1.Point.affine X Y).isOnCurve = true :=
+      mulRef ▸ Secp256r1.Point.isOnCurve_mul d onCurve
+    have mulPeerOn : (Secp256r1.Point.affine X y').isOnCurve = true :=
+      mulPeer ▸ Secp256r1.Point.isOnCurve_mul d onQ
+    -- Two curve points with one x-coordinate have y-coordinates equal up to sign.
+    rcases Secp256r1.laws.y_eq_or_eq_neg mulRefOn mulPeerOn with rfl | rfl
+    -- A nonzero scalar is injective on the curve, so the peer point is `P` or `-P`.
+    · exact Or.inl (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed
+        ((Secp256r1.Point.mul_inj nonzero onQ onCurve).mp (mulPeer.trans mulRef.symm))))
+    · exact Or.inr (peerEq.trans (congrArg Secp256r1.Point.encodeUncompressed
+        ((Secp256r1.Point.mul_inj nonzero onQ onNeg).mp (mulPeer.trans mulNeg.symm))))
+  · rintro (rfl | rfl)
+    · exact honest
+    · exact (sharedSecret_p256_eq_ok_iff a _ (coordinate X)).mpr
+        ⟨d, Secp256r1.Point.affine x (-y), X, -Y, key,
+          Secp256r1.Point.decodeUncompressed_encodeUncompressed onNeg, mulNeg, rfl⟩
+
 /-- CertificateVerify checks both the P-256/SHA-256 identifier and its strict DER signature. -/
 theorem verifyCertificateVerify_eq_true_iff (algorithm : Wire.CodePoint)
     (spki content signature : ByteArray) :
