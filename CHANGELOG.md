@@ -878,6 +878,12 @@ Not yet released.
   Every valid view lists its canonical and pending block numbers in strictly increasing order (`ChainView.Valid.pairwise_number`, new, same file).
   No existing statement changes.
 
+- In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile.
+  The call must succeed at the capped upper limit.
+  `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
+  It applies from Fusaka until Glamsterdam, with the header environment and a recipient that does not delegate.
+  The request sends no value, omits fees, blob hashes and authorizations, and may include an access list.
+
 - In Lean, `ChainView.ethCall_invalidParams_iff` (new, `Execution/Proofs/Rpc/Call.lean`) gives exactly when EthLib answers `eth_call` with `-32602` after reading the request ([#7497](https://github.com/ethereum/EthLib/pull/7497)).
   The block must resolve, both blob checks must pass and the request must fail conversion to a transaction.
   The theorem lists the fields and numbers that cause that failure.

@@ -1229,6 +1229,26 @@ def test_estimate_gas_capped_at_osaka() -> None:
     assert int(answers[requests[6]]["result"], 16) > cap
 
 
+# Yellow Paper, Appendices E and G at efc5f9a1, and EIP-7623, Specification.
+# Empty input costs 21000 + 15 and one nonzero byte costs 21016 + 18 before the floor.
+# Four tokens raise the latter to 21040, so one gas less fails before IDENTITY runs.
+@pytest.mark.parametrize(
+    ("data", "minimum", "error"),
+    [("0x", 21015, -32000), ("0x01", 21040, 800)],
+)
+def test_estimate_gas_identity(data: str, minimum: int, error: int) -> None:
+    """The Osaka estimate for IDENTITY is the least limit that completes."""
+    tx = {"to": "0x" + "00" * 19 + "04", "input": data}
+    osaka = "0x30"
+    estimate = request_text("eth_estimateGas", [tx, osaka])
+    at = request_text("eth_call", [{**tx, "gas": hex(minimum)}, osaka])
+    below = request_text("eth_call", [{**tx, "gas": hex(minimum - 1)}, osaka])
+    answers = answers_of([estimate, at, below])
+    assert answers[estimate]["result"] == hex(minimum)
+    assert answers[at]["result"] == data
+    assert _error_of(answers[below])["error"]["code"] == error
+
+
 def test_estimate_gas_respects_the_lower_block_limit() -> None:
     """A Fusaka block gas limit below the cap bounds a request without gas."""
     header_limit = 15_000_000
