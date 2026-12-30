@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.DirectSafety.Safety
 public import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 public import EthLib.Consensus.Proofs.ForkChoice.Network
+public import EthLib.Consensus.Proofs.ForkChoice.StoreAgreement
 
 /-!
 # Proofs: the ancestry of the checkpoints of a store
@@ -1306,9 +1307,18 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
   · exact .inl read
   · exact .inr evidence
 
-/-- An earlier finality is on the justified chain, or runs bound stake at a common block. -/
-theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config : Config}
-    {checks : SignatureChecks}
+/-- Earlier finality is on the justified chain, or a common block gives evidence or a collision. -/
+theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block
+    -- The SSZ laws of blocks and states need these preset lengths to be positive.
+    [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    [NeZero preset.SLOTS_PER_HISTORICAL_ROOT.toNat]
+    [NeZero preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat]
+    [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 1) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.PTC_SIZE.toNat] [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
+    [NeZero preset.MAX_COMMITTEES_PER_SLOT.toNat]
+    {config : Config} {checks : SignatureChecks}
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store earlier : Store preset fork} {g : ForkedBeaconState preset}
     {j : Checkpoint} {common : Root} {base : BeaconBlock preset fork}
@@ -1353,12 +1363,8 @@ theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config 
     (later : anchorBlock.slot < base.slot)
     -- `earlier` holds the common block `base` at the root `common`.
     (foundA : earlier.blocks[common]? = some base)
-    -- The store holds the same block there.
-    (foundB : store.blocks[common]? = some base)
     -- `earlier` holds the common state `start` at that root.
     (initialA : earlier.blockStates[common]? = some start)
-    -- The store holds the same state there.
-    (initialB : store.blockStates[common]? = some start)
     -- The finalized block of `earlier` descends from the common block.
     (fromA : earlier.isAncestor { root := earlier.finalizedCheckpoint.root }
       { root := common } = .ok true)
@@ -1380,7 +1386,7 @@ theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config 
     store.getCheckpointBlock j.root
       earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root ∨
     -- Or the shared run continues from the anchor to the common state.
-    ∃ (toCommon : Run config checks ⟨fork, anchorState⟩ ⟨fork, start⟩)
+    (∃ (toCommon : Run config checks ⟨fork, anchorState⟩ ⟨fork, start⟩)
       -- Two tails then lead to the states that supplied the checkpoints.
       (stateA stateB : BeaconState preset fork)
       (left : Run config checks ⟨fork, start⟩ ⟨fork, stateA⟩)
@@ -1405,7 +1411,21 @@ theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config 
       -- The view `vb` has `j` as current justified checkpoint.
       vb.state.currentJustifiedCheckpoint = j ∧
       -- Stake and drift start at the common state, with votes and hashes from the full runs.
-      DirectSafety.AccountableOrHashEvidence (pre.append toCommon) left right j.epoch.toNat := by
+      DirectSafety.AccountableOrHashEvidence (pre.append toCommon) left right j.epoch.toNat) ∨
+    -- Or the two stores give a SHA-256 collision at the common root.
+    Store.TreeCollisionAt earlier store common := by
+  -- The justified walk reads the common block, so the store holds a state at its root.
+  obtain ⟨_, knownCommon⟩ : ∃ block, store.blocks[common]? = some block := by
+    cases known : store.blocks[common]? with
+    | some block => exact ⟨block, rfl⟩
+    | none => simp [Store.isAncestor, Store.block, known, bind, Except.bind] at fromB
+  obtain ⟨_, initialB, -⟩ := imported knownCommon
+  -- Both stores hold one block and one state at the common root, or SHA-256 collides there.
+  rcases reachableEarlier.blockStates_eq_or_collision reachable initialA initialB with
+    ⟨sameBlock, rfl⟩ | collision
+  swap
+  · exact .inr (.inr collision)
+  have foundB : store.blocks[common]? = some base := sameBlock ▸ foundA
   -- A block after the anchor cannot be an ancestor of the anchor itself.
   obtain ⟨finalBlock, finalHeld, baseLe⟩ := Store.slot_le_of_isAncestor foundA fromA
   have afterF : getCurrentEpoch anchorState < earlier.finalizedCheckpoint.epoch := by
@@ -1478,9 +1498,9 @@ theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config 
         va.state.finalizedCheckpoint j := by
       rw [← fieldA]
       simpa only [DirectSafety.Conflict, UInt64.min_def, ite_eq_left ordered] using paths
-    refine .inr ⟨toCommon, stateA, stateB, left, right, va, vb,
+    refine .inr (.inl ⟨toCommon, stateA, stateB, left, right, va, vb,
       ⟨before, toParent.append slots, engine, signed, due, applied, message, rfl⟩,
-      ⟨rootA, heldA, walkA⟩, ⟨rootB, heldB, walkB⟩, fieldA.symm, fieldB.symm, ?_⟩
+      ⟨rootA, heldA, walkA⟩, ⟨rootB, heldB, walkB⟩, fieldA.symm, fieldB.symm, ?_⟩)
     -- Reassociate the runs so the original floors still cover every call from genesis.
     exact DirectSafety.accountable_safety_justified_terminal shared left right va vb parameters
       genesis j (by unfold shared; rw [← Run.append_assoc]; exact enough (.inl heldA) _)

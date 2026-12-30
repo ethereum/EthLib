@@ -10,8 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, two reachable fork choice stores can measure accountable safety from a common block after their anchor ([#7692](https://github.com/ethereum/EthLib/pull/7692)).
-  The finalized block of one store and the justified or unrealized justified block of the other must descend from that block, and both stores must hold the same block and state there.
-  When the finalized epoch is at most the justified epoch, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (new, `Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) gives a read of the finalized root from the justified block, the stake bound with drift from the common state, or hash evidence.
+  The finalized block of one store and the justified or unrealized justified block of the other must descend from that block, and the first store must hold its state.
+  When the finalized epoch is at most the justified epoch, `Store.Reachable.finalized_prefix_or_accountable_of_common_block` (new, `Consensus/Proofs/ForkChoice/CheckpointAncestry.lean`) gives a read of the finalized root from the justified block, the stake bound from the common state or hash evidence, or a SHA-256 collision of the two stores at the common root.
   The stake floors still count from the anchor.
 - In Lean, before Gloas, two fork choice stores that exclude different voters can return different heads only through the stake of the voters that exactly one store excludes ([#7693](https://github.com/ethereum/EthLib/pull/7693)).
   The stores must share the blocks, viable tree, justified root and state, and proposer boost root.
