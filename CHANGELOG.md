@@ -9,14 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, before Gloas, callers can bound the winning margins of two different heads even when the stores hold different latest messages.
+- In Lean, before Gloas, callers can bound the winning margins of two different heads even when the stores hold different latest messages ([#7706](https://github.com/ethereum/EthLib/pull/7706)).
   Both head reads must succeed, and the stores must share the blocks, viable tree, justified root and state, and proposer boost root.
   `Store.exists_pivot_with_vote_bound_of_getHead_ne` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) gives a parent where the walks split, the two chosen children and all four weights.
   The sum of the winning margins is positive and at most `E + 2D`.
   E and D sum the effective balances of active unslashed voters in the justified state.
   `Store.oneSidedVoters` (new, same file) gives the voters in E with a nonexcluded latest message in just one store.
   `Store.differentRootVoters` (new, same file) gives the voters in D with nonexcluded latest messages for different roots.
-  `Store.mem_supportersOf_iff_of_lt` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) characterizes support before Gloas by the ancestry of the vote root.
+  `Store.mem_supportersOf_iff_of_lt` (new, same file) characterizes support before Gloas by the ancestry of the vote root.
 
 - In Lean, before Gloas, a block under every up-to-date honest head at one attestation deadline stays under them while it stays viable and recent honest votes outweigh the other conflicting votes ([#7704](https://github.com/ethereum/EthLib/pull/7704)).
   `Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (new, `Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) covers the honest heads and the parents of honest proposals from the next slot to a bound.

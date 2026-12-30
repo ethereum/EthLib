@@ -11962,20 +11962,23 @@ The two terms on the right count disjoint groups.
 So M is at most the total effective balance of the active unslashed validators on exactly one list.
 If each active unslashed validator on exactly one list has zero effective balance, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, same file as the pivot).
 
-During the pause a validator that neither store excludes can send different votes to the two stores (EIP-8560, §Security Considerations).
+Two stores can hold different latest messages for a validator that neither excludes, for instance after it sends different votes during the pause (EIP-8560, §Security Considerations).
 `Store.exists_pivot_with_vote_bound_of_getHead_ne` (`Consensus/Proofs/ForkChoice/SlashingPivot.lean`) drops the agreement on latest messages and keeps the other hypotheses.
-It gives a parent where the walks choose different children, both weights of each child and the bound `0 < M <= E + 2D`.
+It gives a parent where the walks choose different children, both weights of each child and a bound on M.
 
-Count only active unslashed validators in the shared justified state, by effective balance.
+E and D count only active unslashed validators in the shared justified state, weighted by effective balance.
 E is the stake of those with a nonexcluded latest message in just one store (`Store.oneSidedVoters`).
 The other store may lack the message or exclude the validator.
 D is the stake of those with nonexcluded latest messages in both stores for different roots (`Store.differentRootVoters`).
 If both stores count a vote for the same root, it contributes nothing even when the epochs differ.
+Then `0 < M <= E + 2D`.
 
 A vote in just one store can add to only one winning margin.
 Suppose a voter with 32 ETH of effective balance supports x in the first store and y in the second.
 That voter can add 32 ETH to each margin.
-The bound assigns no fault to the voter.
+The voter need not be on either list of equivocators.
+With the agreement on latest messages, D is empty and E counts only validators on exactly one list.
+So this bound is never weaker than the one above, but it gives no equation like `M + A(y) + B(x) = A(x) + B(y)`.
 
 Both bounds stop before Gloas.
 From Gloas, the boost test of a weak head counts listed equivocators.

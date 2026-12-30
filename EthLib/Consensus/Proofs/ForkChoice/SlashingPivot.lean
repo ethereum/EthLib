@@ -9,9 +9,9 @@ public import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
 After one accepted attester slashing, lost stake and boost explain the two winning margins.
 
-Before Gloas, a vote in just one store can contribute its stake once to the sum of the margins.
+Before Gloas, a vote in just one store adds its stake to at most one winning margin.
 
-Votes for different roots can contribute it twice.
+A voter whose stores hold votes for different roots can add its stake to both.
 
 With the same tree, boost and shared votes, the stake excluded on just one side bounds the margins.
 
@@ -581,7 +581,7 @@ theorem supportersOf_sdiff_equivocatingIndices_eq
       getSupportedNode_of_lt before, isAncestor_congr_blocks blocks]
   grind
 
-/-- Before Gloas, equal boost contributions cancel in a comparison of weights. -/
+/-- Before Gloas, with the same boost, each weight plus the other store's support is the same. -/
 private theorem getWeight_add_nodeSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     -- The fork precedes Gloas, so the boost decision uses only the boost root.
     (before : f < .glamsterdam)
@@ -597,7 +597,7 @@ private theorem getWeight_add_nodeSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     (first : s.getWeight c s.justifiedTally n = .ok w)
     -- The second weight uses the second store's tally.
     (second : t.getWeight c t.justifiedTally n = .ok u) :
-    -- Adding the other tally's support to each weight gives the same total.
+    -- Adding the other store's support to each weight gives the same total.
     w.toNat + nodeSupport t J n = u.toNat + nodeSupport s J n := by
   have early : ¬ .glamsterdam ≤ f := Nat.not_le_of_lt before
   have fits : J.RegistryIndexable := BeaconState.RegistryWithinLimit.indexable
@@ -642,6 +642,31 @@ theorem getWeight_add_excludedSupport_eq {n : ForkChoiceNode} {w u : Gwei}
   rw [← split s t, ← split t s, supportersOf_sdiff_equivocatingIndices_eq before blocks votes] at eq
   omega
 
+/-- Before Gloas, a nonexcluded vote supports a node exactly when its root descends from it. -/
+theorem mem_supportersOf_iff_of_lt {state : BeaconState p f} {n : ForkChoiceNode}
+    {i : ValidatorIndex}
+    -- The fork precedes Gloas.
+    (before : f < .glamsterdam) :
+    -- The store counts the validator as a supporter exactly under these conditions.
+    i ∈ s.supportersOf state n ↔
+      -- The validator is active and unslashed.
+      i ∈ (unslashedActiveBalances state).map (·.1) ∧
+      -- The store does not exclude it.
+      s.equivocatingIndices.contains i = false ∧
+      -- The store keeps its latest message, whose block descends from the node.
+      ∃ m, s.latestMessages[i]? = some m ∧ s.isAncestor { root := m.root } n = .ok true := by
+  rw [mem_supportersOf]
+  constructor
+  · rintro ⟨active, counts⟩
+    obtain ⟨m, k, latest, included, supported, descends⟩ := s.exists_of_voteCountsFor counts
+    rw [getSupportedNode_of_lt before, Except.ok.injEq] at supported
+    subst k
+    exact ⟨active, included, m, latest, descends⟩
+  · rintro ⟨active, included, m, latest, descends⟩
+    refine ⟨active, s.voteCountsFor_of_check latest included ?_⟩
+    rw [getSupportedNode_of_lt before]
+    exact descends
+
 /-- Active unslashed voters with a nonexcluded latest message in exactly one store. -/
 def oneSidedVoters (a b : Store p f) (state : BeaconState p f) : Finset ValidatorIndex :=
   ((unslashedActiveBalances state).map (·.1)).toFinset.filter fun i =>
@@ -660,7 +685,7 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
     (blocks : s.blocks = t.blocks)
     -- Compare support for any two nodes.
     (x y : ForkChoiceNode) :
-    -- Each voter weighs its effective balance in the shared state.
+    -- Each voter weighs its effective balance in the given state.
     let bal := fun i : ValidatorIndex => balanceAt state i.toNat
     -- Count the support unique to the first store for x and to the second for y.
     stake bal (s.supportersOf state x \ t.supportersOf state x) +
@@ -675,7 +700,7 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
       i ∈ (unslashedActiveBalances state).map (·.1) ∧
         (a.latestVote i).isSome = true ∧ a.latestVote i ≠ b.latestVote i := by
     obtain ⟨left, right⟩ := Finset.mem_sdiff.mp mem
-    obtain ⟨active, m, msg, included, desc⟩ := (mem_supportersOf_iff_of_lt before).mp left
+    obtain ⟨active, included, m, msg, desc⟩ := (mem_supportersOf_iff_of_lt before).mp left
     have vote : a.latestVote i = some (some m.root) := by
       rw [latestVote, included, msg]
       rfl
@@ -687,7 +712,7 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
     · contradiction
     next excluded =>
       obtain ⟨m', msg', root⟩ := Option.map_eq_some_iff.mp other
-      refine ⟨active, m', msg', Bool.eq_false_iff.mpr excluded, ?_⟩
+      refine ⟨active, Bool.eq_false_iff.mpr excluded, m', msg', ?_⟩
       rwa [Option.some.inj root, ← isAncestor_congr_blocks same]
   let A := s.supportersOf state x \ t.supportersOf state x
   let B := t.supportersOf state y \ s.supportersOf state y
@@ -743,7 +768,7 @@ theorem exists_pivot_with_vote_bound_of_getHead_ne
       let swing := (w.toNat - z.toNat) + (v.toNat - u.toNat)
       -- At least one margin is positive.
       0 < swing ∧
-      -- A vote in one store contributes at most once and votes for different roots twice.
+      -- A vote in just one store counts at most once, and votes for different roots at most twice.
       swing ≤ stake (fun i => balanceAt J i.toNat) (s.oneSidedVoters t J) +
         2 * stake (fun i => balanceAt J i.toNat) (s.differentRootVoters t J) ∧
       -- Both walks use the same viable nodes.
