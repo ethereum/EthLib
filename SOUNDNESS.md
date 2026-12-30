@@ -9566,23 +9566,20 @@ In the vote's own slot the handler returns `attestationNotYetDue` (`onAttestatio
 That case needs only gossip acceptance under any signature checks, the same bound on the voted block, and a next slot that fits in 64 bits.
 From Gloas, gossip already requires index 0 for a vote in the slot of its block, and for index 1 a verified payload that is neither optimistic nor invalid.
 
-`Store.ForwardReachableWith.onAttestation_of_gossip` uses one store for gossip and fork choice, built by the handlers on one fork with BLS checks and a forward clock.
+`Store.ForwardReachableWith.onAttestation_of_gossip` builds the gossip store and the handler's store on one fork with BLS checks and a forward clock.
+The handler's store may be the gossip store itself, or a later one that keeps every block of the gossip store and, from Gloas, the verified payload of the vote.
 The anchor block and its state have the same slot, and the preset satisfies `MIN_SEED_LOOKAHEAD + 1 < EPOCHS_PER_HISTORICAL_VECTOR`.
+The handler's store supplies the clock for both checks on time.
 Gossip checks the target on the branch of the voted block, even when the head is on another branch.
 If the first slot of the epoch is empty, the target state comes from advancing the last block state before that slot.
-The target state, cached or newly computed, gives the same indexed attestation as gossip and passes the committee and signature checks.
-The handler applies `Store.updateLatestMessages` to those indices.
+The handler's store has the same state for the target block, so the target state, cached or newly computed, gives the same indexed attestation as gossip and passes the committee and signature checks.
+The handler applies `Store.updateLatestMessages` to those indices in its own store.
 It skips equivocators and replaces a vote only for a later target epoch before Gloas or a later slot from Gloas.
 
 `Models.Network.Execution.onAttestation_of_gossip_of_le` (same file) allows other fork choice events between gossip acceptance and the wire handler at the same node.
-The gossip store must satisfy the same reachability, anchor, preset and voted block conditions.
-The later store supplies the clock for both checks on time.
-The vote's slot must have passed and its target epoch must still be current or previous.
-The node retains the target block and its state, even if its head changes.
-From Gloas, it also retains a verified payload for an index 1 vote (`Execution.isPayloadVerified_of_le`, `Consensus/Proofs/ForkChoice/Network.lean`).
-The handler gets the original indexed attestation without a second gossip check.
-It updates the later store, so newer votes and records for equivocators stay as they are.
-These results exclude changes of fork, payload removals and inclusion in a block.
+The node keeps every block along the execution, and from Gloas every verified payload (`Execution.isPayloadVerified_of_le`, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`).
+The execution model has no invalid payload handler, so no event drops a verified payload.
+These results exclude changes of fork and inclusion in a block.
 
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).

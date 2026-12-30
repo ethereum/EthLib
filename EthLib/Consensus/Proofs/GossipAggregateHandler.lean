@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.OnChainAggregateStore
 
 Within one fork the voted block and its target checkpoint give the same indexed attestation.
 
-At a later event, the vote must be past its slot and its target must still be recent.
+In the handler's store, the vote must be past its slot and its target must still be recent.
 -/
 
 @[expose] public section
@@ -87,16 +87,16 @@ theorem onAttestation_notYetDue_of_gossip {gossipChecks handlerChecks : Signatur
       (Store.block_ok_iff.mpr known) index payload) target fits
   simp [Store.onAttestation, valid, bind, Except.bind]
 
-/-- The wire checks still pass if the handler keeps every block and the verified payload. -/
-private theorem onAttestation_of_gossip_of_blocks {after : Store preset fork}
+/-- From Electra, a later store's wire handler applies a due gossip aggregate with its signers. -/
+theorem Store.ForwardReachableWith.onAttestation_of_gossip {after : Store preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
     -- The anchor block and its state have the same slot.
     (aligned : anchorBlock.slot = anchorState.slot)
     -- The handlers build the gossip store with the BLS checks and a forward clock.
     (reached : Store.ForwardReachableWith config .bls anchorState anchorBlock store)
-    -- The handler runs in a store built the same way.
-    (later : Store.ForwardReachableWith config .bls anchorState anchorBlock after)
+    -- The handler runs in a store built the same way, possibly the gossip store itself.
+    (laterReached : Store.ForwardReachableWith config .bls anchorState anchorBlock after)
     -- The later store still has every block that the gossip store held.
     (blocks : ∀ {root : Root} {block : BeaconBlock preset fork},
       store.blocks[root]? = some block → after.blocks[root]? = some block)
@@ -173,9 +173,9 @@ private theorem onAttestation_of_gossip_of_blocks {after : Store preset fork}
     reached.target_run_of_vote (UInt64.le_of_eq aligned) checks.slotEpoch target voteState
       startOk targetHeld
   -- The same target block gives the same post-state in both stores.
-  obtain ⟨other, otherHeld, -⟩ := later.reachable.blockStatesFromParents (blocks held)
+  obtain ⟨other, otherHeld, -⟩ := laterReached.reachable.blockStatesFromParents (blocks held)
   have eq : targetBase = other := by
-    rcases reached.blockStates_eq_or_collision later targetHeld otherHeld with same |
+    rcases reached.blockStates_eq_or_collision laterReached targetHeld otherHeld with same |
         ⟨_, ⟨_, _, _⟩, collision⟩
     · exact same
     -- A collision would replace a block that the handler still holds.
@@ -184,7 +184,7 @@ private theorem onAttestation_of_gossip_of_blocks {after : Store preset fork}
   subst other
   have computed : after.computeCheckpointState config .bls aggregate.data.target = .ok boundary :=
     Store.blockStateAtEpoch_eq_ok_iff.mpr ⟨targetBase, start, otherHeld, startOk, boundaryOk⟩
-  obtain ⟨cached, stored, read⟩ := storeTarget_of_computed later computed
+  obtain ⟨cached, stored, read⟩ := storeTarget_of_computed laterReached computed
   -- The vote state is at the epoch start or at the voted block's slot.
   have upper : state.slot ≤ aggregate.data.slot := by
     rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slots⟩ | ⟨-, rfl⟩
@@ -218,57 +218,9 @@ private theorem onAttestation_of_gossip_of_blocks {after : Store preset fork}
   simp [Store.onAttestation, valid, stored, read, committees, indexedOk, signedOk, bind,
     Except.bind, Except.mapError, pure, Except.pure]
 
-/-- From Electra, a due gossip aggregate passes the wire handler with the same signers. -/
-theorem Store.ForwardReachableWith.onAttestation_of_gossip
-    -- The fork is Electra or later.
-    (electra : .pectra ≤ fork)
-    -- The anchor block and its state have the same slot.
-    (aligned : anchorBlock.slot = anchorState.slot)
-    -- The handlers build the store with the BLS checks and a forward clock.
-    (reached : Store.ForwardReachableWith config .bls anchorState anchorBlock store)
-    -- The ring of mixes is longer than the minimum lookahead plus one epoch.
-    (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Gossip accepts the signed aggregate with the BLS checks in this store.
-    (accepted : validateAggregateAndProof config .bls seen store statuses signed time = .ok .accept)
-    -- The block that the vote names is no later than the vote.
-    (notFuture : ∀ voted, store.blocks[signed.message.aggregate.data.beaconBlockRoot]? =
-      some voted → voted.slot ≤ signed.message.aggregate.data.slot)
-    -- The store clock reads the slot `current`.
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- The slot of the vote has passed.
-    (past : signed.message.aggregate.data.slot < current)
-    -- The target epoch is still current or previous.
-    (recent : signed.message.aggregate.data.target.epoch = computeEpochAtSlot preset current ∨
-      signed.message.aggregate.data.target.epoch =
-        saturatingSub (computeEpochAtSlot preset current) 1) :
-    -- The handler receives the attestation inside the signed aggregate.
-    let aggregate := signed.message.aggregate
-    -- Gossip reads the state of the voted block, advanced to the target epoch if needed.
-    ∃ state indexed cached boundary, store.blockStateAtEpoch config .bls
-        aggregate.data.beaconBlockRoot aggregate.data.target.epoch = .ok state ∧
-      -- Gossip reads this indexed attestation there.
-      getIndexedAttestation state aggregate = .ok indexed ∧
-      -- Gossip validates the indexed attestation under the BLS checks.
-      isValidIndexedAttestation config .bls state indexed = .ok true ∧
-      -- The handler stores the checkpoint state unless it is already cached.
-      store.storeTargetCheckpointState config .bls aggregate.data.target = .ok cached ∧
-      -- It reads the state of the target checkpoint.
-      cached.checkpointState aggregate.data.target = .ok boundary ∧
-      -- The committee check passes there.
-      checkAttestationCommittees boundary aggregate = .ok () ∧
-      -- The handler reads the same indexed attestation as gossip.
-      getIndexedAttestation boundary aggregate = .ok indexed ∧
-      -- The signature check passes there.
-      isValidIndexedAttestation config .bls boundary indexed = .ok true ∧
-      -- The wire handler applies the latest message rule to exactly those indices.
-      store.onAttestation config .bls aggregate false =
-        .ok (cached.updateLatestMessages indexed.attestingIndices.data.toList aggregate) :=
-  onAttestation_of_gossip_of_blocks electra aligned reached reached (fun h => h) (fun _ h => h)
-    ring accepted notFuture currentOk past recent
-
 namespace Models.Network
 
-/-- A due aggregate passes the wire handler at a later event of the node that accepted it. -/
+/-- From Electra, a due aggregate passes the wire handler at a later event of the accepting node. -/
 theorem Execution.onAttestation_of_gossip_of_le {ν κ : Type*} [DecidableEq ν]
     -- The node runs fork choice with BLS checks throughout the execution.
     {sources : BlockSources preset fork} {signers : Message preset fork → Set (ν × κ)}
@@ -285,7 +237,7 @@ theorem Execution.onAttestation_of_gossip_of_le {ν κ : Type*} [DecidableEq ν]
       ((e.world n).state u))
     -- The ring of mixes is longer than the minimum lookahead plus one epoch.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 1 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Gossip accepts the aggregate at the earlier event.
+    -- Gossip accepts the aggregate in the store after `n` events, at some wall-clock time.
     (accepted : validateAggregateAndProof config .bls seen ((e.world n).state u) statuses signed
       time = .ok .accept)
     -- The block that the vote names is no later than the vote.
@@ -333,7 +285,7 @@ theorem Execution.onAttestation_of_gossip_of_le {ν κ : Type*} [DecidableEq ν]
       rcases e.state_succ k u with same | ⟨_, moved⟩
       · exact same ▸ ih
       · exact Handles.forwardReachableWith moved ih
-  exact onAttestation_of_gossip_of_blocks electra aligned reached forward
+  exact reached.onAttestation_of_gossip electra aligned forward
     (fun h => e.blocks_of_le later h) (fun _ h => e.isPayloadVerified_of_le later h)
     ring accepted notFuture currentOk past recent
 

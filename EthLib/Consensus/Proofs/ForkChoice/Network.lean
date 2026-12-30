@@ -4,7 +4,6 @@ public import EthLib.Consensus.Proofs.Containers.State
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 public import EthLib.Consensus.Proofs.Models.Network.Model
-import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ForkChoice.VoteOrigins
 
 /-!
@@ -285,43 +284,6 @@ theorem Execution.isAncestor_of_le {ν κ : Type*} [DecidableEq ν] {checks : Si
   simp only [Store.block_ok_iff.mpr held, Store.getAncestor_of_blocks blocks walk, bind,
     Except.bind]
   exact rest
-
-/-- From Gloas, a payload verified by a node stays verified through later fork-choice events. -/
-theorem Execution.isPayloadVerified_of_le {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
-    -- The execution fixes the fork, the checks and the sources of blocks.
-    {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
-    {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
-    {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    -- Compare two events of the same node in order.
-    {u : ν} {n k : ℕ} (later : n ≤ k) {gloas : .glamsterdam ≤ fork} {root : Root}
-    -- The node has verified the payload at this root.
-    (verified : ((e.world n).state u).isPayloadVerified gloas root = true) :
-    -- The later store still marks the payload as verified.
-    ((e.world k).state u).isPayloadVerified gloas root = true := by
-  induction k, later using Nat.le_induction with
-  | base => exact verified
-  | succ k _ ih =>
-    rcases e.state_succ k u with same | ⟨_, moved⟩
-    · exact same ▸ ih
-    -- Only an envelope writes to the payload map, and a write keeps the root verified.
-    have kept (eq : ((e.world (k + 1)).state u).payloads gloas =
-        ((e.world k).state u).payloads gloas) :
-        ((e.world (k + 1)).state u).isPayloadVerified gloas root = true := by
-      unfold Store.isPayloadVerified
-      rw [eq]
-      exact ih
-    cases moved with
-    | tick _ _ step => exact kept (Store.onTick_payloads step gloas)
-    | block _ step => exact kept (Store.onBlock_payloads step gloas)
-    | blockAttestation _ _ _ _ step | attestation _ step =>
-      exact kept (Store.onAttestation_payloads step gloas)
-    | blockAttesterSlashing _ _ _ _ step | attesterSlashing _ step =>
-      exact kept (Store.onAttesterSlashing_payloads step gloas)
-    | payloadAttestation _ step =>
-      obtain ⟨_, _, same⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes step
-      exact kept (by rw [same])
-    | envelope _ step =>
-      exact (Store.onExecutionPayloadEnvelope_isPayloadVerified_iff step root).mpr (.inl ih)
 
 /-- A move of the store keeps each checkpoint, or moves it to one at a greater epoch. -/
 theorem Handles.checkpointsAdvance {checks : SignatureChecks}
