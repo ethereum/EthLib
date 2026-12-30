@@ -641,8 +641,8 @@ variable {preset : Preset} {fork : Fork} {config : Config}
 
 /-! ## The chain of a held state -/
 
-/-- The chain of blocks from the anchor state to a held state. -/
-private theorem chain_of_held {limits : BlockLimits}
+/-- A held state is reached from the anchor state by a chain of blocks. -/
+theorem Store.ForwardReachableWith.chain_of_held {limits : BlockLimits}
     -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
     -- A slot lasts a positive time, and the anchor block is not after the anchor state.
@@ -693,11 +693,15 @@ private theorem chain_of_held {limits : BlockLimits}
     exact transitioned
 
 /-- A state that keeps the facts of a chain has its effective balances within the budget. -/
-private theorem budgeted {start : RunStart} {step : BlockStep}
+theorem ChainHolds.effectiveBalanceSum_le {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {state : BeaconState preset fork}
+    -- The chain bounds hold for `epochs` epochs from the start, under the balance `budget`.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The state keeps the facts of a chain from `startEpoch`.
     (holds : ChainHolds config start step budget startEpoch blocks state)
+    -- The epoch of the state is at most `epochs` epochs after `startEpoch`.
     (within : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
+    -- The sum of the effective balances is at most the budget.
     effectiveBalanceSum state ≤ budget := by
   rw [← getCurrentEpoch_toNat] at within
   exact holds.bounded.effective_le (holds.run conditions within) (by omega)
@@ -795,7 +799,7 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
         ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
           ⟨fork, state⟩ ∧ spent ≤ BlockStep.mainnet.allowance := by
     intro root state held
-    obtain ⟨count, spent, chain⟩ := chain_of_held reached slots anchorSlot consensus currentOk
+    obtain ⟨count, spent, chain⟩ := reached.chain_of_held slots anchorSlot consensus currentOk
       early bounded signers held
     exact ⟨count, spent, chain, allowance _ _ held _ _ chain⟩
   -- So each slot advance from it succeeds and keeps the balance and registry bounds.
@@ -838,8 +842,9 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
           startEpoch + 6500 := by
         rw [(processSlots_slot slotsOk).2]
         exact slotWithin
-      exact ⟨value, rfl, budgeted ((chainConditions_mainnet started).spend spentLe) kept
-        afterWithin, registered_within ((chainConditions_mainnet started).spend spentLe) kept
+      exact ⟨value, rfl,
+        kept.effectiveBalanceSum_le ((chainConditions_mainnet started).spend spentLe) afterWithin,
+        registered_within ((chainConditions_mainnet started).spend spentLe) kept
         afterWithin⟩
   obtain ⟨current', currentOk', -, statesLe⟩ := forward.slots_le_current slots anchorSlot
   obtain rfl : current = current' := Except.ok.inj (currentOk.symm.trans currentOk')
@@ -857,7 +862,7 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
     have kept := ChainHolds.of_chainReaches (chainConditions_mainnet started) (Nat.le_refl _)
       (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds chain
       spentLe heldWithin
-    exact ⟨budgeted ((chainConditions_mainnet started).spend spentLe) kept heldWithin,
+    exact ⟨kept.effectiveBalanceSum_le ((chainConditions_mainnet started).spend spentLe) heldWithin,
       registered_within ((chainConditions_mainnet started).spend spentLe) kept heldWithin⟩
   -- The justified state is a held state, or such a state after empty slots.
   obtain ⟨base, start, baseHeld, startOk, fromBase⟩ :=
