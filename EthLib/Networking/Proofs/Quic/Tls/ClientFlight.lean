@@ -10,9 +10,11 @@ A client that accepts the server's flight answers with its final flight of three
 
 A server with an authenticated client chain accepts those three messages in order.
 
-The server's completion reports the client's peer ID, and the client's the peer ID it dialled.
+The server's completion reports the client's peer ID.
 
-Both completions hold the same negotiated values and key schedule, RFC 9846 §7.1.
+The client's completion reports the peer ID that the client expected.
+
+Both completions hold the same negotiated values, with the key schedule of RFC 9846 §7.1.
 
 An active attacker is out of scope.
 -/
@@ -350,7 +352,7 @@ theorem serverFinished_emitted {serverConfig : Config}
 
 /-- A server accepts the final flight of a client that accepted the server's flight.
 
-Both sides then complete with the same key schedule and authenticate each other's peer ID. -/
+Both sides then complete with the same key schedule, and each reports the other's peer ID. -/
 theorem clientFlight_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer clientAnswer clientFinal : Step}
@@ -413,7 +415,7 @@ theorem clientFlight_accepted_of_start
         -- The client completes with the peer ID that it expected and the server's chain.
         ∃ clientResult, clientFinal.completion = some clientResult ∧
           clientResult.peerId = expected ∧ clientResult.peerChain = serverConfig.certificates ∧
-          -- Both hold the same suite, group, ECDHE secret, transcripts and key schedule.
+          -- Both hold the same suite, group, ECDHE secret, transcripts and secrets.
           clientResult.negotiated = result.negotiated := by
   -- The client validates its configuration and sends `clientHello` from a fresh state.
   have clientStarted' := clientStarted_ok

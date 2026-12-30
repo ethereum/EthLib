@@ -1566,7 +1566,7 @@ The server's completion reports the peer ID of `clientPeer` and the client's cha
 The client's completion reports the peer ID that it expected and the server's chain.
 Both completions hold the same negotiated values: suite, group, ECDHE secret, both transcripts and the key schedule of RFC 9846 §7.1.
 This needs no assumption that the secrets agree: it follows from `handshake_agree_of_start` and the equal transcripts through the server's Finished.
-The six-message hypothesis excludes a HelloRetryRequest, and no theorem covers the handshake after one.
+The six-message hypothesis excludes a HelloRetryRequest, so the result does not cover a handshake with one.
 As for the server's flight, that certificate authentication succeeds is a hypothesis, and an active attacker is out of scope.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.

@@ -11,6 +11,10 @@ Not yet released.
 
 - In Lean, after a libp2p QUIC TLS handshake from fresh starts without a retry, both sides complete with the same key schedule ([#7656](https://github.com/ethereum/EthLib/pull/7656)).
   `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
+  That completion reports the peer ID that the client expected and the server's chain.
+  It holds the same negotiated values as the server's completion: suite, group, ECDHE secret, transcripts and secrets.
+  `serverFinished_emitted` (same file) also states that the server's completion holds its saved values with the final secrets.
+  The hypotheses of both theorems are unchanged, and each new part comes last in its conclusion.
   It reports the peer ID that the client expected and the server's chain, and the same negotiated values as the server's completion: suite, group, ECDHE secret, transcripts and secrets.
   Its hypotheses are unchanged.
   A caller that destructures its conclusion by position takes the new parts after the server's peer chain.
