@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, conflicting finalized checkpoints now give a stake bound for keys that signed conflicting attestations on the two runs ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
+  `accountable_safety_signed_attestations` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) needs only the aggregate signature assumption for attribution.
+  A double proposal alone contributes no weight to the overlap.
+  `accountable_safety_attestations` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) gives the bound and the accepted votes without a signature assumption.
+  Both results keep the selected quorums, their target epochs and the hash evidence alternative.
+  The signed result attributes both votes of each common voter to its key, unless the signing roots collide.
+  `ConflictingVotes` (new, `Consensus/Proofs/DirectSafety/Conflict.lean`) states those two votes, and `QuorumCall.attesterDrift` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) states the change of support.
+  Suppose every call of either run between the finalized epochs keeps the active keys and their effective balances at the split and counts only keys active at the call.
+  Then `AttesterBound.third` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) gives the common voters at least one third of the active stake at the split.
+  Otherwise the bound accounts for changes in membership and balances and for previous-epoch voters outside the active set.
 - In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment name exactly the newly slashed validators, each once ([#7682](https://github.com/ethereum/EthLib/pull/7682)).
   `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks from the child of the ancestor that a walk returns to the starting node of the walk.
   It takes a reachable store at one fork from Fulu, both stored states and a walk to a slot after which the pause applies.
@@ -142,16 +152,6 @@ Not yet released.
   `AttesterDuty.committeeLength_toNat_eq_of_chainSteps` (new, same file) proves that the committee length of the duty is then the size of the committee in the vote state.
   `attesterDuties_committeeLength_toNat` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) proves that the 64-bit committee length of a returned duty is its committee size, never wrapped.
   `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) also gives the aggregator test that gossip passed, as "Changes that break callers" says.
-
-- In Lean, conflicting finalized checkpoints now give a stake bound for keys that signed conflicting attestations on the two runs.
-  `accountable_safety_signed_attestations` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) needs only the aggregate signature assumption for attribution.
-  A double proposal alone contributes no weight to the overlap.
-  `accountable_safety_attestations` (new, `DirectSafety/Safety.lean`) gives the bound and the accepted votes without a signature assumption.
-  Both results keep the selected quorums, their target epochs and the hash evidence alternative.
-  The signed result also allows a collision in the signing roots.
-  Suppose both calls keep the active keys and their effective balances at the split and count only keys active at each call.
-  Then `AttesterBound.third` (new, same file) gives the common voters at least one third of the active stake at the split.
-  Otherwise the bound accounts for changes in membership and balances and for previous-epoch voters outside the active set.
 
 - In Lean, from Gloas, EIP-7732 payment weight gains at conflicting block roots bound from below the stake of committee members that cast slashable vote pairs ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflict_slashable_stake` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) proves this for two runs in one fork from one state that record different roots at slots of its epoch.

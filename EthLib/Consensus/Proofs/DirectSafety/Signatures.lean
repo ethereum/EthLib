@@ -844,7 +844,9 @@ theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState p
     exact (signedConflict_of_accountable shared left right genesis lookahead aggregate single
       member).resolve_right evidence
 
-/-- The common voters signed conflicting attestations for the two selected links. -/
+/-- Conflicting finalizations bound the stake of voters that signed a conflicting vote on each run.
+
+Each signing pair may instead show a collision of signing roots. -/
 theorem accountable_safety_signed_attestations {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
@@ -873,33 +875,30 @@ theorem accountable_safety_signed_attestations {g x a b : ForkedBeaconState pres
       ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,
         ConflictingVotes (shared.append left) (shared.append right)
           one.source one.target two.source two.target key d1 d2 ∧
-        -- Their signing roots differ.
-        ∃ (f1 f2 : Fork) (r1 r2 : Root), r1 ≠ r2 ∧
+        -- The key signed both votes, and their signing roots differ.
+        ((∃ (f1 f2 : Fork) (r1 r2 : Root), r1 ≠ r2 ∧
           -- The key signed the left vote in an attester domain.
           SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
             (config.forkVersion f1) d1 r1 ∧
           -- The key signed the right vote in an attester domain.
           SignedIn config g.state.genesisValidatorsRoot signed key DOMAIN_BEACON_ATTESTER
             (config.forkVersion f2) d2 r2) ∨
+        -- Or the signing roots of the runs show a hash collision.
+        SigningEvidence (shared.append left) (shared.append right))) ∨
       -- Otherwise a header or state root shows hash evidence.
-      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) ∨
-      -- Or the signing roots show a hash collision.
-      SigningEvidence (shared.append left) (shared.append right) := by
+      HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   rcases accountable_safety_attestations shared left right parameters genesis enoughA enoughB
       ordered conflict with ⟨one, two, bound, votes⟩ | hashes
-  · by_cases evidence : SigningEvidence (shared.append left) (shared.append right)
-    · exact .inr (.inr evidence)
-    refine .inl ⟨one, two, bound, ?_⟩
-    intro key member
+  · refine .inl ⟨one, two, bound, fun key member => ?_⟩
     obtain ⟨d1, d2, pair⟩ := votes key member
     refine ⟨d1, d2, pair, ?_⟩
     obtain ⟨first, _, _, second, _, _, clash⟩ := pair
     -- The slashing test reads the right vote first, so restore branch order for the roots.
-    obtain ⟨f2, f1, r2, r1, differ, rightVote, leftVote⟩ :=
-      (signed_attestations_of_accepted genesis parameters.lookahead aggregate
-        (.inr second) (.inl first) clash).resolve_right evidence
+    refine (signed_attestations_of_accepted genesis parameters.lookahead aggregate
+      (.inr second) (.inl first) clash).imp ?_ id
+    rintro ⟨f2, f1, r2, r1, differ, rightVote, leftVote⟩
     exact ⟨f1, f2, r1, r2, differ.symm, leftVote, rightVote⟩
-  · exact .inr (.inl hashes)
+  · exact .inr hashes
 
 /-- Direct accountable safety, for the keys that signed conflicting objects. -/
 theorem accountable_safety_signed {g x a b : ForkedBeaconState preset}

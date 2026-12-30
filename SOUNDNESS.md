@@ -11622,15 +11622,17 @@ The call compares that support at its cached effective balances with the active 
 A key outside a set has weight zero there.
 The drift counts losses twice and gains once.
 It also counts twice the weight of voters active only in the previous epoch.
+The spec reads the voters of a previous-epoch target among the keys active at that epoch ([consensus-specs v1.7.4, Altair `get_unslashed_participating_indices`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/altair/beacon-chain.md#get_unslashed_participating_indices)).
 A slashed key that remains active stays in the denominator.
+The spec weighs the unslashed target votes against the total active balance, which counts such keys ([consensus-specs v1.7.4, Justification and finalization](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/beacon-chain.md#justification-and-finalization)).
 A double proposal alone never puts a key in the intersection.
-Suppose both calls keep the active keys and effective balances of `x` and count only keys active at the call (`QuorumCall.StableAt`).
+Suppose every call of either run that targets an epoch between the two finalized epochs keeps the active keys and effective balances of `x` and counts only keys active at the call (`QuorumCall.StableAt`).
 Then `AttesterBound.third` gives the common voters at least one third of the active stake at `x`.
 This condition allows changes to slashed flags.
 
 `accountable_safety_signed_attestations` (`DirectSafety/Signatures.lean`) adds only the aggregate assumption of A4.
 It keeps the same bound and attributes both accepted votes of each common voter to that key, with distinct signing roots in attester domains.
-The alternatives are `HashEvidence` and `SigningEvidence`, as for the bound that includes headers.
+The bound fails only with `HashEvidence`, and the attribution of each key only with `SigningEvidence`.
 
 These theorems alone do not show that a block of either run could include a slashing built from those signatures.
 An aggregate checked on one run may not verify against the registry of the other, the validator may already be withdrawable, and a domain may be older than the previous fork.
@@ -11847,8 +11849,11 @@ The anchor block counts as held at the snapshot, though the store never validate
 A store can process a held block's slashing later, so its list can still grow.
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
-In that window, `accountable_safety_signed_attestations` still bounds the stake of keys with conflicting votes under its assumptions and up to its hash alternatives.
-The bound implies no automatic penalty ([EIP-8560, Proposer Slashings](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#proposer-slashings) and [Security Considerations](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#security-considerations)).
+In that window, `accountable_safety_attestations` bounds the stake of keys whose conflicting votes the runs accepted, or gives hash evidence.
+This is the one-third claim of [EIP-8560, Proposer Slashings](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#proposer-slashings), with the drift for the changes in the validator set that the claim sets aside.
+`accountable_safety_signed_attestations` attributes those votes to their keys only under the aggregate assumption (A4).
+A forged aggregate, the threat that motivates the pause, breaks that assumption.
+During the pause these keys get no automatic penalty ([EIP-8560, Security Considerations](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#security-considerations)).
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
 Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
 

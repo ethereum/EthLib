@@ -35,7 +35,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-! ## Stake of conflicting attesters
 
-The denominator includes all active keys, even those slashed for a double proposal.
+The denominator includes all active keys, slashed or not.
 -/
 
 /-- Change in voting support from the active keys at `x` to one quorum call. -/
@@ -55,8 +55,12 @@ noncomputable def QuorumCall.attesterDrift {g a : ForkedBeaconState preset}
 /-- The selected call keeps the active keys and weights of `x` and counts only active keys. -/
 def QuorumCall.StableAt {g a : ForkedBeaconState preset} {run : Run config checks g a}
     (call : QuorumCall run) (x : ForkedBeaconState preset) : Prop :=
-  activeKeys call.cached = activeKeys x.state ∧ call.voters ⊆ activeKeys call.cached ∧
-    ∀ k ∈ activeKeys x.state, effectiveWeight call.cached k = effectiveWeight x.state k
+  -- The call has the active keys of `x`.
+  activeKeys call.cached = activeKeys x.state ∧
+  -- Every voter of the call is active at the call.
+  call.voters ⊆ activeKeys call.cached ∧
+  -- Each of those keys has the effective balance it has at `x`.
+  ∀ k ∈ activeKeys x.state, effectiveWeight call.cached k = effectiveWeight x.state k
 
 private theorem QuorumCall.attesterDrift_eq_zero {g a x : ForkedBeaconState preset}
     {run : Run config checks g a} {call : QuorumCall run} (stable : call.StableAt x) :
@@ -74,10 +78,13 @@ private theorem QuorumCall.attesterDrift_eq_zero {g a x : ForkedBeaconState pres
 structure AttesterBound {g a b : ForkedBeaconState preset}
     (x : ForkedBeaconState preset) {left : Run config checks g a} {right : Run config checks g b}
     (one : QuorumCall left) (two : QuorumCall right) : Prop where
-  first : a.state.finalizedCheckpoint.epoch ≤ one.target.epoch ∧
+  /-- The first call targets an epoch between the two finalized epochs. -/
+  oneTargetWithin : a.state.finalizedCheckpoint.epoch ≤ one.target.epoch ∧
     one.target.epoch ≤ b.state.finalizedCheckpoint.epoch
-  second : a.state.finalizedCheckpoint.epoch ≤ two.target.epoch ∧
+  /-- The second call targets an epoch between the two finalized epochs. -/
+  twoTargetWithin : a.state.finalizedCheckpoint.epoch ≤ two.target.epoch ∧
     two.target.epoch ≤ b.state.finalizedCheckpoint.epoch
+  /-- The active stake at `x` is at most three times the common stake plus both drifts. -/
   bound : Models.stake (effectiveWeight x.state) (activeKeys x.state) ≤
     3 * Models.stake (effectiveWeight x.state) (activeKeys x.state ∩ (one.voters ∩ two.voters)) +
     one.attesterDrift x + two.attesterDrift x
@@ -88,17 +95,25 @@ theorem AttesterBound.third {g x a b : ForkedBeaconState preset}
     {left : Run config checks g a} {right : Run config checks g b}
     {one : QuorumCall left} {two : QuorumCall right}
     -- Their common voters meet the bound with both changes of support.
-    (h : AttesterBound x one two)
-    -- The first call keeps active membership and weights and counts only active keys.
-    (first : one.StableAt x)
-    -- The second call does too.
-    (second : two.StableAt x) :
+    (attester : AttesterBound x one two)
+    -- Each call of the left run that targets an epoch between the finalized epochs is stable.
+    (stableA : ∀ call : QuorumCall left,
+      a.state.finalizedCheckpoint.epoch ≤ call.target.epoch →
+        call.target.epoch ≤ b.state.finalizedCheckpoint.epoch → call.StableAt x)
+    -- So is each such call of the right run.
+    (stableB : ∀ call : QuorumCall right,
+      a.state.finalizedCheckpoint.epoch ≤ call.target.epoch →
+        call.target.epoch ≤ b.state.finalizedCheckpoint.epoch → call.StableAt x) :
     -- The common voters hold at least a third of the stake active at `x`.
     Models.stake (effectiveWeight x.state) (activeKeys x.state) ≤
       3 * Models.stake (effectiveWeight x.state)
         (activeKeys x.state ∩ (one.voters ∩ two.voters)) := by
-  simpa only [QuorumCall.attesterDrift_eq_zero first, QuorumCall.attesterDrift_eq_zero second,
-    Nat.add_zero] using h.bound
+  -- Both selected calls lie in the window, so both drifts vanish.
+  have zeroOne := QuorumCall.attesterDrift_eq_zero
+    (stableA one attester.oneTargetWithin.1 attester.oneTargetWithin.2)
+  have zeroTwo := QuorumCall.attesterDrift_eq_zero
+    (stableB two attester.twoTargetWithin.1 attester.twoTargetWithin.2)
+  simpa only [zeroOne, zeroTwo, Nat.add_zero] using attester.bound
 
 /-- Conflicting finalizations bound the stake of voters with a conflicting vote on each run. -/
 theorem accountable_safety_attestations {g x a b : ForkedBeaconState preset}
@@ -114,7 +129,7 @@ theorem accountable_safety_attestations {g x a b : ForkedBeaconState preset}
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     -- The left finalized epoch is at most the right one.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
-    -- The two runs disagree up to the start of the earlier finalized epoch.
+    -- The headers of the runs differ up to the first slot of the earlier finalized epoch.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint) :
     -- Each run supplies a call.
@@ -129,11 +144,15 @@ theorem accountable_safety_attestations {g x a b : ForkedBeaconState preset}
       HashEvidence ((shared.append left).hashObjects ++ (shared.append right).hashObjects) := by
   rcases view_conflicting_fields_votes (shared.append left) (shared.append right)
       parameters genesis .realized .realized b.state.finalizedCheckpoint (.inr (.inr rfl))
-      ordered conflict with ⟨one, two, lo1, hi1, lo2, hi2, votes⟩ | hashes
+      ordered conflict with ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, votes⟩ | hashes
   · obtain ⟨one, rfl⟩ := one.eq_inl_of_realized
     obtain ⟨two, rfl⟩ := two.eq_inl_of_realized
-    refine .inl ⟨one, two, ⟨⟨UInt64.le_iff_toNat_le.mpr lo1, UInt64.le_iff_toNat_le.mpr hi1⟩,
-      ⟨UInt64.le_iff_toNat_le.mpr lo2, UInt64.le_iff_toNat_le.mpr hi2⟩, ?_⟩, votes⟩
+    refine .inl ⟨one, two,
+      { oneTargetWithin :=
+          ⟨UInt64.le_iff_toNat_le.mpr lowerOne, UInt64.le_iff_toNat_le.mpr upperOne⟩
+        twoTargetWithin :=
+          ⟨UInt64.le_iff_toNat_le.mpr lowerTwo, UInt64.le_iff_toNat_le.mpr upperTwo⟩
+        bound := ?_ }, votes⟩
     -- Use the full active denominators and count only the intersection as accountable.
     have bound := Models.stake_le_accountable_add_change (activeKeys x.state)
       (activeKeys one.cached) (activeKeys two.cached)
@@ -142,7 +161,8 @@ theorem accountable_safety_attestations {g x a b : ForkedBeaconState preset}
       (effectiveWeight x.state) (effectiveWeight one.cached) (effectiveWeight two.cached)
       _ _ _ _ _ _ Finset.subset_union_left Finset.subset_union_left
       Finset.subset_union_right Finset.subset_union_right
-      (quorum_count _ genesis enoughA one hi1) (quorum_count _ genesis enoughB two hi2)
+      (quorum_count _ genesis enoughA one upperOne)
+      (quorum_count _ genesis enoughB two upperTwo)
       (Finset.Subset.refl _)
       -- Charging every loss also covers the losses outside the intersection.
       (Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset (by intros; exact Nat.zero_le _))

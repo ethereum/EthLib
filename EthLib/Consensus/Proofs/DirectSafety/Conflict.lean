@@ -303,8 +303,9 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
       HashEvidence (left.hashObjects ++ right.hashObjects) := by
   rcases view_conflicting_fields_votes left right parameters genesis va vb j field ordered
-      conflict with ⟨one, two, lo1, hi1, lo2, hi2, votes⟩ | hashes
-  · exact .inl ⟨one, two, lo1, hi1, lo2, hi2, fun k hk => slashable_of_votes (votes k hk)⟩
+      conflict with ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo, votes⟩ | hashes
+  · exact .inl ⟨one, two, lowerOne, upperOne, lowerTwo, upperTwo,
+    fun key member => slashable_of_votes (votes key member)⟩
   · exact .inr hashes
 
 /-- Conflicting checkpoint fields of two runs give slashable common voters, or hash evidence. -/
