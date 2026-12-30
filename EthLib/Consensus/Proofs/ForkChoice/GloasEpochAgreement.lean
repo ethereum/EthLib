@@ -15,7 +15,7 @@ That slot starts an epoch, and the block stays viable in honest stores.
 
 Opposing votes and the boost also stay lighter than the honest votes of recent duties.
 
-Then honest heads stay on the block for the epoch, and its honest finality votes target it.
+Then honest heads stay on the block for the epoch, and the epoch's honest finality votes target it.
 -/
 
 @[expose] public section
@@ -29,18 +29,25 @@ section Support
 
 variable {preset : Preset} {fork : Fork} {config : Config}
 
-/-- From Gloas, counted votes that outweigh the opposing votes and the boost keep the head. -/
+/-- From Gloas, counted votes that outweigh the opposing votes and the boost keep the head below. -/
 private theorem isAncestor_getHead_of_support {store : Store preset} (lower : store.ParentsBelow)
-    -- The justified state, whose registry can be indexed, decides which votes count.
     {state : BeaconState preset fork} {nodes : List ForkChoiceNode} {head : ForkChoiceNode}
-    {root : Root} (gloas : .glamsterdam ≤ fork) (indexable : state.RegistryIndexable)
+    {root : Root}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The registry of the justified state can be indexed.
+    (indexable : state.RegistryIndexable)
+    -- The justified state decides which votes count.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, state⟩)
-    -- The pending node of the block at `root` is viable.
+    -- The store computes its viable nodes.
     (tree : store.getFilteredNodeTree config fork = .ok nodes)
+    -- The pending node of the block at `root` is viable.
     (viable : ({ root } : ForkChoiceNode) ∈ nodes)
-    -- The store holds that block, from a slot before the current one.
+    -- The store holds that block.
     {block : ForkedBeaconBlock preset} (known : store.blocks[root]? = some block)
+    -- The store's current slot is `current`.
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
+    -- The block is from a slot before the current one.
     (early : block.slot < current) (S : Finset ValidatorIndex)
     -- Each validator of `S` supports that pending node.
     (counted : ∀ v ∈ S, v ∈ store.supportersOf fork state { root })
@@ -50,6 +57,7 @@ private theorem isAncestor_getHead_of_support {store : Store preset} (lower : st
           (store.latestNode fork ·.toUInt64) (some root, none) \ S.image UInt64.toNat) +
         store.boostScoreOfGloas config fork <
       Models.stake (fun v => balanceAt state v.toNat) S)
+    -- The store's head is `head`.
     (found : store.getHead config fork = .ok head) :
     -- The head descends from that pending node.
     store.isAncestor fork head { root } = .ok true := by
@@ -112,21 +120,25 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 Only the heads at the attestation deadlines of its own votes are read. -/
 private theorem counted_of_latest {anchor : Store preset}
-    -- Each honest store starts from the anchor store.
+    -- The anchor state and block build the anchor store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Each honest store starts from the anchor store.
     (start : ∀ u ∈ J, e.start u = anchor) {last : ℕ}
     -- The voter `v` and the receiver `w` are honest.
     {v w : ValidatorIndex} (honest : v ∈ J) (receiver : w ∈ J) {k : ℕ}
-    -- At event `k`, the receiver holds `message` as the latest one of `v`, and counts it.
     {message : LatestMessage fork}
+    -- At event `k`, the receiver holds `message` as the latest one of `v`.
     (latest : ((e.world k).state w).latestMessages[v]? = some ⟨fork, message⟩)
+    -- The receiver does not mark `v` as equivocating.
     (counted : v ∉ ((e.world k).state w).equivocatingIndices)
-    -- The receiver's store is up to date at event `k`, by `last`.
+    -- The receiver's store is up to date at event `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view w)
       ((e.world k).state w))
+    -- Event `k` happens by `last`.
     (bounded : (e.world k).time ≤ last)
-    -- The fork's attestation deadline is `due` into the slot, before its end.
+    -- The fork's attestation deadline is `due` into the slot.
     {due : UInt64} (dueOk : getAttestationDueMs config fork = .ok due)
+    -- That deadline is before the end of the slot.
     (inSlot : due < config.SLOT_DURATION_MS)
     {slot : Slot}
     -- Each signed origin of the message is of `slot` or later.
@@ -143,8 +155,9 @@ private theorem counted_of_latest {anchor : Store preset}
       ((e.world n).state v).getHead config fork = .ok head →
       ((e.world n).state v).isAncestor fork head { root } = .ok true)
     {rootBlock : ForkedBeaconBlock preset}
-    -- The receiver holds the block at `root`, at or after the anchor block's slot.
+    -- The receiver holds the block at `root`.
     (known : ((e.world k).state w).blocks[root]? = some rootBlock)
+    -- That block is at or after the anchor block's slot.
     (aboveAnchor : anchorBlock.slot ≤ rootBlock.slot) {state : BeaconState preset fork}
     -- The voter is active and unslashed in `state`.
     (active : v ∈ ((unslashedActiveBalances state).map (·.1)).toFinset)
@@ -227,11 +240,15 @@ private theorem counted_of_latest {anchor : Store preset}
 
 /-- From Gloas, one agreed deadline fixes the chain and the honest votes of an epoch.
 
-It assumes that the block stays viable and that opposing votes stay lighter than recent duties. -/
+It assumes that the block stays viable and that the boost and opposing votes stay lighter.
+
+The second is a condition on each store at each time, not a bound on Byzantine stake.
+
+Otherwise two honest stores collide on a root, or direct-safety evidence appears. -/
 theorem gloas_epoch_agreement {Δ last : ℕ}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- Messages arrive within `Δ`, votes in their slot, and blocks and stores keep up to `last`.
+    -- Synchrony `Δ`, timely votes, positive slots, and block and prompt assumptions up to `last`.
     (dutyCtx : DutyCtx (e := e) Δ last)
     -- Honest duties due by `last` produce votes that pass their target-state committee check.
     (votes : ValidatedDutyVotes (e := e) last) {anchor : Store preset}
@@ -247,43 +264,47 @@ theorem gloas_epoch_agreement {Δ last : ℕ}
     {horizon : Epoch} (bounded : HonestStoreEpochsBounded (e := e) horizon last)
     -- The preset meets the conditions of the direct-safety proof.
     (parameters : DirectSafety.Parameters preset)
-    -- A run reaches the anchor state from a genesis state `g` built from deposits.
+    -- The genesis state `g` is built from deposits.
     {g : ForkedBeaconState preset} (genesis : Genesis config checks g)
+    -- A run reaches the anchor state from `g`.
     (pre : Run config checks g ⟨fork, anchorState⟩)
     -- From PQ, no two keys that the run to the anchor deposited collide.
     (keys : .pq ≤ fork → ¬ LegacyKeyCollision pre.legacyKeys)
     -- Up to `last`, every held honest state is before the next fork.
     (heldEarly : HeldStatesBeforeUpgrade (e := e) last)
-    -- Up to `last`, runs to held honest states and eligible held states meet the stake floors.
+    -- Up to `last`, every run to a held honest state meets the direct-safety stake floor.
     (enough : HeldRunStakeFloor (e := e) pre horizon last)
+    -- Up to `last`, every eligible held honest state meets the terminal stake floor.
     (terminal : HeldTerminalStakeFloor (e := e) horizon last)
-    -- The committee windows fit in 64 bits.
+    -- The registry, the committee windows and the shuffle rounds fit their bounds.
     (fit : config.CommitteeWindowsFit preset)
     -- The registry of the anchor leaves room for the deposits up to the horizon.
     (room : AnchorRegistryRoom preset anchorState horizon)
-    -- The slot `slot` is the first slot of `epoch`, and it is after the anchor block.
+    -- The slot `slot` is the first slot of `epoch`.
     {epoch : Epoch} {slot : Slot} (firstSlot : computeStartSlotAtEpoch preset epoch = .ok slot)
+    -- That slot is after the anchor block.
     (afterAnchor : anchorBlock.slot < slot)
-    -- The execution has started by `voteTime`, the attestation deadline of `slot`.
+    -- The execution has started by `voteTime`.
     {voteTime : ℕ} (started : e.startTime ≤ voteTime)
+    -- The time `voteTime` is the attestation deadline of `slot`.
     (deadline : IsAttestationDeadline fork config genesisTimeMs slot voteTime)
-    -- The next slot `next` starts at `nextStart`.
+    -- The next slot is `next`.
     {next : Slot} {nextStart : UInt64} (nextOk : addChecked slot 1 = .ok next)
+    -- The next slot starts at `nextStart`.
     (nextStartOk : computeTimeAtSlotMs config genesisTimeMs next = .ok nextStart)
-    -- The period ends at `final`, by `last` and after the attestation deadline of each slot of
-    -- the epoch.
+    -- The period ends at `final`, by `last`.
     {final : ℕ} (inside : final ≤ last)
+    -- Each attestation deadline of the epoch is by `final`.
     (whole : ∀ s time, computeEpochAtSlot preset s = epoch →
       IsAttestationDeadline fork config genesisTimeMs s time → time ≤ final)
-    -- At that one deadline, each up-to-date honest head is `root` or above it.
+    -- At that one deadline, each up-to-date honest head descends from `root`.
     {root : Root} (voted : HonestHeadsCover (e := e) root voteTime (voteTime + 1))
-    -- An honest store holds the block at `root` at `slot`.
+    -- By `last`, an honest store holds the block at `root`, and that block is of `slot`.
     (atFirst : ∃ u ∈ J, ∃ j block, (e.world j).time ≤ last ∧
       ((e.world j).state u).blocks[root]? = some ⟨fork, block⟩ ∧ block.slot = slot)
-    -- From the next slot to `final`, the block stays viable in each up-to-date honest store.
+    -- From the next slot to `final`, the block is viable or below the justified block.
     (viable : RootViable (e := e) root nextStart.toNat final)
-    -- In each up-to-date honest store of the period, honest `voters` with a duty since `slot`
-    -- outweigh the boost and the conflicting votes of all other validators.
+    -- In each up-to-date honest store of the period, some honest voters outweigh all others.
     (light : ∀ w ∈ J, ∀ k, nextStart.toNat ≤ (e.world k).time → (e.world k).time ≤ final →
       UpToDate config checks sources (e.world k).time ((e.world k).view w)
         ((e.world k).state w) →
@@ -304,17 +325,21 @@ theorem gloas_epoch_agreement {Δ last : ℕ}
                 voters.image UInt64.toNat) +
               ((e.world k).state w).boostScoreOfGloas config fork <
             Models.stake (fun v => balanceAt state v.toNat) voters) :
-    -- From the next slot to `final`, each up-to-date honest head is `root` or above it.
+    -- From the next slot to `final`, each up-to-date honest head descends from `root`.
     (HonestHeadsCover (e := e) root nextStart.toNat (final + 1) ∧
-      -- Each honest finality vote for the epoch targets the block, with the source of its state.
+      -- Each honest finality vote of the epoch targets the block, sourced from the block's state.
       (∀ v ∈ J, ∀ i, (e.world i).time ≤ last → ∀ message ∈ (e.world i).sent, ∀ data,
         (v, data) ∈ statements config checks anchorState anchorBlock message →
         computeEpochAtSlot preset data.slot = epoch →
         data.target = { epoch := epoch, root := root } ∧
+        -- The signer holds the state of the block by `last`.
+        (∃ j rootState, (e.world j).time ≤ last ∧
+          ((e.world j).state v).blockStates[root]? = some ⟨fork, rootState⟩) ∧
+        -- Each honest copy of that state has the vote's source as its justified checkpoint.
         ∀ u ∈ J, ∀ j rootState, (e.world j).time ≤ last →
           ((e.world j).state u).blockStates[root]? = some ⟨fork, rootState⟩ →
           data.source = rootState.currentJustifiedCheckpoint) ∧
-      -- By `last`, an up-to-date honest store justifies no other checkpoint of the epoch.
+      -- By `last`, no up-to-date honest justified checkpoint is another one of the epoch.
       ∀ w ∈ J, ∀ k, (e.world k).time ≤ last →
         UpToDate config checks sources (e.world k).time ((e.world k).view w)
           ((e.world k).state w) →
@@ -567,7 +592,7 @@ theorem gloas_epoch_agreement {Δ last : ℕ}
   · intro v honest i inTime message sent data signs inEpoch
     obtain ⟨target, k', other, bound', stored', source⟩ :=
       linked v honest i inTime message sent data signs inEpoch
-    refine ⟨target, fun u member k rootState bound stored => ?_⟩
+    refine ⟨target, ⟨k', other, bound', stored'⟩, fun u member k rootState bound stored => ?_⟩
     have same := e.blockStates_eq anchored (start v honest) (start u member)
       (fun r => agree v honest u member k' k bound' bound r) stored' stored
     exact same ▸ source
