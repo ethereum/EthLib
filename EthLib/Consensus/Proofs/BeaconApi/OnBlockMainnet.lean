@@ -13,7 +13,7 @@ On mainnet at Electra, Fulu or Gloas, a reachable store's block handler finishes
 
 At Gloas, the handler's step that records the block's payload committee votes also succeeds.
 
-From Electra before PQ, on any preset, a proposer's block computed on the head passes those checks.
+From Electra to Heze, on any preset, a proposer's block computed on the head passes those checks.
 -/
 
 @[expose] public section
@@ -157,7 +157,7 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
     (pulledOk : processJustificationAndFinalization config state = .ok pulled)
     -- Computing when a payload attestation is due in a slot succeeds.
     (ptcDue : ∃ d, getPayloadAttestationDueMs config = .ok d)
-    {tv av : Std.TreeMap Root (Array (Option Bool))}
+    {timelinessVotes availabilityVotes : Std.TreeMap Root (Array (Option Bool))}
     -- Recording the block's payload committee votes changes only the two committee vote maps.
     (votes : ({ store with
       blocks := store.blocks.insert root ⟨fork, signed.message⟩
@@ -165,7 +165,8 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
       ).recordBlockPtcVotes config checks signed root state = .ok { store with
         blocks := store.blocks.insert root ⟨fork, signed.message⟩
         blockStates := store.blockStates.insert root ⟨fork, state⟩
-        payloadTimelinessVote := tv, payloadDataAvailabilityVote := av }) :
+        payloadTimelinessVote := timelinessVotes
+        payloadDataAvailabilityVote := availabilityVotes }) :
     -- Adding the block to the store succeeds.
     ∃ after, store.addBlock config checks sources signed root = .ok after := by
   have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset current) := by
@@ -173,7 +174,8 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
   let added : Store preset := { store with
     blocks := store.blocks.insert root ⟨fork, signed.message⟩
     blockStates := store.blockStates.insert root ⟨fork, state⟩
-    payloadTimelinessVote := tv, payloadDataAvailabilityVote := av }
+    payloadTimelinessVote := timelinessVotes
+    payloadDataAvailabilityVote := availabilityVotes }
   have recordOk : ∃ timely pt, added.recordBlockTimeliness config fork root =
       .ok { added with
         blockTimeliness := added.blockTimeliness.insert root timely, ptcTimeliness := pt } := by
@@ -454,10 +456,10 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     (signed : ∀ slotted, processSlots config .bls pre block.slot = .ok slotted →
       verifyBlockSignature config .bls slotted
         { message := { block with stateRoot }, signature, xmssSignature } = .ok true)
-    -- From Gloas, a block that builds on the full payload of its parent has a full head.
-    (onStatus : .glamsterdam ≤ fork → ∀ parent, store.blocks[head.root]? = some parent →
+    -- From Gloas, a block that builds on the full payload of its parent finds it verified.
+    (parentVerified : .glamsterdam ≤ fork → ∀ parent, store.blocks[head.root]? = some parent →
       Store.parentPayloadStatus fork ⟨fork, { block with stateRoot }⟩ parent = .full →
-        head.payloadStatus = .full)
+        store.isPayloadVerified head.root = true)
     {root : Root}
     -- Data availability checks pass for the proposed block.
     (available : validateDataAvailability config sources { block with stateRoot } root = .ok ())
@@ -504,7 +506,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
   have held := Store.blockState_ok_iff.mp preFound
   have forked : store.forkedBlockState head.root = .ok ⟨fork, pre⟩ :=
     Store.forkedBlockState_ok_iff.mpr held
-  -- From Gloas the check reads the parent, the head, and a full head has a verified payload.
+  -- From Gloas the check reads the parent, which is the head.
   have payloadOk : store.validateParentPayload { block with stateRoot } = .ok () := by
     by_cases gloas : .glamsterdam ≤ fork
     · obtain ⟨parent, parentFound⟩ := reached.reachable.known_of_blockState held
@@ -513,7 +515,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
       refine (Store.validateParentPayload_ok_iff gloas).mpr
         ⟨parent, parentIsHead ▸ parentFound, fun full => ?_⟩
       rw [parentIsHead]
-      exact Store.isPayloadVerified_of_getHead gloas headOk (onStatus gloas parent parentFound full)
+      exact parentVerified gloas parent parentFound full
     · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
   have across : stateTransitionAcross config .bls sources.engine ⟨fork, pre⟩
       { message := { block with stateRoot }, signature, xmssSignature } true = .ok state := by
@@ -798,13 +800,14 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     store.genesisTimeMs store.timeMs = .ok current from mapError_ok_iff.mp currentOk)
     (UInt64.le_refl _)
   -- Recording the votes of the payload committee that the block carries changes only those votes.
-  have votes : ∃ tv av, ({ store with
+  have votes : ∃ timelinessVotes availabilityVotes, ({ store with
       blocks := store.blocks.insert root ⟨preFork, signed.message⟩
       blockStates := store.blockStates.insert root ⟨preFork, state⟩ } : Store Preset.mainnet
       ).recordBlockPtcVotes Config.mainnet .bls signed root state = .ok { store with
         blocks := store.blocks.insert root ⟨preFork, signed.message⟩
         blockStates := store.blockStates.insert root ⟨preFork, state⟩
-        payloadTimelinessVote := tv, payloadDataAvailabilityVote := av } := by
+        payloadTimelinessVote := timelinessVotes
+        payloadDataAvailabilityVote := availabilityVotes } := by
     by_cases gloas : .glamsterdam ≤ preFork
     swap
     · exact ⟨store.payloadTimelinessVote, store.payloadDataAvailabilityVote,
@@ -841,9 +844,10 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
       all_goals
         simp only [getElem?_insert_root]
         rwa [ite_eq_right differ]
-    obtain ⟨tv, av, onlyVotes⟩ := Store.recordBlockPtcVotes_onlyPtcVotes recorded
-    exact ⟨tv, av, by rw [recorded, onlyVotes]⟩
-  obtain ⟨tv, av, votes⟩ := votes
+    obtain ⟨timelinessVotes, availabilityVotes, onlyVotes⟩ :=
+      Store.recordBlockPtcVotes_onlyPtcVotes recorded
+    exact ⟨timelinessVotes, availabilityVotes, by rw [recorded, onlyVotes]⟩
+  obtain ⟨timelinessVotes, availabilityVotes, votes⟩ := votes
   exact addBlock_of_head valid currentOk startOk dueOk (by rw [atFork]; exact headOk)
     dependentOk walks pulledOk ⟨_, rfl⟩ votes
 

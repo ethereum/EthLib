@@ -7432,7 +7432,7 @@ Both results take a store anchored at the fork of the vote, not one that crossed
 
 `Store.ForwardReachableWith.onBlock_exists_mainnet` (`Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves block admission on mainnet at Electra, Fulu or Gloas.
 For every block that passes `validateOnBlock`, `onBlock` succeeds, through the proposer boost and the pulled-up justification.
-At Gloas this includes the step that replays the payload timeliness committee votes that the block carries.
+At Gloas this includes the step that replays the votes of the payload timeliness committee that the block carries.
 At Gloas it gets the head from `Store.ForwardReachableWith.gloas_vote_data_mainnet`, so it also takes that theorem's sized empty-slot states and registered active equivocators.
 Like every fork it covers, Gloas needs a store anchored at Gloas, not one that crossed into it.
 The block must stay within the mainnet block limits of the chain bounds, which cap its deposits and its slashed validators.
@@ -7445,11 +7445,11 @@ The proposer boost walks back from the block and the head to the shuffling depen
 In the specification that walk raises at the anchor, whose parent the store does not hold, so `on_block` raises for every new block in the anchor's epoch and the next.
 No theorem here proves that failure.
 
-`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset from Electra before PQ that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
+`Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset at Electra, Fulu, Gloas or Heze that a block computed by its proposer on the head passes `validateOnBlock` in the proposer's own store.
 The block is at the current slot, after the anchor state and before the next consensus fork.
 The anchor state has the properties that each valid block keeps, and the filtered node tree is not empty.
 It assumes the proposer's signature, the data availability and the attester slashing pause.
-From Gloas it also assumes that a block built on the full payload of its parent has a full head, so the check of the parent's payload passes.
+From Gloas it also assumes that a block built on the full payload of its parent finds that payload verified, as the check of the parent's payload requires.
 It also assumes a finalized epoch other than the genesis epoch, where the head filter skips the finalized block.
 So it does not cover a store anchored at genesis before its first finalization.
 

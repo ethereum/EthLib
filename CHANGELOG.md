@@ -9,13 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, on mainnet at Gloas, the block handler of a reachable store finishes every checked block within the mainnet bounds ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
+- In Lean on the PQ branch, the block admission proofs reach Gloas: on mainnet the block handler of a reachable store finishes every checked block within the mainnet bounds ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) now covers Electra through Gloas.
   At Gloas, `onBlock` also replays the payload committee votes of the block.
   It no longer takes an upper fork bound, which the mainnet fork epochs imply.
   At Gloas it takes sized empty-slot states and registered active equivocators, as `Store.ForwardReachableWith.gloas_vote_data_mainnet` does.
-  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) now holds from Electra before PQ.
-  From Gloas it assumes that a block built on the full payload of its parent has a full head.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) now holds on any preset at Electra, Fulu, Gloas and Heze.
+  From Gloas it assumes that a block built on the full payload of its parent finds that payload verified.
   `Store.recordPtcVotes_exists_ok_of_sized` (new, `Consensus/Proofs/ForkChoice/StoreEntries.lean`) proves that recording committee votes succeeds when the store holds both vote arrays of the block, one entry per seat.
 
 - In Lean on the PQ branch, from Gloas, honest attesters and payload committee members get their votes accepted ([#7719](https://github.com/ethereum/EthLib/pull/7719)).
