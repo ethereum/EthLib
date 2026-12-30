@@ -3,9 +3,9 @@ module
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 public import EthLib.Consensus.Proofs.Containers.State
+public import EthLib.Consensus.Proofs.Transition.RootLinks
 import EthLib.Consensus.Proofs.Transition.RandaoRun
 import EthLib.Consensus.Proofs.Transition.RunKept
-import EthLib.Consensus.Proofs.Transition.RootLinks
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
@@ -363,7 +363,7 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
-/-- Servers with one attester dependent root give one answer, unless SHA-256 fails. -/
+/-- Servers with one attester dependent root give one answer, or SHA-256 collides or hits zero. -/
 theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     {base₁ base₂ state₁ state₂ : ForkedBeaconState preset} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot₁ genesisRoot₂ : Root}
@@ -392,9 +392,7 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     (steps₁ : Relation.ReflTransGen (ChainStep config checks) base₁ state₁)
     -- Chain steps lead from `base₂` to `state₂`.
     (steps₂ : Relation.ReflTransGen (ChainStep config checks) base₂ state₂)
-    -- The requested epoch is at least 2, past the epochs whose root is the given genesis root.
-    (late : 2 ≤ epoch.toNat)
-    -- The first starting state precedes `epoch - 1`.
+    -- The first start precedes `epoch - 1`, which leaves out epochs 0 and 1 and their genesis root.
     (start₁ : base₁.state.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
     -- The second starting state precedes `epoch - 1`.
     (start₂ : base₂.state.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
@@ -409,7 +407,7 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     -- Or the hash is broken: two different 64-byte inputs with one SHA-256 digest.
     (∃ (seen₁ seen₂ : ForkedBeaconState preset) (hash₁ hash₂ : Root) (x y : Bytes),
       MessageCollision x y ∧
-      -- The servers passed through a state each, and both are hashed under the dependent root.
+      -- Each server passed through a state whose header, filled with its root, has that root.
       Relation.ReflTransGen (ChainStep config checks) base₁ seen₁ ∧
       Relation.ReflTransGen (ChainStep config checks) seen₁ state₁ ∧
       Relation.ReflTransGen (ChainStep config checks) base₂ seen₂ ∧
@@ -433,18 +431,16 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
           (valueMessages (SszType.desc (BeaconState preset seen₂.fork))
             (SszType.toValue seen₂.state)) = some (x, y))) ∨
     -- Or one of the servers passed through a state that hashes to 32 zero bytes.
-    ∃ seen : ForkedBeaconState preset,
-      ((Relation.ReflTransGen (ChainStep config checks) base₁ seen ∧
-          Relation.ReflTransGen (ChainStep config checks) seen state₁) ∨
-        (Relation.ReflTransGen (ChainStep config checks) base₂ seen ∧
-          Relation.ReflTransGen (ChainStep config checks) seen state₂)) ∧
-      SszType.hashTreeRoot seen.state = .ok (Vector.replicate 32 0) := by
-  rcases named_of_chainSteps fresh₁ own₁ steps₁ with ⟨-, named₁⟩ | ⟨u, a, b, zero⟩
+    ZeroPreimage config checks base₁ state₁ ∨ ZeroPreimage config checks base₂ state₂ := by
+  have late : 2 ≤ epoch.toNat := Nat.le_of_not_lt fun small => by
+    rw [show epoch.toNat - 1 = 0 by omega, Nat.zero_mul] at start₁
+    exact Nat.not_lt_zero _ start₁
+  rcases named_of_chainSteps fresh₁ own₁ steps₁ with ⟨-, named₁⟩ | zero
   swap
-  · exact .inr (.inr ⟨u, .inl ⟨a, b⟩, zero⟩)
-  rcases named_of_chainSteps fresh₂ own₂ steps₂ with ⟨-, named₂⟩ | ⟨u, a, b, zero⟩
+  · exact .inr (.inr (.inl zero))
+  rcases named_of_chainSteps fresh₂ own₂ steps₂ with ⟨-, named₂⟩ | zero
   swap
-  · exact .inr (.inr ⟨u, .inr ⟨a, b⟩, zero⟩)
+  · exact .inr (.inr (.inr zero))
   obtain ⟨xs, root, xsOk, rootOk₁, rfl, near₁, recent₁⟩ := answer_parts ok₁
   obtain ⟨ys, root₂, ysOk, rootOk₂, rfl, near₂, recent₂⟩ := answer_parts ok₂
   cases Option.some.inj same

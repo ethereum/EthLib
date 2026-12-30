@@ -13538,7 +13538,7 @@ It needs an epoch that passes the epoch check, and each earlier index to name a 
 Each server runs chain steps from a state just after a block, such as genesis, before the epoch that precedes the requested one.
 Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state on the steps hashes to zero.
 It needs at least two slots per epoch and both seed lookaheads of at least one epoch, which the mainnet and minimal presets meet.
-It also needs the forks to start in order, and each start state on the fork schedule.
+It also needs the forks to start in order, each start state on the fork schedule, and one set of signature checks for both servers.
 It does not cover epochs 0 and 1, whose dependent root is the genesis root that the caller gives.
 It does not cover a start state whose latest header is filled, such as a checkpoint at an empty slot.
 `dutiesResponse_sync_unknown` shows the same for a sync index, from Altair, at an epoch of the current or the next period.

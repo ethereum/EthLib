@@ -11,7 +11,8 @@ Not yet released.
 
 - In Lean, two beacon nodes with the same dependent root return equal attester duty answers across forks ([#7651](https://github.com/ethereum/EthLib/pull/7651)).
   Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state hashes to zero.
-  `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this for any preset with at least two slots per epoch and both seed lookaheads positive.
+  `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this from states just after a block, such as genesis, before the epoch that precedes the requested one.
+  It needs a preset with at least two slots per epoch and both seed lookaheads positive.
   `ChainStep.mixesKeptBut`, `readCircular_randaoMixes_of_chainSteps` (new, `Consensus/Proofs/Transition/RandaoRun.lean`), `ChainStep.onForkSchedule` and `onForkSchedule_of_chainSteps` (new, `Consensus/Proofs/Transition/OnForkSchedule.lean`) carry the run facts to chain steps.
   `attesterDuties_ok`, `checkDutyEpoch_bounds` (now public, `Consensus/Proofs/BeaconApi/Duties.lean`), `ZeroPreimage` (now public, `Consensus/Proofs/Transition/RootLinks.lean`) and `findSomeM?_congr` (new, `Consensus/Proofs/HonestValidator.lean`) serve its proof.
   Otherwise two hashed header or state inputs collide under SHA-256, or a state hashes to zero.
