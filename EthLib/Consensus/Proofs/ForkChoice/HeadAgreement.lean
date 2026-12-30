@@ -17,7 +17,7 @@ import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 
 Two stores of one anchor choose one head when they agree on what the head rule reads.
 
-From Gloas, it also needs zero proposer boost and the same verified payloads above finality.
+From Gloas, it also needs zero boost and the same verified payloads from the finalized epoch.
 
 With no boosted block, the payload committee votes do not change the head.
 
@@ -616,8 +616,8 @@ private theorem tie_same {node : ForkChoiceNode} {x y : UInt8}
         | ok v =>
           -- Both answers are the shared local verification.
           obtain rfl : u = v :=
-            (Store.shouldExtendPayload_eq_isPayloadVerified_of_zero (zero g) extendA).trans
-              ((verified g).trans (Store.shouldExtendPayload_eq_isPayloadVerified_of_zero
+            (Store.shouldExtendPayload_eq_isPayloadVerified_of_no_boost (zero g) extendA).trans
+              ((verified g).trans (Store.shouldExtendPayload_eq_isPayloadVerified_of_no_boost
                 (boost ▸ zero g) extendB).symm)
           simp only [extendA, extendB] at tieA tieB
           cases u <;> simp_all [pure, Except.pure]

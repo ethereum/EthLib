@@ -272,15 +272,15 @@ theorem shouldExtendPayload_of_votes_or_no_boost
 /-- With no boosted block, a successful answer of the rule is the local verification.
 
 The votes of a verified payload must be held, but their values do not matter. -/
-theorem shouldExtendPayload_eq_isPayloadVerified_of_zero {gloas : .glamsterdam ≤ fork}
+theorem shouldExtendPayload_eq_isPayloadVerified_of_no_boost {gloas : .glamsterdam ≤ fork}
     {root : Root} {extend : Bool}
     -- No block is boosted, since the boost root is zero.
-    (zero : store.proposerBoostRoot = Vector.replicate 32 0)
+    (unboosted : store.proposerBoostRoot = Vector.replicate 32 0)
     -- The rule answers `extend`.
     (read : store.shouldExtendPayload config gloas root = .ok extend) :
     -- It extends exactly a payload that the store has verified.
     extend = store.isPayloadVerified gloas root := by
-  simp only [shouldExtendPayload, bind, Except.bind, zero] at read
+  simp only [shouldExtendPayload, bind, Except.bind, unboosted] at read
   repeat' split at read
   all_goals simp_all [pure, Except.pure, Except.mapError, throw, throwThe, MonadExceptOf.throw]
 
