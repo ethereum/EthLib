@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, quorum voters with at least two thirds of the active stake signed each checkpoint that an honest store finalizes after the anchor ([#7715](https://github.com/ethereum/EthLib/pull/7715)).
+  `Models.Network.Execution.finalized_quorum_signers` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean`) gives the counting state, the sent messages that sign each vote, and for each honest signer its duty and a head chain that holds the finalized block.
+  It takes the stake floors, the horizon and the anchor conditions of `Execution.justifiedHonestlySigned`, and an anchor block at the start of an epoch.
+  The counting state lies in the finalized epoch or the next one.
+  `Store.ForwardReachableWith.finalized_counted` and `Store.ForwardReachableWith.counted_reads` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) give the count behind a finalized checkpoint and what that count reads.
+  `Models.Network.Execution.counted_stake_large` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalSigners.lean`) is now public.
+
 - In Lean, a Glamsterdam body now gives the exact block access list entries for slots 0 to 3 of the withdrawal and consolidation queues ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
   `ApplyBodyRun.queueMetadata` (new, `Execution/Proofs/Blocks/AccessListQueues.lean`) requires the deployed code and bounded counters of all four request queues after withdrawals.
   The post-execution index must fit in 32 bits.
@@ -43,12 +50,6 @@ Not yet released.
   The next call must be an update of any version (Gloas calls `engine_forkchoiceUpdatedV4`) for the closing execution hash and return `VALID`.
   The resulting node must know no block under the parent hash of the anchor.
   `VerifiedParents.consecutive_of_mixed` (new, same file) then shows that the ledger blocks ran in order on the states that node stores.
-- In Lean, any block finalized after the anchor has two thirds of active stake signing for it ([#7715](https://github.com/ethereum/EthLib/pull/7715)).
-  `Models.Network.Execution.finalized_quorum_signers` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean`) yields the anchor checkpoint or a counted chain state with two thirds quorum signers.
-  Each honest signer voted at the attestation deadline from an up-to-date store whose head chain contains the finalized block.
-  When non-honest stake is below two thirds, at least one signer is honest.
-  It takes the anchor header and zero-state-root conditions, positive slot duration and inclusion delay, direct-safety parameters, nonzero state roots, no anchor parent, and active stake above three halves of an increment.
-
 - In Lean, from Electra, a node can defer a gossip aggregate and process it after other fork choice events ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
   `Models.Network.Execution.onAttestation_of_gossip_of_le` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the original indexed attestation and the exact update to the later store.
   It takes the anchor, preset, BLS and voted block conditions of `Store.ForwardReachableWith.onAttestation_of_gossip` at the gossip store.

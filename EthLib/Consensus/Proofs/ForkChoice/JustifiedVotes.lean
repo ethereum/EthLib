@@ -14,7 +14,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 /-!
 # Proofs: the votes behind a store's justified checkpoint
 
-A store's justified checkpoint after the anchor was set by one count of votes.
+A store's justified or finalized checkpoint after the anchor was justified by one count of votes.
 
 That count ran in a state the store holds, or on the way from such a state to a held child.
 
@@ -189,97 +189,106 @@ private theorem eq_or_processSlots_of_advanceSlots {count : Nat}
     exact .inr ⟨state.slot, (), UInt64.lt_iff_toNat_lt.mpr (by omega),
       by rwa [show state.slot.toNat - base.slot.toNat = count + 1 by omega]⟩
 
-/-- Slot steps keep the current justified checkpoint, or the last step that changes it is found. -/
-private theorem advanceSlots_last_justification {base : BeaconState preset fork} :
-    -- Two counts of slot steps, and the states `start` and `final`.
-    ∀ (count : Nat) {done : Nat} {start final : BeaconState preset fork},
-      -- The state `start` is `done` slot steps after the base.
-      advanceSlots config checks done base = .ok start →
-      -- The state `final` is `count` slot steps after `start`.
-      advanceSlots config checks count start = .ok final →
-      -- The current justified checkpoint of `final` is that of `start`.
-      final.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint ∨
-      -- Or a state `state` is some count `steps` of slot steps after the base.
-      ∃ (state counted pulled : BeaconState preset fork) (steps : Nat),
-        advanceSlots config checks steps base = .ok state ∧
-        -- Its slot is before the slot of `final`.
-        state.slot < final.slot ∧
-        -- Its slot is the last slot of an epoch.
+/-- One count over held data set the checkpoint as the current justified one.
+
+The count ran on a held state, or at the last slot of an epoch on the way to a held child. -/
+private def Store.CountedBy (store : Store preset fork) (config : Config)
+    (checks : SignatureChecks) (checkpoint : Checkpoint) : Prop :=
+  ∃ (root : Root) (base counted pulled : BeaconState preset fork),
+    store.blockStates[root]? = some base ∧
+    (counted = base ∨
+      ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
+        store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
+        state.slot < child.slot ∧
+        (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
         (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
-        -- Caching that slot gives `counted`.
-        processSlot state = .ok counted ∧
-        -- Justification and finalization on `counted` give `pulled`.
-        processJustificationAndFinalization counted = .ok pulled ∧
-        -- The current justified checkpoint of `pulled` is that of `final`.
-        pulled.currentJustifiedCheckpoint = final.currentJustifiedCheckpoint ∧
-        -- The current justified checkpoint of `counted` differs from that of `final`.
-        counted.currentJustifiedCheckpoint ≠ final.currentJustifiedCheckpoint
-  | 0, _, _, _, _, computed => by
+        processSlot state = .ok counted) ∧
+    processJustificationAndFinalization counted = .ok pulled ∧
+    pulled.currentJustifiedCheckpoint = checkpoint ∧
+    counted.currentJustifiedCheckpoint ≠ checkpoint
+
+/-- The three checkpoints of a state share one property. -/
+private structure CheckpointFields (Q : Checkpoint → Prop) (state : BeaconState preset fork) :
+    Prop where
+  previousJustified : Q state.previousJustifiedCheckpoint
+  currentJustified : Q state.currentJustifiedCheckpoint
+  finalized : Q state.finalizedCheckpoint
+
+/-- A step that keeps the checkpoints keeps the property. -/
+private theorem CheckpointFields.of_frame {Q : Checkpoint → Prop}
+    {state after : BeaconState preset fork} (fields : CheckpointFields Q state)
+    (frame : Frame state after) : CheckpointFields Q after where
+  previousJustified := by rw [frame.previousJustified]; exact fields.previousJustified
+  currentJustified := by rw [frame.currentJustified]; exact fields.currentJustified
+  finalized := by rw [frame.finalized]; exact fields.finalized
+
+/-- A count keeps the property when a checkpoint it newly justifies has it. -/
+private theorem CheckpointFields.of_count {Q : Checkpoint → Prop}
+    {state after : BeaconState preset fork} (fields : CheckpointFields Q state)
+    (counted : processJustificationAndFinalization state = .ok after)
+    (new : after.currentJustifiedCheckpoint ≠ state.currentJustifiedCheckpoint →
+      Q after.currentJustifiedCheckpoint) : CheckpointFields Q after := by
+  have current : Q after.currentJustifiedCheckpoint := by
+    by_cases same : after.currentJustifiedCheckpoint = state.currentJustifiedCheckpoint
+    · rw [same]; exact fields.currentJustified
+    · exact new same
+  rcases processJustificationAndFinalization_reads counted with ⟨-, same⟩ |
+    ⟨-, _, _, _, _, _, _, _, _, _, _, weighed⟩
+  · exact same ▸ fields
+  -- The new previous checkpoint is the old current one; the finalized is one of the old three.
+  obtain ⟨previous, -, finalized, -⟩ := weighJustificationAndFinalization_checkpoints weighed
+  refine { previousJustified := ?_, currentJustified := current, finalized := ?_ }
+  · rw [previous]; exact fields.currentJustified
+  · rcases finalized with same | same | same <;> rw [same]
+    exacts [fields.finalized, fields.previousJustified, fields.currentJustified]
+
+/-- Slot steps keep the property when each count that moves the justified checkpoint gives it. -/
+private theorem CheckpointFields.of_slots {Q : Checkpoint → Prop}
+    {base : BeaconState preset fork} {bound : Nat}
+    -- Each count before the bound, at an epoch's last slot, that moves the checkpoint gives it.
+    (new : ∀ {steps : Nat} {state counted pulled : BeaconState preset fork},
+      advanceSlots config checks steps base = .ok state → state.slot.toNat < bound →
+      (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
+      processSlot state = .ok counted →
+      processJustificationAndFinalization counted = .ok pulled →
+      pulled.currentJustifiedCheckpoint ≠ counted.currentJustifiedCheckpoint →
+        Q pulled.currentJustifiedCheckpoint) :
+    -- Slot steps from a state reached from the base, up to the bound, keep the property.
+    ∀ (count : Nat) {done : Nat} {start final : BeaconState preset fork},
+      advanceSlots config checks done base = .ok start →
+      advanceSlots config checks count start = .ok final →
+      final.slot.toNat ≤ bound → CheckpointFields Q start → CheckpointFields Q final
+  | 0, _, _, _, _, computed, _, fields => by
     simp only [advanceSlots, pure, Except.pure, Except.ok.injEq] at computed
-    exact .inl (computed ▸ rfl)
-  | count + 1, done, start, final, before, computed => by
+    exact computed ▸ fields
+  | count + 1, done, start, final, before, computed, le, fields => by
+    have finalSlot := advanceSlots_slot _ computed
     simp only [advanceSlots, bind_ok_iff] at computed
     obtain ⟨next, step, rest⟩ := computed
-    -- A later step that changes the checkpoint is the last one.
-    rcases advanceSlots_last_justification count
-        (advanceSlots_succ_of_advanceSlot done before step) rest with kept | changed
-    swap
-    · exact .inr changed
-    have finalSlot := advanceSlots_slot count rest
+    refine CheckpointFields.of_slots new count
+      (advanceSlots_succ_of_advanceSlot done before step) rest le ?_
     obtain ⟨run, rfl⟩ := advanceSlot_steps step
-    have cachedKeeps := (frame_processSlot run.cachedOk).currentJustified
-    by_cases same : run.epoched.currentJustifiedCheckpoint = start.currentJustifiedCheckpoint
-    · exact .inl (kept.trans same)
-    right
+    have cached := fields.of_frame (frame_processSlot run.cachedOk)
     obtain ⟨last, epochedOk⟩ | ⟨_, unchanged⟩ := processEpochIfLastSlot_cases run.epochedOk
-    · -- The epoch step is justification, then steps that keep the checkpoint.
+    · -- The epoch step is a count, then steps that keep the checkpoints.
       obtain ⟨pulled, pulledOk, frame⟩ := processEpoch_frame epochedOk
       have lastNat := congrArg UInt64.toNat last
       rw [UInt64.toNat_mod, run.next_toNat] at lastNat
-      refine ⟨start, run.cached, pulled, done, before, UInt64.lt_iff_toNat_lt.mpr ?_, lastNat,
-        run.cachedOk, pulledOk, (kept.trans frame.currentJustified).symm, ?_⟩
-      · rw [finalSlot]
-        exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (by simp only [run.next_toNat]; omega)
-      · rw [kept, cachedKeeps]
-        exact Ne.symm same
-    · -- Without the epoch step, the cached slot keeps the checkpoint.
-      rw [unchanged] at same
-      exact absurd cachedKeeps same
+      have counted := (cached.of_count pulledOk
+        (new before (by omega) lastNat run.cachedOk pulledOk)).of_frame frame.toFrame
+      exact { previousJustified := counted.previousJustified
+              currentJustified := counted.currentJustified, finalized := counted.finalized }
+    · rw [← unchanged] at cached
+      exact { previousJustified := cached.previousJustified
+              currentJustified := cached.currentJustified, finalized := cached.finalized }
 
-/-- A held state's current justified checkpoint after the anchor's epoch was set by one step. -/
-private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store preset fork}
-    -- The handlers build the store from the anchor, with one check setting and a forward clock.
+/-- Each checkpoint of a held state after the anchor's epoch was set by one count. -/
+private theorem Store.ForwardReachableWith.held_checkpointFields {store : Store preset fork}
     (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    -- The anchor state has the properties that each valid block keeps.
-    (sound : Invariant anchorState) {checkpoint : Checkpoint}
-    -- The epoch of the checkpoint is after the current epoch of the anchor state.
-    (after : getCurrentEpoch anchorState < checkpoint.epoch) {root : Root}
-    -- The store holds the state `held` for the block `root`.
-    {held : BeaconState preset fork} (found : store.blockStates[root]? = some held)
-    -- The current justified checkpoint of `held` is the checkpoint.
-    (same : held.currentJustifiedCheckpoint = checkpoint) :
-    -- The store holds a state `base` for some block `root`.
-    ∃ (root : Root) (base counted pulled : BeaconState preset fork),
-      store.blockStates[root]? = some base ∧
-      -- The state `counted` that justification runs on is `base` itself.
-      (counted = base ∨
-        -- Or the store holds a child `child` of `root`, under `childRoot`.
-        ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
-          store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
-          -- A state `state` is at a slot before that of the child.
-          state.slot < child.slot ∧
-          -- That state is `base`, or `base` processed to a later slot.
-          (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
-          -- Its slot is the last slot of an epoch.
-          (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
-          -- Caching that slot gives `counted`.
-          processSlot state = .ok counted) ∧
-      -- Justification and finalization on `counted` give `pulled`.
-      processJustificationAndFinalization counted = .ok pulled ∧
-      -- The current justified checkpoint of `pulled` is the checkpoint.
-      pulled.currentJustifiedCheckpoint = checkpoint ∧
-      -- The current justified checkpoint of `counted` differs from the checkpoint.
-      counted.currentJustifiedCheckpoint ≠ checkpoint := by
+    (sound : Invariant anchorState) {root : Root} {held : BeaconState preset fork}
+    (found : store.blockStates[root]? = some held) :
+    CheckpointFields (fun checkpoint => getCurrentEpoch anchorState < checkpoint.epoch →
+      store.CountedBy config checks checkpoint) held := by
   induction hslot : held.slot.toNat using Nat.strong_induction_on generalizing root held with
   | _ n ih =>
   obtain ⟨block, blockFound⟩ := reached.reachable.known_of_blockState found
@@ -287,35 +296,34 @@ private theorem Store.ForwardReachableWith.counted_of_blockState {store : Store 
   rw [found, Option.some.injEq] at keptFound
   subst keptFound
   by_cases anchored : block = anchorBlock
-  · -- The anchor state's justified epoch is at most its previous epoch, so not after its epoch.
-    have settled : held.currentJustifiedCheckpoint.epoch ≤ getPreviousEpoch anchorState := by
-      rw [isAnchor anchored]
-      exact sound.settled
-    rw [same] at settled
-    exact absurd (UInt64.le_trans settled (getPreviousEpoch_le _)) (UInt64.not_le.mpr after)
-  obtain ⟨parent, _, engine, signed, rfl, message, parentFound, transition⟩ := notAnchor anchored
+  · -- The anchor state's checkpoints are at most its previous epoch, so not after its epoch.
+    rw [isAnchor anchored]
+    have settled := UInt64.le_trans sound.settled (getPreviousEpoch_le _)
+    have current := sound.ordered.2
+    have previous := UInt64.le_trans sound.ordered.1 current
+    exact { previousJustified := fun lt => absurd (UInt64.le_trans current settled)
+              (UInt64.not_le.mpr lt)
+            currentJustified := fun lt => absurd settled (UInt64.not_le.mpr lt)
+            finalized := fun lt => absurd (UInt64.le_trans previous settled)
+              (UInt64.not_le.mpr lt) }
+  obtain ⟨parent, _, engine, signed, rfl, message, parentFound, transition⟩ :=
+    notAnchor anchored
+  obtain ⟨lower, atBlock⟩ := stateTransition_slot transition
   obtain ⟨run, rfl⟩ := stateTransition_steps transition
-  -- The block keeps the checkpoint of the state at its slot.
-  have blockKeeps := (frame_processBlock run.block.processedOk).currentJustified
   have slotsOk := run.advancedOk
   simp only [processSlots, bind_ok_iff, ensure_ok_iff] at slotsOk
   obtain ⟨-, -, advancedOk⟩ := slotsOk
-  rcases advanceSlots_last_justification _ (done := 0) rfl advancedOk with kept |
-      ⟨state, counted, pulled, steps, reach, below, last, countedOk, pulledOk, pulledSame,
-        countedOther⟩
-  · -- No slot changes the checkpoint, so the parent state has it, at an earlier slot.
-    obtain ⟨lower, atBlock⟩ := stateTransition_slot transition
-    rw [← atBlock] at lower
-    exact ih _ (hslot ▸ UInt64.lt_iff_toNat_lt.mp lower) parentFound
-      (by rw [← kept, ← blockKeeps, same]) rfl
-  · refine ⟨block.parentRoot, parent, counted, pulled, parentFound,
-      .inr ⟨state, root, block, blockFound, rfl, ?_,
-        eq_or_processSlots_of_advanceSlots reach, last, countedOk⟩, pulledOk, ?_, ?_⟩
-    · rw [← message, ← run.advanced_slot]
-      exact below
-    · rw [pulledSame, ← blockKeeps, same]
-    · rw [← same, blockKeeps]
-      exact countedOther
+  rw [← atBlock] at lower
+  -- The parent state is earlier; the slots up to the block and the block keep the property.
+  have start := ih _ (hslot ▸ UInt64.lt_iff_toNat_lt.mp lower) parentFound rfl
+  refine (CheckpointFields.of_slots (bound := run.advanced.slot.toNat) ?_ _ (done := 0) rfl
+    advancedOk (Nat.le_refl _) start).of_frame (frame_processBlock run.block.processedOk)
+  intro steps state counted pulled reach below last countedOk pulledOk moved _
+  refine ⟨block.parentRoot, parent, counted, pulled, parentFound,
+    .inr ⟨state, root, block, blockFound, rfl, ?_, eq_or_processSlots_of_advanceSlots reach,
+      last, countedOk⟩, pulledOk, rfl, moved.symm⟩
+  rw [← message, ← run.advanced_slot]
+  exact UInt64.lt_iff_toNat_lt.mpr below
 
 /-- The store's justified checkpoint after the anchor's epoch was set anew by one justification. -/
 theorem Store.ForwardReachableWith.justified_counted {store : Store preset fork}
@@ -352,10 +360,54 @@ theorem Store.ForwardReachableWith.justified_counted {store : Store preset fork}
   · -- The anchor checkpoint is at the anchor's epoch.
     rw [anchored] at after
     exact absurd after (UInt64.lt_irrefl _)
-  · exact reached.counted_of_blockState sound after found same.symm
-  · by_cases kept : state.currentJustifiedCheckpoint = store.justifiedCheckpoint
-    · exact reached.counted_of_blockState sound after found kept
-    · exact ⟨root, state, state, pulled, found, .inl rfl, pulledOk, same.symm, kept⟩
+  · rw [same] at after ⊢
+    exact (reached.held_checkpointFields sound found).currentJustified after
+  · rw [same] at after ⊢
+    exact ((reached.held_checkpointFields sound found).of_count pulledOk fun moved _ =>
+      ⟨root, state, state, pulled, found, .inl rfl, pulledOk, rfl, moved.symm⟩).currentJustified
+        after
+
+/-- The store's finalized checkpoint after the anchor's epoch was justified by one count. -/
+theorem Store.ForwardReachableWith.finalized_counted {store : Store preset fork}
+    -- The handlers build the store from the anchor, with one check setting and a forward clock.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- The epoch of the finalized checkpoint of the store is after the anchor's current epoch.
+    (after : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch) :
+    -- The store holds a state `base` for some block `root`.
+    ∃ (root : Root) (base counted pulled : BeaconState preset fork),
+      store.blockStates[root]? = some base ∧
+      -- The state `counted` that justification runs on is `base`, as when a tip is pulled up.
+      (counted = base ∨
+        -- Or the store holds a child `child` of `root`, under `childRoot`.
+        ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
+          store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
+          -- A state `state` is at a slot before that of the child.
+          state.slot < child.slot ∧
+          -- That state is `base`, or `base` processed to a later slot.
+          (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
+          -- Its slot is the last slot of an epoch.
+          (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+          -- Caching that slot gives `counted`.
+          processSlot state = .ok counted) ∧
+      -- Justification and finalization on `counted` give `pulled`.
+      processJustificationAndFinalization counted = .ok pulled ∧
+      -- The current justified checkpoint of `pulled` is the finalized checkpoint of the store.
+      pulled.currentJustifiedCheckpoint = store.finalizedCheckpoint ∧
+      -- The current justified checkpoint of `counted` differs from it.
+      counted.currentJustifiedCheckpoint ≠ store.finalizedCheckpoint := by
+  rcases reached.reachable.finalized_origins _ (.inl rfl) with ⟨_, -, anchored⟩ |
+      ⟨root, state, found, same⟩ | ⟨root, state, pulled, found, pulledOk, same⟩
+  · -- The anchor checkpoint is at the anchor's epoch.
+    rw [anchored] at after
+    exact absurd after (UInt64.lt_irrefl _)
+  · rw [same] at after ⊢
+    exact (reached.held_checkpointFields sound found).finalized after
+  · rw [same] at after ⊢
+    exact ((reached.held_checkpointFields sound found).of_count pulledOk fun moved _ =>
+      ⟨root, state, state, pulled, found, .inl rfl, pulledOk, rfl, moved.symm⟩).finalized after
+
 
 /-- Caching a slot keeps the root read at an earlier slot that stays in the buffer of roots.
 
@@ -502,6 +554,157 @@ theorem Store.ForwardReachableWith.counted_history {store : Store preset fork}
     refine ⟨⟨block, walk ▸ found⟩, ?_⟩
     simp [Store.getCheckpointBlock, startOk, ancestor, walk, Except.mapError, bind,
       Except.bind, pure, Except.pure]
+
+/-- A count that justified a checkpoint after the anchor's epoch reads it on the store's walk.
+
+The count runs in the checkpoint's epoch or the next one, after the first two epochs.
+
+Its participation is backed by votes up to the anchor's epoch or by votes of held blocks. -/
+theorem Store.ForwardReachableWith.counted_reads {store : Store preset fork}
+    -- A set of votes.
+    {votes : Set (ValidatorIndex × AttestationData)}
+    -- The handlers build the store from the anchor, all with the signature checks `checks`.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor block is at the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- The anchor's latest header must be the anchor block's, which the anchor store does not check.
+    (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
+      anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
+      anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
+      SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
+    -- Its state root is zero as in a block's post-state, also not checked by the anchor store.
+    (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
+    -- No block that the store holds has a zero state root.
+    (nonzero : ∀ (r : Root) (b : BeaconBlock preset fork), store.blocks[r]? = some b →
+      b.stateRoot ≠ Vector.replicate 32 0)
+    -- An epoch has at least one slot.
+    (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
+    -- The buffer of block roots covers at least two epochs.
+    (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
+    -- There are more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- From Altair, each target flag of the anchor state comes from a vote of `votes`.
+    (flags : TargetFlagsVoted votes anchorState)
+    -- Before Altair, each pending attestation of the anchor state votes in `votes` for its link.
+    (pending : PendingVoted votes anchorState)
+    -- In the first two epochs, the two justified checkpoints of the anchor state are equal.
+    (early : JustifiedEarly anchorState) {checkpoint : Checkpoint}
+    -- The epoch of the checkpoint is after the anchor's current epoch.
+    (after : getCurrentEpoch anchorState < checkpoint.epoch)
+    {root : Root} {base counted pulled : BeaconState preset fork}
+    -- The store holds the state `base` for the block `root`.
+    (held : store.blockStates[root]? = some base)
+    -- The state `counted` that justification runs on is `base`.
+    (shape : counted = base ∨
+      -- Or the store holds a child `child` of `root`, under `childRoot`.
+      ∃ (state : BeaconState preset fork) (childRoot : Root) (child : BeaconBlock preset fork),
+        store.blocks[childRoot]? = some child ∧ child.parentRoot = root ∧
+        -- A state `state` is at a slot before that of the child.
+        state.slot < child.slot ∧
+        -- That state is `base`, or `base` processed to a later slot.
+        (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
+        -- Its slot is the last slot of an epoch.
+        (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+        -- Caching that slot gives `counted`.
+        processSlot state = .ok counted)
+    -- Justification and finalization on `counted` give `pulled`.
+    (pulledOk : processJustificationAndFinalization counted = .ok pulled)
+    -- The current justified checkpoint of `pulled` is the checkpoint.
+    (pulledSame : pulled.currentJustifiedCheckpoint = checkpoint)
+    -- The current justified checkpoint of `counted` differs from the checkpoint.
+    (changed : counted.currentJustifiedCheckpoint ≠ checkpoint) :
+    -- The count is after the first two epochs.
+    GENESIS_EPOCH + 1 < getCurrentEpoch counted ∧
+      -- Its epoch is at most one after the checkpoint's epoch.
+      (getCurrentEpoch counted).toNat ≤ checkpoint.epoch.toNat + 1 ∧
+      -- Its epoch is at least the checkpoint's epoch.
+      checkpoint.epoch.toNat ≤ (getCurrentEpoch counted).toNat ∧
+      -- The store's walk from `root` reaches the checkpoint's root at its epoch.
+      store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root ∧
+      -- From Altair, each target flag of `counted` comes from a vote of one of the two sets.
+      TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+        -- The second set holds the votes of the held blocks at or below `root`.
+        store.votesBelow config checks root) counted ∧
+      -- Before Altair, each pending attestation of `counted` is a vote of those sets.
+      PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+        store.votesBelow config checks root) counted := by
+  -- The count moved the checkpoint, to the counting state's current or previous epoch.
+  have moved : pulled.currentJustifiedCheckpoint ≠ counted.currentJustifiedCheckpoint :=
+    fun same => changed (same.symm.trans pulledSame)
+  obtain ⟨⟨countedLater, countedUpper, countedLower⟩, rootRead⟩ :
+      (GENESIS_EPOCH + 1 < getCurrentEpoch counted ∧
+        (getCurrentEpoch counted).toNat ≤ checkpoint.epoch.toNat + 1 ∧
+        checkpoint.epoch.toNat ≤ (getCurrentEpoch counted).toNat) ∧
+      getBlockRoot counted checkpoint.epoch = .ok checkpoint.root := by
+    rcases processJustificationAndFinalization_reads pulledOk with ⟨-, same⟩ |
+      ⟨late, _, _, _, _, _, _, _, _, _, _, weighed⟩
+    · exact (moved (same ▸ rfl)).elim
+    rcases weighJustificationAndFinalization_currentJustified weighed with ⟨same, -⟩ |
+      ⟨current, -, -, -, -, -, epochEq, rootOk⟩
+    · exact (moved same).elim
+    refine ⟨?_, pulledSame ▸ rootOk⟩
+    rw [← pulledSame, epochEq]
+    refine ⟨late, ?_⟩
+    cases current
+    · simp only [Bool.false_eq_true, ↓reduceIte, getPreviousEpoch_toNat]
+      have := UInt64.lt_iff_toNat_lt.mp late
+      simp only [GENESIS_EPOCH] at this
+      omega
+    · simp
+  -- The participation of the held state is backed by early or held votes.
+  obtain ⟨baseFlags, basePending, baseEarly⟩ := reached.held_participation
+    (UInt64.le_of_eq anchorSlot) positive window apart flags pending early held
+  -- The counting state is the held state, or one cached slot of a state on its way to a child.
+  have shapeCopy := shape
+  obtain ⟨state, path, cached, sameSlot⟩ : ∃ state,
+      (state = base ∨ ∃ slot, processSlots config checks base slot = .ok state) ∧
+        (counted = base ∨ processSlot state = .ok counted) ∧ state.slot = counted.slot := by
+    rcases shapeCopy with rfl | ⟨state, -, -, -, -, -, path, -, countedOk⟩
+    · exact ⟨counted, .inl rfl, .inl rfl, rfl⟩
+    · exact ⟨state, path, .inr countedOk, (processSlot_slot countedOk).symm⟩
+  -- The slots and the cached slot keep the backing.
+  have backed : TargetFlagsVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+        store.votesBelow config checks root) counted ∧
+      PendingVoted ({vote | vote.2.target.epoch ≤ getCurrentEpoch anchorState} ∪
+        store.votesBelow config checks root) counted := by
+    rcases shape with rfl | ⟨state, -, -, -, -, -, path, -, countedOk⟩
+    · exact ⟨baseFlags, basePending⟩
+    · obtain ⟨stateFlags, statePending, -⟩ :
+          TargetFlagsVoted _ state ∧ PendingVoted _ state ∧ JustifiedEarly state := by
+        rcases path with rfl | ⟨_, slotsOk⟩
+        · exact ⟨baseFlags, basePending, baseEarly⟩
+        · exact votedParticipation_processSlots positive window apart baseFlags basePending
+            baseEarly slotsOk
+      exact ⟨stateFlags.of_processSlot positive window countedOk,
+        statePending.of_processSlot countedOk⟩
+  -- The store walks from the counting root to the checkpoint, less than a buffer back.
+  obtain ⟨reachedSlot, path'⟩ : ∃ reachedSlot,
+      state = base ∨ processSlots config checks base reachedSlot = .ok state := by
+    rcases path with same | ⟨reachedSlot, slotsOk⟩
+    · exact ⟨0, .inl same⟩
+    · exact ⟨reachedSlot, .inr slotsOk⟩
+  have walk := (reached.counted_history anchorSlot anchorHeader anchorZero nonzero held path'
+    cached
+    (fun _ start startOk => by
+      have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+      have epochLe := countedUpper
+      rw [getCurrentEpoch_toNat] at epochLe
+      have slotLt := Nat.lt_div_mul_add (a := counted.slot.toNat) positive
+      have spread := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat epochLe
+      rw [Nat.add_mul, Nat.one_mul] at spread
+      rw [startNat, sameSlot]
+      omega)
+    rootRead
+    (fun start startOk => by
+      have startNat := (computeStartSlotAtEpoch_ok_iff.mp startOk).2
+      have epochLt := UInt64.lt_iff_toNat_lt.mp after
+      rw [getCurrentEpoch_toNat] at epochLt
+      have slotLt := Nat.lt_div_mul_add (a := anchorState.slot.toNat) positive
+      have spread :=
+        Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat (Nat.succ_le_of_lt epochLt)
+      rw [Nat.succ_mul] at spread
+      exact UInt64.le_iff_toNat_le.mpr (by rw [startNat]; omega))).2
+  exact ⟨countedLater, countedUpper, countedLower, walk, backed⟩
 
 /-! ## The state of a vote's target, and the vote as a statement -/
 

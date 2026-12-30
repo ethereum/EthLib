@@ -8035,13 +8035,6 @@ The anchor store checks neither, and without them a justified root may be one th
 So the late half of the root's viability rests on the Byzantine bound, the stake floors and these conditions.
 The signed-justification theorem keeps its statement for callers that supply the signer.
 
-`Execution.finalized_quorum_signers` in `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean` proves quorum signing for each finalized checkpoint after the anchor.
-Either the finalized checkpoint is still the anchor's, or unslashed active signers holding two thirds of active stake signed for it.
-Each honest signer voted at the attestation deadline from an up-to-date store whose head chain contains the finalized block.
-When non-honest stake is below two thirds of active stake, at least one signer is honest.
-The theorem assumes the anchor header and zero-state-root conditions, positive slot duration and inclusion delay, and the direct-safety parameters.
-It also assumes nonzero held block state roots, absence of the anchor parent, and active stake above three halves of an increment.
-
 Three premises of these headlines need a word on when they hold.
 
 The headlines do not assume a common committee-preserving state behind every recent vote and the head.
@@ -8084,6 +8077,15 @@ It also needs the source registry within the limit and, from Gloas, honest regis
 The former premise asked the same bound of every receiver up to the horizon.
 A receiver several epochs past the parent has several epochs of exits in its window.
 They count against one reserve, so that form can fail while validators keep exiting.
+
+`Execution.finalized_quorum_signers` in `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean` states who signed an honest store's finalized checkpoint.
+The checkpoint is the anchor's, or one count of votes justified it.
+That count ran in a held state, or on the way from one to a held child.
+That count passed, so quorum voters with two thirds of the total active balance there voted for it.
+Each of them signed the vote in a message sent by then.
+Each honest one could sign it from its own store, whose head chain holds the finalized block.
+The theorem takes the stake floors, the horizon and the anchor conditions of `Execution.justifiedHonestlySigned`, but no Byzantine bound.
+It also takes an anchor block at the start of an epoch.
 
 `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean` also states the two FFG tests of the rule on the target of the current epoch.
 `getCurrentTarget_eq_ok_iff` states that target as the checkpoint of the store's epoch in the chain of the head, and `epoch_eq_of_getCurrentTarget` gives its epoch.
