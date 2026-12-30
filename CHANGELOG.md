@@ -16,14 +16,7 @@ Not yet released.
   `QuorumCall.attesterDrift` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) charges the change of support between `x`, where the runs split, and each call.
   When every call between the finalized epochs keeps the active keys and effective balances of `x` (`QuorumCall.StableAt`, new, same file), `AttesterBound.third` (new, same file) gives the common voters at least one third of the active stake at `x`.
   `accountable_safety_signed_attestations` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) adds the aggregate signature assumption and attributes both votes of each common voter to its key, unless the signing roots collide.
-- In Lean, conflicting finalized checkpoints now give a stake bound for keys that signed conflicting attestations on the two runs ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
-  A double proposal alone contributes no weight to the overlap.
-  Both results keep the selected quorums, their target epochs and the hash evidence alternative.
-  The signed result attributes both votes of each common voter to its key, unless the signing roots collide.
-  `ConflictingVotes` (new, `Consensus/Proofs/DirectSafety/Conflict.lean`) states those two votes, and `QuorumCall.attesterDrift` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) states the change of support.
-  Suppose every call of either run between the finalized epochs keeps the active keys and their effective balances at the split and counts only keys active at the call.
-  Then `AttesterBound.third` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) gives the common voters at least one third of the active stake at the split.
-  Otherwise the bound accounts for changes in membership and balances and for previous-epoch voters outside the active set.
+
 - In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment name exactly the newly slashed validators, each once ([#7682](https://github.com/ethereum/EthLib/pull/7682)).
   `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) proves this for the blocks from the child of the ancestor that a walk returns to the starting node of the walk.
   It takes a reachable store at one fork from Fulu, both stored states and a walk to a slot after which the pause applies.
