@@ -16,6 +16,8 @@ public import EthLib.Base.Proofs.Except
 The domain that the fork info of a request gives is the domain of a state with that fork info.
 
 So under the fork info of a state, a request has the root that its duty signs in that state.
+
+A sync selection proof instead needs the version scheduled for its slot in the request.
 -/
 
 @[expose] public section
@@ -177,14 +179,28 @@ theorem getSyncCommitteeMessage_map_signature_eq_of_requestSigningRoot
   rw [signs]
   cases Signatures.sign key (bytesOfVector root) <;> rfl
 
-/-- The root of a sync committee selection is the root of its selection proof. -/
+/-- A sync selection request gives the duty's signing root under the scheduled version. -/
 theorem getSyncCommitteeSelectionProof_eq_of_requestSigningRoot
-    {body : SyncAggregatorSelectionData} (forked : signing.forkInfo = .ofState state)
+    {body : SyncAggregatorSelectionData}
+    -- The request and the state have the same genesis validators root.
+    (chain : signing.forkInfo.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The request gives the scheduled version at the selection slot.
+    (version : signing.forkInfo.fork.versionAt (computeEpochAtSlot preset body.slot) =
+      config.computeForkVersion (computeEpochAtSlot preset body.slot))
+    -- The request has signing root `root`.
     (rooted : requestSigningRoot (preset := preset) config
       (.syncCommitteeSelectionProof signing body) = .ok root) :
+    -- The validator signs that root, even if its state is still on an earlier fork.
     getSyncCommitteeSelectionProof config state body.slot body.subcommitteeIndex key =
-      (Signatures.sign key (bytesOfVector root)).mapError .bls :=
-  signAtEpoch_eq_of_forkInfoDomain forked rooted
+      (Signatures.sign key (bytesOfVector root)).mapError .bls := by
+  unfold requestSigningRoot at rooted
+  obtain ⟨domain, domained, rooted⟩ := bind_ok_iff.mp rooted
+  simp only [requestDomain, SigningRequest.type, RequestType.domainType, forkInfoDomain,
+    version, chain] at domained
+  simp only at rooted
+  -- Rewrite the domain and signing root before evaluating the signing call.
+  simp only [getSyncCommitteeSelectionProof, syncCommitteeDomain, domained, rooted,
+    Except.mapError, bind, Except.bind]
 
 /-- The root of a contribution and proof is the root of its signature. -/
 theorem getContributionAndProofSignature_eq_of_requestSigningRoot

@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1516 | 101 |
-| altair | 1536 | 103 |
-| bellatrix | 1545 | 103 |
-| shapella | 1556 | 103 |
-| dencun | 1568 | 103 |
-| pectra | 1596 | 103 |
-| fusaka | 1604 | 103 |
-| glamsterdam | 1718 | 113 |
+| phase0 | 1518 | 101 |
+| altair | 1538 | 103 |
+| bellatrix | 1547 | 103 |
+| shapella | 1558 | 103 |
+| dencun | 1570 | 103 |
+| pectra | 1598 | 103 |
+| fusaka | 1606 | 103 |
+| glamsterdam | 1720 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -9201,7 +9201,7 @@ The header check of the [phase0 state transition](https://github.com/ethereum/co
 
 `Consensus/HonestValidator.lean` holds what an honest validator computes for its duties.
 It finds the committee of a validator in an epoch, whether it proposes, and, from Altair, its sync committee seat and subnets.
-It also signs each message that a validator sends, under the domain type and the epoch that the receivers check.
+It also signs each message that a validator sends, under the domain type and the epoch of its duty.
 The theorems in `Consensus/Proofs/HonestValidator.lean` relate these duties to the checks of the transition and of gossip.
 
 `isValidSignatureAtEpoch_of_signAtEpoch` shows that a duty signature passes the check of a signature at the same domain type and epoch, under the public key of the secret key.
@@ -9209,10 +9209,16 @@ The theorems in `Consensus/Proofs/HonestValidator.lean` relate these duties to t
 `processRandao_ne_invalidRandaoReveal` shows that the RANDAO reveal of the proposer never fails the RANDAO check.
 Both assume a block of the current epoch, and a proposer whose public key is that of the secret key.
 The gossip checks of a selection proof and of an aggregate and proof read the target epoch, so their theorems assume it is the epoch of the slot.
-`isValidSignatureAtSlot_getSyncCommitteeSelectionProof` shows that a sync committee selection proof passes the check at the epoch of its slot.
+
+A sync committee selection proof uses the fork version scheduled for its slot and the genesis validators root of the state.
+`getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot` shows that two states with one genesis validators root give the same proof, whatever their forks.
+`isValidSyncSignature_getSyncCommitteeSelectionProof` shows that the proof passes the gossip signature check of any state with the same genesis validators root.
 That check reads the selection data of the same slot and subcommittee, under the public key of the secret key.
 `getContributionAndProof_spec` shows that a contribution and proof keeps its aggregator and its contribution.
 Its selection proof passes that check for the slot and subcommittee of the contribution.
+A sync committee message and a contribution and proof are signed under the fork record of the signing state.
+`isValidSyncSignature_getSyncCommitteeMessage` and `isValidSyncSignature_getContributionAndProofSignature` show that each passes the gossip check of any state with the same genesis validators root.
+Both assume that the signing state reads the version scheduled for the slot.
 
 `getCommitteeAssignment_sound` shows that an assignment is a committee of the epoch that holds the validator.
 `getCommitteeAssignment_unique` shows that no other committee of the epoch holds it.
@@ -9459,17 +9465,23 @@ The aggregate adds the signature of every vote, so a validator that votes twice 
 The theorems avoid this case by requiring distinct signers.
 
 `isValidContributionSignature_constructSyncCommitteeContribution` (`Consensus/Proofs/HonestContributionSignatures.lean`) proves that a contribution of honest matching messages passes its signature check.
-The domain and signing root must compute successfully, and the messages must sign that root under their registered keys.
+The scheduled domain and signing root must compute successfully, and the messages must sign that root under their registered keys.
 The sum of the secret keys for the selected seats must be nonzero.
 A key counts once for each of its selected seats, and each seat takes the first matching message, so duplicate messages add nothing.
 The gossip corollaries characterize acceptance of the aggregate's committee check and the contribution topic by their remaining conditions.
 These include the checks of time, membership and the aggregator's signatures.
 These corollaries, and the next theorem, assume that the head state of the receiver is the state of the construction.
 `validateContributionAndProof_eq_accept_of_getContributionAndProof` removes the two signature checks of the aggregator from the conditions of the contribution topic.
-It assumes instead that the aggregator made and signed the contribution and proof with the secret key of its registered public key.
+The aggregator must make and sign the contribution and proof with the secret key of its registered public key.
+Its state must read the version scheduled for the slot, which the members and the aggregator sign under.
 
 Gossip reads the state after the head block, and does not advance it to the slot of the message.
-So after a missed slot the receiver need not have the state that the member or the aggregator signs under.
+The head can still be on the previous fork when the first block of a fork is late or missing.
+Gossip takes the genesis validators root from that state and the fork version from the schedule at the signed slot.
+This applies to the member's signature, the selection proof, the aggregator's signature and the aggregate of the members' signatures.
+These checks and the construction of the selection proof follow [consensus-specs#6110](https://github.com/ethereum/consensus-specs/pull/6110), merged at commit `c519adba0c` on 2026-12-30.
+The pinned release `v1.7.4` reads the version from the state's fork record in all five places.
+
 From Altair, two theorems take two runs of slots and blocks from one state, to the state of the duty and to the head state of the receiver, perhaps on two branches.
 `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts a message on a subnet of its member exactly when no valid one of the member was seen before for the slot and the subnet, and the clock is in the slot.
 `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs` (`Consensus/Proofs/HonestContributionSignatures.lean`) shows the same for a contribution and proof.
@@ -9480,9 +9492,12 @@ The contribution theorem does not assume that the domain and the signing root co
 The subnets are those that the member or the aggregator computes under the state of the duty.
 The common state must hold the committee that signs in the slot, so it is in the sync committee period of the next slot or in the period before.
 The common state must also hold the validator in its registry, and the head state must be at most one slot after the duty.
-The three states of these two theorems are at one fork.
-No theorem covers a head state and a state of the duty on two sides of an upgrade, for example when the first block of a fork is missed.
-The common state must also be after the upgrade, so two branches that split before it are not covered either.
+The common state, the duty state and the head can be on different forks from Altair on.
+Both runs preserve the genesis validators root across upgrades.
+Members and aggregators sign the block root and the outer message under the duty state's fork record.
+The duty state must therefore read the scheduled version at its slot.
+The head need not read that version.
+No theorem shows that a state reached by a run reads the scheduled version at its current epoch.
 No theorem shows that the head state of a store is reached by such a run.
 No theorem derives from the network model that two honest nodes have such a common state.
 
@@ -14333,7 +14348,7 @@ The subscription then gives the subnets that gossip computes at that slot, as th
 `Run.computeSubnetsForSyncCommittee_eq` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that a run keeps those subnets, also across upgrades.
 Its first state must hold the validator and the committee that signs in the slot.
 Its last state must be at most one slot after the slot.
-The gossip theorem on sync committee messages that uses it stays within one fork.
+The gossip theorem on sync committee messages that uses it also covers upgrades when the duty state reads the scheduled version for its slot.
 No theorem covers a sync subscription read against a state that no such run reaches, or at a slot outside that period.
 `mem_aggregatingDuties_iff` (`Consensus/Proofs/BeaconApi/Preparation.lean`) shows that a duty aggregates exactly when the first selection for its validator and slot exists and passes the aggregator test for its committee size.
 `aggregationSubnets_eq` (same file) shows that a failure to compute any subnet gives code 400, even for a validator that does not aggregate.
@@ -16111,7 +16126,9 @@ A signer signs a root that it computes from the request (`Consensus/RemoteSignin
 The source names a domain only for the kinds that Gloas adds, so the root of every other kind comes from the duty that it serves: its object, its domain type and its epoch.
 The domain comes from the fork info, by the rule of the domain of a state: the previous fork version before the fork epoch, the current one from it, with the root of the genesis validators.
 `getDomain_eq_forkInfoDomain` (`Consensus/Proofs/RemoteSigningApi/SigningRoot.lean`) shows that this is the domain of a state with that fork info.
-For each duty before Gloas, a theorem shows that under the fork info of a state the request has the root that the duty signs in that state, for the same object; for example `getAttestationSignature_eq_of_requestSigningRoot`.
+For duties before Gloas, theorems relate the request root to the root the validator signs for the same object.
+For example, `getAttestationSignature_eq_of_requestSigningRoot` takes the fork info of the state.
+For a sync committee selection proof, `getSyncCommitteeSelectionProof_eq_of_requestSigningRoot` takes the state's genesis validators root and the scheduled version for the slot in the request.
 A sync committee message is signed in the current epoch of the state, so its theorem also takes the slot of the message in that epoch.
 `getBlockSignature_eq_of_requestSigningRoot_header` shows that from Bellatrix, where a request holds only the header of a block, its root is the root of the block, so the proposer's signature verifies.
 `verifyRegistrationSignature_of_requestSigningRoot` shows that a registration gets the root that the check of a registration verifies.
@@ -17808,6 +17825,10 @@ The exit must then be for an epoch from the first epoch of the earlier fork and 
 The theorem does not cover these cases.
 
 The theorem covers the signing root alone, and none of the other checks of an exit, such as the age of the validator.
+
+A sync committee selection request reads the fork version from its fork info.
+If the slot belongs to the next fork, the head state's fork info can give the old version.
+Then `getSyncCommitteeSelectionProof_eq_of_requestSigningRoot` does not apply.
 
 Three roots of the kinds that Gloas adds hold under a hypothesis, which the Remote-signing API leaves open.
 The root of an envelope (`getExecutionPayloadEnvelopeSignature_eq_of_requestSigningRoot`) assumes that the epoch of the slot of its payload and the current epoch of the state take the same fork version; the source names the domain type of an envelope, not its epoch.

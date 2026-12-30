@@ -35,7 +35,7 @@ Each duty signs one object at one epoch:
 - A selection proof signs a slot, at the epoch of the slot.
 - An aggregate and proof is signed at the epoch of the aggregate's slot.
 - A sync committee message signs a block root, at the current epoch.
-- A sync selection proof signs selection data, at the epoch of its slot.
+- A sync selection proof signs selection data, at the fork version scheduled for its slot.
 - A contribution and proof is signed at the epoch of its slot.
 - From Gloas, the data of a payload attestation message is signed at the epoch of its slot.
 - From Gloas, the preferences of a proposer are signed at the fork version of their slot's epoch.
@@ -413,13 +413,17 @@ def getSyncCommitteeMessage (config : Config) (state : BeaconState preset fork) 
   -- The message names the slot of the state, the root and the validator.
   return { slot := state.slot, beaconBlockRoot := blockRoot, validatorIndex, signature }
 
-/-- From Altair: the selection proof of a subcommittee at a slot, in the epoch of the slot. -/
+/-- From Altair: the selection proof of a subcommittee, at the fork version of its slot. -/
 def getSyncCommitteeSelectionProof (config : Config) (state : BeaconState preset fork)
     (slot : Slot) (subcommitteeIndex : UInt64) (key : Signatures.SecretKey) :
-    Except ValidatorDutyError BLSSignature :=
-  -- The signature of the slot and the subcommittee index, under the sync selection proof domain.
-  signAtEpoch config state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF (computeEpochAtSlot preset slot)
-    ({ slot, subcommitteeIndex } : SyncAggregatorSelectionData) key
+    Except ValidatorDutyError BLSSignature := do
+  -- The validator can prepare the proof before the fork scheduled for the slot.
+  let domain ← (syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+    slot).mapError .accessor
+  -- Sign the slot and the subcommittee index together.
+  let data : SyncAggregatorSelectionData := { slot, subcommitteeIndex }
+  let signingRoot ← (computeSigningRoot data domain).mapError .ssz
+  (Signatures.sign key (bytesOfVector signingRoot)).mapError .bls
 
 /-- From Altair: a contribution with the index of its aggregator and its selection proof. -/
 def getContributionAndProof (config : Config) (state : BeaconState preset fork)

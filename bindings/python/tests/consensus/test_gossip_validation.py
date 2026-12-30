@@ -395,6 +395,64 @@ def valid_case(handler: str) -> Path:
     )
 
 
+# The minimal Capella cases in v1.7.4 supply real signatures at slot 0.
+# As in consensus-specs#6110, keep the committee and let the head report the preceding version.
+@pytest.mark.parametrize(
+    "handler,reason",
+    [
+        ("gossip_sync_committee_message", "invalid sync committee message signature"),
+        ("gossip_sync_committee_contribution_and_proof", "invalid selection proof signature"),
+    ],
+)
+def test_sync_committee_fork_version(handler: str, reason: str) -> None:
+    case = valid_case(handler)
+    meta = gossip_meta(case)
+    store = case_store("minimal", case, meta)
+    assert store["verify"]
+    config = store["config"]
+    assert config is not None
+    first = meta["messages"][0]
+    data = read(case, first["message"])
+    messages = [(first["current_time_ms"], first.get("subnet_id", 0), data)]
+    fork = FORKS["capella"]
+    # Delay Capella by one epoch so that the signatures use the wrong version for the slot.
+    store["config"] = {**config, "CAPELLA_FORK_EPOCH": "1"}
+    assert consensus.gossip_validation(
+        name="minimal", fork=fork, topic=meta["topic"], messages=messages, **store
+    ) == [("reject", reason)]
+
+    # Restore the schedule and change only the version in the head and the resulting state root.
+    store["config"] = config
+    state = consensus.api_json("minimal", fork, "BeaconState", store["anchor_state"])
+    state["fork"]["current_version"] = config["BELLATRIX_FORK_VERSION"]
+    store["anchor_state"] = consensus.api_ssz("minimal", fork, "BeaconState", state)
+    root, _ = consensus.ssz_static("minimal", fork, "BeaconState", store["anchor_state"])
+    block = consensus.api_json("minimal", fork, "SignedBeaconBlock", store["anchor_block"])
+    block["message"]["state_root"] = "0x" + root.hex()
+    store["anchor_block"] = consensus.api_ssz("minimal", fork, "SignedBeaconBlock", block)
+    assert consensus.gossip_validation(
+        name="minimal", fork=fork, topic=meta["topic"], messages=messages, **store
+    ) == [("valid", None)]
+
+    if handler == "gossip_sync_committee_contribution_and_proof":
+        # Validator i of this fixture has secret key i + 1.
+        proof = consensus.api_json("minimal", fork, "SignedContributionAndProof", data)["message"]
+        contribution = proof["contribution"]
+        selection = int(contribution["slot"]).to_bytes(8, "little") + int(
+            contribution["subcommittee_index"]
+        ).to_bytes(8, "little")
+        signature = consensus.get_validator_signature(
+            "minimal",
+            fork,
+            store["anchor_state"],
+            "sync_committee_selection_proof",
+            selection,
+            (int(proof["aggregator_index"]) + 1).to_bytes(32, "big"),
+            config,
+        )
+        assert signature == _hex(proof["selection_proof"])
+
+
 def test_unknown_topic():
     case = valid_case("gossip_voluntary_exit")
     with raises(

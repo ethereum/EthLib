@@ -2,22 +2,22 @@ module
 
 public import EthLib.Consensus.Gossip.SyncCommittee
 public import EthLib.Consensus.HonestValidator
-public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Gossip.SyncCommittee
 import EthLib.Consensus.Proofs.HonestValidator
+import EthLib.Consensus.Proofs.Transition.ActiveKept
+import EthLib.Consensus.Proofs.Transition.ForkVersions
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
+import EthLib.Consensus.Proofs.Transition.ValidatorKeys
 
 /-!
 # Proofs: an honest sync committee message passes gossip under another head state
 
-A member signs under its state at its slot; gossip reads the state after its head block.
+Runs from a state that holds the signing committee keep its keys until one slot after the duty.
 
-Runs from a state with the committee of the slot, ending at most one slot after, keep its keys.
+Gossip uses the scheduled fork version even when the head is still on an earlier fork.
 
-Within one fork, they also keep the signing domain.
-
-So gossip checks an honest message only for novelty and time.
+When the duty state reads that version, only novelty and time remain to check.
 -/
 
 @[expose] public section
@@ -122,32 +122,27 @@ theorem Run.computeSubnetsForSyncCommittee_eq {common later : ForkedBeaconState 
     computeSubnetsForSyncCommittee_of_seat keptHeld afterFound]
   simp only [syncSubnetsOfPubkey, same, key]
 
-/-- Two states that keep the signing context of one state give an object one signature. -/
-theorem SigningContextKept.signAtEpoch_eq {α : Type} [SszType α]
-    {common one other : BeaconState preset fork}
-    -- Both states keep the signing context of `common`.
-    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
-    (domainType : DomainType) (epoch : Epoch) (object : α) (key : Signatures.SecretKey) :
-    -- The signature of the object at the epoch is the same in both states.
-    signAtEpoch config other domainType epoch object key =
-      signAtEpoch config one domainType epoch object key :=
-  signAtEpoch_eq_of_versionAt (by rw [toOther.forkVersions, toOne.forkVersions])
-    (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm)
-
 /-- Gossip accepts an honest sync message under another head state iff it is new and timely. -/
 theorem validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs
     {seen : Seen} {store : Store preset fork}
-    -- The fork is Altair or later.
-    {altair : .altair ≤ fork}
-    {common duty head : BeaconState preset fork} {blockRoot : Root} {index : ValidatorIndex}
+    {commonFork dutyFork : Fork}
+    -- The common state already has sync committees.
+    {commonAltair : .altair ≤ commonFork}
+    -- The duty and the head can be on different forks from Altair on.
+    {dutyAltair : .altair ≤ dutyFork} {altair : .altair ≤ fork}
+    {common : BeaconState preset commonFork} {duty : BeaconState preset dutyFork}
+    {head : BeaconState preset fork} {blockRoot : Root} {index : ValidatorIndex}
     {validator : Validator} {key : Signatures.SecretKey} {message : SyncCommitteeMessage}
     {subnets : List UInt64} {subnetId currentTimeMs : UInt64} {current : Bool}
-    -- A run within one fork leads from `common` to the state of the duty.
-    (toDuty : Run config checks ⟨fork, common⟩ ⟨fork, duty⟩)
+    -- A run leads from `common` to the state of the duty.
+    (toDuty : Run config checks ⟨commonFork, common⟩ ⟨dutyFork, duty⟩)
     -- Another leads from `common` to the head state.
-    (toHead : Run config checks ⟨fork, common⟩ ⟨fork, head⟩)
+    (toHead : Run config checks ⟨commonFork, common⟩ ⟨fork, head⟩)
+    -- The duty state reads the scheduled fork version for its slot.
+    (version : duty.forkVersions.versionAt (getCurrentEpoch duty) =
+      config.computeForkVersion (getCurrentEpoch duty))
     -- The state `common` holds the committee that signs in the slot of the duty.
-    (known : (syncCommitteeAtSlot common altair duty.slot).isSome)
+    (known : (syncCommitteeAtSlot common commonAltair duty.slot).isSome)
     -- The validator is in the registry of `common`.
     (found : getValidator common index = .ok validator)
     -- Its public key is that of its secret key.
@@ -155,7 +150,7 @@ theorem validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_run
     -- The validator makes the message under the state of its duty.
     (made : getSyncCommitteeMessage config duty blockRoot index key = .ok message)
     -- Under that state, the validator has the subnets `subnets` for the slot.
-    (subnetsRead : computeSubnetsForSyncCommittee duty altair duty.slot index = .ok subnets)
+    (subnetsRead : computeSubnetsForSyncCommittee duty dutyAltair duty.slot index = .ok subnets)
     -- It sends the message on one of them.
     (onSubnet : subnetId ∈ subnets)
     -- The state after the head of the receiver is `head`.
@@ -173,34 +168,35 @@ theorem validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_run
         current = true := by
   obtain ⟨committee, held⟩ := Option.isSome_iff_exists.mp known
   -- The subnets of the duty are those of the seats of the key in the committee.
-  have dutySubnets := toDuty.computeSubnetsForSyncCommittee_eq (commonAltair := altair)
-    (altair := altair) found known (Nat.le_succ _)
+  have dutySubnets := toDuty.computeSubnetsForSyncCommittee_eq (commonAltair := commonAltair)
+    (altair := dutyAltair) found known (Nat.le_succ _)
   rw [subnetsRead, computeSubnetsForSyncCommittee_of_seat held found, Except.ok.injEq]
     at dutySubnets
   rw [dutySubnets, List.mem_mergeSort] at onSubnet
   -- The head state holds the committee and the validator with the same keys.
   obtain ⟨kept, keptHeld, sameKeys⟩ := Option.map_eq_some_iff.mp
-    (toHead.syncCommitteeAtSlot_map_pubkeys (commonAltair := altair) (altair := altair) held
-      atMostOneSlotAfter)
+    (toHead.syncCommitteeAtSlot_map_pubkeys (commonAltair := commonAltair) (altair := altair)
+      held atMostOneSlotAfter)
   obtain ⟨member, memberFound, memberKey⟩ :=
     map_ok_iff.mp (getValidator_pubkey_of_chainSteps toHead.chainSteps found)
   have seated : subnetId ∈ syncSubnetsOfPubkey kept member.pubkey := by
     simpa only [syncSubnetsOfPubkey, sameKeys, memberKey] using onSubnet
-  -- The message names the slot, the root and the validator, and its signature holds under `head`.
+  -- Upgrades preserve the genesis validators root even when the fork versions change.
+  have chain : head.genesisValidatorsRoot = duty.genesisValidatorsRoot :=
+    (genesisValidatorsRoot_chainSteps toHead.chainSteps).trans
+      (genesisValidatorsRoot_chainSteps toDuty.chainSteps).symm
+  -- The signature of the message holds under `head`.
+  have valid : isValidSyncSignature config .bls head DOMAIN_SYNC_COMMITTEE message.slot
+      message.beaconBlockRoot member.pubkey message.signature = .ok true := by
+    rw [memberKey, keyed]
+    exact isValidSyncSignature_getSyncCommitteeMessage version chain made
+  -- The message names the slot and the validator of the duty.
   unfold getSyncCommitteeMessage at made
   obtain ⟨signature, signs, made⟩ := bind_ok_iff.mp made
   simp only [pure, Except.pure, Except.ok.injEq] at made
-  obtain ⟨sameSlot, sameRoot, sameIndex, sameSignature⟩ : message.slot = duty.slot ∧
-      message.beaconBlockRoot = blockRoot ∧ message.validatorIndex = index ∧
-      message.signature = signature := by
+  obtain ⟨sameSlot, sameIndex⟩ : message.slot = duty.slot ∧ message.validatorIndex = index := by
     subst made
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  have underHead := ((SigningContextKept.of_chainSteps toDuty.chainSteps).signAtEpoch_eq
-    (SigningContextKept.of_chainSteps toHead.chainSteps) _ _ _ _).trans signs
-  have valid : isValidSignatureAtSlot config .bls head DOMAIN_SYNC_COMMITTEE message.slot
-      message.beaconBlockRoot member.pubkey message.signature = .ok true := by
-    rw [sameSlot, sameRoot, sameSignature, memberKey, keyed]
-    exact isValidSignatureAtEpoch_of_signAtEpoch underHead
+    exact ⟨rfl, rfl⟩
   rw [← sameSlot] at clock keptHeld
   rw [← sameIndex] at memberFound
   rw [validateSyncCommitteeMessage_eq_accept clock headRead

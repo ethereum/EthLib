@@ -1180,8 +1180,9 @@ Not yet released.
   `getBeaconCommittee_setEpochParticipation` (new, `Consensus/Proofs/Transition/Operations.lean`) shows that writing the participation flags of an epoch keeps each beacon committee.
   No existing statement changes.
 
-- In Lean, from Altair and within one fork, an honest sync committee message passes the committee, subnet and signature checks of gossip at a node whose head state need not be the state that the member signed under ([#7458](https://github.com/ethereum/EthLib/pull/7458)).
+- In Lean, from Altair, the honest sync committee results of [#7458](https://github.com/ethereum/EthLib/pull/7458) extend across upgrades ([#7710](https://github.com/ethereum/EthLib/pull/7710)).
   The head state can be behind after a missed slot, or on another branch.
+  The duty state must read the fork version scheduled for its slot.
   Runs lead to both states from one state that holds the committee of the slot and the validator, and the head state is at most one slot after the message.
   `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts the message exactly when it has seen no valid one of the validator for the slot and the subnet, and the clock is in the slot.
   `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs` (new, `Consensus/Proofs/HonestContributionSignatures.lean`) states the same for a contribution and proof, where the selection, the aggregator seen before and the bits seen before stay conditions.
@@ -1189,8 +1190,9 @@ Not yet released.
   `Run.syncCommitteeAtSlot_map_pubkeys` and `Run.computeSubnetsForSyncCommittee_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`) show that a run keeps the committee keys and the subnets of a validator for a slot, also across upgrades.
   The run starts from a state that holds the committee of the slot (and, for the subnets, the validator), and ends at most one slot after the slot.
   `mem_syncSubcommitteePubkeys_of_subnet` and `syncSubcommitteePubkeys_length` (new, `Consensus/Proofs/Gossip/SyncCommittee.lean`) show that a key with a seat on the subnet of a subcommittee is a key of that subcommittee, and that a slice has one key per seat.
-  The proofs also use `getValidator_pubkey_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`), `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`), `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) and `SigningContextKept.signAtEpoch_eq` (new, `Consensus/Proofs/HonestSyncCommittee.lean`).
-  No existing statement changes.
+  The proofs also use `getValidator_pubkey_of_chainSteps` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) and `Run.nextSyncCommittee_eq_of_same_period` (new, `Consensus/Proofs/Transition/SyncCommitteeProvenance.lean`).
+  `SigningContextKept.getDomain_eq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) shows that two states that keep the signing context of one state give equal domains.
+  See the changes that break callers for the new signature premises.
 
 - In Lean, from Gloas, the state checks of a forkchoice update give no error to the update that a proposer prepares from its own store ([#7454](https://github.com/ethereum/EthLib/pull/7454)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) assumes that the execution layer holds each payload that the store verified on the branch of the head, with its parent, and holds no block at the zero hash.
@@ -9317,6 +9319,21 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- From Altair, sync committee gossip and selection proofs use the fork version scheduled for the signed slot and the state's genesis validators root ([#7710](https://github.com/ethereum/EthLib/pull/7710)).
+  This follows [consensus-specs#6110](https://github.com/ethereum/consensus-specs/pull/6110) ahead of the pinned `v1.7.4` fixtures.
+  A head still on the previous fork can verify a message or contribution for the new fork when it holds the right committee.
+  The committee still comes from the period of the next slot.
+  In Lean, use `isValidSyncSignature` in the `_eq`, `_ignored` and `_eq_accept` theorems for `validateSyncCommitteeMessage` and `validateContributionAndProof`.
+  Use `isValidSyncSignature_getSyncCommitteeSelectionProof` in place of `isValidSignatureAtSlot_getSyncCommitteeSelectionProof`: it concludes the gossip check of any state with the same genesis validators root.
+  The selection check in `getContributionAndProof_spec` changes with it.
+  `isValidSyncSignature_getSyncCommitteeMessage` and `isValidSyncSignature_getContributionAndProofSignature` replace `isValidSignatureAtSlot_getSyncCommitteeMessage` and `isValidSignatureAtSlot_getContributionAndProofSignature`: they conclude the gossip check of a state with the same genesis validators root, and assume that the signing state reads the scheduled version.
+  `getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot` shows that two states with one genesis validators root give the same proof.
+  `isValidContributionSignature_constructSyncCommitteeContribution` and `validateContributionAndProof_eq_accept_of_construct` take `syncCommitteeDomain` in place of `getDomain` and use the new signature check.
+  For `validateContributionAndProof_eq_accept_of_getContributionAndProof`, `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs` and `validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs`, supply the duty state's version agreement with the schedule.
+  The two `_of_runs` theorems take the common, duty and head states at their own forks, with `commonAltair` and `dutyAltair` beside `altair` for the head.
+  `syncCommitteeDomain_eq_getDomain` and `isValidSyncSignature_eq_isValidSignatureAtSlot` relate the two checks under that agreement and equal genesis validators roots.
+  For `getSyncCommitteeSelectionProof_eq_of_requestSigningRoot`, supply the same genesis validators root and the scheduled version in the request instead of the state's full fork info.
 
 - In Lean, from Gloas, the forkchoice update of a proposer passes the state checks when the safe or finalized block is the checkpoint sync anchor ([#7712](https://github.com/ethereum/EthLib/pull/7712)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` and `forkchoiceUpdated_ne_error_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) take `anchored` in place of `pastAnchor`.

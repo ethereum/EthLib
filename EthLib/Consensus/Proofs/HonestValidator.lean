@@ -18,7 +18,9 @@ import EthLib.Consensus.Proofs.PayloadTimeliness
 
 Each signature of an honest validator passes the check of its receivers.
 
-They check it under the same domain type and epoch, against the public key of the secret key.
+Most check it under the same domain type and epoch, against the public key of the secret key.
+
+Sync committee gossip uses the version scheduled for the slot, so the signer's state must read it.
 
 The module also covers the committee assignment, the proposer check and the sync committee duties.
 
@@ -179,41 +181,84 @@ theorem isValidSignatureAtEpoch_getAggregateAndProofSignature
   rw [sameEpoch]
   exact isValidSignatureAtEpoch_of_signAtEpoch signed
 
-/-- A sync committee message passes the check of a signature at the epoch of its slot.
+/-- A sync committee message passes the gossip check when its state reads the scheduled version.
 
-The message takes its slot from the state, so that epoch is the current epoch that it signs in. -/
-theorem isValidSignatureAtSlot_getSyncCommitteeMessage {config : Config}
-    {state : BeaconState preset fork} {blockRoot : Root} {validatorIndex : ValidatorIndex}
-    {key : Signatures.SecretKey} {message : SyncCommitteeMessage}
+The message takes its slot from the state, so the epoch of its slot is the current epoch. -/
+theorem isValidSyncSignature_getSyncCommitteeMessage {config : Config} {headFork : Base.Fork}
+    {state : BeaconState preset fork} {head : BeaconState preset headFork} {blockRoot : Root}
+    {validatorIndex : ValidatorIndex} {key : Signatures.SecretKey} {message : SyncCommitteeMessage}
+    -- The signing state reads the version scheduled for its current epoch.
+    (version : state.forkVersions.versionAt (getCurrentEpoch state) =
+      config.computeForkVersion (getCurrentEpoch state))
+    -- The receiving state has the same genesis validators root.
+    (chain : head.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The validator makes the message under the signing state.
     (signed : getSyncCommitteeMessage config state blockRoot validatorIndex key = .ok message) :
-    isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE message.slot
+    -- The receiving state, perhaps on another fork, accepts the signature.
+    isValidSyncSignature config .bls head DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot (Signatures.skToPk key) message.signature = .ok true := by
   unfold getSyncCommitteeMessage at signed
   obtain ⟨signature, signs, made⟩ := bind_ok_iff.mp signed
   simp only [pure, Except.pure, Except.ok.injEq] at made
   subst made
+  rw [isValidSyncSignature_eq_isValidSignatureAtSlot (slot := state.slot) version chain]
   exact isValidSignatureAtEpoch_of_signAtEpoch signs
 
-/-- A contribution and proof signed by its aggregator passes the check at the epoch of its slot. -/
-theorem isValidSignatureAtSlot_getContributionAndProofSignature
-    {config : Config} {state : BeaconState preset fork} {proof : ContributionAndProof preset}
-    {key : Signatures.SecretKey} {signature : BLSSignature}
+/-- A signed contribution and proof passes gossip when its state reads the scheduled version. -/
+theorem isValidSyncSignature_getContributionAndProofSignature {config : Config}
+    {headFork : Base.Fork} {state : BeaconState preset fork} {head : BeaconState preset headFork}
+    {proof : ContributionAndProof preset} {key : Signatures.SecretKey} {signature : BLSSignature}
+    -- The signing state reads the version scheduled for the epoch of the contribution's slot.
+    (version : state.forkVersions.versionAt (computeEpochAtSlot preset proof.contribution.slot) =
+      config.computeForkVersion (computeEpochAtSlot preset proof.contribution.slot))
+    -- The receiving state has the same genesis validators root.
+    (chain : head.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The aggregator signs the contribution and proof under the signing state.
     (signed : getContributionAndProofSignature config state proof key = .ok signature) :
-    isValidSignatureAtSlot config .bls state DOMAIN_CONTRIBUTION_AND_PROOF
-      proof.contribution.slot proof (Signatures.skToPk key) signature = .ok true :=
-  isValidSignatureAtEpoch_of_signAtEpoch signed
+    -- The receiving state, perhaps on another fork, accepts the signature.
+    isValidSyncSignature config .bls head DOMAIN_CONTRIBUTION_AND_PROOF
+      proof.contribution.slot proof (Signatures.skToPk key) signature = .ok true := by
+  rw [isValidSyncSignature_eq_isValidSignatureAtSlot version chain]
+  exact isValidSignatureAtEpoch_of_signAtEpoch signed
 
-/-- A sync committee selection proof passes the check of a signature at the epoch of its slot.
+/-- Two states with one genesis validators root give the same sync selection proof. -/
+theorem getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot {otherFork : Base.Fork}
+    {state : BeaconState preset fork} {other : BeaconState preset otherFork}
+    -- Both states have the same genesis validators root.
+    (chain : state.genesisValidatorsRoot = other.genesisValidatorsRoot)
+    (config : Config) (slot : Slot) (subcommitteeIndex : UInt64) (key : Signatures.SecretKey) :
+    -- The validator gets the same proof under either state, whatever their forks.
+    getSyncCommitteeSelectionProof config state slot subcommitteeIndex key =
+      getSyncCommitteeSelectionProof config other slot subcommitteeIndex key := by
+  simp only [getSyncCommitteeSelectionProof, syncCommitteeDomain, chain]
+
+/-- A sync committee selection proof passes the gossip check of any state of the same chain.
 
 The check reads the selection data of the same slot and subcommittee. -/
-theorem isValidSignatureAtSlot_getSyncCommitteeSelectionProof {config : Config}
-    {state : BeaconState preset fork} {slot : Slot} {subcommitteeIndex : UInt64}
-    {key : Signatures.SecretKey} {proof : BLSSignature}
+theorem isValidSyncSignature_getSyncCommitteeSelectionProof {config : Config}
+    {headFork : Base.Fork} {state : BeaconState preset fork} {head : BeaconState preset headFork}
+    {slot : Slot} {subcommitteeIndex : UInt64} {key : Signatures.SecretKey} {proof : BLSSignature}
+    -- The receiving state has the same genesis validators root.
+    (chain : head.genesisValidatorsRoot = state.genesisValidatorsRoot)
+    -- The validator makes the proof under the signing state.
     (signed : getSyncCommitteeSelectionProof config state slot subcommitteeIndex key = .ok proof) :
-    isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF slot
+    -- The receiving state, perhaps on another fork, accepts the proof.
+    isValidSyncSignature config .bls head DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF slot
       (SyncAggregatorSelectionData.mk slot subcommitteeIndex) (Signatures.skToPk key) proof =
-        .ok true :=
-  isValidSignatureAtEpoch_of_signAtEpoch signed
+        .ok true := by
+  -- The proof reads the state only through its genesis validators root.
+  have signed := (getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot chain config slot
+    subcommitteeIndex key).trans signed
+  obtain ⟨domain, domained, signed⟩ := bind_ok_iff.mp signed
+  obtain ⟨root, rooted, signs⟩ := bind_ok_iff.mp signed
+  rw [mapError_ok_iff] at domained rooted signs
+  -- The selection proof and its check use the scheduled domain even before the upgrade.
+  obtain ⟨signature, signs', verifies⟩ := Signatures.verify_sign key (bytesOfVector root)
+  rw [signs', Except.ok.injEq] at signs
+  subst signs
+  simp only [isValidSyncSignature, domained, rooted, Except.mapError, bind, Except.bind,
+    pure, Except.pure]
+  exact congrArg Except.ok verifies
 
 /-- A contribution and proof keeps its aggregator and its contribution, with a valid proof. -/
 theorem getContributionAndProof_spec {config : Config} {state : BeaconState preset fork}
@@ -226,7 +271,7 @@ theorem getContributionAndProof_spec {config : Config} {state : BeaconState pres
       -- It keeps the contribution.
       proof.contribution = contribution ∧
       -- Its selection proof passes the check for the slot and subcommittee of the contribution.
-      isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+      isValidSyncSignature config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
         proof.contribution.slot
         (SyncAggregatorSelectionData.mk proof.contribution.slot
           proof.contribution.subcommitteeIndex)
@@ -235,7 +280,7 @@ theorem getContributionAndProof_spec {config : Config} {state : BeaconState pres
   obtain ⟨selectionProof, signed, made⟩ := bind_ok_iff.mp made
   simp only [pure, Except.pure, Except.ok.injEq] at made
   subst made
-  exact ⟨rfl, rfl, isValidSignatureAtSlot_getSyncCommitteeSelectionProof signed⟩
+  exact ⟨rfl, rfl, isValidSyncSignature_getSyncCommitteeSelectionProof rfl signed⟩
 
 /-! ## Committee assignments -/
 
