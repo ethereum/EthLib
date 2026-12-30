@@ -1,8 +1,9 @@
 module
 
 public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
-public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.DutyWindows
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalStatements
 public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
+import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.DutyWindows
 import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 import EthLib.Consensus.Proofs.ForkChoice.Handlers
 import EthLib.Consensus.Proofs.Preset
@@ -112,7 +113,7 @@ theorem VoteAt.link_of_checkpoint {anchor : Store preset fork}
       ∃ checkpoint, lookaheadState config checks base boundary = .ok checkpoint ∧
         -- The source is the justified checkpoint at the boundary.
         att.data.source = checkpoint.currentJustifiedCheckpoint ∧
-        -- That state reads the voter alone in the original message.
+        -- That state reads the voter alone in the attestation it sends.
         getAttestingIndices checkpoint att = .ok [v] := by
   have slotEq := (vote.data_head initial (UInt64.le_of_eq anchorSlot) start honest
     due offsetOk inSlot).1

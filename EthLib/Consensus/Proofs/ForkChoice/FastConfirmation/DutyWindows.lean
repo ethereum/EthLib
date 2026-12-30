@@ -108,20 +108,6 @@ public theorem signerHead_of_duty {anchor : Store preset fork}
   rw [Store.isAncestor_getHead_root signerHeadOk] at supports
   exact ⟨signerHead.root, supports, targetRead⟩
 
-/-- No up-to-date honest head has a block in the slots after `last` through `boundary`. -/
-@[expose] public def HonestHeadsSkip (last boundary : Slot) (first T : ℕ) : Prop :=
-  ∀ v ∈ J, ∀ k, first ≤ (e.world k).time → (e.world k).time < T →
-    UpToDate config checks sources (e.world k).time ((e.world k).view v) ((e.world k).state v) →
-    ∀ head, ((e.world k).state v).getHead config = .ok head →
-    ∀ r (block : BeaconBlock preset fork), ((e.world k).state v).blocks[r]? = some block →
-      ((e.world k).state v).isAncestor { root := head.root } { root := r } = .ok true →
-      block.slot ≤ boundary → block.slot ≤ last
-
-/-- At the first slot itself there are no intervening slots to exclude. -/
-public theorem HonestHeadsSkip.refl {slot : Slot} {first T : ℕ} :
-    HonestHeadsSkip (e := e) slot slot first T :=
-  fun _ _ _ _ _ _ _ _ _ _ _ _ le => le
-
 /-- The source stays fixed from the boundary state through the vote in that epoch. -/
 private theorem source_of_checkpoint_lookahead {store : Store preset fork}
     -- The store follows the handlers from the anchor with the execution's signature checks.
@@ -146,7 +132,7 @@ private theorem source_of_checkpoint_lookahead {store : Store preset fork}
     (inside : computeEpochAtSlot preset slot = epoch) (atSlot : slot = state.slot) :
     -- The state at the boundary comes from the checkpoint block.
     ∃ checkpoint, lookaheadState config checks base boundary = .ok checkpoint ∧
-      -- Its justified checkpoint is still current at the vote.
+      -- The voting state has the same current justified checkpoint.
       state.currentJustifiedCheckpoint = checkpoint.currentJustifiedCheckpoint := by
   -- The epoch never decreases, so equal epochs at both ends rule out an epoch step.
   let R := fun (s t : BeaconState preset fork) => getCurrentEpoch s ≤ getCurrentEpoch t ∧
@@ -166,26 +152,26 @@ private theorem source_of_checkpoint_lookahead {store : Store preset fork}
       {engine : ExecutionEngine preset fork} {b : BeaconBlock preset fork}
       (ok : processBlock config checks' engine s b = .ok t) : R s t :=
     ⟨(runKept_processBlock ok).later, fun _ => (frame_processBlock ok).currentJustified⟩
-  have bound : boundary ≤ max block.slot slot := by
+  have boundaryLe : boundary ≤ max block.slot slot := by
     have le : boundary ≤ slot := computeStartSlotAtEpoch_le_of_epoch_le start (by rw [inside])
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_max]
     exact Nat.le_trans (UInt64.le_iff_toNat_le.mp le) (Nat.le_max_right _ _)
   -- The slots to the boundary come from the first later block, or from the vote itself.
-  obtain ⟨checkpoint, look, kept⟩ := relation_of_checkpoint_lookahead
+  obtain ⟨checkpoint, look, kept⟩ := Store.ForwardReachableWith.relation_of_checkpointLookahead
     (checkpoint := { epoch, root }) R (fun _ => ⟨UInt64.le_refl _, fun _ => rfl⟩) trans
     (fun ok => by
       obtain ⟨run, rfl⟩ := stateTransition_steps ok
       exact trans (slots run.advancedOk) (blocks run.block.processedOk))
     (fun mid le ok => relation_of_processSlots_of_stateTransition R trans
       (fun h => slots h) (fun h => blocks h) mid le ok)
-    (fun h => slots h) (UInt64.le_of_eq anchorSlot) forward read found start bound known stored
+    (fun h => slots h) (UInt64.le_of_eq anchorSlot) forward read found start boundaryLe known stored
     advanced
   refine ⟨checkpoint, look, kept.2 ?_⟩
   rw [getCurrentEpoch, getCurrentEpoch, ← atSlot, inside, lookaheadState_slot early look]
   exact (computeEpochAtSlot_computeStartSlotAtEpoch
     (UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos) start).symm
 
-/-- An honest duty votes for the last common block through the first slot of its epoch. -/
+/-- With no later covered block by the boundary, an honest vote has the link of that block. -/
 public theorem HonestVoteData.link_of_checkpoint {anchor : Store preset fork}
     -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -213,12 +199,12 @@ public theorem HonestVoteData.link_of_checkpoint {anchor : Store preset fork}
     -- The first slot of that epoch is `boundary`.
     (boundaryOk : computeStartSlotAtEpoch preset epoch = .ok boundary)
     -- The covered block lies after the anchor and no later than the first slot.
-    {last : Slot} (afterAnchor : anchorBlock.slot < last) (early : last ≤ boundary)
-    -- The voter holds that block at slot `last` whenever it holds the root.
+    {blockSlot : Slot} (afterAnchor : anchorBlock.slot < blockSlot) (early : blockSlot ≤ boundary)
+    -- The voter holds that block at that slot whenever it holds the root.
     (atRoot : ∀ block : BeaconBlock preset fork,
-      ((e.world k).state v).blocks[root]? = some block → block.slot = last)
+      ((e.world k).state v).blocks[root]? = some block → block.slot = blockSlot)
     -- No covered head has an intervening block through the first slot.
-    (gap : HonestHeadsSkip (e := e) last boundary first T) :
+    (gap : HonestHeadsSkip (e := e) blockSlot boundary first T) :
     -- The vote targets the covered root in this epoch.
     data.target = { epoch, root } ∧
       -- The voter holds the block state at that root.

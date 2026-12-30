@@ -37,7 +37,6 @@ private theorem addChecked_one_of_subChecked {a b : Slot}
   simp only [UInt64.reduceToNat] at positive value ⊢
   constructor <;> omega
 
-
 /-- Registry lookups and a checked active total supply a checked filtered total. -/
 private theorem filteredTotal_exists {state : BeaconState preset fork}
     {participants : Std.TreeSet ValidatorIndex} {total : Gwei}
@@ -66,88 +65,6 @@ private theorem filteredTotal_exists {state : BeaconState preset fork}
       exact mem_getActiveValidatorIndices_of_isActiveAt
         (isActiveAt_eq_true_iff.mpr ⟨validator, validatorAt_ok_iff.mp found, isActive⟩))
   exact ⟨active, result, filtered, resultOk⟩
-
-/-- A relation that slots and blocks preserve holds from the checkpoint state to the lookahead. -/
-public theorem relation_of_checkpoint_lookahead {config : Config} {checks : SignatureChecks}
-    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    {store : Store preset fork}
-    -- A relation `R` between two beacon states.
-    (R : BeaconState preset fork → BeaconState preset fork → Prop)
-    -- The relation `R` is reflexive.
-    (refl : ∀ s, R s s)
-    -- The relation `R` is transitive.
-    (trans : ∀ {s m t}, R s m → R m t → R s t)
-    -- Each state transition that checks the state root relates its input to its output.
-    (edge : ∀ {s t : BeaconState preset fork} {checks' : SignatureChecks}
-      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
-      stateTransition config checks' engine s signed true = .ok t → R s t)
-    -- Slots processed to at most the block's slot give a state related to the transition's output.
-    (fromPrefix : ∀ {s mid t : BeaconState preset fork} {middle : Slot}
-      {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork},
-      processSlots config checks s middle = .ok mid → middle ≤ signed.message.slot →
-      stateTransition config checks engine s signed true = .ok t → R mid t)
-    -- Each run of slot processing relates its input to its output.
-    (slots : ∀ {s t : BeaconState preset fork} {slot : Slot},
-      processSlots config checks s slot = .ok t → R s t)
-    -- The anchor block is at or before the slot of the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The handlers build the store from the anchor with one setting of the signature checks.
-    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
-    {checkpoint : Checkpoint} {root : Root} {block : BeaconBlock preset fork}
-    {start target : Slot} {base source after : BeaconState preset fork}
-    -- In the chain of `root`, the checkpoint block of the checkpoint epoch is the checkpoint root.
-    (walk : store.getCheckpointBlock root checkpoint.epoch = .ok checkpoint.root)
-    -- The store holds the block `block` at `root`.
-    (found : store.blocks[root]? = some block)
-    -- The checkpoint epoch starts at the slot `start`.
-    (startOk : computeStartSlotAtEpoch preset checkpoint.epoch = .ok start)
-    -- That start is at most the later of the block's slot and `target`.
-    (bound : start ≤ max block.slot target)
-    -- The store holds the state `base` at the checkpoint root.
-    (baseFound : store.blockStates[checkpoint.root]? = some base)
-    -- The store holds the state `source` at `root`.
-    (sourceFound : store.blockStates[root]? = some source)
-    -- The lookahead of `source` at `target` is the state `after`.
-    (advanced : lookaheadState config checks source target = .ok after) :
-    -- The lookahead of `base` at the start is a state `boundary`.
-    ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
-      -- The relation `R` holds from `boundary` to `after`.
-      R boundary after := by
-  -- Either the first later block or the lookahead itself supplies the slots up to the boundary.
-  by_cases atBlock : start ≤ block.slot
-  · obtain ⟨boundary, boundaryOk, related⟩ := reached.relation_of_checkpointPrefix R refl trans
-      edge fromPrefix anchorSlot walk found startOk atBlock baseFound sourceFound
-    refine ⟨boundary, boundaryOk, trans related ?_⟩
-    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
-    · exact slots advanced
-    · exact refl _
-  have below : block.slot < start := UInt64.not_le.mp atBlock
-  have rootEq : root = checkpoint.root := by
-    simpa [Store.getCheckpointBlock, startOk, Except.mapError,
-      Store.getAncestor_of_le (node := ⟨root, .pending⟩) found (UInt64.le_of_lt below),
-      bind, Except.bind,
-      pure, Except.pure] using walk
-  rw [rootEq, baseFound, Option.some.injEq] at sourceFound
-  subst source
-  have targetBound : start ≤ target := by
-    have := UInt64.le_iff_toNat_le.mp bound
-    have := UInt64.lt_iff_toNat_lt.mp below
-    simp only [UInt64.toNat_max] at *
-    exact UInt64.le_iff_toNat_le.mpr (by omega)
-  by_cases before : base.slot < start
-  · have advancing : base.slot < target := UInt64.lt_of_lt_of_le before targetBound
-    have slotsOk : processSlots config checks base target = .ok after := by
-      rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, slotsOk⟩ | ⟨late, -⟩
-      · exact slotsOk
-      · exact absurd advancing (UInt64.not_lt.mpr late)
-    rcases UInt64.lt_or_eq_of_le targetBound with strict | rfl
-    · obtain ⟨boundary, boundaryOk, rest⟩ := processSlots_split before strict slotsOk
-      exact ⟨boundary, lookaheadState_eq_ok_iff.mpr (.inl ⟨before, boundaryOk⟩), slots rest⟩
-    · exact ⟨after, advanced, refl _⟩
-  · refine ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp before, rfl⟩), ?_⟩
-    rcases lookaheadState_eq_ok_iff.mp advanced with ⟨-, advanced⟩ | ⟨-, rfl⟩
-    · exact slots advanced
-    · exact refl _
 
 /-- An uncached checkpoint prefix comes from the first actual descendant's slot processing. -/
 private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : SignatureChecks}
@@ -179,7 +96,7 @@ private theorem pendingTailRun_checkpointPrefix {config : Config} {checks : Sign
     ∃ boundary, lookaheadState config checks base start = .ok boundary ∧
       -- From `boundary` to `after`, the epoch never moves back and the invariant facts carry over.
       PendingTailRun count epoch boundary after := by
-  exact relation_of_checkpoint_lookahead (PendingTailRun count epoch)
+  exact Store.ForwardReachableWith.relation_of_checkpointLookahead (PendingTailRun count epoch)
     PendingTailRun.refl (fun one two => one.trans two)
     (fun ok => pendingTailRun_stateTransition finite ok)
     (fun slots bound ok => relation_of_processSlots_of_stateTransition (PendingTailRun count epoch)
@@ -239,7 +156,8 @@ private theorem registry_of_checkpointPrefix {config : Config} {checks : Signatu
   obtain ⟨boundaryBase, boundaryBaseFound, -, -⟩ :=
     reached.reachable.blockStatesFromParents checkpointFound
   -- The source lookahead transports its tail; the receiver lookahead supplies the prefix size.
-  obtain ⟨boundary, boundaryRun, receiverRun⟩ := relation_of_checkpoint_lookahead
+  obtain ⟨boundary, boundaryRun, receiverRun⟩ :=
+    Store.ForwardReachableWith.relation_of_checkpointLookahead
     RunKept RunKept.refl (fun one two => one.trans two)
     (fun ok => runKept_stateTransition ok)
     (fun slots bound ok => runKept_of_processSlots_of_stateTransition slots bound ok)
@@ -1893,7 +1811,8 @@ public theorem _root_.EthLib.Consensus.Store.ForwardReachableWith.registered_of_
           (UInt64.le_of_lt (UInt64.not_le.mp atBlock)),
         bind, Except.bind, pure, Except.pure] using sourceWalk
     rw [rootEq] at sourceFound
-    obtain ⟨boundary, boundaryRun, receiverRun⟩ := relation_of_checkpoint_lookahead
+    obtain ⟨boundary, boundaryRun, receiverRun⟩ :=
+      Store.ForwardReachableWith.relation_of_checkpointLookahead
       RunKept RunKept.refl (fun one two => one.trans two)
       (fun ok => runKept_stateTransition ok)
       (fun slots bound ok => runKept_of_processSlots_of_stateTransition slots bound ok)
@@ -2076,7 +1995,8 @@ private theorem registry_of_nongenesis_window {anchor : Store preset fork}
   by_cases same : head.root = ((e.world n).state u).finalizedCheckpoint.root
   · rw [same, boundaryBaseFound, Option.some.injEq] at headStateFound
     subst headState
-    obtain ⟨boundaryState, boundaryRun, run⟩ := relation_of_checkpoint_lookahead
+    obtain ⟨boundaryState, boundaryRun, run⟩ :=
+      Store.ForwardReachableWith.relation_of_checkpointLookahead
       RunKept RunKept.refl (fun one two => one.trans two)
       (fun ok => runKept_stateTransition ok)
       (fun slotsOk le ok => runKept_of_processSlots_of_stateTransition slotsOk le ok)
