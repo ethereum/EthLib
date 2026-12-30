@@ -10227,7 +10227,7 @@ The liveness proofs still require empty parent requests through `HonestBlock` be
 From PQ `ProposalConditions` lets the block carry the requests of the parent payload.
 That payload must then pass, and the budget raised by its deposits must have room, two assumptions.
 The budget must also hold the least exit churn and one increment, and the theorems from PQ take the activation balance within the largest effective balance.
-From PQ the plain room of the budget and of the payments is then not asked for.
+From PQ the room of the budget and of the payments without those deposits is not asked for.
 
 `processExecutionPayloadBid_exists_ok_of_xmssSign` (`Consensus/Proofs/HonestBlockInput.lean`) runs the bid of an external builder from PQ, whose index is not that of a self-built bid.
 The builder signs the bid with its leanXMSS key at a chosen leaf, from a state with the same genesis validators root, and the run's leanXMSS verifier must accept the signatures of that key at that leaf for every root.

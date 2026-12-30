@@ -337,8 +337,9 @@ theorem exists_epochContinuationPqLate
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- The activation balance is at most the largest effective balance, for the consolidations.
+    -- A switch to compounding credentials needs the activation balance within the largest one.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
+    -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
     {s : ForkedBeaconState preset} {honest : Finset ValidatorIndex} {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}

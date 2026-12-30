@@ -8652,7 +8652,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, from PQ, the honest proposer of the liveness theorems may carry the requests of a full parent payload ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
+- In Lean on the PQ branch, the block of the honest proposer in the liveness theorems may carry the requests of a full parent payload from PQ ([#7699](https://github.com/ethereum/EthLib/pull/7699)).
   `ProposalConditions.complete` (changed, `Consensus/Proofs/LivenessBlock.lean`) no longer asks, from PQ, for a block with no parent request.
   It asks instead that the parent payload pass, and that the budget raised by its deposits leave room for the payments and the rewards.
   `ProposalConditions.requestsRoom` (new, same file) asks, from PQ, that the budget hold the least exit churn and one increment.
@@ -8663,7 +8663,8 @@ Not yet released.
   They are `exists_honestBlock_gathersIncludedVotes`, `exists_honestBlock_gathersCurrentVotes`, `exists_epochContinuationPq`, `exists_epochContinuationPqLate` and `plausible_liveness_beacon_pq_of_quorum` (changed).
   `plausible_liveness_beacon_pq`, `plausible_liveness_beacon_pq_of_share`, `plausible_liveness_beacon_pq_late` and `plausible_liveness_beacon_pq_late_of_steps` (changed) read that bound from their caps.
   Migration: give the parent payload result and the room in place of the empty requests, and prove the new field.
-  Drop the `periodFits` and `incrementLe` arguments and the sync committee instance, and pass the activation balance bound where `incrementLe` was.
+  Drop the `periodFits` and `incrementLe` arguments and the sync committee instance.
+  The first five theorems take the activation balance bound where `incrementLe` was; the four with caps take nothing new.
 
 - In Lean on the PQ branch, the withdrawal address lemma also says which validators a withdrawal may pay ([#7609](https://github.com/ethereum/EthLib/pull/7609)).
   `getExpectedWithdrawals_address` (changed, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) also states that the validator of each such withdrawal has not begun to exit, or has credentials that name an address.

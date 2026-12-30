@@ -232,7 +232,7 @@ theorem exists_honestBlock_gathersCurrentVotes {fork : Fork}
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- The activation balance is at most the largest effective balance, for the consolidations.
+    -- A switch to compounding credentials needs the activation balance within the largest one.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
@@ -365,7 +365,7 @@ theorem exists_epochContinuationPq
     (gloasRoots : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- The activation balance is at most the largest effective balance, for the consolidations.
+    -- A switch to compounding credentials needs the activation balance within the largest one.
     (compounding : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The largest count of PQ committees of a slot is positive.
     (committeesPositive : 0 < preset.MAX_COMMITTEES_PER_SLOT_PQ)
@@ -399,7 +399,7 @@ theorem exists_epochContinuationPq
       z.fork = s.fork ∧
       getCurrentEpoch z.state = getCurrentEpoch s.state ∧
       (z.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
-      -- It keeps the justification, and gathers the early votes.
+      -- Its header is at most its slot, it keeps the justification, and it gathers the early votes.
       z.state.latestBlockHeader.slot ≤ z.state.slot ∧
       z.state.currentJustifiedCheckpoint = s.state.currentJustifiedCheckpoint ∧
       z.state.justificationBits = s.state.justificationBits ∧

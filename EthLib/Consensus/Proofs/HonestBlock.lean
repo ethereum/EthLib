@@ -1904,7 +1904,7 @@ private theorem operationsInput_of_parentRequests [LawfulSszType (BeaconBlockBod
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
     -- The budget raised by the deposits of the block fits in 64 bits.
     (fits : budget + blockDepositAmount block.body < 2 ^ 64)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -1938,7 +1938,7 @@ private theorem operationsInput_of_parentRequests [LawfulSszType (BeaconBlockBod
           getActiveValidatorIndicesChecked input epoch =
             getActiveValidatorIndicesChecked state epoch ∧
           CommitteesKept config epoch state input) ∧
-      -- From PQ, a state that reads as it does reads the statements of the block of recent votes.
+      -- From PQ, a state that agrees with it gives the statements of the state before the block.
       (∀ (pq : .pq ≤ fork) (other : BeaconState preset fork), other.slot = input.slot →
         other.forkVersions = input.forkVersions →
         other.genesisValidatorsRoot = input.genesisValidatorsRoot →
@@ -2096,7 +2096,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -2392,7 +2392,7 @@ theorem processBlock_honestBlock_of_heze [LawfulSszType (BeaconBlockBody preset 
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -2519,7 +2519,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -2609,9 +2609,9 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
 
 /-- From PQ, a block of honest slot aggregates passes after any parent payload that passes.
 
-Each honest member of a committee of a slot then holds the timely target flag of its epoch.
+Each honest committee member then holds the timely target flag, if the state holds the target root.
 
-The parent payload and the withdrawals must pass, and the budget is raised by the deposits. -/
+The parent payload and the withdrawals must pass, two assumptions. -/
 theorem processBlock_honestBlock_honestSlotAggregate_of_pq_le
     [LawfulSszType (BeaconBlockBody preset fork)] {budget scoreBound : Nat} (pq : .pq ≤ fork)
     -- The reveal leaves the seed mixes of the current and previous epochs unchanged.
@@ -2660,7 +2660,7 @@ theorem processBlock_honestBlock_honestSlotAggregate_of_pq_le
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- A switch to compounding credentials needs the activation balance within the largest one.
     (caps : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The budget covers the minimum exit churn.
+    -- The budget covers the least exit churn.
     (minChurn : config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget)
     -- The budget covers one increment.
     (incrementLe : preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget)
@@ -2690,7 +2690,7 @@ theorem processBlock_honestBlock_honestSlotAggregate_of_pq_le
     -- Each index is zero or one, and zero for a vote at its own slot.
     (indexed : ∀ data ∈ datas,
       data.index < 2 ∧ (isAttestationSameSlot state data = .ok true → data.index = 0))
-    -- The active validators times the committees of each epoch fit in 64 bits.
+    -- The active validators times the committees of each target epoch fit in 64 bits.
     (shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
       ((getCommitteeCountPerSlot config state data.target.epoch).toNat *
         preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64)
