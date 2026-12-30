@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, from Paris, a batch of transactions replayed after other transactions fails at its first gas reservation that no longer fits, or gives the totals of the prefix followed by those of the batch ([#7674](https://github.com/ethereum/EthLib/pull/7674)).
-  `Blocks.applyTransactions_append_totals`, `Blocks.checkBodyGasReservation`, `Blocks.BodyTotals` and `Blocks.BodyOutput.totals` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) cover ordinary and EIP-8141 frame transactions.
+  `Blocks.applyTransactions_append_totals` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) covers ordinary and EIP-8141 frame transactions, with the new `Blocks.checkBodyGasReservation`, `Blocks.BodyTotals` and `Blocks.BodyOutput.totals`.
   The state after the prefix must agree with the start state of the batch on the EIP-7928 access list that the batch builds when run on its own.
   `Blocks.keepsCodeOrigin_frame` (`Execution/Proofs/Blocks/AccessListReplay.lean`) is now public.
 

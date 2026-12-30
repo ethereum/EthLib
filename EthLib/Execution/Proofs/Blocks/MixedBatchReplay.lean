@@ -7,18 +7,15 @@ import EthLib.Execution.Proofs.Transactions.Inclusion
 /-!
 # Proofs: replaying a mixed transaction batch after a new prefix
 
-From Paris, run a batch of transactions on its own, then again after other transactions.
+From Paris, a batch of ordinary and EIP-8141 frame transactions is replayed after a new prefix.
 
-The batch may mix ordinary transactions and the frame transactions of EIP-8141.
+It fails at the first gas reservation that does not fit, or gives the prefix totals then its own.
 
-The state after the prefix must agree with the start state of the batch on its access list.
+Sources:
 
-The replay then fails at the first transaction whose gas reservation no longer fits the block.
-
-Otherwise its gas counters, results and logs are those of the batch, after those of the prefix.
-
-Sources: [EIP-7928, Scope and Inclusion][bal], [EIP-8037, Transaction validation][state-gas],
-and [EIP-8141, Block-level gas accounting][frames].
+- [EIP-7928, Scope and Inclusion][bal]: what the access list records
+- [EIP-8037, Transaction validation][state-gas]: the gas checks of an ordinary transaction
+- [EIP-8141, Block-level gas accounting][frames]: the reservations of a frame transaction
 
 [bal]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
 [state-gas]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#transaction-validation
@@ -54,12 +51,14 @@ def BodyOutput.totals {fork : Fork} (output : BodyOutput fork) : BodyTotals :=
 
 /-- Check that a transaction reserves gas that fits the block, after the gas `used` before it.
 
-A frame transaction first passes its static rules, which give its reservations; no fork check. -/
+A frame transaction first passes its static rules, which give the intrinsic gas of its reservations.
+
+It checks no fork, since the batch passed that check when run on its own. -/
 def checkBodyGasReservation {fork : Fork} (env : BlockEnvironment fork)
     (used : BlockGas) (tx : Transaction) : Except InclusionError Unit :=
   match tx with
   | .frame frameTx => do
-    -- EIP-8141: the static rules give the intrinsic gas behind the two reservations.
+    -- EIP-8141, Block-level gas accounting: the static rules give the intrinsic gas of both.
     let validation ← (checkFrameTransaction fork env.chainId frameTx).mapError .transaction
     checkGasCapacity env used (frameReservations validation frameTx).1
       (frameReservations validation frameTx).2 (calculateTotalBlobGas tx)
@@ -115,7 +114,7 @@ private theorem agreesOnList_joinCall {a b c d : BodyState} {s t : TransactionSt
   exact ((k.codeHash x).ofBlock).imp_right fun h => h.imp_right fun eq =>
     ⟨x, hx, by rw [eq, (TransactionState.AgreesOn.ofBlock pre).getAccount_eq (.inr hx)]⟩
 
-/-- Link between a standalone suffix output and the replayed output after a prefix `p`. -/
+/-- Link between a standalone batch output and the replayed output after a prefix `p`. -/
 private structure PrefixLinked (bal : BlockAccessList) (p a b : BodyOutput fork) : Prop where
   /-- The two block states agree on the list. -/
   same : BlockState.AgreesOnList bal a.block b.block
@@ -162,7 +161,7 @@ private theorem replay_bodyTransaction (hParis : .paris ≤ fork) {i : Nat}
     -- The final block access list covers this call.
     (he : ∀ s, (a.body.beginBlockAccessIndex (UInt32.ofNat (i + 1))).joinCall s = .ok c.body →
       bal.Covers s) (j : Nat) :
-    -- At index `j`, the gas reservation either reports the exact error or preserves the link.
+    -- At index `j`, the reservation fails as the replay does, or the replay keeps the link.
     (∃ e, checkBodyGasReservation env b.gas tx = .error e ∧
       applyBodyTransaction env j b tx = .error (.invalidTransaction j e)) ∨
     checkBodyGasReservation env b.gas tx = .ok () ∧
@@ -223,7 +222,7 @@ private theorem replay_scanlM (hParis : .paris ≤ fork) (xs : List Transaction)
     -- The standalone trace pairs each transaction with its input and ends at `z`.
     (h : (xs.zipIdx i).scanlM (fun o t => applyBodyTransaction env t.2 o t.1) a =
       .ok (trace ++ [z])) :
-    -- The final access list extends `a`, and every linked replay matches the reservation fold.
+    -- The final builder keeps what the builder of `a` records, and linked replays match the fold.
     a.body.accessListBuilder.Extends z.body.accessListBuilder ∧
       ∀ (j : Nat) (p b : BodyOutput fork), PrefixLinked z.body.accessListBuilder.build p a b →
         ((xs.zipIdx j).foldlM (fun o t => applyBodyTransaction env t.2 o t.1) b).map
@@ -277,7 +276,7 @@ theorem applyTransactions_append_totals
     -- The state after the prefix agrees with the start of the batch on the list the batch builds.
     (hAgree : BlockState.AgreesOnList batchOutput.body.accessListBuilder.build
       batchStart.blockState prefixOutput.block) :
-    -- The batch after the prefix fails at the first reservation that does not fit, shifted.
+    -- It fails at the first reservation that does not fit after the prefix gas, indexed after it.
     (applyTransactions env prefixStart (prefixTxs ++ batch)).map BodyOutput.totals =
       ((trace.zip (batch.zipIdx prefixTxs.length)).foldlM (fun _ step =>
         (checkBodyGasReservation env (prefixOutput.gas.add step.1.gas) step.2.1).mapError
