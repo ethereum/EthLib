@@ -113,6 +113,12 @@ Not yet released.
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
 
+- In Lean, Glamsterdam has an exact gas rule for CREATE and CREATE2 at an absent address.
+  `createStep_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCreate.lean`) gives the grant and reservoir that the init code receives.
+  If the init code returns code that passes the size and prefix checks but costs too much to deposit, the creator recovers the account charge.
+  With zero spill or an empty reservoir on entry, the caller loses only the execution price and the grant.
+  It pushes 0 with empty return data and keeps the nonce increment and the warm address.
+
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
   It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
