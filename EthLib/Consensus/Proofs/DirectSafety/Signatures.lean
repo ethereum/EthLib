@@ -705,8 +705,9 @@ theorem signedConflict_of_slashed {g x a : ForkedBeaconState preset}
       Set.subset_union_left Set.subset_union_left
 
 private theorem signed_attestations_of_accepted {g a b : ForkedBeaconState preset}
-    -- The two runs start at one genesis built from deposits.
+    -- Two runs from `g`, to `a` and to `b`.
     {left : Run config checks g a} {right : Run config checks g b}
+    -- The runs start at one genesis built from deposits.
     (genesis : Genesis config checks g)
     -- The preset has enough epochs of mixes for the attestation checks.
     (lookahead : preset.MIN_SEED_LOOKAHEAD.toNat + 2 <
@@ -846,7 +847,7 @@ theorem accountableKeys_subset_signedConflictKeys {g x a b : ForkedBeaconState p
 
 /-- Conflicting finalizations bound the stake of voters that signed a conflicting vote on each run.
 
-Each signing pair may instead show a collision of signing roots. -/
+For each key, the signings of the runs may instead show a hash collision. -/
 theorem accountable_safety_signed_attestations {g x a b : ForkedBeaconState preset}
     -- A shared run from `g` to `x`, and two tails from `x` to `a` and to `b`.
     (shared : Run config checks g x) (left : Run config checks x a) (right : Run config checks x b)
@@ -860,7 +861,7 @@ theorem accountable_safety_signed_attestations {g x a b : ForkedBeaconState pres
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     -- The left finalized epoch is at most the right one.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
-    -- The finalized checkpoints of the runs conflict.
+    -- The headers of the runs differ up to the first slot of the earlier finalized epoch.
     (conflict : Conflict (shared.append left) (shared.append right)
       a.state.finalizedCheckpoint b.state.finalizedCheckpoint)
     {signed : BLSPubkey → ByteArray → Prop}
@@ -869,7 +870,7 @@ theorem accountable_safety_signed_attestations {g x a b : ForkedBeaconState pres
       (· ∈ aggregateCalls (shared.append left) ∪ aggregateCalls (shared.append right)) signed) :
     -- Each run supplies a call.
     (∃ (one : QuorumCall (shared.append left)) (two : QuorumCall (shared.append right)),
-      -- The same calls give the target epochs and the stake bound at `x`.
+      -- These calls give the target epochs and the stake bound at `x`.
       AttesterBound x one two ∧
       -- For each common voter, the two runs accepted conflicting votes for those calls.
       ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,

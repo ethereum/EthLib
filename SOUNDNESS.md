@@ -11610,7 +11610,7 @@ The pairs may be headers, so the bound also counts keys whose only fault is a do
 
 To count only conflicting attestations, `accountable_safety_attestations` (`DirectSafety/Safety.lean`) starts with the same runs, parameters, stake floors, epoch order and conflict as `accountable_safety`.
 It needs no assumption on signatures.
-Unless `HashEvidence` holds, it selects one quorum call per run, both targeting epochs between the two finalized epochs, inclusive.
+It gives one quorum call per run, both targeting epochs between the two finalized epochs, inclusive, or `HashEvidence`.
 For each common voter, `view_conflicting_fields_votes` (`DirectSafety/Conflict.lean`) gives the vote accepted on each run for its call's source and target.
 The crossing proof selects different targets at one epoch or a right vote that surrounds the left.
 So `ConflictingVotes` (same file) applies the slashing test to the right vote first.
@@ -11618,17 +11618,17 @@ So `ConflictingVotes` (same file) applies the slashing test to the right vote fi
 `AttesterBound` (`DirectSafety/Safety.lean`) measures the active keys at `x` and the subset that voted in both calls, at the effective balances of `x`.
 The active stake is at most three times that subset's stake plus the sum of `QuorumCall.attesterDrift` over the two calls.
 The support of a call is the union of its active keys and its voters.
-The call compares that support at its cached effective balances with the active keys at the effective balances of `x`.
+The drift of a call compares that support at its cached effective balances with the active keys at the effective balances of `x`.
 A key outside a set has weight zero there.
 The drift counts losses twice and gains once.
 It also counts twice the weight of voters active only in the previous epoch.
 The spec reads the voters of a previous-epoch target among the keys active at that epoch ([consensus-specs v1.7.4, Altair `get_unslashed_participating_indices`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/altair/beacon-chain.md#get_unslashed_participating_indices)).
 A slashed key that remains active stays in the denominator.
-The spec weighs the unslashed target votes against the total active balance, which counts such keys ([consensus-specs v1.7.4, Justification and finalization](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/beacon-chain.md#justification-and-finalization)).
+The spec weighs the unslashed target votes against the total active balance, which counts such keys ([consensus-specs v1.7.4, Altair justification and finalization](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/altair/beacon-chain.md#justification-and-finalization)).
 A double proposal alone never puts a key in the intersection.
 Suppose every call of either run that targets an epoch between the two finalized epochs keeps the active keys and effective balances of `x` and counts only keys active at the call (`QuorumCall.StableAt`).
 Then `AttesterBound.third` gives the common voters at least one third of the active stake at `x`.
-This condition allows changes to slashed flags.
+This condition allows changes to slashed flags, until a slashed key exits or its effective balance changes.
 
 `accountable_safety_signed_attestations` (`DirectSafety/Signatures.lean`) adds only the aggregate assumption of A4.
 It keeps the same bound and attributes both accepted votes of each common voter to that key, with distinct signing roots in attester domains.
@@ -11850,9 +11850,9 @@ A store can process a held block's slashing later, so its list can still grow.
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
 In that window, `accountable_safety_attestations` bounds the stake of keys whose conflicting votes the runs accepted, or gives hash evidence.
-This is the one-third claim of [EIP-8560, Proposer Slashings](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#proposer-slashings), with the drift for the changes in the validator set that the claim sets aside.
+With the changes in the validator set charged as drift, this is the one-third claim of [EIP-8560, Proposer Slashings](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#proposer-slashings); one third follows when those changes are absent (`AttesterBound.third`).
 `accountable_safety_signed_attestations` attributes those votes to their keys only under the aggregate assumption (A4).
-A forged aggregate, the threat that motivates the pause, breaks that assumption.
+A forged aggregate, the threat that motivates the pause ([EIP-8560, Motivation](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#motivation)), breaks that assumption.
 During the pause these keys get no automatic penalty ([EIP-8560, Security Considerations](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#security-considerations)).
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
 Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
@@ -18192,7 +18192,7 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   This is the only signature assumption of `accountable_safety_signed_attestations`.
   The bound that counts double proposals also needs `SignatureChecks.VerifySoundOn` for the proposer slashings of the two runs.
   Each header check in those slashings accepts only if its key signed the header.
-  For the relation of real signatures, these say that none of those calls accepted a forgery.
+  For the relation of real signatures, these two assumptions say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
   `signedConflict_of_slashed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) takes the same two assumptions on the checks of one run from genesis, in place of two runs.
   `Security.byteForgeAdvantage_le_coCdhAdvantage_of_byteHashCallBound` (`Cryptography/Proofs/Bls/Security/Refinement.lean`) bounds a forger of one signature of one honest key on EthLib's bytes, under chosen messages, in the random oracle model.

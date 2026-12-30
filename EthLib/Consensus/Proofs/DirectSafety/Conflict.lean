@@ -10,7 +10,7 @@ The induction follows actual calls of the state transition and their checkpoint 
 
 No abstract voting protocol, justification relation or finality relation is an input.
 
-The two vote patterns are those of [Casper FFG], Figure 2 and §2.1, Theorem 1.
+The two slashing conditions are those of [Casper FFG], Figure 2 and §2.1, Theorem 1.
 
 [Casper FFG]: https://arxiv.org/abs/1710.09437v4
 -/
@@ -36,7 +36,7 @@ def Slashable {g a b : ForkedBeaconState preset} (left : Run config checks g a)
   ∃ d₁ d₂, AcceptedEither left right key d₁ ∧ AcceptedEither left right key d₂ ∧
     isSlashableAttestationData d₁ d₂ = true
 
-/-- A key is accountable when the runs accepted two of its votes that conflict.
+/-- A key is accountable when the runs accepted two of its votes that meet the slashing test.
 
 It is also accountable when a block of either tail applied a slashing that names it. -/
 def Accountable {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
@@ -82,17 +82,19 @@ def ConflictingVotes {g a b : ForkedBeaconState preset} (left : Run config check
     (d1 d2 : AttestationData) : Prop :=
   left.Accepted key d1 ∧ d1.source = s1 ∧ d1.target = t1 ∧
   right.Accepted key d2 ∧ d2.source = s2 ∧ d2.target = t2 ∧
-  -- The double vote test works in either order.
+  -- The surround test reads its first vote as the outer one, here the right vote.
   isSlashableAttestationData d2 d1 = true
 
 private theorem view_conflicting_votes {g a b : ForkedBeaconState preset}
-    -- Two runs from genesis with a quorum in each view.
+    -- Two runs from `g`, to `a` and to `b`.
     (left : Run config checks g a) (right : Run config checks g b)
     -- The preset meets the parameters.
     (parameters : Parameters preset)
     -- The runs start at one genesis built from deposits.
     (genesis : Genesis config checks g)
+    -- A view is the last state of a run, or one justification step on it.
     {va : TerminalView a} {vb : TerminalView b}
+    -- A quorum of each run, read in its view.
     (one : ViewQuorum left va) (two : ViewQuorum right vb)
     -- The targets differ at one epoch, or the right link surrounds the left.
     (links : (one.target.epoch = two.target.epoch ∧ one.target ≠ two.target) ∨
@@ -165,7 +167,7 @@ private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
         simp [Option.toList]
       omega
 
-/-- Conflicting fields give votes on both runs for each common voter, or hash evidence. -/
+/-- Conflicting checkpoint fields of two views give conflicting votes of each common voter. -/
 theorem view_conflicting_fields_votes {g a b : ForkedBeaconState preset}
     -- Two runs from `g`, to `a` and to `b`.
     (left : Run config checks g a) (right : Run config checks g b)
@@ -192,7 +194,7 @@ theorem view_conflicting_fields_votes {g a b : ForkedBeaconState preset}
       va.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
       -- The target epoch of `two` is at most the epoch of `j`.
       two.target.epoch.toNat ≤ j.epoch.toNat ∧
-      -- Each common voter has a vote on each run for the selected source and target.
+      -- Each common voter has a vote on each run for that run's link, and the two votes conflict.
       ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,
         ConflictingVotes left right one.source one.target two.source two.target key d1 d2) ∨
       -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.

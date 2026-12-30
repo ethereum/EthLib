@@ -49,32 +49,33 @@ noncomputable def QuorumCall.attesterDrift {g a : ForkedBeaconState preset}
   -- Charge gains once, including the full balance of a new key.
   (∑ k ∈ support, (effectiveWeight call.cached k -
     Models.supported (activeKeys x.state) (effectiveWeight x.state) k)) +
-  -- The active denominator omits these voters.
+  -- Charge twice the voters outside the active keys of the call, which its denominator omits.
   2 * Models.stake (effectiveWeight call.cached) (support \ activeKeys call.cached)
 
-/-- The selected call keeps the active keys and weights of `x` and counts only active keys. -/
+/-- The call keeps the active keys and weights of `x` and counts only active keys. -/
 def QuorumCall.StableAt {g a : ForkedBeaconState preset} {run : Run config checks g a}
     (call : QuorumCall run) (x : ForkedBeaconState preset) : Prop :=
   -- The call has the active keys of `x`.
   activeKeys call.cached = activeKeys x.state ∧
   -- Every voter of the call is active at the call.
   call.voters ⊆ activeKeys call.cached ∧
-  -- Each of those keys has the effective balance it has at `x`.
+  -- Each active key of `x` has the same effective balance at the call as at `x`.
   ∀ k ∈ activeKeys x.state, effectiveWeight call.cached k = effectiveWeight x.state k
 
-private theorem QuorumCall.attesterDrift_eq_zero {g a x : ForkedBeaconState preset}
+/-- A call that is stable at `x` has no drift from `x`. -/
+theorem QuorumCall.attesterDrift_eq_zero {g a x : ForkedBeaconState preset}
     {run : Run config checks g a} {call : QuorumCall run} (stable : call.StableAt x) :
     call.attesterDrift x = 0 := by
   obtain ⟨keys, voters, weights⟩ := stable
-  -- Both sums now range over the same keys with the same weights.
   rw [keys] at voters
+  -- Both sums range over the same keys with the same weights.
   simp only [attesterDrift, keys, Finset.union_eq_left.mpr voters, Finset.sdiff_self,
     Models.stake_empty]
   rw [Finset.sum_eq_zero (fun k hk => by simp [Models.supported, hk, weights k hk]),
     Finset.sum_eq_zero (fun k hk => by simp [Models.supported, hk, weights k hk])]
   rfl
 
-/-- The target interval and stake bound for the same two calls, measured at `x`. -/
+/-- The target intervals of two calls, and their stake bound measured at `x`. -/
 structure AttesterBound {g a b : ForkedBeaconState preset}
     (x : ForkedBeaconState preset) {left : Run config checks g a} {right : Run config checks g b}
     (one : QuorumCall left) (two : QuorumCall right) : Prop where
@@ -96,7 +97,7 @@ theorem AttesterBound.third {g x a b : ForkedBeaconState preset}
     {one : QuorumCall left} {two : QuorumCall right}
     -- Their common voters meet the bound with both changes of support.
     (attester : AttesterBound x one two)
-    -- Each call of the left run that targets an epoch between the finalized epochs is stable.
+    -- Each left call that targets an epoch between the finalized epochs is stable at `x`.
     (stableA : ∀ call : QuorumCall left,
       a.state.finalizedCheckpoint.epoch ≤ call.target.epoch →
         call.target.epoch ≤ b.state.finalizedCheckpoint.epoch → call.StableAt x)
@@ -123,9 +124,9 @@ theorem accountable_safety_attestations {g x a b : ForkedBeaconState preset}
     (parameters : Parameters preset)
     -- The runs start at a genesis built from deposits.
     (genesis : Genesis config checks g)
-    -- The stake floor covers the left run through one epoch past the later finalization.
+    -- The left run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
     (enoughA : EnoughStake (shared.append left) b.state.finalizedCheckpoint.epoch.toNat)
-    -- The same floor covers the right run.
+    -- The right run has active stake above 1.5 increments to the finalized epoch of `b` plus one.
     (enoughB : EnoughStake (shared.append right) b.state.finalizedCheckpoint.epoch.toNat)
     -- The left finalized epoch is at most the right one.
     (ordered : a.state.finalizedCheckpoint.epoch ≤ b.state.finalizedCheckpoint.epoch)
@@ -180,7 +181,7 @@ noncomputable def accountableKeys {g x a b : ForkedBeaconState preset}
     (shared : Run config checks g x) (left : Run config checks x a)
     (right : Run config checks x b) : Finset BLSPubkey := by
   classical
-  -- A key is accountable when the runs accepted two of its votes that conflict.
+  -- A key is accountable when the runs accepted two of its votes that meet the slashing test.
   --
   -- It is also accountable when a block of either tail applied a slashing that names it.
   --

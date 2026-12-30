@@ -9,10 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, conflicting finalized checkpoints now bound the stake of the keys whose conflicting attestations the two runs accepted ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
+  `accountable_safety_attestations` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) needs no signature assumption, and unlike `accountable_safety` a double proposal alone adds no weight.
+  It gives one quorum call per run with its target epoch, the stake bound `AttesterBound` (new, same file), and each common voter's two votes, or hash evidence.
+  `ConflictingVotes` and `view_conflicting_fields_votes` (new, `Consensus/Proofs/DirectSafety/Conflict.lean`) state those two votes.
+  `QuorumCall.attesterDrift` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) charges the change of support between `x`, where the runs split, and each call.
+  When every call between the finalized epochs keeps the active keys and effective balances of `x` (`QuorumCall.StableAt`, new, same file), `AttesterBound.third` (new, same file) gives the common voters at least one third of the active stake at `x`.
+  `accountable_safety_signed_attestations` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) adds the aggregate signature assumption and attributes both votes of each common voter to its key, unless the signing roots collide.
 - In Lean, conflicting finalized checkpoints now give a stake bound for keys that signed conflicting attestations on the two runs ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
-  `accountable_safety_signed_attestations` (new, `Consensus/Proofs/DirectSafety/Signatures.lean`) needs only the aggregate signature assumption for attribution.
   A double proposal alone contributes no weight to the overlap.
-  `accountable_safety_attestations` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) gives the bound and the accepted votes without a signature assumption.
   Both results keep the selected quorums, their target epochs and the hash evidence alternative.
   The signed result attributes both votes of each common voter to its key, unless the signing roots collide.
   `ConflictingVotes` (new, `Consensus/Proofs/DirectSafety/Conflict.lean`) states those two votes, and `QuorumCall.attesterDrift` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) states the change of support.
