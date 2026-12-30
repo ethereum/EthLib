@@ -2,22 +2,13 @@ module
 
 public import EthLib.Consensus.Proofs.BeaconApi.ValidatorCanVote
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
-public import EthLib.Consensus.Proofs.HonestProposer
-import EthLib.Consensus.Proofs.ForkChoice.CheckpointAncestry
-import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
-import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestHeads
-import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
-import EthLib.Consensus.Proofs.Time
-import EthLib.Consensus.Proofs.Transition.FfgStake
-import EthLib.Consensus.Proofs.Transition.TargetVotes
-import EthLib.Consensus.Proofs.Transition.Totality.Justification
 
 /-!
 # Proofs: block admission on mainnet before Gloas
 
 On mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass.
 
-It also has a head, and a block computed by its proposer on that head passes `validateOnBlock`.
+At Electra or Fulu, on any preset, a block that its proposer computes on the head passes them.
 -/
 
 @[expose] public section
@@ -30,81 +21,6 @@ section Tip
 
 variable {preset : Preset} {fork : Fork} {state : BeaconState preset fork} {config : Config}
 
-private theorem bind_exists_ok {ε α β : Type} {x : Except ε α} {g : α → Except ε β}
-    (first : ∃ a, x = .ok a) (rest : ∀ a, x = .ok a → ∃ b, g a = .ok b) :
-    ∃ b, x >>= g = .ok b := by
-  obtain ⟨a, rfl⟩ := first
-  exact rest a rfl
-
-private theorem liftMul_exists_ok {a b : UInt64} (fits : a.toNat * b.toNat < 2 ^ 64) :
-    ∃ c, liftAccessor (liftArith (mulChecked a b)) = .ok c :=
-  ⟨a * b, by rw [mulChecked_of_lt fits]; rfl⟩
-
-private theorem toNat_of_liftMul {a b c : UInt64}
-    (computed : liftAccessor (liftArith (mulChecked a b)) = .ok c) :
-    c.toNat = a.toNat * b.toNat := by
-  simp only [liftAccessor, liftArith, mapError_ok_iff] at computed
-  exact (mulChecked_ok_iff.mp computed).2
-
-private theorem justifyCheckpoint_exists_ok {epoch : Epoch} {justified : Bool}
-    (rooted : justified = true → ∃ root, getBlockRoot state epoch = .ok root)
-    (checkpoint : Checkpoint) :
-    ∃ result, justifyCheckpoint state justified epoch checkpoint = .ok result := by
-  unfold justifyCheckpoint
-  cases justified
-  · exact ⟨checkpoint, rfl⟩
-  · obtain ⟨root, read⟩ := rooted rfl
-    exact ⟨⟨epoch, root⟩, by simp [read, liftAccessor, Except.mapError, bind, Except.bind,
-      pure, Except.pure]⟩
-
-private theorem finalizes_exists_ok {source gap : Epoch}
-    (fits : source.toNat + gap.toNat < 2 ^ 64) (justified : Bool) (currentEpoch : Epoch) :
-    ∃ result, finalizes justified source gap currentEpoch = .ok result := by
-  unfold finalizes
-  cases justified
-  · exact ⟨false, rfl⟩
-  · exact ⟨source + gap == currentEpoch, by simp [addChecked_of_lt fits, liftArith, liftAccessor,
-      Except.mapError, bind, Except.bind, pure, Except.pure]⟩
-
-/-- Weighing succeeds when the root of the current epoch is read only once its votes pass. -/
-private theorem weigh_exists_ok {total previous current : Gwei}
-    -- The previous epoch block root can be read.
-    (previousRoot : ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root)
-    -- The current epoch block root can be read whenever current votes reach two thirds.
-    (currentRoot : 2 * total.toNat ≤ 3 * current.toNat →
-      ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
-    -- Products and checkpoint epoch additions fit in 64 bits.
-    (totalFits : total.toNat * 2 < 2 ^ 64) (previousFits : previous.toNat * 3 < 2 ^ 64)
-    -- Three times the current balance fits in 64 bits.
-    (currentFits : current.toNat * 3 < 2 ^ 64)
-    -- Adding 3 to the previous justified epoch fits in 64 bits.
-    (oldPrevious : state.previousJustifiedCheckpoint.epoch.toNat + 3 < 2 ^ 64)
-    -- Adding 2 to the current justified epoch fits in 64 bits.
-    (oldCurrent : state.currentJustifiedCheckpoint.epoch.toNat + 2 < 2 ^ 64) :
-    -- Weighing justification and finalization succeeds.
-    ∃ after, weighJustificationAndFinalization state total previous current = .ok after := by
-  unfold weighJustificationAndFinalization
-  dsimp only
-  refine bind_exists_ok (liftMul_exists_ok previousFits) fun _ _ => ?_
-  refine bind_exists_ok (liftMul_exists_ok totalFits) fun threshold thresholdOk => ?_
-  refine bind_exists_ok (justifyCheckpoint_exists_ok (fun _ => previousRoot) _) fun _ _ => ?_
-  refine bind_exists_ok (liftMul_exists_ok currentFits) fun weight weightOk => ?_
-  refine bind_exists_ok (justifyCheckpoint_exists_ok (fun passed => currentRoot ?_) _)
-    fun _ _ => ?_
-  · have le := UInt64.le_iff_toNat_le.mp (of_decide_eq_true passed)
-    have one := toNat_of_liftMul thresholdOk
-    have two := toNat_of_liftMul weightOk
-    have three : (3 : UInt64).toNat = 3 := rfl
-    have double : (2 : UInt64).toNat = 2 := rfl
-    rw [three] at two
-    rw [double] at one
-    omega
-  refine bind_exists_ok (finalizes_exists_ok oldPrevious _ _) fun _ _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok (by simp; omega) _ _) fun _ _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok oldCurrent _ _) fun _ _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok (by simp; omega) _ _) fun _ _ => ?_
-  exact ⟨_, rfl⟩
-
 /-- Justification and finalization succeed at every slot of an epoch, the first one included. -/
 private theorem pulled_exists_ok
     -- The fork is from Altair onward.
@@ -115,7 +31,7 @@ private theorem pulled_exists_ok
     (epochSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- Adding the historical root window to the slot fits in 64 bits.
     (room : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
-    -- The validator registry fits within the fork limit and checkpoints are ordered and settled.
+    -- The registry is within its limit, and the checkpoint epochs are in order.
     (within : state.RegistryWithinLimit) (ordered : CheckpointsOrdered state)
     -- Justified checkpoints are settled relative to the current epoch.
     (settled : JustifiedSettled state)
@@ -194,8 +110,8 @@ private theorem pulled_exists_ok
       simp only [↓reduceIte] at epoch
       rw [epoch] at root
       exact ⟨_, root⟩
-  obtain ⟨after, weighOk⟩ := weigh_exists_ok previousRoot currentRoot (by omega)
-    (previous := previousBalance) (by omega) (by omega) epochs.1 epochs.2
+  obtain ⟨after, weighOk⟩ := weighJustificationAndFinalization_exists_ok previousRoot currentRoot
+    (by omega) (previous := previousBalance) (by omega) (by omega) epochs.1 epochs.2
   exact ⟨after, bind_ok_iff.mpr ⟨_, liftAccessor_ok.mpr previousOk,
     bind_ok_iff.mpr ⟨_, liftAccessor_ok.mpr currentOk,
     bind_ok_iff.mpr ⟨_, liftAccessor_ok.mpr totalOk,
@@ -324,21 +240,6 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
     bind_ok_iff.mpr ⟨added, votes, bind_ok_iff.mpr ⟨recorded, recordOk,
       bind_ok_iff.mpr ⟨boosted, boostOk, tipOk⟩⟩⟩⟩⟩⟩
 
-/-- The start of the current slot fits in 64 bits. -/
-private theorem slotStart_exists {genesis time : UInt64} {slot : Slot}
-    (read : computeSlotAtTimeMs config genesis time = .ok slot) :
-    ∃ start, computeTimeAtSlotMs config genesis slot = .ok start := by
-  have low := (computeSlotAtTimeMs_ok_iff.mp read).1
-  have := time.toNat_lt
-  have fits : slot.toNat * config.SLOT_DURATION_MS.toNat < 2 ^ 64 := by omega
-  refine ⟨genesis + slot * config.SLOT_DURATION_MS, ?_⟩
-  have product : (slot * config.SLOT_DURATION_MS).toNat =
-      slot.toNat * config.SLOT_DURATION_MS.toNat := by
-    rw [UInt64.toNat_mul, Nat.mod_eq_of_lt fits]
-  unfold computeTimeAtSlotMs
-  refine bind_ok_iff.mpr ⟨_, mulChecked_ok_iff.mpr ⟨fits, product⟩, ?_⟩
-  exact addChecked_of_lt (by rw [product]; omega)
-
 end Steps
 
 section Public
@@ -353,24 +254,24 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
     -- The anchor state satisfies the checkpoint invariant.
     (sound : Invariant anchorState)
-    -- Slots have positive duration and epochs have positive length.
-    (slots : 0 < config.SLOT_DURATION_MS) (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- The anchor block is at the slot of the anchor state.
-    (anchorSlot : anchorBlock.slot = anchorState.slot)
+    -- Slots have positive duration.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is not after the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {current : Slot}
     -- The store reads its current slot `current`.
     (currentOk : store.getCurrentSlot config = .ok current)
     -- The current slot is before the next scheduled consensus fork.
     (early : ∀ next ∈ config.nextConsensusFork fork,
       current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- The current slot is strictly after the anchor block slot.
-    (anchorLt : anchorBlock.slot < current)
+    -- The current slot is after the slot of the anchor state.
+    (anchorLt : anchorState.slot < current)
     {head : ForkChoiceNode}
     -- The store has head `head`.
     (headOk : store.getHead config fork = .ok head)
     -- The filtered node tree is nonempty.
     (viable : store.getFilteredNodeTree config fork ≠ .ok [])
-    -- The finalized checkpoint is after genesis.
+    -- The finalized epoch is not the genesis epoch, where the head need not hold its block.
     (past : store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
     {pre : BeaconState preset fork}
     -- The store holds state `pre` at `head.root`.
@@ -400,8 +301,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
   have forward := reached.forwardReachable
   have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset current) := by
     simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
-  have finalizedLe := forward.finalized_epoch_le_previous sound slots
-    (UInt64.le_of_eq anchorSlot) epochOk
+  have finalizedLe := forward.finalized_epoch_le_previous sound slots anchorSlot epochOk
   have anchorNat := UInt64.lt_iff_toNat_lt.mp anchorLt
   have down := Nat.div_mul_le_self current.toNat preset.SLOTS_PER_EPOCH.toNat
   have anchorDown := Nat.div_mul_le_self anchorState.slot.toNat preset.SLOTS_PER_EPOCH.toNat
@@ -411,7 +311,6 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
       refine Nat.pos_of_ne_zero fun zero => past (UInt64.toNat_inj.mp ?_)
       rw [zero]
       rfl
-    rw [anchorSlot] at anchorNat
     rw [getCurrentEpoch_toNat, computeEpochAtSlot, UInt64.toNat_div] at finalizedLe
     rcases Nat.le_total (current.toNat / preset.SLOTS_PER_EPOCH.toNat - 1)
       (anchorState.slot.toNat / preset.SLOTS_PER_EPOCH.toNat) with le | le
@@ -419,10 +318,12 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
       have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat finalizedLe
       omega
     · rw [Nat.max_eq_right le] at finalizedLe
-      have lt : store.finalizedCheckpoint.epoch.toNat + 1 ≤
-          current.toNat / preset.SLOTS_PER_EPOCH.toNat := by omega
-      have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat lt
-      rw [Nat.add_mul] at this
+      -- A finalized epoch past genesis leaves epochs of at least one slot.
+      have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := Nat.pos_of_ne_zero fun zero => by
+        rw [zero, Nat.div_zero] at finalizedLe
+        omega
+      have := Nat.mul_le_mul_right preset.SLOTS_PER_EPOCH.toNat finalizedLe
+      rw [Nat.sub_one_mul] at this
       omega
   obtain ⟨start, startNat⟩ := exists_toNat_eq
     (n := store.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat)
@@ -468,11 +369,11 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
 theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     {fork : Fork} {store : Store Preset.mainnet}
     {anchorState : BeaconState Preset.mainnet fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
-    -- The fork is Electra or Fulu (a consensus fork from Electra and before Gloas).
-    (electra : .pectra ≤ fork) (before : fork < .glamsterdam) (consensus : fork.consensus = fork)
+    -- The fork is Electra or Fulu.
+    (electra : .pectra ≤ fork) (before : fork < .glamsterdam)
     -- The store is forward-reachable from the anchor with BLS signature checks.
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
-    -- The anchor block is not after its state and starts an epoch.
+    -- The anchor block is not after its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch Preset.mainnet anchorBlock.slot = .ok true)
@@ -489,19 +390,16 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     {current : Slot}
     -- The store reads its current slot `current`.
     (currentOk : store.getCurrentSlot Config.mainnet = .ok current)
-    -- The current epoch's consensus fork is `fork`.
+    -- The fork of the current epoch is `fork`.
     (atFork : Config.mainnet.consensusForkAtEpoch (computeEpochAtSlot Preset.mainnet current) =
       fork)
-    -- The current slot is before the next scheduled consensus fork.
-    (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
-      current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
     -- The current epoch is at most 6500 epochs after the first epoch.
     (within : current.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
     {dependent : Slot}
     -- The shuffling dependent slot for the current epoch is `dependent`.
     (dependentOk : computeShufflingDependentSlot Preset.mainnet
       (computeEpochAtSlot Preset.mainnet current) = .ok dependent)
-    -- The anchor block slot is at most `dependent`.
+    -- The anchor block is at or before it: at slot 0, or two epochs or more before the current one.
     (anchorLe : anchorBlock.slot ≤ dependent)
     -- Each held block after the anchor fits within the mainnet block limits.
     (bounded : ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
@@ -542,6 +440,17 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
       3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat) :
     -- The store's `onBlock` handler accepts and adds the block.
     ∃ after, store.onBlock Config.mainnet .bls sources signed = .ok after := by
+  have consensus : fork.consensus = fork := atFork ▸ Config.consensusForkAtEpoch_consensus _
+  -- The current slot is before the next fork, which has not started at the current epoch.
+  have early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
+      current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat := by
+    rintro ⟨next, first⟩ scheduled
+    obtain ⟨later, starts⟩ := Config.nextConsensusFork_activationEpoch scheduled
+    refine Nat.lt_of_not_le fun reached => absurd later (Nat.not_lt_of_le ?_)
+    rw [← atFork]
+    refine Config.le_consensusForkAtEpoch starts (UInt64.le_iff_toNat_le.mpr ?_)
+    rw [computeEpochAtSlot, UInt64.toNat_div]
+    exact (Nat.le_div_iff_mul_le (by decide)).mpr reached
   have forward := reached.forwardReachable
   have reachable := reached.reachable
   have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide
@@ -549,13 +458,8 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
   by_cases held : store.blocks.contains root = true
   · exact ⟨store, by rw [ite_eq_left held]; rfl⟩
   rw [ite_eq_right held]
-  have fresh : store.blocks[root]? = none := by
-    cases found : store.blocks[root]? with
-    | none => rfl
-    | some block =>
-      refine absurd ?_ held
-      rw [Std.TreeMap.contains_iff_mem, Std.TreeMap.mem_iff_isSome_getElem?, found]
-      rfl
+  have fresh : store.blocks[root]? = none :=
+    Std.TreeMap.getElem?_eq_none_of_contains_eq_false (Bool.eq_false_iff.mpr held)
   have sized : ∀ (r : Root) (s : BeaconState Preset.mainnet fork),
       store.blockStates[r]? = some ⟨fork, s⟩ →
         StatesSized Config.mainnet .bls ⟨fork, s⟩ (current.toNat - s.slot.toNat) :=
@@ -681,10 +585,9 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     simp only [late, ↓reduceIte]
     exact ⟨_, rfl⟩
   obtain ⟨due, dueOk⟩ := dueOk
-  obtain ⟨start, startOk⟩ := slotStart_exists (show computeSlotAtTimeMs Config.mainnet
-    store.genesisTimeMs store.timeMs = .ok current by
-      unfold Store.getCurrentSlot at currentOk
-      exact mapError_ok_iff.mp currentOk)
+  obtain ⟨start, startOk, -⟩ := slotStart_le_of_slotAtTime (show computeSlotAtTimeMs Config.mainnet
+    store.genesisTimeMs store.timeMs = .ok current from mapError_ok_iff.mp currentOk)
+    (UInt64.le_refl _)
   exact addBlock_of_head before valid currentOk startOk dueOk (by rw [atFork]; exact headOk)
     dependentOk walks pulledOk
 

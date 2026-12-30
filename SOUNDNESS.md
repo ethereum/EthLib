@@ -7431,9 +7431,14 @@ The committee result covers only a message for the block of the current slot, re
 Both results take a store anchored at the fork of the vote, not one that crossed into Gloas.
 
 `Store.ForwardReachableWith.onBlock_exists_mainnet` (`Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves block admission on mainnet at Electra or Fulu.
-Every new block that passes `validateOnBlock` is accepted and added by `onBlock`, without stalling on proposer boost or pulled-up justification.
-It reuses `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` under the same mainnet chain bounds, plus target participation flags, shuffling dependent slot reachability, block limits, chain allowance, and active stake above three halves of an increment.
+Every new block that passes `validateOnBlock` is added by `onBlock`, through the proposer boost and the pulled-up justification.
+It takes the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`, and that every target flag of the anchor state comes from a vote.
+It also assumes that the state after the block stays within the chain allowance and has more than one and a half increments of active stake.
+Below that stake the pulled-up justification may read the block root of the current epoch at its first slot, which fails.
+The anchor block must start an epoch, and be at slot 0 or two or more epochs before the current one.
+The proposer boost walks back from the block and the head to the shuffling dependent slot, as the fork choice specification does, and that walk fails below the anchor.
 `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (same file) shows for any preset at Electra or Fulu that a block computed by its proposer on the head passes `validateOnBlock`.
+It assumes the proposer's signature, the data availability and the attester slashing pause, and a finalized epoch other than the genesis epoch.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.

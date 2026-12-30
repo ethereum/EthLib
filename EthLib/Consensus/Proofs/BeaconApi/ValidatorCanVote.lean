@@ -695,9 +695,13 @@ theorem Store.ForwardReachableWith.chain_of_held {limits : BlockLimits}
 /-- A state that keeps the facts of a chain has its effective balances within the budget. -/
 theorem ChainHolds.effectiveBalanceSum_le {start : RunStart} {step : BlockStep}
     {budget epochs lastEpoch startEpoch blocks : Nat} {state : BeaconState preset fork}
+    -- The chain bounds hold for `epochs` epochs from the start, under the balance `budget`.
     (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    -- The state keeps the facts of a chain from `startEpoch`.
     (holds : ChainHolds config start step budget startEpoch blocks state)
+    -- The epoch of the state is within `epochs` epochs of the start.
     (within : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
+    -- The sum of the effective balances is at most the budget.
     effectiveBalanceSum state ≤ budget := by
   rw [← getCurrentEpoch_toNat] at within
   exact holds.bounded.effective_le (holds.run conditions within) (by omega)

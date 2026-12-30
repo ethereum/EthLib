@@ -40,9 +40,10 @@ def PendingResolved (config : Config) (state : BeaconState preset fork) : Prop :
 
 /-- A step followed by a continuation succeeds when the step does and every continuation does. -/
 private theorem bind_exists_ok {ε α β : Type} {x : Except ε α} {g : α → Except ε β}
-    (first : ∃ a, x = .ok a) (rest : ∀ a, ∃ b, g a = .ok b) : ∃ b, x >>= g = .ok b := by
+    (first : ∃ a, x = .ok a) (rest : ∀ a, x = .ok a → ∃ b, g a = .ok b) :
+    ∃ b, x >>= g = .ok b := by
   obtain ⟨a, rfl⟩ := first
-  exact rest a
+  exact rest a rfl
 
 /-- At the last slot of an epoch, the slot is one less than a whole number of epochs after. -/
 theorem slot_mod_eq_of_last (epochSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
@@ -134,7 +135,7 @@ theorem getUnslashedParticipatingIndices_exists_ok (within : state.RegistryWithi
   generalize (if epoch = getCurrentEpoch state then (state.currentEpochParticipation altair).data
     else (state.previousEpochParticipation altair).data) = participation at sizedAt ⊢
   refine bind_exists_ok (mapM_exists_ok (xs := getActiveValidatorIndices state epoch) ?_)
-    fun _ => ⟨_, rfl⟩
+    fun _ _ => ⟨_, rfl⟩
   intro index member
   have lt := active index member
   have found : getValidator state index = .ok state.validators.data[index.toNat] :=
@@ -178,16 +179,23 @@ private theorem liftMul_exists_ok {a b : UInt64} (fits : a.toNat * b.toNat < 2 ^
     ∃ c, liftAccessor (liftArith (mulChecked a b)) = .ok c :=
   ⟨a * b, by rw [mulChecked_of_lt fits]; rfl⟩
 
-/-- A checkpoint is justified, or kept, when the root of the first block of its epoch succeeds. -/
-private theorem justifyCheckpoint_exists_ok {epoch : Epoch}
-    (rooted : ∃ root, getBlockRoot state epoch = .ok root) (justified : Bool)
+/-- A checked product, lifted to an error of the transition, is the product of the numbers. -/
+private theorem toNat_of_liftMul {a b c : UInt64}
+    (computed : liftAccessor (liftArith (mulChecked a b)) = .ok c) :
+    c.toNat = a.toNat * b.toNat := by
+  simp only [liftAccessor, liftArith, mapError_ok_iff] at computed
+  exact (mulChecked_ok_iff.mp computed).2
+
+/-- A checkpoint is kept, or justified when the root of the first block of its epoch succeeds. -/
+private theorem justifyCheckpoint_exists_ok {epoch : Epoch} {justified : Bool}
+    (rooted : justified = true → ∃ root, getBlockRoot state epoch = .ok root)
     (checkpoint : Checkpoint) :
     ∃ result, justifyCheckpoint state justified epoch checkpoint = .ok result := by
-  obtain ⟨root, read⟩ := rooted
   unfold justifyCheckpoint
   cases justified
   · exact ⟨checkpoint, rfl⟩
-  · exact ⟨⟨epoch, root⟩, by simp [read, liftAccessor, Except.mapError, bind, Except.bind,
+  · obtain ⟨root, read⟩ := rooted rfl
+    exact ⟨⟨epoch, root⟩, by simp [read, liftAccessor, Except.mapError, bind, Except.bind,
       pure, Except.pure]⟩
 
 /-- A finalization rule succeeds when its source plus its gap is below 2^64. -/
@@ -200,14 +208,17 @@ private theorem finalizes_exists_ok {source gap : Epoch}
   · exact ⟨source + gap == currentEpoch, by simp [addChecked_of_lt fits, liftArith, liftAccessor,
       Except.mapError, bind, Except.bind, pure, Except.pure]⟩
 
-/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit. -/
-private theorem weighJustificationAndFinalization_exists_ok
+/-- The votes are weighed when the products fit, the roots succeed and the sums of epochs fit.
+
+The root of the current epoch is read only when its votes reach two thirds of the stake. -/
+theorem weighJustificationAndFinalization_exists_ok
     -- The active balance, and the target balances of the previous and the current epoch.
     {total previous current : Gwei}
     -- The root of the first block of the previous epoch is read.
     (previousRoot : ∃ root, getBlockRoot state (getPreviousEpoch state) = .ok root)
-    -- The root of the first block of the current epoch is read.
-    (currentRoot : ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
+    -- The root of the first block of the current epoch is read, once its votes reach two thirds.
+    (currentRoot : 2 * total.toNat ≤ 3 * current.toNat →
+      ∃ root, getBlockRoot state (getCurrentEpoch state) = .ok root)
     -- The active balance times two is below `2^64`.
     (totalFits : total.toNat * 2 < 2 ^ 64)
     -- The target balance of the previous epoch times three is below `2^64`.
@@ -222,15 +233,22 @@ private theorem weighJustificationAndFinalization_exists_ok
     ∃ after, weighJustificationAndFinalization state total previous current = .ok after := by
   unfold weighJustificationAndFinalization
   dsimp only
-  refine bind_exists_ok (liftMul_exists_ok previousFits) fun _ => ?_
-  refine bind_exists_ok (liftMul_exists_ok totalFits) fun _ => ?_
-  refine bind_exists_ok (justifyCheckpoint_exists_ok previousRoot _ _) fun _ => ?_
-  refine bind_exists_ok (liftMul_exists_ok currentFits) fun _ => ?_
-  refine bind_exists_ok (justifyCheckpoint_exists_ok currentRoot _ _) fun _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok oldPrevious _ _) fun _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok (by simp; omega) _ _) fun _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok oldCurrent _ _) fun _ => ?_
-  refine bind_exists_ok (finalizes_exists_ok (by simp; omega) _ _) fun _ => ?_
+  refine bind_exists_ok (liftMul_exists_ok previousFits) fun _ _ => ?_
+  refine bind_exists_ok (liftMul_exists_ok totalFits) fun threshold thresholdOk => ?_
+  refine bind_exists_ok (justifyCheckpoint_exists_ok (fun _ => previousRoot) _) fun _ _ => ?_
+  refine bind_exists_ok (liftMul_exists_ok currentFits) fun weight weightOk => ?_
+  -- The current epoch is justified only when three times its votes reach twice the stake.
+  refine bind_exists_ok (justifyCheckpoint_exists_ok (fun passed => currentRoot ?_) _)
+    fun _ _ => ?_
+  · have le := UInt64.le_iff_toNat_le.mp (of_decide_eq_true passed)
+    have two : (2 : UInt64).toNat = 2 := rfl
+    have three : (3 : UInt64).toNat = 3 := rfl
+    rw [toNat_of_liftMul thresholdOk, toNat_of_liftMul weightOk, two, three] at le
+    omega
+  refine bind_exists_ok (finalizes_exists_ok oldPrevious _ _) fun _ _ => ?_
+  refine bind_exists_ok (finalizes_exists_ok (by simp; omega) _ _) fun _ _ => ?_
+  refine bind_exists_ok (finalizes_exists_ok oldCurrent _ _) fun _ _ => ?_
+  refine bind_exists_ok (finalizes_exists_ok (by simp; omega) _ _) fun _ _ => ?_
   exact ⟨_, rfl⟩
 
 /-- The unslashed signers of some pending attestations succeed.
@@ -389,7 +407,8 @@ theorem processJustificationAndFinalization_total
       current.toNat ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat + effectiveBalanceSum state →
       ∃ after, weighJustificationAndFinalization state total previous current = .ok after :=
     fun previous current previousLe currentLe =>
-      weighJustificationAndFinalization_exists_ok previousRoot currentRoot (by omega) (by omega)
+      weighJustificationAndFinalization_exists_ok previousRoot (fun _ => currentRoot) (by omega)
+        (by omega)
         (by omega) epochs.1 epochs.2
   unfold processJustificationAndFinalization
   by_cases altair : .altair ≤ fork

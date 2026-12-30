@@ -20,6 +20,13 @@ Not yet released.
 - In Lean, on mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves `onBlock` succeeds once `validateOnBlock` succeeds under the mainnet chain bounds, reusing `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`.
   `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves for any preset at Electra or Fulu that a proposer's block computed on the head passes `validateOnBlock`.
+
+- In Lean on the PQ branch, on mainnet at Electra or Fulu, a reachable store finishes every new block whose checks pass ([#7717](https://github.com/ethereum/EthLib/pull/7717)).
+  `Store.ForwardReachableWith.onBlock_exists_mainnet` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves that `onBlock` succeeds once `validateOnBlock` succeeds, under the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`.
+  It also assumes that the state after the block stays within the chain allowance and has more than one and a half increments of active stake.
+  It needs the anchor block at slot 0 or two or more epochs before the current one, as the proposer boost walks back from every block to the shuffling dependent slot.
+  `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (new, same file) proves, for any preset at Electra or Fulu, that a block its proposer computes on the head passes `validateOnBlock`.
+  `weighJustificationAndFinalization_exists_ok` (now public in `Consensus/Proofs/Transition/Totality/Justification.lean`) reads the root of the current epoch only when its votes reach two thirds.
   `Store.ForwardReachableWith.chain_of_held` and `ChainHolds.effectiveBalanceSum_le` (now public in `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) are shared with the mainnet slot-advance proof.
 
 - In Lean on the PQ branch, on mainnet at Gloas, a reachable node serves validator vote data without code 500 ([#7702](https://github.com/ethereum/EthLib/pull/7702)).
