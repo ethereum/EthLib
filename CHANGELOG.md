@@ -17,6 +17,7 @@ Not yet released.
   `Store.validatePtcMessage_of_isValidSignatureAtSlot` (new, same file) shows that a signature verified by gossip passes the wire check when the clock is in the vote's slot.
   With empty initial votes and a verified payload, `AcceptedPayloadVotes.Recorded.majorities` (new, same file) counts the positions that vote each value, separately for timeliness and data availability.
   `AcceptedPayloadVotes.cons_iff` (new, same file) ties the batch to the gossip dispatcher, which passes its record of seen keys from one message to the next.
+
 - In Lean, two beacon nodes with the same dependent root return equal attester duty answers across forks ([#7651](https://github.com/ethereum/EthLib/pull/7651)).
   Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state hashes to zero.
   `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this from states just after a block, such as genesis, before the epoch that precedes the requested one.
