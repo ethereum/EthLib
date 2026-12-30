@@ -1418,8 +1418,8 @@ private theorem exists_takes_execution {anchorState : BeaconState preset fork}
           show Handles config .acceptAll sources start ∅ store ticked
           exact .tick (by omega) fits onTicked
         | 2 =>
-          -- The block carries no statement, so the proposer may send it.
-          refine ⟨fun x mem => ?_, fun _ => ⟨trivial, fun x mem => ?_⟩⟩ <;>
+          -- The block passes the slashing check and carries no statement.
+          refine ⟨fun x mem => ?_, fun _ => ⟨allowed, fun x mem => ?_⟩⟩ <;>
           · change x ∈ statements config .acceptAll anchorState anchorBlock (.block signed) at mem
             rw [silent] at mem
             exact absurd mem (Set.notMem_empty x)
