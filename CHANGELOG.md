@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, before Gloas, two fork choice stores that exclude different voters can return different heads only through the stake of the voters that exactly one store excludes ([#7693](https://github.com/ethereum/EthLib/pull/7693)).
+  The stores must share the blocks, viable tree, justified root and state, and proposer boost root.
+  The latest messages must agree for each active unslashed voter that neither store excludes.
+  `Store.exists_pivot_of_getHead_ne` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) finds a parent where the walks choose different children and accounts for both winning margins.
+  Their sum is positive and at most the total effective balance of the active unslashed voters that exactly one store lists as equivocators.
+  If each such balance is zero, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, new, same file).
+  `Store.disputedVoters`, `Store.excludedSupport`, `Store.mem_supportersOf` and `Store.excludedSupport_add_excludedSupport_le` (new, `Consensus/Proofs/ForkChoice/Supporters.lean`) name those voters and the support that one store counts and the other excludes.
 - In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when its base fee is at most eight times its gas target ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
   For a positive target and a parent base fee at least that, it moves the fee by at least 1.
   `calculateBaseFeePerGas_le_add_sub` and `calculateBaseFeePerGas_add_sub_le` (new, `Execution/Proofs/Fees/BaseFee.lean`) add these steps up over a range of gas used.
@@ -150,13 +157,6 @@ Not yet released.
   `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/BeaconApi/Produce.lean`) proves that `CandidateBid.ofBid` succeeds in the parent state advanced to the bid's slot with that gas limit, and that the candidate passes `bidEligible`.
   The terms may still exclude the bid.
   No existing statement changes.
-
-- In Lean, before Gloas, a new theorem explains a difference between two successful head reads when the stores exclude different voters.
-  The stores must share the blocks, viable tree, justified checkpoint and its state, and proposer boost root.
-  The latest messages must agree for each active unslashed voter that neither store excludes.
-  `Store.exists_pivot_of_getHead_ne` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) finds a parent where the walks choose different children and accounts for both winning margins.
-  Their sum is positive and at most the total effective balance of the active unslashed voters that exactly one store lists as equivocators.
-  If each such balance is zero, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`).
 
 - In Lean, from Fulu, one snapshot of an honest fork choice store bounds the validators it can later list as equivocators ([#7667](https://github.com/ethereum/EthLib/pull/7667)).
   Both the store epoch and the finalized epoch must have reached the activation epoch of EIP-8560.

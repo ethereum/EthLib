@@ -2,7 +2,6 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
-public import EthLib.Consensus.Proofs.ForkChoice.SlashingPivot
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 import EthLib.Base.Proofs.MapM
 import EthLib.Consensus.Proofs.ForkChoice.BlockStates
@@ -331,42 +330,6 @@ def Store.SameVote (a b : Store preset fork) (validator : ValidatorIndex) : Prop
   a.equivocatingIndices.contains validator = b.equivocatingIndices.contains validator ∧
     (a.equivocatingIndices.contains validator = false →
       a.latestMessages[validator]? = b.latestMessages[validator]?)
-
-/-- Before Gloas, disagreements about zero-balance equivocators alone cannot change the head. -/
-theorem Store.getHead_eq_of_zero_balance_disputedVoters
-    {state : BeaconState preset fork} {x y : ForkChoiceNode}
-    -- The fork precedes Gloas.
-    (before : fork < .glamsterdam)
-    -- The stores hold the same blocks.
-    (blocks : a.blocks = b.blocks)
-    -- They agree on which nodes are viable.
-    (tree : a.getFilteredNodeTree config = b.getFilteredNodeTree config)
-    -- They start at the same justified checkpoint.
-    (justified : a.justifiedCheckpoint = b.justifiedCheckpoint)
-    -- The first store reads the justified state.
-    (left : a.checkpointState a.justifiedCheckpoint = .ok state)
-    -- The second reads the same state.
-    (right : b.checkpointState b.justifiedCheckpoint = .ok state)
-    -- They name the same boost root.
-    (boost : a.proposerBoostRoot = b.proposerBoostRoot)
-    -- They agree on the latest message of each eligible voter that neither excludes.
-    (votes : ∀ i ∈ (unslashedActiveBalances state).map (·.1),
-      a.equivocatingIndices.contains i = false → b.equivocatingIndices.contains i = false →
-      a.latestMessages[i]? = b.latestMessages[i]?)
-    -- Each active unslashed voter on just one list has zero effective balance.
-    (zero : ∀ i ∈ a.disputedVoters b state, balanceAt state i.toNat = 0)
-    -- The first store returns a head.
-    (first : a.getHead config = .ok x)
-    -- The second store returns a head.
-    (second : b.getHead config = .ok y) :
-    -- Both stores return the same head.
-    x = y := by
-  by_contra diff
-  -- Different heads require a positive swing, even if one store breaks a tie.
-  obtain ⟨_, _, _, _, _, _, _, _, pos, bound, -⟩ :=
-    Store.exists_pivot_of_getHead_ne before blocks tree justified left right boost votes
-      first second diff
-  exact (Nat.ne_of_gt (Nat.lt_of_lt_of_le pos bound)) (Finset.sum_eq_zero zero)
 
 /-- Two stores that count the same votes group them alike. -/
 private theorem group_same

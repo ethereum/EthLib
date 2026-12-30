@@ -9,9 +9,11 @@ public import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
 After one accepted attester slashing, lost stake and boost explain the two winning margins.
 
-Before Gloas, two independent stores can differ in which voters they exclude.
+Before Gloas, any two stores can differ in which voters they exclude.
 
 With the same tree, boost and shared votes, the stake excluded on just one side bounds the margins.
+
+If that stake is zero, the two stores choose the same head.
 -/
 
 @[expose] public section
@@ -546,9 +548,40 @@ section
 variable {p : Preset} {f : Base.Fork} {s t : Store p f} {c : Config}
   {J : BeaconState p f} {h h' : ForkChoiceNode}
 
-/-- The difference in weight comes from supporters that the opposite store excludes. -/
+/-- Before Gloas the stores share the supporters that neither excludes. -/
+theorem supportersOf_sdiff_equivocatingIndices_eq
+    -- Before Gloas a vote supports the pending node of its block.
+    (before : f < .glamsterdam)
+    -- The two stores read the same ancestry.
+    (blocks : s.blocks = t.blocks)
+    -- The latest messages agree for each active unslashed voter that neither store excludes.
+    (votes : ∀ i ∈ (unslashedActiveBalances J).map (·.1),
+      s.equivocatingIndices.contains i = false → t.equivocatingIndices.contains i = false →
+      s.latestMessages[i]? = t.latestMessages[i]?)
+    -- Compare the supporters of this node.
+    (node : ForkChoiceNode) :
+    -- Removing the opposite list of equivocators leaves the same set on each side.
+    s.supportersOf J node \ t.equivocatingIndices.toFinset =
+      t.supportersOf J node \ s.equivocatingIndices.toFinset := by
+  ext i
+  simp only [Finset.mem_sdiff, mem_supportersOf, List.mem_toFinset, ← List.contains_iff_mem]
+  -- A store never counts a vote of a validator it excludes.
+  have honest (a : Store p f) (counts : a.voteCountsFor node i = true) :
+      a.equivocatingIndices.contains i = false := by
+    obtain ⟨_, _, _, ok, _⟩ := a.exists_of_voteCountsFor counts
+    exact ok
+  -- Only an active unslashed voter that neither store excludes needs a common message.
+  have same (active : i ∈ (unslashedActiveBalances J).map (·.1))
+      (excludedS : s.equivocatingIndices.contains i = false)
+      (excludedT : t.equivocatingIndices.contains i = false) :
+      s.voteCountsFor node i = t.voteCountsFor node i := by
+    simp only [voteCountsFor, votes i active excludedS excludedT, excludedS, excludedT,
+      getSupportedNode_of_lt before, isAncestor_congr_blocks blocks]
+  grind
+
+/-- Before Gloas, the difference in weight comes from supporters that the other store excludes. -/
 theorem getWeight_add_excludedSupport_eq {n : ForkChoiceNode} {w u : Gwei}
-    -- Before Gloas the boost decision depends only on the boost root.
+    -- The fork precedes Gloas, so the boost depends only on the boost root.
     (before : f < .glamsterdam)
     -- Both stores see the same ancestry.
     (blocks : s.blocks = t.blocks)
@@ -558,7 +591,7 @@ theorem getWeight_add_excludedSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     (left : s.checkpointState s.justifiedCheckpoint = .ok J)
     -- The second reads the same state.
     (right : t.checkpointState t.justifiedCheckpoint = .ok J)
-    -- Each eligible voter that neither store excludes has the same latest message in both.
+    -- Each active unslashed voter that neither store excludes has the same latest message in both.
     (votes : ∀ i ∈ (unslashedActiveBalances J).map (·.1),
       s.equivocatingIndices.contains i = false → t.equivocatingIndices.contains i = false →
       s.latestMessages[i]? = t.latestMessages[i]?)
@@ -594,15 +627,15 @@ theorem exists_pivot_of_getHead_ne
     (blocks : s.blocks = t.blocks)
     -- They agree on the viable tree.
     (tree : s.getFilteredNodeTree c = t.getFilteredNodeTree c)
-    -- They start from the same justified checkpoint.
-    (justified : s.justifiedCheckpoint = t.justifiedCheckpoint)
+    -- They start from the same justified root.
+    (justified : s.justifiedCheckpoint.root = t.justifiedCheckpoint.root)
     -- The first store reads the justified state.
     (source : s.checkpointState s.justifiedCheckpoint = .ok J)
     -- The second reads the same state.
     (target : t.checkpointState t.justifiedCheckpoint = .ok J)
     -- They name the same boost root, possibly zero.
     (boost : s.proposerBoostRoot = t.proposerBoostRoot)
-    -- The latest messages agree for each eligible voter that neither store excludes.
+    -- The latest messages agree for each active unslashed voter that neither store excludes.
     (votes : ∀ i ∈ (unslashedActiveBalances J).map (·.1),
       s.equivocatingIndices.contains i = false → t.equivocatingIndices.contains i = false →
       s.latestMessages[i]? = t.latestMessages[i]?)
@@ -612,15 +645,15 @@ theorem exists_pivot_of_getHead_ne
     (second : t.getHead c = .ok h')
     -- The heads differ.
     (diff : h ≠ h') :
-    -- A pivot has two winning children and four weights.
+    -- A viable node list, a pivot, its two winning children and their four weights.
     ∃ (nodes : List ForkChoiceNode) (q x y : ForkChoiceNode) (w z u v : Gwei),
       -- The swing is the sum of the two winning margins.
       let swing := (w.toNat - z.toNat) + (v.toNat - u.toNat)
       -- At least one margin is positive.
       0 < swing ∧
-      -- Charge at most once per active unslashed voter on exactly one list.
+      -- The swing is at most the stake of the active unslashed voters on exactly one list.
       swing ≤ stake (fun i => balanceAt J i.toNat) (s.disputedVoters t J) ∧
-      -- Support for a rival offsets support for a winner.
+      -- The swing plus the one-sided support of the rivals equals that of the winners.
       swing + s.excludedSupport t J y + t.excludedSupport s J x =
         s.excludedSupport t J x + t.excludedSupport s J y ∧
       -- Both walks use the same viable nodes.
@@ -670,14 +703,15 @@ theorem exists_pivot_of_getHead_ne
   have ordered' := toLex_le_of_compareWeighted ge'
   simp only [Prod.Lex.toLex_le_toLex] at ordered ordered'
   have distinct := mt rootValue_some_injective roots
-  have a : z.toNat ≤ w.toNat := by omega
-  have b : u.toNat ≤ v.toNat := by omega
+  have winsS : z.toNat ≤ w.toNat := by omega
+  have winsT : u.toNat ≤ v.toNat := by omega
   -- Cancel the shared support and boost separately for each child.
   have ex := getWeight_add_excludedSupport_eq before blocks boost source target votes wx vx
   have ey := getWeight_add_excludedSupport_eq before blocks boost source target votes wy vy
-  have bound := stake_excluded_supporters_le s t J x y
+  have bound := excludedSupport_add_excludedSupport_le s t J x y
   refine ⟨nodes, q, x, y, w, z, u, v, ?_, ?_, ?_, read, read', mem, left, right, pickX, pickY,
-    roots, wx, wy, vx, vy, UInt64.le_iff_toNat_le.mpr a, UInt64.le_iff_toNat_le.mpr b, ?_, ?_⟩
+    roots, wx, wy, vx, vy, UInt64.le_iff_toNat_le.mpr winsS, UInt64.le_iff_toNat_le.mpr winsT,
+    ?_, ?_⟩
   · omega
   · omega
   · omega
@@ -687,6 +721,44 @@ theorem exists_pivot_of_getHead_ne
   · intro eq
     subst u
     omega
+
+/-- Before Gloas, stores that differ only on zero-balance equivocators agree on the head. -/
+theorem getHead_eq_of_zero_balance_disputedVoters
+    -- The fork precedes Gloas.
+    (before : f < .glamsterdam)
+    -- The stores hold the same blocks.
+    (blocks : s.blocks = t.blocks)
+    -- They agree on which nodes are viable.
+    (tree : s.getFilteredNodeTree c = t.getFilteredNodeTree c)
+    -- They start from the same justified root.
+    (justified : s.justifiedCheckpoint.root = t.justifiedCheckpoint.root)
+    -- The first store reads the justified state.
+    (source : s.checkpointState s.justifiedCheckpoint = .ok J)
+    -- The second reads the same state.
+    (target : t.checkpointState t.justifiedCheckpoint = .ok J)
+    -- They name the same boost root.
+    (boost : s.proposerBoostRoot = t.proposerBoostRoot)
+    -- They agree on the latest message of each active unslashed voter that neither excludes.
+    (votes : ∀ i ∈ (unslashedActiveBalances J).map (·.1),
+      s.equivocatingIndices.contains i = false → t.equivocatingIndices.contains i = false →
+      s.latestMessages[i]? = t.latestMessages[i]?)
+    -- Each active unslashed voter on just one list has zero effective balance.
+    (zero : ∀ i ∈ s.disputedVoters t J, balanceAt J i.toNat = 0)
+    -- The first store returns a head.
+    (first : s.getHead c = .ok h)
+    -- The second store returns a head.
+    (second : t.getHead c = .ok h') :
+    -- Both stores return the same head.
+    h = h' := by
+  by_contra diff
+  -- Different heads require a positive swing, even if one store breaks a tie.
+  obtain ⟨_, _, _, _, _, _, _, _, pos, bound, -⟩ :=
+    exists_pivot_of_getHead_ne before blocks tree justified source target boost votes
+      first second diff
+  have none : stake (fun i => balanceAt J i.toNat) (s.disputedVoters t J) = 0 := by
+    simp only [stake]
+    exact Finset.sum_eq_zero zero
+  omega
 
 end
 
