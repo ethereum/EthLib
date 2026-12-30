@@ -492,6 +492,50 @@ theorem Store.Reachable.blockState_latestBlockHash
   obtain ⟨run, rfl⟩ := stateTransition_steps transitioned
   rw [latestBlockHash_processBlock gloas run.block.processedOk, bid]
 
+/-- From Gloas, the state holds both hashes of the bid of the block.
+
+Its latest bid names the same block and parent hashes, and its latest block hash is that parent.
+
+The block transition gives this, so the anchor of a checkpoint sync satisfies it.
+
+The store checks only the state root of the anchor, so a theorem about it assumes this. -/
+structure BidHashesMatch (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork)
+    (block : BeaconBlock preset fork) : Prop where
+  -- The latest bid of the state names the block hash of the bid of the block.
+  blockHash : (state.latestExecutionPayloadBid gloas).blockHash =
+    (block.body.signedExecutionPayloadBid gloas).message.blockHash
+  -- It also names the parent hash of that bid.
+  parentHash : (state.latestExecutionPayloadBid gloas).parentBlockHash =
+    (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+  -- The latest block hash of the state is that parent hash.
+  latestBlockHash : state.latestBlockHash gloas =
+    (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+
+/-- From Gloas, each held block state has the hashes of the bid of its block.
+
+At the anchor block, the anchor state must have them. -/
+theorem Store.Reachable.bidHashesMatch_of_blockState
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {root : Root}
+    {block : BeaconBlock preset fork} {state : BeaconState preset fork}
+    -- The store holds the block and its state.
+    (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state)
+    -- If this is the anchor block, the anchor state has the hashes of its bid.
+    (aligned : block ≠ anchorBlock ∨ BidHashesMatch gloas anchorState anchorBlock) :
+    -- The stored state has the hashes of the block's bid.
+    BidHashesMatch gloas state block := by
+  by_cases same : block = anchorBlock
+  · -- The store keeps the original anchor state at this block.
+    obtain ⟨_, kept, anchored, -⟩ := reachable.blockStatesFromParents found
+    rw [stored, Option.some.injEq] at kept
+    rw [kept, anchored same, same]
+    exact aligned.resolve_left (not_not.mpr same)
+  have bid := reachable.blockState_latestBid found stored same gloas
+  exact ⟨congrArg (·.blockHash) bid, congrArg (·.parentBlockHash) bid,
+    reachable.blockState_latestBlockHash found stored same gloas⟩
+
 /-- Every held block state hashes to the state root of its block, including the anchor. -/
 theorem Store.Reachable.blockState_root
     (reachable : Store.Reachable config anchorState anchorBlock store)

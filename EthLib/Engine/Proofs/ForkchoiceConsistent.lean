@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.ForkChoice.FastConfirmation
+public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 public import EthLib.Engine.PreparePayload
 public import EthLib.Engine.Proofs.ConsensusRoute
@@ -93,44 +94,6 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset fork}
 
-/-- From Gloas, the state holds both hashes of the bid of the block.
-
-Its latest bid names the same block and parent hashes, and its latest block hash is that parent.
-
-The block transition gives this; the anchor of a checkpoint sync must satisfy it separately. -/
-structure BidHashesMatch (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork)
-    (block : BeaconBlock preset fork) : Prop where
-  -- The latest bid of the state names the block hash of the bid of the block.
-  blockHash : (state.latestExecutionPayloadBid gloas).blockHash =
-    (block.body.signedExecutionPayloadBid gloas).message.blockHash
-  -- It also names the parent hash of that bid.
-  parentHash : (state.latestExecutionPayloadBid gloas).parentBlockHash =
-    (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-  -- The latest block hash of the state is that parent hash.
-  latest : state.latestBlockHash gloas =
-    (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-
-/-- A stored state agrees with the bid by the anchor checks or by the block transition. -/
-private theorem bidHashesMatch_of_blockState (gloas : .glamsterdam ≤ fork)
-    -- The handlers build the store from the anchor block and the anchor state.
-    (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
-    {block : BeaconBlock preset fork} {state : BeaconState preset fork}
-    -- The store holds the block and its state.
-    (found : store.blocks[root]? = some block) (stored : store.blockStates[root]? = some state)
-    -- If this is the anchor block, the anchor state has the hashes of its bid.
-    (aligned : block ≠ anchorBlock ∨ BidHashesMatch gloas anchorState anchorBlock) :
-    -- The stored state has the hashes of the block's bid.
-    BidHashesMatch gloas state block := by
-  by_cases same : block = anchorBlock
-  · -- The store keeps the original anchor state at this block.
-    obtain ⟨_, kept, anchored, -⟩ := reachable.blockStatesFromParents found
-    rw [stored, Option.some.injEq] at kept
-    rw [kept, anchored same, same]
-    exact aligned.resolve_left (not_not.mpr same)
-  have bid := reachable.blockState_latestBid found stored same gloas
-  exact ⟨congrArg (·.blockHash) bid, congrArg (·.parentBlockHash) bid,
-    reachable.blockState_latestBlockHash found stored same gloas⟩
-
 /-- From Gloas, a verified payload has the two hashes of the bid of its block. -/
 private theorem hashes_of_verified (gloas : .glamsterdam ≤ fork)
     -- The handlers build the store from the anchor block and the anchor state.
@@ -152,8 +115,8 @@ private theorem hashes_of_verified (gloas : .glamsterdam ≤ fork)
   -- Verification reads the block hash from the latest bid and the parent hash from the state.
   obtain ⟨-, -, -, -, -, -, hash, -, -, parent, -⟩ :=
     verifyExecutionPayloadEnvelope_ok_iff.mp checked
-  have bid := bidHashesMatch_of_blockState gloas reachable found stored aligned
-  exact ⟨hash.trans bid.blockHash, parent.trans bid.latest⟩
+  have bid := reachable.bidHashesMatch_of_blockState gloas found stored aligned
+  exact ⟨hash.trans bid.blockHash, parent.trans bid.latestBlockHash⟩
 
 /-- The anchor block has no held parent at an earlier slot. -/
 private theorem ne_anchor_of_parent (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -178,27 +141,30 @@ private theorem ne_anchor_of_isAncestor (anchorSlot : anchorBlock.slot ≤ ancho
   · obtain ⟨_, held, lowest, -⟩ := Store.isAncestor_parentRoot_of_ne topFound descends same
     exact ne_anchor_of_parent anchorSlot reachable held lowest rfl
 
-/-- A finalized block other than the anchor lies on the branch of the selected head. -/
-private theorem isAncestor_finalized_of_getHead_of_ne_anchor
+/-- A finalized block other than the anchor, or past genesis, is on the branch of the head. -/
+private theorem isAncestor_finalized_of_getHead_of_past
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store) {head : ForkChoiceNode}
     -- The fork choice selects the head.
     (selected : store.getHead config = .ok head)
     -- Some leaf is viable.
     (viable : store.getFilteredNodeTree config ≠ .ok [])
-    -- The finalized block is not the anchor.
-    (other : store.blocks[store.finalizedCheckpoint.root]? ≠ some anchorBlock) :
+    -- The finalized block is not the anchor block, or the finalized epoch is past genesis.
+    (finalizedPast : store.blocks[store.finalizedCheckpoint.root]? ≠ some anchorBlock ∨
+      store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH) :
     -- The head block is the finalized block or descends from it.
     store.isAncestor { root := head.root } { root := store.finalizedCheckpoint.root } =
       .ok true := by
   refine Store.isAncestor_finalized_of_getHead selected viable fun genesis => ?_
-  -- Finality at the genesis epoch is the anchor checkpoint.
-  obtain ⟨-, hashed⟩ := reachable.finalized_eq_anchor_of_epoch_le (by
-    rw [genesis]
-    exact UInt64.zero_le)
-  obtain ⟨root, hashed', known⟩ := reachable.anchor_known
-  rw [hashed, Except.ok.injEq] at hashed'
-  exact other (hashed' ▸ known)
+  rcases finalizedPast with other | later
+  · -- Finality at the genesis epoch is the anchor checkpoint.
+    obtain ⟨-, hashed⟩ := reachable.finalized_eq_anchor_of_epoch_le (by
+      rw [genesis]
+      exact UInt64.zero_le)
+    obtain ⟨root, hashed', known⟩ := reachable.anchor_known
+    rw [hashed, Except.ok.injEq] at hashed'
+    exact other (hashed' ▸ known)
+  · exact later genesis
 
 /-- Two hashes on the chain pass both state checks when the tree holds no block at zero. -/
 private theorem forkchoiceUpdated_ne_error_of_mem_chainOf
@@ -390,7 +356,8 @@ theorem forkchoiceUpdated_ne_error_of_getHead_of_lt_gloas
     advanced (fun root among => ?_) pastAnchor safeRead finalRead prepared held zeroFree error
   rcases List.mem_pair.mp among with rfl | rfl
   · exact safeBelow
-  exact isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable (pastAnchor _ among)
+  exact isAncestor_finalized_of_getHead_of_past reachable selected viable
+    (.inl (pastAnchor _ among))
 
 /-- From Gloas, the payload that a block builds on is on the chain of what a descendant builds on.
 
@@ -444,9 +411,9 @@ private theorem parentBlockHash_mem_chainOf (gloas : .glamsterdam ≤ fork)
   -- The bid builds on one of the two hashes of the bid of the parent.
   obtain ⟨_, -, -, produced⟩ := reachable.blockStatesFromParents topFound
   obtain ⟨pre, _, _, _, -, message, preFound, transitioned⟩ := produced topOther
-  have bid := bidHashesMatch_of_blockState gloas reachable parentFound preFound parentAligned
+  have bid := reachable.bidHashesMatch_of_blockState gloas parentFound preFound parentAligned
   have builds := Store.bidParentHash_of_stateTransition gloas
-    ⟨.inr bid.latest, .inl bid.blockHash⟩ transitioned
+    ⟨.inr bid.latestBlockHash, .inl bid.blockHash⟩ transitioned
   rw [message] at builds
   rcases builds with full | empty
   · -- On a full parent, the store verified the payload of the parent, so the tree holds it.
@@ -538,7 +505,7 @@ theorem forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas
         chainOf tree update.headBlockHash := by
     have headAligned := matchesBid.imp_left fun other =>
       ne_anchor_of_isAncestor anchorSlot reachable headFound found other descends
-    have bid := bidHashesMatch_of_blockState gloas reachable headFound stored headAligned
+    have bid := reachable.bidHashesMatch_of_blockState gloas headFound stored headAligned
     have chain := parentBlockHash_mem_chainOf gloas reachable anchorSlot found matchesBid
       headFound descends held
     have whole {hash : Hash32} (heldHash : (tree[hash]?).isSome)
@@ -612,9 +579,9 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     -- Neither block is the anchor block, or the anchor state has the hashes of the anchor bid.
     (anchored : (∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
       store.blocks[root]? ≠ some anchorBlock) ∨ BidHashesMatch gloas anchorState anchorBlock)
-    -- The finalized block is not the anchor block, or the anchor state is past the genesis epoch.
+    -- The finalized block is not the anchor block, or the finalized epoch is past genesis.
     (finalizedPast : store.blocks[store.finalizedCheckpoint.root]? ≠ some anchorBlock ∨
-      getCurrentEpoch anchorState ≠ GENESIS_EPOCH)
+      store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
     -- The safe hash is the one that the store reads for the safe block.
     (safeRead : store.executionBlockHashAt safeRoot (Nat.le_trans (by decide) gloas) = .ok safe)
     -- The finalized hash is that of the finalized block of the store.
@@ -631,10 +598,6 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     zeroFree stored advanced (fun root among => ?_) anchored safeRead finalRead prepared error
   rcases List.mem_pair.mp among with rfl | rfl
   · exact safeBelow
-  rcases finalizedPast with other | later
-  · exact isAncestor_finalized_of_getHead_of_ne_anchor reachable selected viable other
-  -- The finalized epoch cannot precede the anchor epoch.
-  exact Store.isAncestor_finalized_of_getHead selected viable fun genesis =>
-    later (UInt64.le_antisymm (genesis ▸ reachable.anchor_le_finalized) UInt64.zero_le)
+  exact isAncestor_finalized_of_getHead_of_past reachable selected viable finalizedPast
 
 end EthLib.Engine

@@ -9903,14 +9903,15 @@ The theorem keeps these hypotheses:
 - the handlers build the store from an anchor, and the anchor block is not after its state;
 - the state of the proposer is that of the head block after the empty slots up to the slot of the proposal;
 - the safe and the finalized block are the head block or ancestors of it;
-- neither block is the anchor block, or the anchor state has the hashes of the anchor bid (`BidHashesMatch`, same file);
+- neither block is the anchor block, or the anchor state has the hashes of the anchor bid (`BidHashesMatch`, `Consensus/Proofs/ForkChoice/BlockStates.lean`);
 - the execution layer holds no block at the zero hash, which would be a Keccak-256 preimage of zero.
 
 With the last hypothesis, both hashes are nonzero whenever the checks read them, so the test of zero hashes passes too.
 
-After a checkpoint sync, the anchor block can be the safe or the finalized block until the next finalization.
+After a checkpoint sync, the anchor block can be the safe or the finalized block until the finalized checkpoint moves off it.
 The store checks only the state root of the anchor, not a block transition, so the caller must check `BidHashesMatch` on the anchor state.
 It says that the latest bid of the state has the block hash and parent hash of the anchor bid, and that the latest block hash of the state is that parent hash.
+The state that the transition of the anchor block produces satisfies it, so a real anchor does.
 `Store.Reachable.verifyExecutionPayloadEnvelope_of_payload` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that each stored envelope passed verification on the state still held at its root, also at the anchor.
 Verification checks the payload hash against the latest bid and the parent hash against the latest block hash of that state.
 So a child that includes the anchor payload links it to the parent hash of the anchor bid, and a child that skips it builds on that parent hash.
@@ -9918,7 +9919,8 @@ So a child that includes the anchor payload links it to the parent hash of the a
 `forkchoiceUpdated_ne_error_of_getHead` (same file) derives the ancestry of the finalized block for the head that the fork choice selects, with some viable leaf, and assumes only that of the safe block.
 It reads `Store.isAncestor_finalized_of_getHead` (`Consensus/Proofs/ForkChoice/Ghost.lean`).
 That theorem needs a finalized epoch after genesis.
-So the caller shows that the finalized block is not the anchor block, or that the anchor state is past the genesis epoch, which bounds the finalized epoch from below.
+So the caller shows that the finalized block is not the anchor block, or that the finalized epoch is after genesis.
+Neither condition holds while the finalized checkpoint is the anchor checkpoint at the genesis epoch.
 
 The checks can still answer `SYNCING`, when the execution layer does not hold the head, or `INVALID`.
 They also answer `VALID` without applying the update when the head is a strict ancestor of the finalized block that the execution layer knows.

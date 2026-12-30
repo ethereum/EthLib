@@ -296,7 +296,8 @@ theorem _root_.EthLib.Consensus.Store.Reachable.isPayloadVerified_of_isAncestor_
 
 /-! ## The messages in a range answer -/
 
-/-- Every stored envelope passed verification on the state still held at its root. -/
+/-- Every stored envelope names its root and passed, with the checks and engine of its step,
+verification on the state still held at that root. -/
 theorem _root_.EthLib.Consensus.Store.Reachable.verifyExecutionPayloadEnvelope_of_payload
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
