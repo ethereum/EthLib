@@ -10197,7 +10197,7 @@ At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`
 An empty parent still requires empty requests.
 `stateBeforeOperations_honestBlockWithRequests` assumes the parent step succeeds and the withdrawals pass after the header.
 The parent step checks the request root and the empty requests itself, so this assumption already covers both rules.
-It follows from `stateBeforeOperations_of_bidStep` (same file), which takes a third assumption for a bid of any builder: the bid passes after the withdrawals.
+`stateBeforeOperations_honestBlockWithRequests` follows from `stateBeforeOperations_of_bidStep` (same file), which takes a third assumption for a bid of any builder: the bid passes after the withdrawals.
 The block theorem takes both assumptions and the same churn and balance bounds as the PQ theorem.
 The payment and reward bounds use the budget raised by the sum of the parent deposit amounts.
 
@@ -10220,12 +10220,15 @@ The bid must be for the slot of the state, after genesis, and match the state on
 The fork version of the state must be the one scheduled for the epoch of the bid, and the epoch must have at least one slot.
 The state after the bid then keeps what the attestations of a block read: a bid with a value records a pending payment of weight zero, so no pending payment gains weight.
 `stateBeforeOperations_externalBid_of_pq_le` (`Consensus/Proofs/HonestBlockExternalBid.lean`) runs that bid inside the steps of a PQ block before its operations, with the same leanXMSS assumption.
+There the bid may build on the latest block hash or on the hash of the parent bid.
 An epoch must have at least two slots.
-The builder must cover the bid before the block, with the value held back for its latest bid set aside.
+Before the block, the balance of the builder must hold the minimum deposit, what it owes, the value held back for its latest bid and the bid.
 No exit request from its address may name it in the parent requests.
-The debt of each builder must be covered, and both registries must fit 2^40 entries, with room for the builder deposits of the parent payload.
+The debt of each builder must be covered, an invariant that `BuilderDebtCovered.stateTransition` keeps, and both registries must fit 2^40 entries, with room for the builder deposits of the parent payload.
 The parent payload and the withdrawals must pass, two assumptions.
-The steps then pass, name the proposer, keep what the attestations read, and keep every mix but that of the current epoch.
+The block must name the proposer and parent of the state and carry the VRF reveal of an unslashed proposer that holds the VRF root.
+The steps then pass and name the proposer.
+They agree with the state after the parent payload on what the attestations read and on every mix but that of the current epoch.
 The operations of such a block remain outside the theorem.
 
 `exists_epochContinuation` (`Consensus/Proofs/LivenessContinuation.lean`) builds the continuation of one epoch, from Altair.

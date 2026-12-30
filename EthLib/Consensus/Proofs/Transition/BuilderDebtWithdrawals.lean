@@ -593,7 +593,7 @@ theorem processWithdrawals_builders_balanceOnly {gloas : .glamsterdam ≤ fork}
   processWithdrawals_of (BuildersKept gloas) rfl
     (fun _ applied => applyExpectedWithdrawals_kept gloas applied) computed
 
-/-- From Gloas, after the withdrawals of a block each builder is the one before, but its balance. -/
+/-- From Gloas, the withdrawals of a block change each builder only in its balance. -/
 theorem getBuilder_processWithdrawals {gloas : .glamsterdam ≤ fork}
     {capella : .shapella ≤ fork} {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     (computed : processWithdrawals state capella payload = .ok after) {index : BuilderIndex}

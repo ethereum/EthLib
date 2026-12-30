@@ -10,10 +10,10 @@ From PQ, the steps of a block before its operations pass when its bid comes from
 
 That builder signs the bid with leanXMSS, and can cover it before the block.
 
-[EIP-7732] adds the builders and their bids; [EIP-8530] gives builders leanXMSS keys at PQ.
+[EIP-7732] adds the builders and their bids; [EIP-8530] has builders sign their bids with leanXMSS.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments
-[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7732.md#staked-builders
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8530.md#keys-and-signatures
 -/
 
 @[expose] public section
@@ -24,10 +24,10 @@ open Base Serialization.Ssz Serialization.Ssz.SszType Cryptography.Xmss Cryptogr
 
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
 
-/-- From Gloas, an active builder that asks no exit still covers its bid after the withdrawals.
+/-- From Gloas, an active builder that asks no exit covers its bid after the steps before the bid.
 
 It must cover the bid before the block, with the value held back for its latest bid set aside. -/
-private theorem canBuilderCoverBid_processWithdrawals
+private theorem canBuilderCoverBid_of_parentPayload_withdrawals
     -- The states between the steps, the block, the builder and the value of the bid.
     {state parented headed withdrawn : BeaconState preset fork} {block : BeaconBlock preset fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
@@ -96,7 +96,7 @@ private theorem canBuilderCoverBid_processWithdrawals
   -- They change no builder but in its balance.
   obtain ⟨current, currentFound, same⟩ := getBuilder_processWithdrawals withdrawnOk headedFound
   have field := fun {α : Type} (read : Builder → α) => congrArg read same
-  -- What the builder owes falls by what the withdrawals pay it from the queue.
+  -- What the builder owes falls by what the withdrawals take from it in the queue.
   have owed : pendingBuilderTotal withdrawn gloas index +
       owedBy index ((headed.builderPendingWithdrawals gloas).data.toList.take read) =
       pendingBuilderTotal headed gloas index := by
@@ -143,9 +143,11 @@ private theorem canBuilderCoverBid_processWithdrawals
 
 /-- From PQ, the steps of a block before its operations pass with the bid of an external builder.
 
-The builder signs it with leanXMSS, asks no exit, and covers it; the parent steps must pass.
+The builder signs it with leanXMSS, asks no exit, and covers it.
 
-The state reached keeps the proposer, what the attestations read, and all mixes but the current. -/
+The parent payload and the withdrawals must pass, two assumptions.
+
+The state reached names the proposer, and agrees with the state after the parent payload. -/
 theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBody preset fork)]
     -- The states before and after the parent step, the block, its signed bid and its builder.
     {state parented : BeaconState preset fork} {block : BeaconBlock preset fork}
@@ -156,7 +158,7 @@ theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBo
     {signerFork : Base.Fork} {signer : BeaconState preset signerFork}
     -- The fork is PQ or later.
     (pq : .pq ≤ fork)
-    -- So it is Gloas or later.
+    -- The fork is Gloas or later, as PQ is.
     {gloas : .glamsterdam ≤ fork}
     -- The reveal leaves the seed mixes of the current and previous epochs unchanged.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
@@ -192,7 +194,7 @@ theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBo
     (bidParentRoot : getBlockRootAtSlot state (state.slot - 1) = .ok signed.message.parentBlockRoot)
     -- The bid names the mix of the current epoch.
     (bidRandao : getRandaoMix state (getCurrentEpoch state) = .ok signed.message.prevRandao)
-    -- The bid commits to at most the blobs of a block at the current epoch.
+    -- The bid commits to at most the blob limit of the current epoch.
     (bidBlobs : signed.message.blobKzgCommitments.data.size ≤
       (config.getBlobParameters (getCurrentEpoch state)).maxBlobsPerBlock.toNat)
     -- The bid names a builder by an index other than the self-build one.
@@ -210,7 +212,7 @@ theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBo
         builder.balance.toNat)
     -- No exit request from its address names it in the parent requests.
     (notAsked : ¬ BuilderExitRequested gloas block.body builder)
-    -- Assume the leanXMSS verifier accepts the signatures of the key at the leaf, for every root.
+    -- Assume the leanXMSS verifier accepts, under the builder's key, what the prover signs.
     (keyPair : ∀ root,
       checks.xmss.verify builder.xmssPubkey root (prover.sign xmssKey leaf root) = true)
     -- The signing state has the genesis validators root of the state.
@@ -259,8 +261,8 @@ theorem stateBeforeOperations_externalBid_of_pq_le [LawfulSszType (BeaconBlockBo
     rw [slotW]
   -- The builder is still active after the withdrawals, and covers the bid.
   obtain ⟨current, currentFound, currentVersion, currentKey, currentActive, currentCovers⟩ :=
-    canBuilderCoverBid_processWithdrawals twoSlots covered validatorsFit buildersFit found active
-      notAsked solvent paid headerOk withdrawnOk
+    canBuilderCoverBid_of_parentPayload_withdrawals twoSlots covered validatorsFit buildersFit found
+      active notAsked solvent paid headerOk withdrawnOk
   rw [carried] at hashW ⊢
   obtain ⟨bidded, biddedOk, -⟩ := processExecutionPayloadBid_exists_ok_of_xmssSign gloas pq
     notSelf (by intro zero; rw [zero] at twoSlots; simp at twoSlots) currentFound currentActive

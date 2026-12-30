@@ -2546,7 +2546,7 @@ theorem frame_operationsInput {engine : ExecutionEngine preset fork}
     (fun _ ok => frame_processBlockExecution ok) frame_processRandao
     (fun _ ok => frame_processEth1Data ok)
 
-/-- From Gloas the parent payload keeps the size of the registry: its requests add no validator. -/
+/-- From Gloas the parent payload keeps the number of validators: its requests add none. -/
 theorem processParentExecutionPayload_validators_size {gloas : .glamsterdam ≤ fork}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     (paid : processParentExecutionPayload config checks state gloas body = .ok after) :
