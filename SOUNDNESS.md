@@ -11607,6 +11607,31 @@ The theorems then conclude the bound, or `HashEvidence`, or `SigningEvidence`; n
 Under the same hypotheses, three times their stake plus twice the larger drift covers the unslashed active stake at `x`, or the hashes show evidence, or the signing roots of the checks collide (`SigningEvidence`).
 `accountable_safety_signed_third` adds stable unslashed active keys on both tails, and then those keys hold at least one third of that stake, or the hashes or the signing roots show evidence.
 The pairs may be headers, so the bound also counts keys whose only fault is a double proposal, which Casper FFG does not punish.
+
+To count only conflicting attestations, `accountable_safety_attestations` (`DirectSafety/Safety.lean`) starts with the same runs, parameters, stake floors, epoch order and conflict as `accountable_safety`.
+It needs no assumption on signatures.
+Unless `HashEvidence` holds, it selects one quorum call per run, both targeting epochs between the two finalized epochs, inclusive.
+For each common voter, `view_conflicting_fields_votes` (`DirectSafety/Conflict.lean`) gives the vote accepted on each run for its call's source and target.
+The crossing proof selects different targets at one epoch or a right vote that surrounds the left.
+So `ConflictingVotes` (same file) applies the slashing test to the right vote first.
+
+`AttesterBound` (`DirectSafety/Safety.lean`) measures the active keys at `x` and the subset that voted in both calls, at the effective balances of `x`.
+The active stake is at most three times that subset's stake plus the sum of `QuorumCall.attesterDrift` over the two calls.
+The support of a call is the union of its active keys and its voters.
+The call compares that support at its cached effective balances with the active keys at the effective balances of `x`.
+A key outside a set has weight zero there.
+The drift counts losses twice and gains once.
+It also counts twice the weight of voters active only in the previous epoch.
+A slashed key that remains active stays in the denominator.
+A double proposal alone never puts a key in the intersection.
+Suppose both calls keep the active keys and effective balances of `x` and count only keys active at the call (`QuorumCall.StableAt`).
+Then `AttesterBound.third` gives the common voters at least one third of the active stake at `x`.
+This condition allows changes to slashed flags.
+
+`accountable_safety_signed_attestations` (`DirectSafety/Signatures.lean`) adds only the aggregate assumption of A4.
+It keeps the same bound and attributes both accepted votes of each common voter to that key, with distinct signing roots in attester domains.
+The alternatives are `HashEvidence` and `SigningEvidence`, as for the bound that includes headers.
+
 These theorems alone do not show that a block of either run could include a slashing built from those signatures.
 An aggregate checked on one run may not verify against the registry of the other, the validator may already be withdrawable, and a domain may be older than the previous fork.
 `singleAttesterSlashing` (`DirectSafety/Includable.lean`) is the attester slashing whose two attestations name one validator alone, with two given signatures.
@@ -11822,7 +11847,8 @@ The anchor block counts as held at the snapshot, though the store never validate
 A store can process a held block's slashing later, so its list can still grow.
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
-In that window, accountable safety means that evidence identifying the keys that signed conflicting votes exists, not that a block slashes them.
+In that window, `accountable_safety_signed_attestations` still bounds the stake of keys with conflicting votes under its assumptions and up to its hash alternatives.
+The bound implies no automatic penalty ([EIP-8560, Proposer Slashings](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#proposer-slashings) and [Security Considerations](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#security-considerations)).
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
 Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
 
@@ -18158,7 +18184,9 @@ The two theorems of Casper FFG share one bullet, as do the signature theorems of
   The bounds give the probability of a forgery for one member or for any of `n` honest keys; reading either as the absence of forgery on one update is left informal.
   The form over every input would hold, with the BLS checks, only for a relation that relates every valid key to every message (`verify_sign`, `fastAggregateVerify_sign`), so the theorems take the form on one call.
 - Direct accountable safety, signed form: the accepted aggregate checks that blocks of the two runs made accept only if every key of the call signed its message (`SignatureChecks.AggregateSoundOn`, `Consensus/Proofs/SignatureChecks.lean`).
-  The accepted header checks of their proposer slashings accept only if the key signed the header (`SignatureChecks.VerifySoundOn`).
+  This is the only signature assumption of `accountable_safety_signed_attestations`.
+  The bound that counts double proposals also needs `SignatureChecks.VerifySoundOn` for the proposer slashings of the two runs.
+  Each header check in those slashings accepts only if its key signed the header.
   For the relation of real signatures, these say that none of those calls accepted a forgery.
   That relation relates a key held by the adversary to every message the adversary chose to sign with it.
   `signedConflict_of_slashed` (`Consensus/Proofs/DirectSafety/Signatures.lean`) takes the same two assumptions on the checks of one run from genesis, in place of two runs.

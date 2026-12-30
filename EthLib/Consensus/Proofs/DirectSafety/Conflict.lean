@@ -9,6 +9,10 @@ public import EthLib.Consensus.Proofs.DirectSafety.Fields
 The induction follows actual calls of the state transition and their checkpoint epochs.
 
 No abstract voting protocol, justification relation or finality relation is an input.
+
+The two vote patterns are those of [Casper FFG], Figure 2 and §2.1, Theorem 1.
+
+[Casper FFG]: https://arxiv.org/abs/1710.09437v4
 -/
 
 @[expose] public section
@@ -24,7 +28,7 @@ def AcceptedEither {g a b : ForkedBeaconState preset} (left : Run config checks 
     (right : Run config checks g b) (key : BLSPubkey) (data : AttestationData) : Prop :=
   left.Accepted key data ∨ right.Accepted key data
 
-/-- The two runs together accepted two votes by `key` whose data a slashing would punish.
+/-- The two runs together accepted two votes by `key` that meet the attester slashing condition.
 
 Each vote may come from either run. -/
 def Slashable {g a b : ForkedBeaconState preset} (left : Run config checks g a)
@@ -32,7 +36,7 @@ def Slashable {g a b : ForkedBeaconState preset} (left : Run config checks g a)
   ∃ d₁ d₂, AcceptedEither left right key d₁ ∧ AcceptedEither left right key d₂ ∧
     isSlashableAttestationData d₁ d₂ = true
 
-/-- A key is accountable when the runs accepted two of its votes that a slashing would punish.
+/-- A key is accountable when the runs accepted two of its votes that conflict.
 
 It is also accountable when a block of either tail applied a slashing that names it. -/
 def Accountable {g x a b : ForkedBeaconState preset} (shared : Run config checks g x)
@@ -72,6 +76,54 @@ def EitherCall.state {g a b : ForkedBeaconState preset} {left : Run config check
   | .inl c => ⟨c.before.fork, c.cached⟩
   | .inr c => ⟨c.before.fork, c.cached⟩
 
+/-- Two conflicting votes on their respective runs, with the right vote outermost in a surround. -/
+def ConflictingVotes {g a b : ForkedBeaconState preset} (left : Run config checks g a)
+    (right : Run config checks g b) (s1 t1 s2 t2 : Checkpoint) (key : BLSPubkey)
+    (d1 d2 : AttestationData) : Prop :=
+  left.Accepted key d1 ∧ d1.source = s1 ∧ d1.target = t1 ∧
+  right.Accepted key d2 ∧ d2.source = s2 ∧ d2.target = t2 ∧
+  -- The double vote test works in either order.
+  isSlashableAttestationData d2 d1 = true
+
+private theorem view_conflicting_votes {g a b : ForkedBeaconState preset}
+    -- Two runs from genesis with a quorum in each view.
+    (left : Run config checks g a) (right : Run config checks g b)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at one genesis built from deposits.
+    (genesis : Genesis config checks g)
+    {va : TerminalView a} {vb : TerminalView b}
+    (one : ViewQuorum left va) (two : ViewQuorum right vb)
+    -- The targets differ at one epoch, or the right link surrounds the left.
+    (links : (one.target.epoch = two.target.epoch ∧ one.target ≠ two.target) ∨
+      (two.source.epoch < one.source.epoch ∧ one.target.epoch < two.target.epoch)) :
+    -- Each run accepted a vote for its link under each common key.
+    ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,
+      ConflictingVotes left right one.source one.target two.source two.target key d1 d2 := by
+  intro key member
+  obtain ⟨inOne, inTwo⟩ := Finset.mem_inter.mp member
+  obtain ⟨d1, accepted1, source1, target1⟩ :=
+    view_quorum_attestations left parameters genesis one key inOne
+  obtain ⟨d2, accepted2, source2, target2⟩ :=
+    view_quorum_attestations right parameters genesis two key inTwo
+  refine ⟨d1, d2, accepted1, source1, target1, accepted2, source2, target2, ?_⟩
+  rcases links with ⟨epoch, different⟩ | ⟨source, target⟩
+  · apply isSlashableAttestationData_of_double
+    · rintro rfl
+      exact different (target1.symm.trans target2)
+    · rw [target2, target1, epoch]
+  · apply isSlashableAttestationData_of_surround
+    · rwa [source2, source1]
+    · rwa [target1, target2]
+
+private theorem slashable_of_votes {g a b : ForkedBeaconState preset}
+    {left : Run config checks g a} {right : Run config checks g b}
+    {s1 t1 s2 t2 : Checkpoint} {key : BLSPubkey}
+    (votes : ∃ d1 d2, ConflictingVotes left right s1 t1 s2 t2 key d1 d2) :
+    Slashable left right key := by
+  obtain ⟨d1, d2, first, _, _, second, _, _, conflict⟩ := votes
+  exact ⟨d2, d1, .inr second, .inl first, conflict⟩
+
 /-- Two quorums with different targets at one epoch make their common voters slashable.
 
 Each common voter has a vote of the runs for each target, so it voted twice in that epoch.
@@ -87,46 +139,8 @@ theorem view_same_epoch {g a b : ForkedBeaconState preset}
     (epoch : one.target.epoch = two.target.epoch) (different : one.target ≠ two.target) :
     ∀ key ∈ one.voters ∩ two.voters, Slashable left right key := by
   intro key member
-  obtain ⟨inOne, inTwo⟩ := Finset.mem_inter.mp member
-  obtain ⟨d₁, accepted₁, _, target₁⟩ :=
-    view_quorum_attestations left parameters genesis one key inOne
-  obtain ⟨d₂, accepted₂, _, target₂⟩ :=
-    view_quorum_attestations right parameters genesis two key inTwo
-  refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_⟩
-  apply isSlashableAttestationData_of_double
-  · intro same
-    exact different (target₁.symm.trans ((congrArg AttestationData.target same).trans target₂))
-  · rw [target₁, target₂]
-    exact epoch
-
-private theorem view_surround
-    -- Two runs from `g`, to `a` and to `b`.
-    {g a b : ForkedBeaconState preset}
-    (left : Run config checks g a) (right : Run config checks g b)
-    -- The preset meets the parameters.
-    (parameters : Parameters preset)
-    -- The state `g` is a genesis state.
-    (genesis : Genesis config checks g)
-    -- Each last state is read as it is or after one more justification step.
-    {va : TerminalView a} {vb : TerminalView b}
-    -- A quorum `outer` of the left run and a quorum `inner` of the right run.
-    (outer : ViewQuorum left va) (inner : ViewQuorum right vb)
-    -- The source epoch of `outer` is before that of `inner`.
-    (source : outer.source.epoch < inner.source.epoch)
-    -- The target epoch of `inner` is before that of `outer`, so `outer` surrounds `inner`.
-    (target : inner.target.epoch < outer.target.epoch) :
-    -- Each key counted by both quorums has two accepted votes that a slashing would punish.
-    ∀ key ∈ outer.voters ∩ inner.voters, Slashable left right key := by
-  intro key member
-  obtain ⟨inOuter, inInner⟩ := Finset.mem_inter.mp member
-  obtain ⟨d₁, accepted₁, source₁, target₁⟩ :=
-    view_quorum_attestations left parameters genesis outer key inOuter
-  obtain ⟨d₂, accepted₂, source₂, target₂⟩ :=
-    view_quorum_attestations right parameters genesis inner key inInner
-  refine ⟨d₁, d₂, Or.inl accepted₁, Or.inr accepted₂, ?_⟩
-  apply isSlashableAttestationData_of_surround
-  · simpa only [source₁, source₂] using source
-  · simpa only [target₁, target₂] using target
+  exact slashable_of_votes (view_conflicting_votes left right parameters genesis one two
+    (.inl ⟨epoch, different⟩) key member)
 
 private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
     (run : Run config checks g a) : run.checkpointPath 0 = [] := by
@@ -150,6 +164,112 @@ private theorem checkpointPath_zero {g a : ForkedBeaconState preset}
       cases root : (Serialization.Ssz.SszType.hashTreeRoot signed.message.body).toOption <;>
         simp [Option.toList]
       omega
+
+/-- Conflicting fields give votes on both runs for each common voter, or hash evidence. -/
+theorem view_conflicting_fields_votes {g a b : ForkedBeaconState preset}
+    -- Two runs from `g`, to `a` and to `b`.
+    (left : Run config checks g a) (right : Run config checks g b)
+    -- The preset meets the parameters.
+    (parameters : Parameters preset)
+    -- The runs start at one genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- A view is the last state of a run, or one justification step on it.
+    (va : TerminalView a) (vb : TerminalView b) (j : Checkpoint)
+    -- The field `j` of the right view is justified or finalized.
+    (field : j = vb.state.previousJustifiedCheckpoint ∨ j = vb.state.currentJustifiedCheckpoint ∨
+      j = vb.state.finalizedCheckpoint)
+    -- The epoch of the finalized field of the left view is at most the epoch of `j`.
+    (ordered : va.state.finalizedCheckpoint.epoch ≤ j.epoch)
+    -- The block headers of the runs differ up to the first slot of the earlier of the two epochs.
+    (conflict : Conflict left right va.state.finalizedCheckpoint j) :
+    -- There are two quorums, each a quorum call of its run or the test of the step of its view.
+    (∃ (one : ViewQuorum left va) (two : ViewQuorum right vb),
+      -- The target epoch of `one` is at least the epoch of the left finalized field.
+      va.state.finalizedCheckpoint.epoch.toNat ≤ one.target.epoch.toNat ∧
+      -- The target epoch of `one` is at most the epoch of `j`.
+      one.target.epoch.toNat ≤ j.epoch.toNat ∧
+      -- The target epoch of `two` is at least the epoch of the left finalized field.
+      va.state.finalizedCheckpoint.epoch.toNat ≤ two.target.epoch.toNat ∧
+      -- The target epoch of `two` is at most the epoch of `j`.
+      two.target.epoch.toNat ≤ j.epoch.toNat ∧
+      -- Each common voter has a vote on each run for the selected source and target.
+      ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,
+        ConflictingVotes left right one.source one.target two.source two.target key d1 d2) ∨
+      -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
+      HashEvidence (left.hashObjects ++ right.hashObjects) := by
+  classical
+  let f := va.state.finalizedCheckpoint
+  have orderedNat := UInt64.le_iff_toNat_le.mp ordered
+  have paths : left.checkpointPath f.epoch ≠ right.checkpointPath f.epoch := by
+    simpa only [Conflict, UInt64.min_def, ite_eq_left ordered] using conflict
+  have positive : 0 < f.epoch.toNat := by
+    by_contra zero
+    have epochZero : f.epoch = 0 := UInt64.toNat_inj.mp (by change f.epoch.toNat = 0; omega)
+    exact paths (by rw [epochZero, checkpointPath_zero left, checkpointPath_zero right])
+  have notGenesis : f ≠ ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
+    intro equal
+    have zero : f.epoch.toNat = 0 := by rw [equal]; rfl
+    omega
+  obtain ⟨crossing, below, above, upper⟩ :=
+    view_field_crossing right genesis vb j field f.epoch.toNat positive orderedNat
+  -- Equal targets bind the selected paths at every earlier checkpoint boundary.
+  have pair (one : ViewQuorum left va)
+      (epoch : one.target.epoch = crossing.target.epoch)
+      (lower : f.epoch.toNat ≤ one.target.epoch.toNat) :
+      (∃ (one : ViewQuorum left va) (two : ViewQuorum right vb),
+        f.epoch.toNat ≤ one.target.epoch.toNat ∧ one.target.epoch.toNat ≤ j.epoch.toNat ∧
+        f.epoch.toNat ≤ two.target.epoch.toNat ∧ two.target.epoch.toNat ≤ j.epoch.toNat ∧
+        ∀ key ∈ one.voters ∩ two.voters, ∃ d1 d2,
+          ConflictingVotes left right one.source one.target two.source two.target key d1 d2) ∨
+        HashEvidence (left.hashObjects ++ right.hashObjects) := by
+    by_cases same : one.target = crossing.target
+    · rcases view_quorum_target_binding left right parameters genesis one crossing same with
+        bound | hash
+      · have earlier : f.epoch ≤ one.target.epoch := UInt64.le_iff_toNat_le.mpr lower
+        apply False.elim
+        apply paths
+        rw [left.checkpointPath_restrict f.epoch one.target.epoch earlier,
+          right.checkpointPath_restrict f.epoch crossing.target.epoch (epoch ▸ earlier), bound]
+      · exact .inr hash
+    · exact .inl ⟨one, crossing, lower, by rw [epoch]; exact upper, above, upper,
+        view_conflicting_votes left right parameters genesis one crossing (.inl ⟨epoch, same⟩)⟩
+  obtain initial | ⟨outgoing, source, distance, ⟨incoming, incomingTarget⟩, middle⟩ :=
+    view_finalized_quorums left genesis va
+  · exact False.elim (notGenesis initial)
+  change outgoing.target.epoch.toNat = f.epoch.toNat + 1 ∨
+    outgoing.target.epoch.toNat = f.epoch.toNat + 2 at distance
+  change outgoing.target.epoch.toNat = f.epoch.toNat + 2 →
+    ∃ incoming : ViewQuorum left va, incoming.target.epoch.toNat = f.epoch.toNat + 1 at middle
+  by_cases atFinal : crossing.target.epoch = f.epoch
+  · exact pair incoming (by rw [incomingTarget, atFinal]) (by rw [incomingTarget])
+  have aboveStrict : f.epoch.toNat < crossing.target.epoch.toNat := by
+    have different : crossing.target.epoch.toNat ≠ f.epoch.toNat :=
+      fun equal => atFinal (UInt64.toNat_inj.mp equal)
+    omega
+  by_cases beyond : outgoing.target.epoch.toNat < crossing.target.epoch.toNat
+  · -- The crossing on the right surrounds the outgoing link on the left.
+    refine .inl ⟨outgoing, crossing, ?_, ?_, above, upper, ?_⟩
+    · change f.epoch.toNat ≤ outgoing.target.epoch.toNat
+      rcases distance with one | two <;> omega
+    · omega
+    · exact view_conflicting_votes left right parameters genesis outgoing crossing
+        (.inr ⟨by rw [source]; exact UInt64.lt_iff_toNat_lt.mpr below,
+          UInt64.lt_iff_toNat_lt.mpr beyond⟩)
+  by_cases sameEpoch : outgoing.target.epoch = crossing.target.epoch
+  · exact pair outgoing sameEpoch (by rw [sameEpoch]; exact above)
+  have middleEpoch : crossing.target.epoch.toNat = f.epoch.toNat + 1 := by
+    have different : outgoing.target.epoch.toNat ≠ crossing.target.epoch.toNat :=
+      fun equal => sameEpoch (UInt64.toNat_inj.mp equal)
+    rcases distance with one | two <;> omega
+  have gap : outgoing.target.epoch.toNat = f.epoch.toNat + 2 := by
+    rcases distance with one | two
+    · have same : outgoing.target.epoch = crossing.target.epoch := UInt64.toNat_inj.mp (by omega)
+      exact False.elim (sameEpoch same)
+    · exact two
+  -- A two-epoch outgoing link needs the middle quorum when the crossing stops before its target.
+  obtain ⟨between, betweenEpoch⟩ := middle gap
+  exact pair between (UInt64.toNat_inj.mp (by rw [betweenEpoch]; omega))
+    (by rw [betweenEpoch]; omega)
 
 /-- Conflicting checkpoint fields of two views give slashable common voters, or hash evidence. -/
 theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
@@ -182,81 +302,10 @@ theorem view_conflicting_fields_quorums {g a b : ForkedBeaconState preset}
       ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
       -- Or SHA-256 collides in the root of a header or a state of the runs, or such a root is zero.
       HashEvidence (left.hashObjects ++ right.hashObjects) := by
-  classical
-  let f := va.state.finalizedCheckpoint
-  have orderedNat := UInt64.le_iff_toNat_le.mp ordered
-  have paths : left.checkpointPath f.epoch ≠ right.checkpointPath f.epoch := by
-    simpa only [Conflict, UInt64.min_def, ite_eq_left ordered] using conflict
-  have positive : 0 < f.epoch.toNat := by
-    by_contra zero
-    have epochZero : f.epoch = 0 := UInt64.toNat_inj.mp (by change f.epoch.toNat = 0; omega)
-    exact paths (by rw [epochZero, checkpointPath_zero left, checkpointPath_zero right])
-  have notGenesis : f ≠ ⟨GENESIS_EPOCH, Vector.replicate 32 0⟩ := by
-    intro equal
-    have zero : f.epoch.toNat = 0 := by rw [equal]; rfl
-    omega
-  obtain ⟨crossing, below, above, upper⟩ :=
-    view_field_crossing right genesis vb j field f.epoch.toNat positive orderedNat
-  -- Equal targets bind the selected paths at every earlier checkpoint boundary.
-  have pair (one : ViewQuorum left va)
-      (epoch : one.target.epoch = crossing.target.epoch)
-      (lower : f.epoch.toNat ≤ one.target.epoch.toNat) :
-      (∃ (one : ViewQuorum left va) (two : ViewQuorum right vb),
-        f.epoch.toNat ≤ one.target.epoch.toNat ∧ one.target.epoch.toNat ≤ j.epoch.toNat ∧
-        f.epoch.toNat ≤ two.target.epoch.toNat ∧ two.target.epoch.toNat ≤ j.epoch.toNat ∧
-        ∀ key ∈ one.voters ∩ two.voters, Slashable left right key) ∨
-        HashEvidence (left.hashObjects ++ right.hashObjects) := by
-    by_cases same : one.target = crossing.target
-    · rcases view_quorum_target_binding left right parameters genesis one crossing same with
-        bound | hash
-      · have earlier : f.epoch ≤ one.target.epoch := UInt64.le_iff_toNat_le.mpr lower
-        apply False.elim
-        apply paths
-        rw [left.checkpointPath_restrict f.epoch one.target.epoch earlier,
-          right.checkpointPath_restrict f.epoch crossing.target.epoch (epoch ▸ earlier), bound]
-      · exact .inr hash
-    · exact .inl ⟨one, crossing, lower, by rw [epoch]; exact upper, above, upper,
-        view_same_epoch left right parameters genesis one crossing epoch same⟩
-  obtain initial | ⟨outgoing, source, distance, ⟨incoming, incomingTarget⟩, middle⟩ :=
-    view_finalized_quorums left genesis va
-  · exact False.elim (notGenesis initial)
-  change outgoing.target.epoch.toNat = f.epoch.toNat + 1 ∨
-    outgoing.target.epoch.toNat = f.epoch.toNat + 2 at distance
-  change outgoing.target.epoch.toNat = f.epoch.toNat + 2 →
-    ∃ incoming : ViewQuorum left va, incoming.target.epoch.toNat = f.epoch.toNat + 1 at middle
-  by_cases atFinal : crossing.target.epoch = f.epoch
-  · exact pair incoming (by rw [incomingTarget, atFinal]) (by rw [incomingTarget])
-  have aboveStrict : f.epoch.toNat < crossing.target.epoch.toNat := by
-    have different : crossing.target.epoch.toNat ≠ f.epoch.toNat :=
-      fun equal => atFinal (UInt64.toNat_inj.mp equal)
-    omega
-  by_cases beyond : outgoing.target.epoch.toNat < crossing.target.epoch.toNat
-  · have surround := view_surround right left parameters genesis
-      crossing outgoing (by rw [source]; exact UInt64.lt_iff_toNat_lt.mpr below)
-      (UInt64.lt_iff_toNat_lt.mpr beyond)
-    refine .inl ⟨outgoing, crossing, ?_, ?_, above, upper, ?_⟩
-    · change f.epoch.toNat ≤ outgoing.target.epoch.toNat
-      rcases distance with one | two <;> omega
-    · omega
-    · intro key member
-      obtain ⟨d₁, d₂, accepted₁, accepted₂, slashable⟩ :=
-        surround key (by rwa [Finset.inter_comm] at member)
-      exact ⟨d₁, d₂, accepted₁.symm, accepted₂.symm, slashable⟩
-  by_cases sameEpoch : outgoing.target.epoch = crossing.target.epoch
-  · exact pair outgoing sameEpoch (by rw [sameEpoch]; exact above)
-  have middleEpoch : crossing.target.epoch.toNat = f.epoch.toNat + 1 := by
-    have different : outgoing.target.epoch.toNat ≠ crossing.target.epoch.toNat :=
-      fun equal => sameEpoch (UInt64.toNat_inj.mp equal)
-    rcases distance with one | two <;> omega
-  have gap : outgoing.target.epoch.toNat = f.epoch.toNat + 2 := by
-    rcases distance with one | two
-    · have same : outgoing.target.epoch = crossing.target.epoch := UInt64.toNat_inj.mp (by omega)
-      exact False.elim (sameEpoch same)
-    · exact two
-  -- A two-epoch outgoing link needs the middle quorum when the crossing stops before its target.
-  obtain ⟨between, betweenEpoch⟩ := middle gap
-  exact pair between (UInt64.toNat_inj.mp (by rw [betweenEpoch]; omega))
-    (by rw [betweenEpoch]; omega)
+  rcases view_conflicting_fields_votes left right parameters genesis va vb j field ordered
+      conflict with ⟨one, two, lo1, hi1, lo2, hi2, votes⟩ | hashes
+  · exact .inl ⟨one, two, lo1, hi1, lo2, hi2, fun k hk => slashable_of_votes (votes k hk)⟩
+  · exact .inr hashes
 
 /-- Conflicting checkpoint fields of two runs give slashable common voters, or hash evidence. -/
 theorem conflicting_fields_quorums {g a b : ForkedBeaconState preset}
