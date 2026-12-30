@@ -29,7 +29,7 @@ open AccessListBuilder
 variable {fork : Fork} {bal : BlockAccessList} {pre : State}
 
 /-- A frame transaction keeps the origin of the code hashes of its block. -/
-private theorem keepsCodeOrigin_frame {env : BlockEnvironment fork} {gas : BlockGas}
+theorem keepsCodeOrigin_frame {env : BlockEnvironment fork} {gas : BlockGas}
     {block : BlockState} {tx : FrameTransaction} {included : FrameIncluded fork}
     {out : FrameTxOutput}
     (hincluded : checkFrameInclusion env.chainId env gas (.ofBlock block) tx = .ok included)
