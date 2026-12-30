@@ -25,6 +25,8 @@ The walk back from a block to an earlier slot passes through blocks whose states
 With one setting of the signature checks, the state of a checkpoint also runs on.
 
 During the EIP-8560 pause, the proposer slashings of such a walk name each new slashed flag once.
+
+That holds even when the handlers remove invalid payloads between imports.
 -/
 
 @[expose] public section

@@ -12153,7 +12153,7 @@ During the pause these keys get no automatic penalty ([EIP-8560, Security Consid
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
 Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
 
-On a chain in a reachable store, the proposer slashings during the pause account for every new slashed flag.
+On a chain in a store that the handlers reach, the proposer slashings during the pause account for every new slashed flag.
 The handlers may remove invalid payloads between imports.
 `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) takes a successful walk back to a slot and the states stored at both ends.
 The store has one fork, Fulu or later, and the anchor block is no later than its state.
@@ -12162,7 +12162,8 @@ If the activation slot is empty, a walk to that slot can end at a block from bef
 The blocks run from the child of the returned ancestor to the starting node of the walk, oldest first.
 They exclude the ancestor itself and blocks on competing branches.
 Before Gloas, a removal drops the first invalid block of the chain and every block that descends from it.
-From Gloas, it drops the blocks built on the payload of the first invalid block and their descendants, and keeps that block and the branches built on it without its payload.
+From Gloas, it drops the blocks built on the payload of the first invalid block and their descendants.
+It keeps that block and the branches built on it without its payload.
 The walk reads the blocks that survive in the final store, including any later imports on that path.
 
 Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).
