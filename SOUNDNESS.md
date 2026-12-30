@@ -10312,12 +10312,15 @@ Its result, a store or an error, depends only on the set of first invalid blocks
 Two fork choice runs that succeed with the same first invalid blocks keep the same blocks (`Store.foldlM_removeDescendants_blocks_eq_of_mem_iff`, `Store.foldlM_removeFullDescendants_blocks_eq_of_mem_iff`).
 They say nothing of the other records of the store, such as its votes or its states.
 
-From Gloas, fork choice can compute a head after any list of invalid payload removals exactly when it still holds the justified block.
-`Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) proves that each removal succeeds and the justified checkpoint stays the same.
-For each removal the caller supplies the root of the beacon block that committed to the first invalid payload.
-No imports or other handler steps intervene.
+From Gloas, take a store that the handlers build and apply any list of invalid payload removals, with no other handler step between them.
+Fork choice can then compute a head exactly when the store still holds the justified block.
+`Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that each removal succeeds and the justified checkpoint stays the same.
+The roots may be any roots, and an unknown root removes nothing.
+A Gloas `onInvalidPayload` that succeeds removes nothing or runs one such removal, from the block whose own payload is the first invalid one.
+Histories that import blocks after a removal, as `OptimisticStore.Interleaved` allows, are not covered.
 Removing the justified block's own payload keeps its empty node.
 Removing an ancestor's payload can drop the justified block itself, in which case even the tree cannot be built.
+The optimistic sync guide lets a node remove blocks from fork choice, and lets it stop when the justified checkpoint becomes invalid.
 If the tree builds but has no viable nodes, the head is the empty node of the justified block.
 
 The handlers must have built the initial store without setting the clock back.

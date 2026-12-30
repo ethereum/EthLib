@@ -24,9 +24,11 @@ import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
 The head of a store that the handlers build can be computed, before and from Gloas.
 
-Before Gloas, the first comparison suffices once the viable tree is computed.
+Before Gloas, it also states exactly when the head of any store is computed.
 
-From Gloas, we also prove when the head exists after repeated payload removals.
+From Gloas, it also states exactly when the head exists after repeated payload removals.
+
+Those removals start from a store that the handlers build, with no other handler between them.
 
 This is part of [#2060][issue].
 
@@ -83,13 +85,17 @@ variable {config : Config} {store : Store preset fork}
 
 /-- The block and vote facts needed to weigh a node. -/
 private structure VoteReads (store : Store preset fork) : Prop where
+  -- Each held block's parent, if held, is at a lower slot.
   lower : store.ParentsBelow
+  -- A held block without a held parent is at or below every held block.
   low : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
     store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
     store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
+  -- Each latest vote names a held block.
   votes : ∀ {v : ValidatorIndex} {message : LatestMessage fork},
     store.latestMessages[v]? = some message → ∃ block, store.blocks[message.root]? = some block
 
+/-- A forward store has the block and vote facts needed to weigh a node. -/
 private theorem ForwardReachable.voteReads
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     (forward : ForwardReachable config anchorState anchorBlock store)
@@ -556,7 +562,7 @@ private def TreeBounds (config : Config) (store : Store preset fork) : Prop :=
     ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
       ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch
 
-/-- The finalized epoch starts between the anchor block and the current slot. -/
+/-- A forward store has the clock, finalized boundary and voting-source bounds of leaf tests. -/
 private theorem ForwardReachable.treeBounds
     -- The handlers build the store from the anchor, and no tick sets its time back.
     (forward : Store.ForwardReachable config anchorState anchorBlock store)
@@ -1140,18 +1146,22 @@ theorem getHead_eq_error_of_missing_payload_votes
 /-- The records needed to compute the Gloas weight and tiebreaker of a held node. -/
 private structure HeadReads (config : Config) (store : Store preset fork)
     (gloas : .glamsterdam ≤ fork) : Prop extends VoteReads store where
+  -- The current slot reads, and every held block is at or before it.
   clock : ∃ current, store.getCurrentSlot config = .ok current ∧
     ∀ (root : Root) (block : BeaconBlock preset fork),
       store.blocks[root]? = some block → block.slot ≤ current
+  -- The boost is zero, or names a held block whose parent is held.
   boost : store.proposerBoostRoot = Vector.replicate 32 0 ∨
     ∃ block parent, store.blocks[store.proposerBoostRoot]? = some block ∧
       store.blocks[block.parentRoot]? = some parent
+  -- Each held block has a state and payload committee records.
   entries : ∀ {root : Root} {block : BeaconBlock preset fork},
     store.blocks[root]? = some block →
       (store.blockStates[root]?).isSome ∧ ((store.ptcTimeliness gloas)[root]?).isSome ∧
       ((store.payloadTimelinessVote gloas)[root]?).isSome ∧
       ((store.payloadDataAvailabilityVote gloas)[root]?).isSome
 
+/-- From Gloas, a forward store has the records needed to compute weights and tiebreakers. -/
 private theorem ForwardReachable.headReads {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
     (forward : ForwardReachable config anchorState anchorBlock store)
@@ -1681,10 +1691,15 @@ theorem getHead_exists_of_gloas
 private structure RemovalBounds (config : Config) (store : Store preset fork)
     (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork) : Prop
     extends HeadReads config store gloas where
+  -- Every held block can be tested as a leaf.
   tree : TreeBounds config store
+  -- The store holds the justified state `state`.
   checkpoint : store.checkpointState store.justifiedCheckpoint = .ok state
+  -- Each held block state has a registry within the limit.
   held : HeldRegistriesWithinLimit store
+  -- Each set of active or known equivocating validators weighs at most the cap in `state`.
   heads : store.HeadWeightAtMost (2 * 10 ^ 17) state
+  -- `state` registers each equivocator active in a held state at its block epoch.
   registered : ActiveEquivocatorsRegistered store state
 
 variable {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
@@ -1795,7 +1810,7 @@ private theorem RemovalBounds.foldlM (bounds : RemovalBounds config store gloas 
     exact ⟨after, by rw [List.foldlM_cons, bind_ok_iff]; exact ⟨next, removed, run⟩,
       kept.trans same, finalBounds⟩
 
-/-- After Gloas payload removals, the head computes exactly when the justified block stays. -/
+/-- From Gloas, payload removals succeed and leave a head exactly when the justified block stays. -/
 theorem ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)

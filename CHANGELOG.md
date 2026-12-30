@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, after invalid payload removals on a store that the handlers build, with no handler between them, fork choice computes a head exactly when the justified block survives ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
+  `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
+  It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
+  At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
 - In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
   `callTraceBlock_orderedLogs` (new, `Execution/Proofs/Rpc/CallTracer.lean`) proves that each transaction's logs match its receipt in contents and block indices.
@@ -143,12 +147,6 @@ Not yet released.
   `Store.validateOnAttestation_eq_of_facts` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) gives the result of the wire checks of a vote before and after its slot.
   `target_payload_of_voteOutcome` (new) and `voteOutcome_of_validateAggregateInCommittee` (now public, both in `Consensus/Proofs/Gossip/Attestation.lean`) read the target and payload checks that gossip passed.
   `Store.ForwardReachableWith.target_run_of_vote` (new, `Consensus/Proofs/OnChainAggregateStore.lean`) runs the target checkpoint state to the state that gossip reads for the vote.
-
-- In Lean, from Gloas, fork choice computes a head after repeated invalid payload removals exactly when the justified block survives.
-  `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
-  It takes the initial store and bounds of `getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
-  No other handler runs between removals.
-  At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
 
 - In Lean, two reachable stores with a common proposer boost root choose the same Gloas head when both reads succeed ([#7660](https://github.com/ethereum/EthLib/pull/7660)).
   `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the premises of `Store.getHead_eq_of_shared_finalized_of_gloas` except zero boost.
