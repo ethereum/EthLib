@@ -15,11 +15,11 @@ import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 Both topics read the committee, the validator and the genesis validators root in the head state.
 
-So an honest node never rejects a message or contribution that another accepts.
+So an honest node from the same anchor never rejects what another accepts, if their heads meet.
 
 The only exception: a search over one root finds two different blocks in the two stores.
 
-The two heads may lie on different branches, but their walks back to one slot must reach one block.
+The two heads may lie on different branches, but their walks back must reach one block.
 
 The slot after the signed slot must be at most one sync committee period past that block's state.
 -/
@@ -115,11 +115,14 @@ private theorem member_kept {common one other : BeaconState preset fork}
 /-- What two head states agree on for the sync committee of one slot. -/
 private structure SyncHeadsAgree (altair : .altair ≤ fork) (slot : Slot)
     (one other : BeaconState preset fork) : Prop where
+  -- Committees that both states hold for the slot have the same keys.
   committee : ∀ a b, syncCommitteeAtSlot one altair slot = some a →
     syncCommitteeAtSlot other altair slot = some b → b.pubkeys.toList = a.pubkeys.toList
+  -- A member of the committee of `one` has the same index and key in `other`.
   member : ∀ a, syncCommitteeAtSlot one altair slot = some a → ∀ (index : Nat) (v : Validator),
     one.validators.data[index]? = some v → v.pubkey ∈ a.pubkeys.toList →
     ∃ w, other.validators.data[index]? = some w ∧ w.pubkey = v.pubkey
+  -- Both states have the same genesis validators root.
   genesisValidatorsRoot : other.genesisValidatorsRoot = one.genesisValidatorsRoot
 
 /-- A sync committee message accepted under one head is not rejected under the other. -/
@@ -131,7 +134,9 @@ private theorem message_kept {altair : .altair ≤ fork} {first second : Store p
     {firstSeen secondSeen : Seen} {firstTime secondTime subnetId : UInt64}
     -- The first store accepts the message.
     (accepted : validateSyncCommitteeMessage config checks firstSeen first altair message
-      firstTime subnetId = .ok .accept) (reason : String) :
+      firstTime subnetId = .ok .accept)
+    -- Any rejection reason.
+    (reason : String) :
     -- The second store does not reject the message.
     validateSyncCommitteeMessage config checks secondSeen second altair message
       secondTime subnetId ≠ .ok (.reject reason) := by
@@ -192,7 +197,9 @@ private theorem contribution_kept {altair : .altair ≤ fork} {first second : St
     {firstSeen secondSeen : Seen} {firstTime secondTime : UInt64}
     -- The first store accepts the contribution.
     (accepted : validateContributionAndProof config checks firstSeen first altair signed
-      firstTime = .ok .accept) (reason : String) :
+      firstTime = .ok .accept)
+    -- Any rejection reason.
+    (reason : String) :
     -- The second store does not reject the contribution.
     validateContributionAndProof config checks secondSeen second altair signed
       secondTime ≠ .ok (.reject reason) := by
@@ -386,6 +393,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
   {ν κ : Type*} [DecidableEq ν] {sources : BlockSources preset fork}
   {statements : Message preset fork → Set (ν × κ)}
   {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+  -- The set of honest nodes.
   {J : Set ν}
 
 /-- Two honest stores whose heads share an ancestor agree on the sync committee of a near slot. -/
@@ -418,19 +426,21 @@ private theorem honest_heads_agree
       ⦃state : BeaconState preset fork⦄,
       ((e.world k).state receiver).blockStates[root]? = some state →
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split slot : Slot}
+    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode}
+    {senderSplit receiverSplit slot : Slot}
     -- The sender's store after `n` events has head `senderHead`.
     (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
     -- The receiver's store after `k` events has head `receiverHead`.
     (receiverHeadOk : ((e.world k).state receiver).getHead config = .ok receiverHead)
-    -- Walking back from the sender's head to `split` reaches `senderShared`.
-    (senderWalk : ((e.world n).state sender).getAncestor senderHead split = .ok senderShared)
-    -- Walking back from the receiver's head to `split` reaches `receiverShared`.
+    -- Walking back from the sender's head to `senderSplit` reaches `senderShared`.
+    (senderWalk :
+      ((e.world n).state sender).getAncestor senderHead senderSplit = .ok senderShared)
+    -- Walking back from the receiver's head to `receiverSplit` reaches `receiverShared`.
     (receiverWalk :
-      ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
+      ((e.world k).state receiver).getAncestor receiverHead receiverSplit = .ok receiverShared)
     -- Both walks land on the same block root.
     (shared : senderShared.root = receiverShared.root)
-    -- The slot after the slot is at most one sync committee period past the shared block's state.
+    -- The slot after the signed slot is at most one sync committee period past the shared state.
     (near : ∀ base : BeaconState preset fork,
       ((e.world n).state sender).blockState senderShared.root = .ok base →
         (computeSyncCommitteePeriodAtSlot preset (slot + 1)).toNat ≤
@@ -466,7 +476,7 @@ private theorem honest_heads_agree
 
 /-- An honest node never rejects a sync committee message that another accepts, or blocks differ.
 
-The two heads share an ancestor, at most one sync committee period before the slot after the slot.
+The heads share a block whose state is at most one sync committee period before the next slot.
 
 The receiver may still ignore the message, or fail with an error. -/
 theorem Execution.validateSyncCommitteeMessage_ne_reject_or_collision
@@ -498,20 +508,22 @@ theorem Execution.validateSyncCommitteeMessage_ne_reject_or_collision
       ⦃state : BeaconState preset fork⦄,
       ((e.world k).state receiver).blockStates[root]? = some state →
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split : Slot}
+    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode}
+    {senderSplit receiverSplit : Slot}
     -- The sender's store after `n` events has head `senderHead`.
     (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
     -- The receiver's store after `k` events has head `receiverHead`.
     (receiverHeadOk : ((e.world k).state receiver).getHead config = .ok receiverHead)
-    -- Walking back from the sender's head to `split` reaches `senderShared`.
-    (senderWalk : ((e.world n).state sender).getAncestor senderHead split = .ok senderShared)
-    -- Walking back from the receiver's head to `split` reaches `receiverShared`.
+    -- Walking back from the sender's head to `senderSplit` reaches `senderShared`.
+    (senderWalk :
+      ((e.world n).state sender).getAncestor senderHead senderSplit = .ok senderShared)
+    -- Walking back from the receiver's head to `receiverSplit` reaches `receiverShared`.
     (receiverWalk :
-      ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
+      ((e.world k).state receiver).getAncestor receiverHead receiverSplit = .ok receiverShared)
     -- Both walks land on the same block root.
     (shared : senderShared.root = receiverShared.root)
     {message : SyncCommitteeMessage}
-    -- The slot after the slot is at most one sync committee period past the shared block's state.
+    -- The slot after the signed slot is at most one sync committee period past the shared state.
     (near : ∀ base : BeaconState preset fork,
       ((e.world n).state sender).blockState senderShared.root = .ok base →
         (computeSyncCommitteePeriodAtSlot preset (message.slot + 1)).toNat ≤
@@ -541,7 +553,7 @@ theorem Execution.validateSyncCommitteeMessage_ne_reject_or_collision
 
 /-- An honest node never rejects a contribution that another accepts, unless blocks differ.
 
-The two heads share an ancestor, at most one sync committee period before the slot after the slot.
+The heads share a block whose state is at most one sync committee period before the next slot.
 
 The receiver may still ignore the contribution, or fail with an error. -/
 theorem Execution.validateContributionAndProof_ne_reject_or_collision
@@ -573,20 +585,22 @@ theorem Execution.validateContributionAndProof_ne_reject_or_collision
       ⦃state : BeaconState preset fork⦄,
       ((e.world k).state receiver).blockStates[root]? = some state →
         state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode} {split : Slot}
+    {senderHead receiverHead senderShared receiverShared : ForkChoiceNode}
+    {senderSplit receiverSplit : Slot}
     -- The sender's store after `n` events has head `senderHead`.
     (senderHeadOk : ((e.world n).state sender).getHead config = .ok senderHead)
     -- The receiver's store after `k` events has head `receiverHead`.
     (receiverHeadOk : ((e.world k).state receiver).getHead config = .ok receiverHead)
-    -- Walking back from the sender's head to `split` reaches `senderShared`.
-    (senderWalk : ((e.world n).state sender).getAncestor senderHead split = .ok senderShared)
-    -- Walking back from the receiver's head to `split` reaches `receiverShared`.
+    -- Walking back from the sender's head to `senderSplit` reaches `senderShared`.
+    (senderWalk :
+      ((e.world n).state sender).getAncestor senderHead senderSplit = .ok senderShared)
+    -- Walking back from the receiver's head to `receiverSplit` reaches `receiverShared`.
     (receiverWalk :
-      ((e.world k).state receiver).getAncestor receiverHead split = .ok receiverShared)
+      ((e.world k).state receiver).getAncestor receiverHead receiverSplit = .ok receiverShared)
     -- Both walks land on the same block root.
     (shared : senderShared.root = receiverShared.root)
     {signed : SignedContributionAndProof preset}
-    -- The slot after the slot is at most one sync committee period past the shared block's state.
+    -- The slot after the signed slot is at most one sync committee period past the shared state.
     (near : ∀ base : BeaconState preset fork,
       ((e.world n).state sender).blockState senderShared.root = .ok base →
         (computeSyncCommitteePeriodAtSlot preset (signed.message.contribution.slot + 1)).toNat ≤

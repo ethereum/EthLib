@@ -9554,10 +9554,10 @@ From Altair, `Execution.validateSyncCommitteeMessage_ne_reject_or_collision` and
 A sync committee message or contribution that the sender's store accepts is never rejected by the receiver's store, unless a search over one root finds two different blocks in the two stores.
 The receiver may still ignore it, or fail with an error.
 The message or contribution need not come from an honest validator.
-The two heads may be on two branches, but their walks back to one slot must reach the same block.
+The two heads may be on two branches, but their walks back must reach the same block.
 The slot after the signed slot must be at most one sync committee period past that block's state.
 Both theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
-So they do not cover a sender that holds the first block of a fork that the receiver lacks.
+So they do not cover a store that holds a state at or past the first slot of the next scheduled fork.
 Runs from the shared state keep the committee keys, the indices of its members and the genesis validators root that gossip reads in each head state.
 
 ### Honest proposer
