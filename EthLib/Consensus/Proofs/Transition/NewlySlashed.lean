@@ -11,7 +11,9 @@ A block without attester slashings sets exactly the flags of its proposer slashi
 
 Each such proposer was unslashed before, so no index repeats, in one block or across blocks.
 
-EIP-8560 pauses attester slashings, so this accounts for every new slashed flag of the pause.
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954 pauses attester slashings (§Blocks).
+
+So during the pause this accounts for every new slashed flag.
 -/
 
 @[expose] public section
@@ -72,7 +74,7 @@ theorem of_stateTransition {engine : ExecutionEngine preset fork}
     simpa [Option.getD_eq_iff] using
       (congrArg (· = true) (slashedFlagAt_processSlots run.advancedOk n)).to_iff
   have block := run.block.processedOk
-  obtain ⟨distinct, fresh⟩ := proposerSlashingIndices_nodup_of_processBlock block
+  obtain ⟨distinct, fresh⟩ := proposerSlashingIndices_nodup_fresh_of_processBlock block
   have kept := SlashedPersistence.of_frame (frame_processBlock block)
   refine ⟨distinct, fun n old => kept.slashedFlagAt_true ((slots n).mpr old), ?_⟩
   intro n

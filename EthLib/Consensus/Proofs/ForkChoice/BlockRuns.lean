@@ -965,7 +965,7 @@ private theorem Store.Reachable.newlySlashed_walk
       rw [List.flatMap_append, List.flatMap_singleton]
       exact flags.append (.of_stateTransition transition empty)
 
-/-- During the pause the walk's proposer slashings count the newly slashed indices exactly. -/
+/-- During the pause the walk's proposer slashings list the newly slashed indices, once each. -/
 theorem Store.Reachable.newlySlashed_of_getAncestor
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)

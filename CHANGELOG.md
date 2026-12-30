@@ -16,10 +16,12 @@ Not yet released.
   `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (new, same file) proves that each held block other than the anchor passed the attester slashing check of the pause.
   `NewlySlashed` (new, `Consensus/Proofs/Transition/NewlySlashed.lean`) states that a list names each new slashed flag once and that no flag is cleared.
   `NewlySlashed.of_stateTransition` (new, same file) proves it for the proposer slashings of one block without attester slashings.
-  `proposerSlashingIndices_nodup_of_processBlock` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`) proves that the proposer slashings of a valid block name distinct proposers not yet slashed.
+  `proposerSlashingIndices_nodup_fresh_of_processBlock` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`) proves that the proposer slashings of a valid block name distinct proposers not yet slashed.
   `NewlySlashed.slashedIn_sdiff` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) restricts the result to any set of validators.
   `NewlySlashed.card_slashedIn_sdiff` (new, same file) numbers the new flags in the set by the block slashing counts, when the blocks carry no attester slashings and the set contains every proposer they name.
   `Store.getAncestorRoots_self` (new, `Consensus/Proofs/ForkChoice/AncestorRoots.lean`) proves that a walk from a known block to itself lists no roots.
+  `Step.proposerNamed` now reads the block's list `BeaconBlock.proposerSlashingIndices` (new, `Consensus/Proofs/Transition/SpentSlashing.lean`), with the same value; a proof that unfolds it also unfolds that list.
+  No existing theorem statement changes.
   No existing statement changes.
 - In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile ([#7683](https://github.com/ethereum/EthLib/pull/7683)).
   The call must succeed at the capped upper limit.

@@ -223,7 +223,7 @@ private theorem proposerSlashingFold_nodup {s t : BeaconState preset fork}
         (frame_processProposerSlashing first).toFrame).slashedFlag_true marked)
 
 /-- The proposer slashings of a valid block name distinct indices with no prior slashed flag. -/
-theorem proposerSlashingIndices_nodup_of_processBlock
+theorem proposerSlashingIndices_nodup_fresh_of_processBlock
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
     {block : BeaconBlock preset fork}
     (ok : processBlock config checks engine s block = .ok t) :
