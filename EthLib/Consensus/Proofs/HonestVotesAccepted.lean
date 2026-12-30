@@ -19,10 +19,6 @@ From Electra, the attestation steps accept honest duty votes at the advanced sta
 Each vote must have its target on the proposer's chain, and each voter gets its target flag.
 
 Otherwise two honest stores hold different blocks at one root.
-
-The steps are [`process_attestation`][spec] of the Electra beacon chain and its successors.
-
-[spec]: https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/electra/beacon-chain.md#modified-process_attestation
 -/
 
 @[expose] public section
