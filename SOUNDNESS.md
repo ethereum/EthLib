@@ -9573,8 +9573,16 @@ If the first slot of the epoch is empty, the target state comes from advancing t
 The target state, cached or newly computed, gives the same indexed attestation as gossip and passes the committee and signature checks.
 The handler applies `Store.updateLatestMessages` to those indices.
 It skips equivocators and replaces a vote only for a later target epoch before Gloas or a later slot from Gloas.
-The theorem covers neither a change of fork nor inclusion in a block.
-It also does not cover an aggregate that gossip accepts at one store and the handler reads at a later store.
+
+`Models.Network.Execution.onAttestation_of_gossip_of_le` (same file) allows other fork choice events between gossip acceptance and the wire handler at the same node.
+The gossip store must satisfy the same reachability, anchor, preset and voted block conditions.
+The later store supplies the clock for both checks on time.
+The vote's slot must have passed and its target epoch must still be current or previous.
+The node retains the target block and its state, even if its head changes.
+From Gloas, it also retains a verified payload for an index 1 vote (`Execution.isPayloadVerified_of_le`, `Consensus/Proofs/ForkChoice/Network.lean`).
+The handler gets the original indexed attestation without a second gossip check.
+It updates the later store, so newer votes and records for equivocators stay as they are.
+These results exclude changes of fork, payload removals and inclusion in a block.
 
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).

@@ -250,6 +250,13 @@ Not yet released.
   The caller then pushes 0 with empty return data, keeps the warm address and takes the state that the creation leaves.
   `depositCode_of_chargeCodeDeposit_error` and `processCreateMessage_of_chargeCodeDeposit_error` (new, `Execution/Proofs/Evm/Logic/Deposit.lean`) show that a failed deposit charge fails the creation, under any lawful meter.
 
+- In Lean, from Electra, a node can defer a gossip aggregate and process it after other fork choice events.
+  `Models.Network.Execution.onAttestation_of_gossip_of_le` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the original indexed attestation and the exact update to the later store.
+  It takes the same anchor, preset, BLS and voted block conditions as the one-store result below.
+  The node stays on one fork with a forward clock and no payload removals.
+  The vote's slot must have passed and its target epoch must still be current or previous.
+  From Gloas, `Execution.isPayloadVerified_of_le` (new, `Consensus/Proofs/ForkChoice/Network.lean`) proves that a verified payload stays verified in that execution.
+
 - In Lean, from Electra, fork choice accepts a BLS-checked gossip aggregate once its slot has passed ([#7652](https://github.com/ethereum/EthLib/pull/7652)).
   Its target epoch must still be current or previous.
   `Store.ForwardReachableWith.onAttestation_of_gossip` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the same indexed signers as gossip and the exact latest message update.
