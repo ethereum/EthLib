@@ -168,9 +168,7 @@ def members (what : String) : Json → Read (List (String × Json))
 def hasExactly (fs : List (String × Json)) (names : List String) : Bool :=
   -- Step 1 of `engine_newPayloadV3`: the fields strictly match the expected ones.
   --
-  -- The names of an object and the expected names are each distinct.
-  --
-  -- So the same count and every expected name present suffice.
+  -- When the expected names are distinct, the same count and every expected name present suffice.
   fs.length == names.length && names.all fun name => fs.any (·.1 == name)
 
 /-- The first of a list of fields whose name is none of the names, if one is. -/

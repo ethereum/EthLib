@@ -1692,6 +1692,51 @@ theorem hasOnly_of_perm {fs pairs : List (String × Lean.Json)} {names : List St
   intro p hp
   simpa using hn p (h.mem_iff.mp hp)
 
+/-- Passing the exact-fields check for distinct expected names means every field is expected. -/
+theorem hasOnly_of_hasExactly {fs : List (String × Lean.Json)} {names : List String}
+    -- The expected field names are distinct.
+    (distinct : names.Nodup)
+    -- The list has as many fields as expected names and every expected name is present.
+    (exact : hasExactly fs names = true) :
+    -- Every field in the list has one of the expected names.
+    hasOnly fs names = true := by
+  have exact' : fs.length = names.length
+      ∧ ∀ name ∈ names, fs.any (fun (p : String × Lean.Json) => p.1 == name) = true := by
+    unfold hasExactly at exact
+    rw [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at exact
+    exact ⟨exact.1, exact.2⟩
+  obtain ⟨counts, present⟩ := exact'
+  -- Every expected name is the name of some field.
+  have subset : names ⊆ fs.map (fun (p : String × Lean.Json) => p.1) := by
+    intro name mem
+    obtain ⟨pair, inFs, isName⟩ := List.any_eq_true.mp (present name mem)
+    exact List.mem_map.mpr ⟨pair, inFs, by simpa using isName⟩
+  -- A field whose name is not expected would leave no room for the expected ones.
+  have inside : ∀ pair ∈ fs, names.contains pair.1 = true := by
+    intro pair mem
+    by_cases present? : names.contains pair.1 = true
+    · exact present?
+    exfalso
+    have notMem : pair.1 ∉ names := by simpa using present?
+    have memL : pair.1 ∈ fs.map (fun (p : String × Lean.Json) => p.1) :=
+      List.mem_map.mpr ⟨pair, mem, rfl⟩
+    have sub' : names ⊆ (fs.map (fun (p : String × Lean.Json) => p.1)).erase pair.1 := by
+      intro name nm
+      have ne : name ≠ pair.1 := by
+        intro eq
+        apply notMem
+        rw [← eq]
+        exact nm
+      exact (List.mem_erase_of_ne ne).mpr (subset nm)
+    have count := distinct.length_le_of_subset sub'
+    rw [List.length_erase_of_mem memL, List.length_map] at count
+    have positive : 0 < fs.length := List.length_pos_of_mem mem
+    omega
+  unfold hasOnly outsideField
+  rw [Option.isNone_iff_eq_none, List.find?_eq_none]
+  intro pair mem
+  simpa using inside pair mem
+
 /-! ## The error object -/
 
 /-- A multiple of `10^e` other than 0 has a binary logarithm of at least `e`. -/
