@@ -46,7 +46,7 @@ MAINNET_RECORD = (
 #
 # File: metadata/config.yaml
 # Repository: eth-clients/sepolia
-# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+# Commit: 3963e1bb391a91ad70ccb2ea879d64b8ec284591
 SEPOLIA: dict[str, Any] = {
     "GENESIS_FORK_VERSION": "0x90000069",
     "ALTAIR_FORK_VERSION": "0x90000070",
@@ -71,7 +71,7 @@ SEPOLIA: dict[str, Any] = {
 
 # File: parsed/parsedConsensusGenesis.json
 # Repository: eth-clients/sepolia
-# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+# Commit: 3963e1bb391a91ad70ccb2ea879d64b8ec284591
 SEPOLIA_ROOT = bytes.fromhex("d8ea171f3c94aea21ebc42a1ed61052acf3f9209c00e4efbaaddac09ed9b8078")
 
 # A bootnode record of Sepolia whose eth2 entry holds the digest of Bellatrix.
@@ -79,7 +79,7 @@ SEPOLIA_ROOT = bytes.fromhex("d8ea171f3c94aea21ebc42a1ed61052acf3f9209c00e4efbaa
 #
 # File: metadata/bootstrap_nodes.yaml
 # Repository: eth-clients/sepolia
-# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+# Commit: 3963e1bb391a91ad70ccb2ea879d64b8ec284591
 SEPOLIA_RECORD = (
     "enr:-L64QC9Hhov4DhQ7mRukTOz4_jHm4DHlGL726NWH4ojH1wFgEwSin_6H95Gs6nW2fktTWbPachHJ6rUFu0iJ"
     "NgA0SB2CARqHYXR0bmV0c4j__________4RldGgykDb6UBOQAABx__________-CaWSCdjSCaXCEA-2vzolzZWNw"
@@ -90,7 +90,7 @@ SEPOLIA_RECORD = (
 #
 # File: metadata/config.yaml
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 HOODI: dict[str, Any] = {
     "GENESIS_FORK_VERSION": "0x10000910",
     "ALTAIR_FORK_VERSION": "0x20000910",
@@ -116,7 +116,7 @@ HOODI: dict[str, Any] = {
 
 # File: metadata/genesis_validators_root.txt
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 HOODI_ROOT = bytes.fromhex("212f13fc4df078b6cb7db228f1c8307566dcecf900867401a92023d7ba99cb5f")
 
 # A bootnode record of Hoodi whose eth2 entry holds the digest of Deneb, named dencun.
@@ -124,7 +124,7 @@ HOODI_ROOT = bytes.fromhex("212f13fc4df078b6cb7db228f1c8307566dcecf900867401a920
 #
 # File: metadata/bootstrap_nodes.yaml
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 HOODI_RECORD = (
     "enr:-LK4QDwhXMitMbC8xRiNL-XGMhRyMSOnxej-zGifjv9Nm5G8EF285phTU-CAsMHRRefZimNI7eNpAluijMQP"
     "7NDC8kEMh2F0dG5ldHOIAAAAAAAABgCEZXRoMpDS8Zl_YAAJEAAIAAAAAAAAgmlkgnY0gmlwhAOIT_SJc2VjcDI1"

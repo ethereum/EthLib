@@ -169,8 +169,8 @@ def test_config(name: str) -> None:
 
 
 # The configuration files of the two test networks, each at the pin of `tests/sources.toml`.
-# Sepolia: eth-clients/sepolia at 7b1b9d9549787b6bbf538f943304c4cf84f7e39e, metadata/config.yaml.
-# Hoodi: eth-clients/hoodi at 615af5e5c734f1515f1ee1b9f935220bb2601b50, metadata/config.yaml.
+# Sepolia: eth-clients/sepolia at 3963e1bb391a91ad70ccb2ea879d64b8ec284591, metadata/config.yaml.
+# Hoodi: eth-clients/hoodi at 766d69ecc412b969d036535df8ef88e30e175113, metadata/config.yaml.
 TESTS = FILES.parents[1]
 NETWORKS = {
     "sepolia": TESTS / "execution" / "sepolia" / "config.yaml",
@@ -181,13 +181,6 @@ NETWORKS = {
 NOT_IN_NETWORK = {
     "sepolia": {"MIN_TRANSACTION_GAS", "CONFIRMATION_BYZANTINE_THRESHOLD"},
     "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD"},
-}
-
-# The values that a network file lacks, which Lean takes from the table of EIP-8560.
-# EIP-8560 (section Activation and End, cited in Consensus/Config.lean) sets each epoch.
-FROM_EIP = {
-    "sepolia": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "373880"},
-    "hoodi": {"ATTESTER_SLASHINGS_DISABLED_EPOCH": "148672"},
 }
 
 # The values that a network file derives from others, which the configuration in Lean leaves out.
@@ -215,14 +208,15 @@ def test_network_config(name: str) -> None:
         "MESSAGE_DOMAIN_INVALID_SNAPPY",
         "MESSAGE_DOMAIN_VALID_SNAPPY",
     }
-    assert set(held) - set(source) == NOT_IN_NETWORK[name] | set(FROM_EIP[name])
+    # A network without this key never activates EIP-8560 (section Activation and End).
+    assert "ATTESTER_SLASHINGS_DISABLED_EPOCH" in source
+    assert set(held) - set(source) == NOT_IN_NETWORK[name]
     assert set(source) - set(held) - NOT_IN_CONFIG == DERIVED
     expected = {key: value for key, value in source.items() if key in held}
     assert {key: held[key] for key in expected} == _canonical(expected)
     assert {key: held[key] for key in NOT_IN_NETWORK[name]} == {
         key: mainnet[key] for key in NOT_IN_NETWORK[name]
     }
-    assert {key: held[key] for key in FROM_EIP[name]} == _canonical(FROM_EIP[name])
 
 
 @pytest.mark.parametrize("name", NETWORKS)

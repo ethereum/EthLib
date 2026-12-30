@@ -99,7 +99,7 @@ Each fork from Shapella on at a finite epoch has a time.
 
 The genesis time of Sepolia is 1655733600, as its [description][sepolia] gives.
 
-[sepolia]: https://github.com/eth-clients/sepolia/blob/7b1b9d9549787b6bbf538f943304c4cf84f7e39e/README.md
+[sepolia]: https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/README.md
 -/
 theorem forkTimesAgree_sepolia :
     ForkTimesAgree ChainConfig.sepolia .mainnet sepolia 1655733600 := by
@@ -124,7 +124,7 @@ Shapella and Dencun are active from genesis on both halves.
 
 The genesis time of Hoodi is 1742213400, as its [description][hoodi] gives.
 
-[hoodi]: https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/README.md
+[hoodi]: https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/README.md
 -/
 theorem forkTimesAgree_hoodi : ForkTimesAgree ChainConfig.hoodi .mainnet hoodi 1742213400 := by
   refine ⟨?_, ?_⟩

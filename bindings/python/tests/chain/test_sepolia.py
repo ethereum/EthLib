@@ -27,7 +27,7 @@ from rlp_items import as_int, as_list
 #
 # Files: metadata/genesis.json, metadata/config.yaml
 # Repository: eth-clients/sepolia
-# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+# Commit: 3963e1bb391a91ad70ccb2ea879d64b8ec284591
 FILES = archives.REPO / "tests" / "execution" / "sepolia"
 GENESIS = json.loads((FILES / "genesis.json").read_text())
 CONFIG = (FILES / "config.yaml").read_text()
@@ -106,7 +106,7 @@ def genesis_hash() -> bytes:
 #
 # File: README.md
 # Repository: eth-clients/sepolia
-# Commit: 7b1b9d9549787b6bbf538f943304c4cf84f7e39e
+# Commit: 3963e1bb391a91ad70ccb2ea879d64b8ec284591
 PUBLISHED_GENESIS_HASH = "25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9"
 
 
@@ -152,7 +152,7 @@ def test_blob_schedules_are_those_of_the_forks() -> None:
 #
 # File: metadata/genesis.json
 # Repository: eth-clients/hoodi
-# Commit: 615af5e5c734f1515f1ee1b9f935220bb2601b50
+# Commit: 766d69ecc412b969d036535df8ef88e30e175113
 HOODI_GLAMSTERDAM = 1_797_361_944
 
 # The Glamsterdam time of mainnet, under the key "amsterdamTime".

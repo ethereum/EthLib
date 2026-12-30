@@ -40,7 +40,7 @@ def forkNames : List (Fork × String) := [
   -- https://eips.ethereum.org/EIPS/eip-7892#execution-layer-configuration
   (.bpo1, "bpo1"), (.bpo2, "bpo2"), (.bpo3, "bpo3"), (.bpo4, "bpo4"), (.bpo5, "bpo5"),
   -- Hoodi genesis file: Amsterdam, since no EIP names the execution side of Glamsterdam.
-  -- https://github.com/eth-clients/hoodi/blob/615af5e5c734f1515f1ee1b9f935220bb2601b50/metadata/genesis.json#L23
+  -- https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json#L23
   (.glamsterdam, "amsterdam")
 ]
 
