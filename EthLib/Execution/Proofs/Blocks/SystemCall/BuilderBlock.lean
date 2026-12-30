@@ -388,7 +388,7 @@ private theorem no_validator_deposits (run : ApplyBodyRun config env block start
 
 end BuilderQueue
 
-/-- The signed transactions determine both builder queues and rule out validator deposits. -/
+/-- The signed transactions determine both builder queues and exclude validator deposits. -/
 theorem ApplyBodyRun.builderSubmissions
     -- The successful body uses ordinary inclusion and transaction processing.
     (run : ApplyBodyRun config env block start {})

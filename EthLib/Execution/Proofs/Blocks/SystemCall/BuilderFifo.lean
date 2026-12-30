@@ -409,7 +409,7 @@ theorem Direct.keeps
     · refine ⟨?_, fun _ => funext (writes.2.1 a List.not_mem_nil).2.1⟩
       rw [TransactionState.getAccountCode, writes.2.1.getAccount_eq List.not_mem_nil, writes.2.2]
       rfl
-  refine ⟨kept (same.1.trans atEntry), fun ne => ?_⟩
+  refine ⟨kept (.inr (same.1.trans atEntry)), fun ne => ?_⟩
   rw [after, same.2 ne, before, ite_self]
 
 /-- The transaction supplies the submission frame and both storage links of the queue. -/

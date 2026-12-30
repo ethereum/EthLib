@@ -3523,7 +3523,8 @@ The data must have 184 bytes for a deposit or 48 for an exit.
 The gas bound below applies to the allocated execution gas, and the fee loop bound to the storage before the transaction.
 
 `DirectEntry` (`Execution/Proofs/Transactions/DirectCall.lean`) links the frame to the gas purchase, the first message and the transfer of value, if any.
-`exists_runFrame_of_processTransaction` gives the output storage of every account with code at the start, and keeps that code whenever the frame does.
+`exists_runFrame_of_processTransaction` gives the output storage of every account with code at the start.
+That code survives a failed frame and any frame that keeps it.
 A successful frame leaves its writes in place.
 A failed frame rolls back before gas settlement, so the output has the original storage.
 The recipient already held code, so deletion cannot clear it.

@@ -222,8 +222,9 @@ def ContractStates (block : BlockState) (entry : TransactionState)
     out.state.getStorage a =
       (if stopped.error.isSome then (TransactionState.ofBlock block).getStorage a
        else stopped.state.getStorage a) ∧
-    -- Code kept by the frame survives settlement and deletion.
-    (stopped.state.getAccountCode a = .ok bytes → out.state.getAccountCode a = .ok bytes)
+    -- Code survives settlement and deletion after a failed frame or one that kept it.
+    (stopped.error.isSome ∨ stopped.state.getAccountCode a = .ok bytes →
+      out.state.getAccountCode a = .ok bytes)
 
 /-- A direct transaction links its first frame to every contract present at the start. -/
 theorem exists_runFrame_of_processTransaction
@@ -379,7 +380,7 @@ theorem exists_runFrame_of_processTransaction
           rw [getAccountCode, reads.1.getAccount_eq List.not_mem_nil, reads.2]
           exact loaded
         rw [rolled, rollbackOnError, ite_eq_right failed]
-        exact kept
+        exact kept.resolve_left failed
       -- Both payments credit balances, even when the beneficiary is this contract.
       obtain ⟨refunded, refund, tip, _⟩ := settleGas_eq_ok_iff.mp settle
       rw [payBeneficiary_of_paris (Nat.le_trans (by decide) active)] at tip
