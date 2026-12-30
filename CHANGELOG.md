@@ -9,14 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, from Gloas through PQ, the net stake of a non-exiting builder falls by at most its bids ([#7697](https://github.com/ethereum/EthLib/pull/7697)).
+  `Run.builderStake_lowerBound_through_pq` (new, `Consensus/Proofs/Transition/BuilderStakePq.lean`) tracks a builder across a run from a reachable state.
+  Its net stake is its balance less what it owes and its reserve, and each bid that costs it something passed its signature check.
+  The two exceptions are an exit request from its execution address, or no usable PQ key at the upgrade to PQ.
+  `pendingBuilderTotal_add_lateBidValue_add_paid_processBlock_le` (new, `Consensus/Proofs/Transition/BuilderDebtGrowth.lean`) adds to the bound of a block what its withdrawals pay from the builder queue.
+  `BuilderDebtSettled.processWithdrawals_builderBalance_of_notExiting` (new, `Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) says the withdrawals take from such a builder only what it owes in the queue entries they read.
 - In Lean on the PQ branch, from Gloas, enough blocks on full parents in each complete epoch bound the builder pending withdrawal queue ([#7694](https://github.com/ethereum/EthLib/pull/7694)).
   It holds at most one epoch of payments, and up to one more in the epoch where the run enters PQ.
   `builderPendingWithdrawals_size_le_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderQueueThroughPq.lean`) holds for any preset with a positive payment quorum, for a run that starts from an empty queue.
   On mainnet three blocks per epoch are enough, for a bound of 32 entries, or 64 in that epoch.
-- In Lean on the PQ branch, from Gloas through PQ, a non-exiting builder loses stake only by prior debt and signed bids ([#7697](https://github.com/ethereum/EthLib/pull/7697)).
-  `Run.builderStake_lowerBound_through_pq` (new, `Consensus/Proofs/Transition/BuilderStakePq.lean`) tracks a builder across a run from Gloas through PQ.
-  Its net stake falls by at most its bids whose signatures pass.
-  The two exceptions are an exit request from its execution address, or lacking a usable PQ key at PQ.
 
 - In Lean on the PQ branch, from Paris, a batch of transactions replayed after other transactions fails at its first gas reservation that no longer fits, or gives the totals of the prefix followed by those of the batch ([#7674](https://github.com/ethereum/EthLib/pull/7674)).
   `Blocks.applyTransactions_append_totals` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) covers ordinary and EIP-8141 frame transactions, with the new `Blocks.checkBodyGasReservation`, `Blocks.BodyTotals` and `Blocks.BodyOutput.totals`.

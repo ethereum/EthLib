@@ -691,4 +691,50 @@ theorem BuilderDebtSettled.processWithdrawals_builderBalance
     dsimp only
     omega
 
+/-- From Gloas, the withdrawals take from a builder that has not started to exit only its queue.
+
+What they take is what it owes in the queued withdrawals that they read. -/
+theorem BuilderDebtSettled.processWithdrawals_builderBalance_of_notExiting
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork}
+    {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
+    -- The debt of each builder is covered, in the form inside a block.
+    (holds : BuilderDebtSettled state gloas)
+    -- The registry of validators holds at most 2^40 entries.
+    (validatorsFit : state.validators.data.size ≤ 2 ^ 40)
+    -- The registry of builders holds at most 2^40 entries.
+    (buildersFit : (state.builders gloas).data.size ≤ 2 ^ 40)
+    -- The epoch is not the far future one, which holds when an epoch has two slots or more.
+    (early : getCurrentEpoch state ≠ FAR_FUTURE_EPOCH)
+    -- The withdrawals take `state` to `after`.
+    (computed : Consensus.processWithdrawals state capella payload = .ok after)
+    -- The builder at `index` is `builder`.
+    {index : BuilderIndex} {builder : Builder} (found : getBuilder state gloas index = .ok builder)
+    -- The builder has not started to exit.
+    (far : builder.withdrawableEpoch = FAR_FUTURE_EPOCH) :
+    -- The withdrawals read the first `read` queued withdrawals and drop them from the queue.
+    ∃ read, (after.builderPendingWithdrawals gloas).data.toList =
+        (state.builderPendingWithdrawals gloas).data.toList.drop read ∧
+      -- The balance after, plus what the builder owes in those, is the balance before.
+      builderBalance after gloas index +
+          owedBy index ((state.builderPendingWithdrawals gloas).data.toList.take read) =
+        builderBalance state gloas index := by
+  cases full : isParentBlockFull state gloas
+  · rw [processWithdrawals_of_parentEmpty payload gloas full, Except.ok.injEq] at computed
+    subst computed
+    exact ⟨0, by simp, by simp [owedBy]⟩
+  obtain ⟨expected, expectedOk, appliedOk, -⟩ := processWithdrawals_recorded gloas full computed
+  have member := (Array.getElem?_eq_some_iff.mp (getBuilder_eq_ok_iff.mp found)).1
+  have paid := holds.processWithdrawals_builderBalance validatorsFit buildersFit full expectedOk
+    computed member
+  obtain ⟨before, swept, _, _, _, sweptOk, owed, whole, -⟩ :=
+    getExpectedWithdrawals_builder gloas holds validatorsFit buildersFit expectedOk member
+  -- The sweep of builders pays only builders that have started to exit.
+  rw [whole, withdrawnFrom_append, owed,
+    getBuildersSweepWithdrawals_withdrawnFrom_zero sweptOk buildersFit found far early,
+    Nat.add_zero] at paid
+  exact ⟨_, (applyExpectedWithdrawals_builderQueues gloas appliedOk).2, paid⟩
+
 end EthLib.Consensus
