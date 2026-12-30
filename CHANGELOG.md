@@ -16,6 +16,7 @@ Not yet released.
   Here 8 is `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` (Electra presets) and 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1` (Capella presets).
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
+
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
   It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
@@ -8945,6 +8946,7 @@ Not yet released.
 
 - In Lean, the queue of pending partial withdrawals stays sorted, with each entry due by the end of the exit queue plus the withdrawability delay, from Electra on, Gloas included ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) no longer require the final state to be before Gloas, so callers drop that argument.
+
 - In Lean, from Fulu, honest validators running fork choice or fast confirmation stop broadcasting standalone attester slashings when their store reads an epoch of the EIP-8560 pause or cannot read its epoch ([#7646](https://github.com/ethereum/EthLib/pull/7646)).
   `HonestSends` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) is now a conjunction.
   Pair a proof of `StandaloneSlashingsOpen` for a standalone slashing, or `trivial` for any other constructor, with the existing proof about the sender's votes.
