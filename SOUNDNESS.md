@@ -4179,19 +4179,19 @@ It does not show which accounts a given contract or transaction reads, such as t
 It covers slots 0 to 3 of the withdrawal and consolidation queues.
 The four slots hold the excess, the count, the head and the tail.
 `WithdrawalRequests.systemCall_reads_metadata` and `ConsolidationRequests.systemCall_reads_metadata` derive the reads from the deployed bytecode.
-All four request contracts must have their specified code and bounded counters after withdrawals, since the two builder calls run at the same index.
+All four request contracts must have their specified code and bounded counters after withdrawals.
+The two builder calls run at the same index, and other code there could change the queue slots.
 The head must be at most the tail and the previous excess plus the count must fit in 256 bits.
 The previous excess counts as zero when the stored word is the inhibitor `2^256 - 1`.
 
-The [storage rule of EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage) compares the final word with its value after the transactions.
+The [storage rule of EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage) compares the final word with its value before the index.
+The withdrawals share that index and write no storage, so the theorem compares with the word after the transactions.
 A change records the new word at index `n + 1` for `n` transactions, even when the new word is zero.
 The list keeps all earlier changes.
 A slot appears once among the reads if it has no changes in the block and never appears there otherwise.
-The theorem requires `n < 2^32 - 1`, which the block checks imply.
-For an unchecked body, `ApplyBodyRun.queueMetadata_of_free` replaces the length bound with a condition on the selected slot.
-If its word stays the same, no earlier change may occupy the same 32-bit index.
-If the word changes, its new value replaces any change at that index and leaves all other indices intact.
-Neither theorem describes the slots that hold request data.
+The theorem requires `n < 2^32 - 1`.
+From Fusaka, `length_transactions_lt_of_checkBlock` (`Execution/Proofs/Blocks/Transition.lean`) derives it from the block checks.
+The theorem does not describe the slots that hold request data.
 
 ### The authorizations of EIP-7702
 

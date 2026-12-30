@@ -596,8 +596,7 @@ private theorem deq_rest
     fun M' S' g' ss' ⟨hM', hM's⟩ hw' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc
-  refine Spec.consequence (dequeueTailCode_CODE.spec_head_reads hfork hstatic hacc'
-    (funext hw'.1) hb
+  refine Spec.consequence (dequeueTailCode_CODE.spec_head hfork hstatic hacc' (funext hw'.1) hb
     (by decide) (by rw [hM's]; omega)
     (by omega)) (fun _ h => h) fun evm ⟨excess, count, h1, h2, h3⟩ =>
       ⟨excess, count, h1, ?_, WritesStorage.trans hw' h3⟩
@@ -678,7 +677,7 @@ theorem systemCall_dequeue
     (by have := storageGasScale_le fork; simp only [SYSTEM_TRANSACTION_GAS]; omega)
     hcode hbounded
 
-/-- From Pectra, the system call records the reads of all four queue counters. -/
+/-- From Pectra, the system call records the reads of all four metadata slots of the queue. -/
 theorem systemCall_reads_metadata
     -- The environment of the block, the state of the block and the data of the call.
     {env : BlockEnvironment fork} {block : State.BlockState}

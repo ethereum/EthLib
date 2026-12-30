@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderBlock
 import EthLib.Execution.Proofs.Blocks.AccessListComplete
 import EthLib.Execution.Proofs.Blocks.AccessListIndexBounds
 import EthLib.Execution.Proofs.Blocks.CallsAgree
+import EthLib.Execution.Proofs.Transactions.NoAccount
 import EthLib.Execution.Proofs.Transactions.Refund
 
 /-!
@@ -13,6 +14,8 @@ import EthLib.Execution.Proofs.Transactions.Refund
 The [post-execution calls][calls] read the excess, count, head and tail of each queue.
 
 The [storage rule][storage] compares the final word with the word after the transactions.
+
+The withdrawals share the post-execution index with the calls, and write no storage.
 
 [calls]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative
 [storage]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#storage
@@ -88,14 +91,8 @@ private theorem stepRules_noWipe {fork : Fork} (a : Address) :
 variable {env : BlockEnvironment .glamsterdam}
 
 private theorem ready_code {q : QueueContract} {b : BlockState} (ready : q.Ready b) :
-    HasNonceOrCode (.ofBlock b) q.entry.address := by
-  right
-  intro empty
-  have h := ready.installed
-  unfold TransactionState.getAccountCode at h
-  rw [empty] at h
-  simp only [TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at h
-  exact q.size_ne_zero (by rw [← h]; rfl)
+    HasNonceOrCode (.ofBlock b) q.entry.address :=
+  .inr (codeHash_ne_of_getCode ready.installed q.size_ne_zero)
 
 private theorem noWipe_dequeue {q : QueueContract} {b : BlockState} {budget : Nat}
     -- The code and counters meet the queue's bounds.
@@ -220,7 +217,8 @@ variable {config : ChainConfig} {block : Block .glamsterdam Transaction}
 private theorem after_withdrawals (run : ApplyBodyRun config env block start overrides)
     (ready : q.Ready run.withdrawn.blockState) :
     q.store run.withdrawn.blockState = q.store run.txs.body.blockState ∧
-    ∀ s, Tracked run.txs.body (UInt32.ofNat (block.transactions.length + 1)) q s run.withdrawn := by
+    ∀ s, Tracked run.txs.body (UInt32.ofNat (block.transactions.length + 1)) q s
+      run.withdrawn := by
   obtain ⟨tx, credits, joined⟩ := run.withdrawnOk (by decide)
   have account : HasNonceOrCode tx q.entry.address := by
     have hc := ready_code ready
@@ -305,8 +303,7 @@ def RequestQueue.QueueContract.metadataChanges (q : QueueContract) (prev : BodyS
   else (prev.accessListBuilder.slotChanges q.entry.address (U256.toBeBytes slot))[j]?
 
 private theorem Recorded.build (h : Recorded prev p q slot body)
-    (free : q.store prev.blockState slot = q.after .empty (q.store prev.blockState) slot →
-      (prev.accessListBuilder.slotChanges q.entry.address (U256.toBeBytes slot))[p]? = none) :
+    (free : (prev.accessListBuilder.slotChanges q.entry.address (U256.toBeBytes slot))[p]? = none) :
     body.accessListBuilder.build.RecordsSlot q.entry.address (U256.toBeBytes slot)
       (q.metadataChanges prev p slot) := by
   have changes : (fun j => (body.accessListBuilder.slotChanges q.entry.address
@@ -314,51 +311,9 @@ private theorem Recorded.build (h : Recorded prev p q slot body)
     funext j
     have eq := h.changes j
     rw [h.store] at eq
-    exact eq (fun _ => free)
+    exact eq fun _ _ => free
   rw [← changes]
   exact AccessListBuilder.recordsSlot_build h.named
-
-/-- Both queues have their exact metadata entries even if other slots reuse an index. -/
-theorem ApplyBodyRun.queueMetadata_of_free
-    -- The Glamsterdam body runs to completion.
-    (run : ApplyBodyRun config env block start overrides)
-    -- After withdrawals the withdrawal queue has its code and bounded counters.
-    (w : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
-    -- The consolidation queue meets the same conditions.
-    (c : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
-    -- So does the builder deposit queue.
-    (d : Kind.deposit.contract.Ready run.withdrawn.blockState)
-    -- So does the builder exit queue.
-    (e : Kind.exit.contract.Ready run.withdrawn.blockState)
-    -- Select the withdrawal or consolidation queue.
-    (q : QueueContract) (which : q = WITHDRAWAL_REQUEST ∨ q = CONSOLIDATION_REQUEST)
-    -- The slot holds the excess, count, head or tail.
-    (slot : U256) (small : slot < 4)
-    -- For an unchanged word, no earlier change occupies the post-execution index.
-    (free : q.store run.txs.body.blockState slot =
-      q.after .empty (q.store run.txs.body.blockState) slot →
-      (run.txs.body.accessListBuilder.slotChanges q.entry.address (U256.toBeBytes slot))[
-        UInt32.ofNat (block.transactions.length + 1)]? = none) :
-    -- The final list records exactly the net change and all changes at other indices.
-    run.result.body.accessListBuilder.build.RecordsSlot q.entry.address (U256.toBeBytes slot)
-      (q.metadataChanges run.txs.body (UInt32.ofNat (block.transactions.length + 1)) slot) := by
-  obtain ⟨_, _, _, one, two, three, wc, cc, dc, ec⟩ := run.queueCalls w c d e
-  rcases which with rfl | rfl
-  · obtain ⟨same, track⟩ := after_withdrawals run w
-    have recorded := (track slot).dequeue same w wc (WithdrawalRequests.dequeues (by decide))
-      (by decide) (fun ran => WithdrawalRequests.systemCall_reads_metadata (by decide)
-        w.installed w.bounded ran slot small)
-    -- The consolidation, builder deposit and builder exit calls all keep this slot.
-    exact (((recorded.other cc (by decide)).other dc (by decide)).other ec (by decide)).build free
-  · obtain ⟨same, track⟩ := after_withdrawals run c
-    obtain ⟨eq, ready⟩ := wc.keeps CONSOLIDATION_REQUEST (by decide)
-    have c1 := ready c
-    -- The consolidation call starts after the withdrawal queue has drained.
-    have recorded := ((track slot).other wc (by decide)).dequeue (eq.trans same) c1 cc
-      (ConsolidationRequests.dequeues (by decide)) (by decide)
-      (fun ran => ConsolidationRequests.systemCall_reads_metadata (by decide)
-        c1.installed c1.bounded ran slot small)
-    exact ((recorded.other dc (by decide)).other ec (by decide)).build free
 
 /-- The final list records each metadata slot of the two validator queues at Glamsterdam. -/
 theorem ApplyBodyRun.queueMetadata
@@ -367,23 +322,44 @@ theorem ApplyBodyRun.queueMetadata
     -- The post-execution index fits in 32 bits.
     (fits : block.transactions.length < 2 ^ 32 - 1)
     -- After withdrawals the withdrawal queue has its code and bounded counters.
-    (w : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
+    (withdrawalReady : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
     -- The consolidation queue meets the same conditions.
-    (c : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
+    (consolidationReady : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
     -- So does the builder deposit queue.
-    (d : Kind.deposit.contract.Ready run.withdrawn.blockState)
+    (depositReady : Kind.deposit.contract.Ready run.withdrawn.blockState)
     -- So does the builder exit queue.
-    (e : Kind.exit.contract.Ready run.withdrawn.blockState)
+    (exitReady : Kind.exit.contract.Ready run.withdrawn.blockState)
     -- Select the withdrawal or consolidation queue.
     (q : QueueContract) (which : q = WITHDRAWAL_REQUEST ∨ q = CONSOLIDATION_REQUEST)
     -- The slot holds the excess, count, head or tail.
     (slot : U256) (small : slot < 4) :
-    -- The slot is a read exactly when it has no changes at any index.
+    -- The list records the net change at the post-execution index and earlier changes, or a read.
     run.result.body.accessListBuilder.build.RecordsSlot q.entry.address (U256.toBeBytes slot)
       (q.metadataChanges run.txs.body (UInt32.ofNat (block.transactions.length + 1)) slot) := by
-  refine run.queueMetadata_of_free w c d e q which slot small fun _ =>
-    run.slotChanges_txs_eq_none _ _ ?_
-  rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  omega
+  -- No transaction records a change at the post-execution index, which does not wrap.
+  have free : (run.txs.body.accessListBuilder.slotChanges q.entry.address (U256.toBeBytes slot))[
+      UInt32.ofNat (block.transactions.length + 1)]? = none := by
+    refine run.slotChanges_txs_eq_none _ _ ?_
+    rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+    omega
+  obtain ⟨_, _, _, one, two, three, wc, cc, dc, ec⟩ :=
+    run.queueCalls withdrawalReady consolidationReady depositReady exitReady
+  rcases which with rfl | rfl
+  · obtain ⟨same, track⟩ := after_withdrawals run withdrawalReady
+    have recorded := (track slot).dequeue same withdrawalReady wc
+      (WithdrawalRequests.dequeues (by decide)) (by decide)
+      (fun ran => WithdrawalRequests.systemCall_reads_metadata (by decide)
+        withdrawalReady.installed withdrawalReady.bounded ran slot small)
+    -- The consolidation, builder deposit and builder exit calls all keep this slot.
+    exact (((recorded.other cc (by decide)).other dc (by decide)).other ec (by decide)).build free
+  · obtain ⟨same, track⟩ := after_withdrawals run consolidationReady
+    obtain ⟨eq, ready⟩ := wc.keeps CONSOLIDATION_REQUEST (by decide)
+    have c1 := ready consolidationReady
+    -- The consolidation call starts after the withdrawal queue has drained.
+    have recorded := ((track slot).other wc (by decide)).dequeue (eq.trans same) c1 cc
+      (ConsolidationRequests.dequeues (by decide)) (by decide)
+      (fun ran => ConsolidationRequests.systemCall_reads_metadata (by decide)
+        c1.installed c1.bounded ran slot small)
+    exact ((recorded.other dc (by decide)).other ec (by decide)).build free
 
 end EthLib.Execution.Blocks
