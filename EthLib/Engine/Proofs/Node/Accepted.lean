@@ -9,7 +9,7 @@ import all EthLib.Engine.Proofs.Node.ReplayRuns
 /-!
 # Proofs: execution of accepted blocks during a forkchoice update
 
-The node keeps the bodies and runs each newly valid block on its parent's chain.
+The node keeps the full blocks and runs each newly valid block on its parent's chain.
 
 See [payload validation, step 1][validation] and [the update, step 4][update].
 
@@ -36,36 +36,25 @@ private theorem full_validateChain (node : Node) (fuel : Nat) (head x : Hash32) 
     obtain ⟨d, old, same⟩ := validateChain_full node fuel head x c found
     rw [old, Option.map_some, Option.map_some, same]
 
-/-- The recent blocks depend only on the bodies and headers that validation keeps. -/
+/-- Two nodes with the same full block at each hash have the same recent blocks. -/
+private theorem recent_of_full {one two : Node}
+    (same : ∀ y : Hash32,
+      (one.blocks[y]?).map KnownBlock.full = (two.blocks[y]?).map KnownBlock.full)
+    (y : Hash32) :
+    (one.blocks[y]?).map KnownBlock.toRecentBlock =
+      (two.blocks[y]?).map KnownBlock.toRecentBlock := by
+  simpa only [Option.map_map] using! congrArg (Option.map fun full =>
+    ({ fork := full.1, header := full.2.header, ommers := full.2.ommers } : RecentBlock)) (same y)
+
+/-- The recent blocks depend only on the full blocks that validation keeps. -/
 private theorem chainAt_validateChain (node : Node) (fuel : Nat) (head x : Hash32)
     (s : Execution.State.State) :
-    (node.validateChain fuel head).chainAt x s = node.chainAt x s := by
-  let after := node.validateChain fuel head
-  have recent (y : Hash32) :
-      (after.blocks[y]?).map KnownBlock.toRecentBlock =
-        (node.blocks[y]?).map KnownBlock.toRecentBlock := by
-    simpa only [Option.map_map] using! congrArg (Option.map fun full =>
-      ({ fork := full.1, header := full.2.header, ommers := full.2.ommers } : RecentBlock))
-      (full_validateChain node fuel head y)
-  have walk (n : Nat) (y : Hash32) :
-      ancestors after.payloadTree n y = ancestors node.payloadTree n y := by
-    induction n generalizing y with
-    | zero => rfl
-    | succ n ih =>
-      have eq := recent y
-      simp only [ancestors, payloadTree_lookup]
-      cases ha : after.blocks[y]? <;> cases hb : node.blocks[y]? <;>
-        simp only [ha, hb, Option.map_some, Option.map_none, Option.some.injEq] at eq ⊢
-      · cases eq
-      · cases eq
-      · simp only [KnownBlock.toKnownPayload, ih]
-        rw [eq]
-  unfold chainAt recentTo
-  rw [validateChain_config, walk]
-  congr 2
-  exact filterMap_congr fun y _ => recent y
+    (node.validateChain fuel head).chainAt x s = node.chainAt x s :=
+  chainAt_congr (validateChain_config node fuel head)
+    (recent_of_full (full_validateChain node fuel head)) x s
 
 /-- If validation settles an accepted block as valid, its own request ran on its parent. -/
+-- The invariant of reachable runs needs no block at the anchor's parent hash; this proof does not.
 private theorem ran_validateChain
     -- The node can decode each kept request to the block that it holds.
     (decodes : node.Decodes)
@@ -165,23 +154,19 @@ private theorem ran_validateChain
 variable {reply : Except EngineError ForkchoiceUpdatedResponse} {state : ForkchoiceState}
   {attributes : Option Lean.Json}
 
-/-- Building a payload and adopting custody leave the validation's blocks and configuration. -/
-private theorem validation_of_update
+/-- An update holds the blocks of the validation of its head. -/
+private theorem blocks_of_update
     (step : node.forkchoiceUpdatedCustodyStep builder version params = (reply, next)) :
-    next.blocks = (node.validateHead version params).blocks ∧
-      next.config = (node.validateHead version params).config := by
-  obtain ⟨blocks, config, -⟩ := update_shape node version params
-  obtain ⟨kept, same, -⟩ := forkchoiceUpdatedBuildStep_keeps node builder version params
-  rw [forkchoiceUpdatedCustodyStep_eq] at step
-  cases step
-  exact ⟨kept.trans blocks, same.trans config⟩
+    next.blocks = (node.validateHead version params).blocks := by
+  have blocks := forkchoiceUpdatedCustodyStep_blocks node builder version params
+  rwa [step] at blocks
 
 /-- A forkchoice update keeps every full block at its hash, whatever the answer. -/
 theorem full_of_forkchoiceUpdatedCustodyStep
     (step : node.forkchoiceUpdatedCustodyStep builder version params = (reply, next))
     (x : Hash32) :
     (next.blocks[x]?).map KnownBlock.full = (node.blocks[x]?).map KnownBlock.full := by
-  rw [(validation_of_update step).1, validateHead]
+  rw [blocks_of_update step, validateHead]
   split
   · exact full_validateChain _ _ _ _
   · rfl
@@ -198,7 +183,7 @@ theorem validPostState_of_forkchoiceUpdatedCustodyStep
     (valid : answer.payloadStatus.status = .valid) :
     -- The resulting node holds the state after that payload.
     ∃ s, next.validPostState state.headBlockHash = some s := by
-  rw [validPostState_of_blocks_eq (validation_of_update step).1]
+  rw [validPostState_of_blocks_eq (blocks_of_update step)]
   have response := congrArg Prod.fst step
   rw [forkchoiceUpdatedCustodyStep_answer] at response
   cases pending : (node.validateHead version params).headAccepted version params with
@@ -234,7 +219,7 @@ theorem validPostState_of_forkchoiceUpdatedCustodyStep
       exact validPostState_of_isValid found ok
 
 /-- A block that becomes valid during an update ran on the stored state of its parent. -/
-theorem stateTransition_of_accepted
+theorem stateTransition_of_forkchoiceUpdatedCustodyStep
     -- The execution anchor and its initial state.
     {config : ChainConfig} {transition : TransitionConfiguration} {anchor : RecentBlock}
     {initial : Execution.State.State} {total : Nat} {start : Node}
@@ -254,15 +239,15 @@ theorem stateTransition_of_accepted
     ∃ pre, next.validPostState b.full.2.header.parentHash = some pre ∧
       -- The transition on the parent's chain gives the state after the block.
       stateTransition (next.chainAt b.full.2.header.parentHash pre) b.full.2 false = .ok post := by
-  obtain ⟨blocks, config⟩ := validation_of_update step
-  rw [validPostState_of_blocks_eq blocks] at valid
-  have chain (x : Hash32) (s : Execution.State.State) :
-      next.chainAt x s = (node.validateHead version params).chainAt x s := by
-    simp only [chainAt, recentTo, payloadTree, blocks, config]
+  have blocks := blocks_of_update step
+  -- The update keeps every full block, so every chain stays the same.
+  have chain (x : Hash32) (s : Execution.State.State) : next.chainAt x s = node.chainAt x s := by
+    have config := forkchoiceUpdatedCustodyStep_config node builder version params
+    rw [step] at config
+    exact chainAt_congr config (recent_of_full (full_of_forkchoiceUpdatedCustodyStep step)) x s
   simp only [validPostState_of_blocks_eq blocks, chain, validateHead] at valid ⊢
   split at valid
-  · obtain ⟨pre, known, ran⟩ := ran_validateChain (prior.decodes made) held accepted _ _ valid
-    exact ⟨pre, known, by rw [chainAt_validateChain]; exact ran⟩
+  · exact ran_validateChain (prior.decodes made) held accepted _ _ valid
   · obtain ⟨_, found, good⟩ := validPostState_eq_some_iff.mp valid
     rw [held] at found
     cases found

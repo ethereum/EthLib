@@ -57,6 +57,33 @@ theorem chainAt_last {hash : Hash32} {b : KnownBlock} (post : Execution.State.St
       (node.chainAt hash post).state = post ∧ (node.chainAt hash post).config = node.config :=
   ⟨recentTo_getLast? hb, rfl, rfl⟩
 
+/-- Two nodes give the same chains when they share the configuration and the recent blocks. -/
+theorem chainAt_congr {other : Node}
+    -- The two nodes have one chain configuration.
+    (config : other.config = node.config)
+    -- Each hash holds the same header and ommers, or nothing, in both nodes.
+    (recent : ∀ y : Hash32, (other.blocks[y]?).map KnownBlock.toRecentBlock =
+      (node.blocks[y]?).map KnownBlock.toRecentBlock)
+    (hash : Hash32) (post : Execution.State.State) :
+    -- The chains that end at the hash agree.
+    other.chainAt hash post = node.chainAt hash post := by
+  have walk (n : Nat) (y : Hash32) :
+      ancestors other.payloadTree n y = ancestors node.payloadTree n y := by
+    induction n generalizing y with
+    | zero => rfl
+    | succ n ih =>
+      have eq := recent y
+      simp only [ancestors, payloadTree_lookup]
+      cases ha : other.blocks[y]? <;> cases hb : node.blocks[y]? <;>
+        simp only [ha, hb, Option.map_some, Option.map_none, Option.some.injEq] at eq ⊢
+      · cases eq
+      · cases eq
+      · simp only [KnownBlock.toKnownPayload, ih]
+        rw [eq]
+  unfold chainAt recentTo
+  rw [config, walk]
+  simp only [recent]
+
 /-- A block with a state as a known valid block is a known block whose validity is valid. -/
 theorem validPostState_eq_some_iff {hash : Hash32} {post : Execution.State.State} :
     node.validPostState hash = some post ↔

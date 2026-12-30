@@ -12455,7 +12455,7 @@ A payload whose parent is unknown is `SYNCING` (`newPayloadStep_syncing_of_unkno
 Those checks also read the other parameters of the request, so the node does not record such a payload.
 `validPostState_of_newPayloadStep` shows that a `VALID` payload is then known as valid under its own hash.
 `forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep` shows that the next update, with that payload as the head, is not `SYNCING`.
-Step 4 of `engine_forkchoiceUpdatedV1` requires a valid head before the update and permits validation during the call.
+Step 4 of `engine_forkchoiceUpdatedV1` requires a valid head before the node updates its forkchoice state, and permits validation during the call.
 EthLib runs the accepted blocks of the requested chain oldest first, each with its own request on the chain of its parent.
 A block whose parent is then invalid is recorded as invalid too, by step 1 of payload validation.
 That validation keeps every valid block valid and the forkchoice state as it was (`validateHead_validPostState`, `validateHead_forkchoice`).
@@ -16972,12 +16972,16 @@ Send the payload requests of the selected envelopes in order to `engine_newPaylo
 Each must receive an `ACCEPTED` answer.
 The next call must request the closing execution hash as head.
 `AcceptedSubmissions` (same file) links each call to the node returned by the preceding call.
-The submitted hashes must be distinct because another submission at an accepted hash can replace the block there.
+The theorem assumes that the submitted hashes are distinct, because another submission at an accepted hash can replace the block there.
+It does not derive this from the run.
+The theorem also needs every answer to be `ACCEPTED`.
+In this model a payload is `VALID` when its parent is the head, and a child sent before the next update is `ACCEPTED`.
+Neither execution theorem covers such a mixed sequence.
 `AcceptedSubmissions.full_of_update` (same file) shows that the node keeps each submitted block even if the update fails.
 
 For example, the node can accept A on a valid parent off the head and then accept C on A.
 A valid answer for C gives the state after C, even when the update leaves the head unchanged (`Node.validPostState_of_forkchoiceUpdatedCustodyStep`, `Engine/Proofs/Node/Accepted.lean`).
-`Node.stateTransition_of_accepted` (same file) gives the transition for C and the stored state after A, then the transition for A and the state after its parent.
+`Node.stateTransition_of_forkchoiceUpdatedCustodyStep` (same file) gives the transition for C and the stored state after A, then the transition for A and the state after its parent.
 If validation finds A invalid, the update cannot answer `VALID` for C.
 Validation preserves the full block under each hash (`Node.full_of_forkchoiceUpdatedCustodyStep`, same file).
 So the recent blocks stay the same during the update without a condition on the parent hash of the anchor.

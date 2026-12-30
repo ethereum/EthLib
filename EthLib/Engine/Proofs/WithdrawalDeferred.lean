@@ -129,18 +129,18 @@ private theorem AcceptedSubmissions.stored
         simp only [Node.recordBlock, Std.TreeMap.getElem?_insert_self]
       · exact stored p later
 
-variable {builder : Node.Builder} {params : Lean.Json}
+variable {builder : Node.Builder} {version : Nat} {params : Lean.Json}
 
-/-- The update keeps the exact submitted bodies, even if validation fails. -/
+/-- The update keeps the exact submitted full blocks, even if validation fails. -/
 theorem AcceptedSubmissions.full_of_update
     -- The node accepted the envelopes in order.
     (calls : AcceptedSubmissions before parents pending)
-    -- A later call cannot overwrite an earlier block.
+    -- Assumption: each submitted hash occurs once, so no call replaces an earlier block.
     (distinct : (parents.map fun p => p.signed.message.payload.blockHash).Nodup)
     -- Any reply, including a method error.
     {reply : Except EngineError ForkchoiceUpdatedResponse}
-    -- The update follows the last submission.
-    (step : pending.forkchoiceUpdatedCustodyStep builder 4 params = (reply, node))
+    -- The update follows the last submission; Gloas calls version 4.
+    (step : pending.forkchoiceUpdatedCustodyStep builder version params = (reply, node))
     -- One of the submitted envelopes.
     {parent : VerifiedParent preset config checks} (mem : parent ∈ parents)
     -- Its execution block in the ledger.
@@ -171,18 +171,18 @@ theorem VerifiedParents.consecutive_of_accepted
     (prior : Node.Reachable start before)
     -- Each request gives an accepted answer, with no other calls in between.
     (calls : AcceptedSubmissions before parents pending)
-    -- Each submitted hash occurs once.
+    -- Assumption: each submitted hash occurs once, so no call replaces an earlier block.
     (distinct : (parents.map fun p => p.signed.message.payload.blockHash).Nodup)
     -- The forkchoice state and optional payload attributes.
     {state : ForkchoiceState} {attributes : Option Lean.Json}
     -- The update decodes to that state.
-    (decoded : forkchoiceUpdatedParams 4 params = .ok (state, attributes))
+    (decoded : forkchoiceUpdatedParams version params = .ok (state, attributes))
     -- Its head is the last selected hash, or the opening hash for an empty ledger.
     (head : state.headBlockHash = last.latestBlockHash (by decide))
     -- The response of the successful update.
     {answer : ForkchoiceUpdatedResponse}
-    -- The update immediately follows the submissions.
-    (step : pending.forkchoiceUpdatedCustodyStep builder 4 params = (.ok answer, node))
+    -- The update immediately follows the submissions; Gloas calls version 4.
+    (step : pending.forkchoiceUpdatedCustodyStep builder version params = (.ok answer, node))
     -- The answer reports a valid payload.
     (valid : answer.payloadStatus.status = .valid) :
     -- The exact ledger blocks run on the recorded states from the opening to the closing hash.
@@ -212,7 +212,7 @@ theorem VerifiedParents.consecutive_of_accepted
     obtain ⟨extendsParent, named⟩ := header_of_payloadBlock built
     -- The state needed by the tail is exactly the result of this accepted block.
     obtain ⟨pre, known, ran⟩ :=
-      Node.stateTransition_of_accepted made (prior.trans reached) held accepted step recorded
+      Node.stateTransition_of_forkchoiceUpdatedCustodyStep made (prior.trans reached) held accepted step recorded
     rw [same block paid] at known ran
     simp only [extendsParent] at known ran
     exact ⟨⟨pre, known⟩, .cons known extendsParent named ran recorded tail⟩

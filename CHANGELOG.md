@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4` for the last selected payload ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
+  `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
+  Start at a node reachable from an execution anchor.
+  Send the payload requests of the selected envelopes in order to `engine_newPayloadV5`, then send the update.
+  `AcceptedSubmissions` (new, same file) requires consecutive calls that each return `ACCEPTED`.
+  A separate hypothesis requires distinct submitted hashes.
+  `AcceptedSubmissions.full_of_update` (new, same file) shows that the node keeps those exact blocks even if validation fails.
+  `Node.stateTransition_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/Accepted.lean`) recovers the transition of each block that becomes valid during the update.
+  `Node.full_of_forkchoiceUpdatedCustodyStep` and `Node.validPostState_of_forkchoiceUpdatedCustodyStep` (new, same file) give the full blocks after any update and a state at the head after a `VALID` one.
+  `Node.chainAt_congr` (new, `Engine/Proofs/Node.lean`) gives equal chains for nodes with one configuration and the same recent blocks.
 - In Lean, conflicting finalized checkpoints now bound the stake of the keys whose conflicting attestations the two runs accepted ([#7686](https://github.com/ethereum/EthLib/pull/7686)).
   `accountable_safety_attestations` (new, `Consensus/Proofs/DirectSafety/Safety.lean`) needs no signature assumption, and unlike `accountable_safety` a double proposal alone adds no weight.
   It gives one quorum call per run with its target epoch, the stake bound `AttesterBound` (new, same file), and each common voter's two votes, or hash evidence.
@@ -188,15 +198,6 @@ Not yet released.
   `Store.NoEarlyEquivocation` (new, `Consensus/Proofs/ForkChoice/Head.lean`) names that test, and `Store.shouldApplyProposerBoost_eq_ok_iff` now states its last case with it.
   When payload votes decide a tie, only the joint result of the two majorities must match.
   The vote vectors may differ.
-
-- In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4` for the last selected payload.
-  `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
-  Start at a node reachable from an execution anchor.
-  Send the payload requests of the selected envelopes in order to `engine_newPayloadV5`, then send the update.
-  `AcceptedSubmissions` (new, same file) requires consecutive calls that each return `ACCEPTED`.
-  The submitted hashes must be distinct.
-  `AcceptedSubmissions.full_of_update` (new, same file) shows that the node keeps those exact blocks even if validation fails.
-  `Node.stateTransition_of_accepted` (new, `Engine/Proofs/Node/Accepted.lean`) recovers the transition of each block that becomes valid during the update.
 
 - In Lean, from Gloas, the blocks of the withdrawal ledger run in order on one execution node that answered their requests ([#7657](https://github.com/ethereum/EthLib/pull/7657)).
   `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
