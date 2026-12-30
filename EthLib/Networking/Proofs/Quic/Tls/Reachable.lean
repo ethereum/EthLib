@@ -5,9 +5,11 @@ public import EthLib.Networking.Proofs.Quic.Tls.Handshake
 /-!
 # Proofs: reachable states and phase graph of the QUIC TLS handshake
 
-Every reachable dialer or listener state keeps its role phases and saved handshake fields.
+Every reachable dialer or listener state stays in its role's phases.
 
-Each accepted step follows the phase graph of RFC 9846 Appendix A, cut to the libp2p profile.
+Its phase fixes which saved handshake fields are present.
+
+Each accepted step follows the phase graph of RFC 9846 Appendix A, cut to EthLib's handshake.
 
 A saved HelloRetryRequest stays saved, so a run takes at most one, as RFC 9846 §4.2.4 requires.
 -/
@@ -38,7 +40,7 @@ private theorem complete_eq {config : Config} {expected : Option ByteArray} {sta
   obtain ⟨_, _, _, _, _, _, rfl⟩ := done
   exact ⟨_, _, rfl⟩
 
-/-- A retry is taken once: it needs no earlier retry, and it saves one and a second hello. -/
+/-- A retry is taken once: it needs no earlier retry, and it saves the retry and a ClientHello. -/
 private theorem clientRetry_effect {config : Config} {state : State} {hello : ClientHello}
     {server : ServerHello} {input : FlightMessage} {step : Step}
     (accepted : clientRetry config state hello server input = .ok step) :
@@ -66,7 +68,7 @@ private theorem clientRetry_effect {config : Config} {state : State} {hello : Cl
 /-- ServerHello: one retry that keeps the phase, or the negotiation and the next phase. -/
 private theorem clientServerHello_effect {config : Config} {state : State} {server : ServerHello}
     {input : FlightMessage} {step : Step}
-    -- The client accepts ServerHello.
+    -- The dialer accepts ServerHello.
     (accepted : clientServerHello config state server input = .ok step) :
     -- No completion is reported, and the state either retries or negotiates.
     step.completion = none ∧
@@ -179,9 +181,9 @@ private theorem serverFlight_effect {config : Config} {state : State} {hello : C
 /-- ClientHello: one retry request that keeps the phase, or the whole server flight. -/
 private theorem serverClientHello_effect {config : Config} {state : State} {hello : ClientHello}
     {input : FlightMessage} {step : Step}
-    -- The server accepts ClientHello.
+    -- The listener accepts ClientHello.
     (accepted : serverClientHello config state hello input = .ok step) :
-    -- No completion is reported, and the state either retries or advances to clientCertificate.
+    -- No completion is reported, and the state retries or waits for the client Certificate.
     step.completion = none ∧
       ((state.retry = none ∧ step.state.phase = state.phase ∧
         step.state.hello.isSome = true ∧ step.state.retry.isSome = true ∧
@@ -264,7 +266,7 @@ private theorem serverClientHello_effect {config : Config} {state : State} {hell
 /-- A dialer step is accepted only in a phase of the dialer. -/
 private theorem clientStep_phase {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
-    -- The client accepts the input.
+    -- The dialer accepts the input.
     (accepted : clientStep config expected state input = .ok step) :
     -- The starting phase is a dialer phase.
     state.phase = .serverHello ∨
@@ -281,9 +283,9 @@ private theorem clientStep_phase {config : Config} {expected : ByteArray}
 /-- A dialer waiting for ServerHello retries once or negotiates. -/
 private theorem clientStep_serverHello {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
-    -- The client is waiting for ServerHello.
+    -- The dialer is waiting for ServerHello.
     (phase : state.phase = .serverHello)
-    -- The client accepts the input.
+    -- The dialer accepts the input.
     (accepted : clientStep config expected state input = .ok step) :
     -- No completion is reported, and it retries or waits for EncryptedExtensions.
     step.completion = none ∧
@@ -304,9 +306,9 @@ private theorem clientStep_serverHello {config : Config} {expected : ByteArray}
 /-- A dialer waiting for EncryptedExtensions moves on and saves nothing. -/
 private theorem clientStep_encryptedExtensions {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
-    -- The client is waiting for EncryptedExtensions.
+    -- The dialer is waiting for EncryptedExtensions.
     (phase : state.phase = .encryptedExtensions)
-    -- The client accepts the input.
+    -- The dialer accepts the input.
     (accepted : clientStep config expected state input = .ok step) :
     -- No completion is reported, and it waits for CertificateRequest.
     step.completion = none ∧ step.state.phase = .certificateRequest ∧
@@ -323,9 +325,9 @@ private theorem clientStep_encryptedExtensions {config : Config} {expected : Byt
 /-- A dialer waiting for CertificateRequest saves it and moves on. -/
 private theorem clientStep_certificateRequest {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
-    -- The client is waiting for CertificateRequest.
+    -- The dialer is waiting for CertificateRequest.
     (phase : state.phase = .certificateRequest)
-    -- The client accepts the input.
+    -- The dialer accepts the input.
     (accepted : clientStep config expected state input = .ok step) :
     -- It saves the request and waits for the server Certificate.
     step.completion = none ∧ step.state.phase = .serverCertificate ∧
@@ -339,7 +341,7 @@ private theorem clientStep_certificateRequest {config : Config} {expected : Byte
   cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
   exact clientCertificateRequest_effect accepted
 
-/-- A dialer waiting for the server Certificate moves on, keeping the other saved fields. -/
+/-- The server Certificate moves a dialer on; its hello, parameters, request and retry stay. -/
 private theorem clientStep_serverCertificate {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
     (phase : state.phase = .serverCertificate)
@@ -358,7 +360,7 @@ private theorem clientStep_serverCertificate {config : Config} {expected : ByteA
   obtain ⟨_, rfl⟩ := appendReceived_eq appended
   simp
 
-/-- A dialer waiting for the server CertificateVerify moves on and saves nothing. -/
+/-- The server CertificateVerify moves a dialer on; its hello, parameters, request, retry stay. -/
 private theorem clientStep_serverCertificateVerify {config : Config} {expected : ByteArray}
     {state : State} {input : FlightMessage} {step : Step}
     (phase : state.phase = .serverCertificateVerify)
@@ -419,9 +421,9 @@ private theorem serverStep_phase {config : Config} {state : State}
 /-- A listener waiting for ClientHello asks for a retry once or sends its flight. -/
 private theorem serverStep_clientHello {config : Config} {state : State}
     {input : FlightMessage} {step : Step}
-    -- The server is waiting for ClientHello.
+    -- The listener is waiting for ClientHello.
     (phase : state.phase = .clientHello)
-    -- The server accepts the input.
+    -- The listener accepts the input.
     (accepted : serverStep config state input = .ok step) :
     -- No completion is reported, and it retries or waits for the client Certificate.
     step.completion = none ∧
@@ -439,7 +441,7 @@ private theorem serverStep_clientHello {config : Config} {state : State}
   cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
   exact serverClientHello_effect accepted
 
-/-- A listener waiting for the client Certificate moves on, keeping the other saved fields. -/
+/-- The client Certificate moves a listener on; its hello, parameters, request and retry stay. -/
 private theorem serverStep_clientCertificate_effect {config : Config} {state : State}
     {input : FlightMessage} {step : Step}
     (phase : state.phase = .clientCertificate)
@@ -458,7 +460,7 @@ private theorem serverStep_clientCertificate_effect {config : Config} {state : S
   obtain ⟨_, rfl⟩ := appendReceived_eq appended
   simp
 
-/-- A listener waiting for the client CertificateVerify moves on and saves nothing. -/
+/-- The client CertificateVerify moves a listener on; its hello, parameters, request, retry stay. -/
 private theorem serverStep_clientCertificateVerify_effect {config : Config} {state : State}
     {input : FlightMessage} {step : Step}
     (phase : state.phase = .clientCertificateVerify)
@@ -496,7 +498,7 @@ private theorem serverStep_clientFinished {config : Config} {state : State}
   simp
 /-! ## Public state-machine theorems -/
 
-/-- Every reachable handshake state keeps its role phases and saved handshake fields. -/
+/-- Every reachable handshake state stays in its role's phases, which fix its saved fields. -/
 theorem Reachable.invariant {config : Config} {expected : Option ByteArray} {state : State}
     -- The state is reached from a start by accepted steps.
     (reached : Reachable config expected state) :
@@ -513,10 +515,10 @@ theorem Reachable.invariant {config : Config} {expected : Option ByteArray} {sta
       state.phase = .complete) ∧
     -- a dialer always holds its ClientHello,
     (expected ≠ none → state.hello.isSome = true) ∧
-    -- before the hellos end, nothing is negotiated, requested or received,
+    -- while it waits for the peer's hello, nothing is negotiated, requested or received,
     (state.phase = .serverHello ∨ state.phase = .clientHello →
       state.negotiated = none ∧ state.request = none ∧ state.peerChain = []) ∧
-    -- after them, the ClientHello and the negotiated parameters are saved,
+    -- after that wait, the ClientHello and the negotiated parameters are saved,
     (state.phase ≠ .serverHello → state.phase ≠ .clientHello →
       state.hello.isSome = true ∧ state.negotiated.isSome = true) ∧
     -- until CertificateRequest arrives, no request and no peer chain are saved,
@@ -571,6 +573,8 @@ theorem Reachable.invariant {config : Config} {expected : Option ByteArray} {sta
       grind
 
 /-- Every accepted dialer step takes an edge of the client graph of RFC 9846 Appendix A.1.
+
+The one exception is a complete dialer, which accepts a ticket and changes nothing.
 
 This holds for every state, reachable or not. -/
 theorem clientStep_phase_graph {config : Config} {expected : ByteArray} {state : State}
