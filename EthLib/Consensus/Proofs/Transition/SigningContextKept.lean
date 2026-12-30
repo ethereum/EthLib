@@ -97,6 +97,30 @@ theorem SigningContextKept.of_chainSteps {first last : BeaconState preset fork}
   exact ⟨(validatorKeys_prefix_and_distinct_of_chainSteps steps).1, versions.2 rfl,
     genesisValidatorsRoot_chainSteps steps⟩
 
+/-- Chain steps that start and end at one fork are a run of slots and blocks of that fork. -/
+theorem RunKept.of_chainSteps {first last : BeaconState preset fork}
+    -- A chain of steps leads from `first` to `last` within one fork.
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ ⟨fork, last⟩) :
+    -- The steps form a run of that fork.
+    RunKept first last := by
+  suffices along : ∀ reached,
+      Relation.ReflTransGen (ChainStep config checks) ⟨fork, first⟩ reached →
+      ∀ last, reached = ⟨fork, last⟩ → RunKept first last from along _ steps _ rfl
+  intro reached steps
+  induction steps with
+  | refl =>
+    intro last same
+    cases same
+    exact .refl _
+  | tail earlier step more =>
+    intro last same
+    subst same
+    -- No upgrade lies between, so the state before the last step is of the same fork.
+    obtain ⟨middle, rfl⟩ := fork_eq_of_chainSteps earlier step
+    rcases step.slot_or_block with advanced | ⟨_, _, processed⟩
+    · exact (more middle rfl).trans (runKept_advanceSlot advanced)
+    · exact (more middle rfl).trans (runKept_processBlock processed)
+
 /-- A state at which a block runs an attestation follows the state before the block by a run. -/
 theorem runKept_attestationsPrefix {block : BeaconBlock preset fork}
     {input proposersDone first mid : BeaconState preset fork}

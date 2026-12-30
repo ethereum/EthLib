@@ -1124,6 +1124,61 @@ theorem exists_mem_computeCommittee {preset : Preset} {indices : Array Validator
   exact ⟨index, List.mem_range.mp inRange, _,
     computeCommittee_of_mem small rounds fits index inRange, Array.mem_toList_iff.mp inCommittee⟩
 
+/-- A member of two committees cut from a list without repeats fixes the committee index.
+
+The committee indices need no bound: a cut past the count is empty. -/
+theorem index_eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
+    {seed : Bytes32} {first second count : UInt64}
+    -- The list of indices has no repeats.
+    (nodup : indices.toList.Nodup)
+    -- The number of indices is below `2^64`.
+    (size : indices.size < 2 ^ 64)
+    {firstCommittee secondCommittee : Array ValidatorIndex}
+    -- The first index gives the committee `firstCommittee`.
+    (firstComputed : computeCommittee preset indices seed first count = .ok firstCommittee)
+    -- The second index gives the committee `secondCommittee`.
+    (secondComputed : computeCommittee preset indices seed second count = .ok secondCommittee)
+    -- The first committee holds the entry `member`.
+    {member : ValidatorIndex} (firstMem : member ∈ firstCommittee)
+    -- The second committee holds the same entry.
+    (secondMem : member ∈ secondCommittee) :
+    -- The two committee indices are the same.
+    first = second := by
+  let bound := fun index => indices.size * index / count.toNat
+  let order := Shuffle.shuffledIndices preset indices seed
+  have distinct := (Shuffle.shuffledIndices_perm preset seed size).nodup_iff.mpr nodup
+  -- The entry sits in the shuffled order between the bounds of each committee that holds it.
+  have locate {index : UInt64} {committee : Array ValidatorIndex}
+      (computed : computeCommittee preset indices seed index count = .ok committee)
+      (mem : member ∈ committee) :
+      bound index.toNat ≤ order.idxOf member ∧ order.idxOf member < bound (index.toNat + 1) := by
+    have nonempty := Array.size_pos_of_mem mem
+    rw [computeCommittee_of_le (le_of_computeCommittee computed nonempty)
+      (shuffleRoundCount_le_of_computeCommittee computed nonempty)] at computed
+    obtain ⟨-, -, -, -, length, each⟩ := shuffledCommittee_eq_ok_iff.mp computed
+    obtain ⟨place, inside, rfl⟩ := Array.getElem_of_mem mem
+    obtain ⟨_, hit, found⟩ := each place inside
+    have lt := (Array.getElem?_eq_some_iff.mp hit).choose
+    rw [Shuffle.shuffledPositions_size] at lt
+    have atPlace : order[bound index.toNat + place]? = some committee[place] := by
+      simp [order, bound, Shuffle.shuffledIndices, lt,
+        Array.getD_eq_getD_getElem?, hit, found]
+    obtain ⟨within, eq⟩ := List.getElem?_eq_some_iff.mp atPlace
+    rw [← eq, distinct.idxOf_getElem]
+    rw [length, Shuffle.committeeSize] at inside
+    unfold bound
+    omega
+  have mono {low high : Nat} (le : low ≤ high) : bound low ≤ bound high :=
+    Nat.div_le_div_right (Nat.mul_le_mul_left _ le)
+  obtain ⟨firstLow, firstHigh⟩ := locate firstComputed firstMem
+  obtain ⟨secondLow, secondHigh⟩ := locate secondComputed secondMem
+  -- A later committee starts at or after the end of an earlier one.
+  exact UInt64.toNat_inj.mp (Nat.le_antisymm
+    (Nat.le_of_not_gt fun gt => Nat.lt_irrefl _
+      (Nat.lt_of_lt_of_le secondHigh (Nat.le_trans (mono gt) firstLow)))
+    (Nat.le_of_not_gt fun gt => Nat.lt_irrefl _
+      (Nat.lt_of_lt_of_le firstHigh (Nat.le_trans (mono gt) secondLow))))
+
 /-- No entry of a list of indices without repeats is in two of the committees cut from it. -/
 theorem eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorIndex}
     {seed : Bytes32} {count : UInt64}
@@ -1148,38 +1203,12 @@ theorem eq_of_mem_computeCommittee {preset : Preset} {indices : Array ValidatorI
     (secondMem : member ∈ secondCommittee) :
     -- The two committee indices are the same.
     first = second := by
-  have positive : 0 < count := UInt64.lt_iff_toNat_lt.mpr (Nat.zero_lt_of_lt firstLt)
-  -- The first committee holds the entry, so it read the shuffle.
-  have nonempty : 0 < firstCommittee.size := Array.size_pos_of_mem firstMem
-  have small := le_of_computeCommittee firstComputed nonempty
-  have rounds := shuffleRoundCount_le_of_computeCommittee firstComputed nonempty
-  let slice := fun index =>
-    (Shuffle.committeeSlice preset indices seed count.toNat index).toArray.toList
-  -- The concatenated committees are a permutation of the list, so they have no repeat either.
-  have perm := computeCommittee_partition positive
-    (computeCommittee_mapM (preset := preset) (seed := seed) small rounds fits)
-  rw [List.flatMap_map] at perm
-  have apart := (List.pairwise_flatMap.mp (perm.nodup_iff.mpr nodup)).2
-  have firstEq :=
-    computeCommittee_of_mem (preset := preset) (seed := seed) small rounds fits first
-    (List.mem_range.mpr firstLt)
-  have secondEq :=
-    computeCommittee_of_mem (preset := preset) (seed := seed) small rounds fits second
-    (List.mem_range.mpr secondLt)
-  rw [firstComputed, Except.ok.injEq] at firstEq
-  rw [secondComputed, Except.ok.injEq] at secondEq
-  subst firstEq secondEq
-  -- Committees at two different places of the range share no entry.
-  have split : ∀ i j, i < count.toNat → j < count.toNat → i < j →
-      ∀ x ∈ slice i, ∀ y ∈ slice j, x ≠ y := by
-    intro i j iLt jLt lt
-    have := List.pairwise_iff_getElem.mp apart i j (by simpa using iLt) (by simpa using jLt) lt
-    simpa using this
-  have firstIn : member ∈ slice first := Array.mem_toList_iff.mpr firstMem
-  have secondIn : member ∈ slice second := Array.mem_toList_iff.mpr secondMem
-  rcases Nat.lt_trichotomy first second with lt | same | gt
-  · exact absurd rfl (split first second firstLt secondLt lt member firstIn member secondIn)
-  · exact same
-  · exact absurd rfl (split second first secondLt firstLt gt member secondIn member firstIn)
+  have size : indices.size < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt firstLt)) fits
+  have same := congrArg UInt64.toNat
+    (index_eq_of_mem_computeCommittee nodup size firstComputed secondComputed firstMem secondMem)
+  have firstSmall := Nat.lt_trans firstLt count.toNat_lt
+  have secondSmall := Nat.lt_trans secondLt count.toNat_lt
+  simpa [UInt64.toNat_ofNat_of_lt' firstSmall, UInt64.toNat_ofNat_of_lt' secondSmall] using same
 
 end EthLib.Consensus

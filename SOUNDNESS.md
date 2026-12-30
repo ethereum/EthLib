@@ -16472,6 +16472,22 @@ The first moves the payment to the builder pending withdrawals, so the withdrawa
 After either step the amount stays zero, since each later bid writes the payment of a later slot.
 The run must start after the slot, because the bid of the block of the slot writes its payment with no weight.
 
+`paymentWeightConflict_slashable_stake` (`Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) bounds from below the stake of committee members that cast slashable vote pairs.
+It applies when two runs from one state record different block roots at slots of its epoch.
+The stake is read on that state, and the bound is the sum of the slot prices.
+Each slot's price `paymentWeightConflictPrice` is the least total effective balance on that state of committee members that the two payment weight gains force to vote for both roots.
+`paymentWeightGains_le_add_paymentWeightConflictPrice` (same file) bounds the two gains of a nonzero slot of that epoch, whatever roots the runs record there, by the committee stake at each member's highest balance, the balance rises of its members and the price.
+Both theorems assume that the ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+The mainnet and minimal presets satisfy it.
+Both runs stay in one fork.
+They cover only slots of the epoch of the common state, since later committees may differ between the runs.
+Earlier roots are shared, so the conflicting slots run from the common state to the end of its epoch.
+Before Gloas the payment weights are zero.
+A run that ends two epochs or more after the common state has zero weight at those slots at its end, so its gain is zero.
+In both cases every price is zero.
+The votes are those that blocks of the runs accepted, under the run's signature checks.
+A member that the common state already slashed still counts, though the specification cannot slash it again.
+
 `Run.slotPaymentReleased_of_quorum` (`Consensus/Proofs/ProposerPayment.lean`) states the state half of proposer unconditional payment of EIP-7732.
 It takes the lower bound on a run that ends at the last slot of the epoch after the slot.
 The premise reads the quorum on the state before the slot step.

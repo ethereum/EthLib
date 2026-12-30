@@ -686,6 +686,38 @@ theorem slot_le_of_chainSteps {first last : ForkedBeaconState preset}
   | refl => exact Nat.le_refl _
   | tail _ step more => exact Nat.le_trans more step.slot_le
 
+/-- A chain of steps keeps the block root of every slot before its starting slot. -/
+theorem getBlockRootAtSlot_of_chainSteps {first last : ForkedBeaconState preset} {slot : Slot}
+    {root : Root}
+    -- A chain of steps leads from `first` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    -- The slot lies strictly before the starting slot.
+    (before : slot < first.state.slot)
+    -- The state reached records `root` at the slot.
+    (read : getBlockRootAtSlot last.state slot = .ok root) :
+    -- The starting state already records `root` at the slot.
+    getBlockRootAtSlot first.state slot = .ok root := by
+  induction steps with
+  | refl => exact read
+  | tail earlier step more =>
+    have middleLt : slot < _ := UInt64.lt_of_lt_of_le before (slot_le_of_chainSteps earlier)
+    apply more
+    cases step with
+    | slot computed =>
+      obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
+      have readAdvanced : getBlockRootAtSlot advanced slot = .ok root := by
+        unfold getBlockRootAtSlot at read ⊢
+        rwa [processUpgrades_slot upgraded, processUpgrades_blockRoots upgraded] at read
+      rcases getBlockRootAtSlot_advanceSlot_cases advancedOk readAdvanced with
+        ⟨-, old⟩ | ⟨same, -⟩
+      · exact old
+      · exact (UInt64.ne_of_lt middleLt same).elim
+    | block _ _ _ applied =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      unfold getBlockRootAtSlot at read ⊢
+      rwa [processBlock_slot blockRun.processedOk,
+        processBlock_blockRoots blockRun.processedOk] at read
+
 /-- A block step leaves the latest block header at the slot of the state it reaches. -/
 theorem headerSlot_of_applySignedBlock {fork : Fork} {before after : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
