@@ -19,6 +19,8 @@ That needs the system address to end with nonce 0 and no code.
 
 Code that runs there could write a log that reads as a transfer log.
 
+Before Glamsterdam, a step that sends no message writes a log only by LOG0 to LOG4.
+
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
 -/
 

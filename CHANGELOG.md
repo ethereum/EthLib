@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
+  `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
+  `callTraceBlock_orderedLogs` (new, `Execution/Proofs/Rpc/CallTracer.lean`) proves that each transaction's logs match its receipt in contents and block indices.
+  It requires `ChainView.Follows`, a successful block trace with `withLog` true and `onlyTopCall` false, and a successful read of the receipt objects.
+  `logs_of_step_next` and `logs_of_step_child` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) say how one EVM step changes the logs, and `error_eq_none_of_step_next` and `error_eq_none_of_step_resume` (new, `Execution/Proofs/Evm/Call/Halts.lean`) carry the absence of an error back through a step.
+  No existing public statement changes.
 - In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a minimum and a maximum count in every arrival order at a fixed validation time ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
   `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier kept ones.
   `PayloadVoteReceiver.support_bounds` (new, same file) bounds the positions won in every order, and `PayloadVoteReceiver.support_attained` (new, same file) gives, for each bound, an order that attains it when every candidate is for the store's current slot.
@@ -2538,11 +2544,6 @@ Not yet released.
   `run_eq_ok_iff_opener_parts` (new, same file) proves that a run succeeds exactly when the events on each opener's streams succeed alone, and gives the final table from those two runs.
   `onOurStream` and `onTheirStream` (new, same file) say whether an event acts on a stream that this side or the peer opened.
   No existing public statement changes.
-
-- In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order.
-  `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
-  `callTraceBlock_orderedLogs` (new, `Execution/Proofs/Rpc/CallTracer.lean`) proves that each transaction's logs match its receipt in contents and block indices.
-  It requires `ChainView.Follows`, a successful block trace with `withLog` true and `onlyTopCall` false, and a successful read of the receipt objects.
 
 - In Lean, tracing a transaction by hash agrees with tracing its whole block ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
   When the block where the view finds the transaction traces without error, the answer is the trace at the index of that transaction.

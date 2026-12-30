@@ -34,10 +34,10 @@ decreasing_by
   omega
 
 /-- The log positions of each frame are nondecreasing and at most its number of children. -/
-def CallFrame.Positions (frame : CallFrame) : Prop :=
+def CallFrame.LogPositionsOrdered (frame : CallFrame) : Prop :=
   frame.logs.Pairwise (fun a b => a.position ≤ b.position) ∧
   (∀ log ∈ frame.logs, log.position ≤ frame.calls.length) ∧
-  ∀ child ∈ frame.calls, child.Positions
+  ∀ child ∈ frame.calls, child.LogPositionsOrdered
 termination_by sizeOf frame
 decreasing_by
   have := List.sizeOf_lt_of_mem ‹child ∈ frame.calls›
@@ -50,10 +50,10 @@ def orderedLogsOf (logs : List CallLog) (calls : List CallFrame) : List CallLog 
   interleaveLogs logs (calls.map CallFrame.orderedLogs)
 
 /-- The position invariant for the logs and children collected so far, both oldest first. -/
-def PositionsOf (logs : List CallLog) (calls : List CallFrame) : Prop :=
+def LogPositionsOrderedOf (logs : List CallLog) (calls : List CallFrame) : Prop :=
   logs.Pairwise (fun a b => a.position ≤ b.position) ∧
   (∀ log ∈ logs, log.position ≤ calls.length) ∧
-  ∀ child ∈ calls, child.Positions
+  ∀ child ∈ calls, child.LogPositionsOrdered
 
 /-- The logs and children determine the order. -/
 theorem CallFrame.orderedLogs_eq (frame : CallFrame) :
@@ -62,22 +62,23 @@ theorem CallFrame.orderedLogs_eq (frame : CallFrame) :
   rfl
 
 /-- The invariant on a frame is the invariant on its logs and children. -/
-theorem CallFrame.positions_iff (frame : CallFrame) :
-    frame.Positions ↔ PositionsOf frame.logs frame.calls := by
-  rw [CallFrame.Positions]
+theorem CallFrame.logPositionsOrdered_iff (frame : CallFrame) :
+    frame.LogPositionsOrdered ↔ LogPositionsOrderedOf frame.logs frame.calls := by
+  rw [CallFrame.LogPositionsOrdered]
   rfl
 
 /-- A new frame has no logs. -/
 theorem orderedLogsOf_nil : orderedLogsOf [] [] = [] := rfl
 
 /-- A new frame satisfies the position invariant. -/
-theorem positionsOf_nil : PositionsOf [] [] := by simp [PositionsOf]
+theorem logPositionsOrderedOf_nil : LogPositionsOrderedOf [] [] := by simp [LogPositionsOrderedOf]
 
 variable {logs : List CallLog} {calls : List CallFrame} {log : CallLog}
 
 /-- A log at the current position follows every earlier log of the frame. -/
-theorem PositionsOf.addLog (h : PositionsOf logs calls) (hp : log.position = calls.length) :
-    PositionsOf (logs ++ [log]) calls := by
+theorem LogPositionsOrderedOf.addLog (h : LogPositionsOrderedOf logs calls)
+    (hp : log.position = calls.length) :
+    LogPositionsOrderedOf (logs ++ [log]) calls := by
   refine ⟨?_, ?_, h.2.2⟩
   · simpa [List.pairwise_append, hp, h.1] using h.2.1
   · intro l hl
@@ -86,8 +87,8 @@ theorem PositionsOf.addLog (h : PositionsOf logs calls) (hp : log.position = cal
     · simp [List.mem_singleton.mp hl, hp]
 
 /-- Adding a child increases the bound on the positions of the frame's own logs. -/
-theorem PositionsOf.addCall {child : CallFrame} (h : PositionsOf logs calls)
-    (hc : child.Positions) : PositionsOf logs (calls ++ [child]) := by
+theorem LogPositionsOrderedOf.addCall {child : CallFrame} (h : LogPositionsOrderedOf logs calls)
+    (hc : child.LogPositionsOrdered) : LogPositionsOrderedOf logs (calls ++ [child]) := by
   refine ⟨h.1, fun l hl => ?_, ?_⟩
   · simpa using Nat.le_succ_of_le (h.2.1 l hl)
   · intro c hmem
@@ -109,7 +110,7 @@ theorem orderedLogsOf_addLog (hp : log.position = calls.length) :
   simp [Nat.ne_of_gt lt]
 
 /-- A new child follows the logs at the last position, and no log has the next position yet. -/
-theorem orderedLogsOf_addCall (h : PositionsOf logs calls) (child : CallFrame) :
+theorem orderedLogsOf_addCall (h : LogPositionsOrderedOf logs calls) (child : CallFrame) :
     orderedLogsOf logs (calls ++ [child]) = orderedLogsOf logs calls ++ child.orderedLogs := by
   have empty : logs.filter (·.position == calls.length + 1) = [] := by
     refine List.filter_eq_nil_iff.mpr fun l hl => ?_
@@ -134,11 +135,14 @@ decreasing_by
   omega
 
 /-- The position invariant holds throughout a subtree whose logs were dropped. -/
-theorem CallFrame.positions_dropLogs (frame : CallFrame) : frame.dropLogs.Positions := by
-  rw [CallFrame.positions_iff, CallFrame.dropLogs]
-  simp [PositionsOf]
+theorem CallFrame.logPositionsOrdered_dropLogs (frame : CallFrame) :
+    frame.dropLogs.LogPositionsOrdered := by
+  rw [CallFrame.logPositionsOrdered_iff, CallFrame.dropLogs]
+  simp only [LogPositionsOrderedOf, List.Pairwise.nil, List.not_mem_nil, List.map_subtype,
+    List.unattach_attach, List.length_map, false_implies, implies_true, List.mem_map,
+    forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, true_and]
   intro c hc
-  exact CallFrame.positions_dropLogs c
+  exact CallFrame.logPositionsOrdered_dropLogs c
 termination_by sizeOf frame
 decreasing_by
   have := List.sizeOf_lt_of_mem ‹c ∈ frame.calls›

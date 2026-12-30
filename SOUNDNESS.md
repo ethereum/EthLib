@@ -13480,6 +13480,7 @@ It preserves the order of logs at the same position.
 Before Glamsterdam, `callTraceBlock_orderedLogs` (`Proofs/Rpc/CallTracer.lean`) proves that this order gives every receipt log with its address, topics, data and block index.
 It assumes `ChainView.Follows` for the record, a successful block trace with `withLog` true and `onlyTopCall` false, and a successful read of the record's receipt objects.
 In each frame the positions are nondecreasing and at most the number of children.
+From Glamsterdam, a receipt also holds the transfer logs of [EIP-7708](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification), which EthLib puts in no frame, so the theorem stops before that fork.
 For other configurations and forks, `callTraceBlock_logIndex` still matches each reported log to its receipt under the same assumptions on the record and the two results.
 
 The source leaves these points of the call tracer open, and EthLib picks:
