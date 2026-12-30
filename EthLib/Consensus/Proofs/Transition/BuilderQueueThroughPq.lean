@@ -6,19 +6,7 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 /-!
 # A bound on the builder withdrawal queue through the upgrade to PQ
 
-Enough blocks on full parents per epoch keep the builder withdrawal queue within one epoch of
-payments.
-
-[EIP-7732] releases at most one payment per slot of an epoch at its boundary, and a block on a
-full parent takes up to one less than `MAX_WITHDRAWALS_PER_PAYLOAD` entries from the queue.
-
-In the epoch where a run enters PQ, [EIP-8530] can settle a second epoch of payments.
-
-On mainnet three blocks are enough, since 3 × (16 - 2) ≥ 32.
-
-The Phase 0 beacon chain specification sets 32 slots per epoch, §Presets, Time parameters.
-
-The Capella beacon chain specification sets 16 withdrawals per payload, §Presets, Execution.
+Blocks on full parents drain the payments that [EIP-7732] queues, through [EIP-8530] at PQ.
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-payments
 [EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#key-migration
@@ -41,7 +29,7 @@ variable {preset : Preset} {c : Config} {checks : SignatureChecks} {f : Base.For
 private def builderQueueSize (x : BeaconState preset f) (g : .glamsterdam ≤ f) :=
   (x.builderPendingWithdrawals g).data.size
 
-/-- The withdrawals of a payload take up to their builder limit from the queue. -/
+/-- The withdrawals of a payload remove the builder limit from the queue, or the whole queue. -/
 private theorem builderQueueSize_applyExpectedWithdrawals_le {cap : .shapella ≤ f}
     {e : ExpectedWithdrawals}
     (found : getExpectedWithdrawals x cap = .ok e)
@@ -93,7 +81,7 @@ private theorem builderQueueSize_processParentExecutionPayload {body : BeaconBlo
     simp only [tail.withdrawals, kept, frame.withdrawals]
     exact builderQueueSize_settleParentPayment_le pay
 
-/-- A block on a full parent removes, net of its own settlement, two less than the limit. -/
+/-- A block on a full parent removes at least two less than the limit, net of its settlement. -/
 private theorem builderQueueSize_processBlock_le (g : .glamsterdam ≤ f)
     (wide : 2 ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
     (ok : processBlock c checks engine x b = .ok y) :
@@ -240,7 +228,7 @@ private theorem queueBudget_upgradeToPq {a : BeaconState preset .hegota}
       Bool.false_eq_true, ↓reduceIte, List.length_nil, Nat.add_zero] at small size ⊢
     omega
 
-/-- Before PQ the queue holds one epoch of payments after a shift; from PQ, a budget holds. -/
+/-- The queue holds one epoch of payments after a shift, or from PQ a queue budget holds. -/
 private def QueueBudgetAcrossUpgrades (c : Config) (first z : ForkedBeaconState preset) :=
   ∃ g : .glamsterdam ≤ z.fork,
     (first.fork ≤ z.fork ∧ builderQueueSize z.state g ≤ preset.SLOTS_PER_EPOCH.toNat ∧
@@ -298,20 +286,30 @@ private theorem stepList_fullParentSlotsIn_of_lt (r : Run c checks first z) {e :
     simp [Run.stepList, ih earlier, fullParentSlotsIn, Step.onFullParent,
       UInt64.ne_of_lt earlier]
 
-/-- The blocks on a full parent of epoch `e`, with `k` free in the first epoch.
+/-- The number of blocks on a full parent in epoch `e`, plus `k` in the first epoch.
 
 The initial empty queue needs no service, even for a partial first epoch. -/
 private def epochCredit (k : Nat) (r : Run c checks first z) (e : Epoch) :=
   (r.stepList (fullParentSlotsIn e)).length + if getCurrentEpoch first.state = e then k else 0
 
 /-- A run that serves each complete epoch keeps the budget of its current epoch. -/
-private theorem queueBudget_run {k : Nat} (positive : preset.PaymentQuorumPositive)
+private theorem queueBudget_run {k : Nat}
+    -- A computed payment quorum is at least one gwei.
+    (positive : preset.PaymentQuorumPositive)
+    -- A block on a full parent takes at least one entry net of its own payment.
     (wide : 2 ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- `k` such blocks drain one epoch of payments.
     (drains : preset.SLOTS_PER_EPOCH.toNat ≤ k * (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 2))
-    (r : Run c checks first z) (start : .glamsterdam ≤ first.fork)
+    -- A run of slot advances and signed blocks.
+    (r : Run c checks first z)
+    -- It starts at Gloas or later.
+    (start : .glamsterdam ≤ first.fork)
+    -- It starts from an empty queue.
     (empty : builderQueueSize first.state start = 0)
+    -- Each complete epoch has `k` blocks on full parents.
     (service : ∀ e, getCurrentEpoch first.state < e → e < getCurrentEpoch z.state →
       k ≤ (r.stepList (fullParentSlotsIn e)).length) :
+    -- The budget of the current epoch holds.
     ∃ h, QueueBudget c first z.state h (epochCredit k r (getCurrentEpoch z.state)) := by
   induction r with
   | nil => exact ⟨start, fun _ => false, by simp, .inl markedCount_false, by rw [empty]; omega⟩
@@ -382,22 +380,29 @@ private theorem queueBudget_run {k : Nat} (positive : preset.PaymentQuorumPositi
 
 /-- Enough blocks on full parents per epoch keep the builder queue within one epoch of payments.
 
-In the epoch where the run enters PQ, the queue can hold a second epoch of payments. -/
+In the epoch where the run enters PQ, it can hold up to one more epoch of payments.
+
+On mainnet three blocks suffice, since 3 × (16 - 2) ≥ 32.
+
+The Phase 0 beacon chain specification sets 32 slots per epoch, §Presets, Time parameters.
+
+The Capella beacon chain specification sets 16 withdrawals per payload, §Presets, Execution. -/
 theorem builderPendingWithdrawals_size_le_of_fullParents {config : Config}
     {checks : SignatureChecks}
     -- A computed payment quorum is at least one gwei, as on mainnet and minimal.
     (positive : preset.PaymentQuorumPositive)
-    -- `fullParents` blocks, each net of its own payment, drain one epoch of payments.
+    -- The number of blocks on full parents that each complete epoch needs.
     {fullParents : Nat}
+    -- That many blocks, net of the payment each one adds back, drain one epoch of payments.
     (drains :
       preset.SLOTS_PER_EPOCH.toNat ≤ fullParents * (preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 2))
     -- The run records both slots and signed blocks.
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     -- Builder withdrawals exist from Gloas on.
     (start : .glamsterdam ≤ first.fork)
-    -- The Gloas upgrade supplies this initial queue.
+    -- The run starts from an empty builder withdrawal queue, as the Gloas upgrade leaves it.
     (empty : (first.state.builderPendingWithdrawals start).data.size = 0)
-    -- In each complete epoch, that many distinct slots have bids building on the parent payload.
+    -- In each complete epoch, `fullParents` distinct slots have blocks on a full parent.
     (service : ∀ e : Epoch, getCurrentEpoch first.state < e → e < getCurrentEpoch last.state →
       ∃ slots : Finset Slot, slots.card = fullParents ∧
         ∀ s ∈ slots, ∃ (fork : Base.Fork) (g : .glamsterdam ≤ fork)
@@ -414,7 +419,7 @@ theorem builderPendingWithdrawals_size_le_of_fullParents {config : Config}
       if first.fork < .pq ∧ .pq ≤ last.fork ∧
         getCurrentEpoch last.state = config.PQ_FORK_EPOCH
       then 2 * preset.SLOTS_PER_EPOCH.toNat else preset.SLOTS_PER_EPOCH.toNat := by
-  -- A positive quorum needs a slot per epoch, so draining needs two places per block.
+  -- A positive quorum gives an epoch a slot, so the drain needs over two withdrawals per payload.
   have wide : 2 ≤ preset.MAX_WITHDRAWALS_PER_PAYLOAD.toNat := by
     have filled : 0 < preset.SLOTS_PER_EPOCH.toNat := by
       refine Nat.pos_of_ne_zero fun zero => ?_

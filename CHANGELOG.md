@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, from Gloas, enough blocks on full parents in each complete epoch keep the builder pending withdrawal queue within one epoch of payments, or two in the epoch where the run enters PQ ([#7694](https://github.com/ethereum/EthLib/pull/7694)).
+- In Lean on the PQ branch, from Gloas, enough blocks on full parents in each complete epoch bound the builder pending withdrawal queue ([#7694](https://github.com/ethereum/EthLib/pull/7694)).
+  It holds at most one epoch of payments, and up to one more in the epoch where the run enters PQ.
   `builderPendingWithdrawals_size_le_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderQueueThroughPq.lean`) holds for any preset with a positive payment quorum, for a run that starts from an empty queue.
-  On mainnet three blocks per epoch are enough, which gives 32 entries, or 64 in that epoch.
+  On mainnet three blocks per epoch are enough, for a bound of 32 entries, or 64 in that epoch.
 
 - In Lean on the PQ branch, from Paris, a batch of transactions replayed after other transactions fails at its first gas reservation that no longer fits, or gives the totals of the prefix followed by those of the batch ([#7674](https://github.com/ethereum/EthLib/pull/7674)).
   `Blocks.applyTransactions_append_totals` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) covers ordinary and EIP-8141 frame transactions, with the new `Blocks.checkBodyGasReservation`, `Blocks.BodyTotals` and `Blocks.BodyOutput.totals`.
