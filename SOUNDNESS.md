@@ -3453,6 +3453,16 @@ A rejected submission, including one while inhibited, reverts and leaves the sto
 The next empty system input clears the inhibitor.
 The proofs do not select surviving frames, prescribe a contract replacement or establish consensus acceptance.
 
+When the live queues start empty, `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (`Engine/Proofs/BuilderRequests.lean`) prove that each return decodes as an SSZ list under the mainnet limits.
+Each list matches the surviving submissions in order, including duplicates and any records left from earlier drains.
+The deposit amount in gwei equals the amount the contract used to check payment.
+Each exit names the caller of that submission.
+
+For a drain at the same position in both runs, `getExecutionRequests_of_builderRuns` reads the builder rows alone as Gloas requests.
+A nonempty deposit return gives row `0x03` and a nonempty exit return gives row `0x04`, in that order.
+An empty return counts as a drain but gives no row.
+The proof does not establish transaction inclusion, signature validity or builder registration.
+
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.
 Both ask that the execution gas held under the state gas meter fit a word.

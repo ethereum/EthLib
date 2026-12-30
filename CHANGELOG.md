@@ -332,6 +332,11 @@ Not yet released.
   `builders_advanceSlotAcross` (`Consensus/Proofs/Transition/BuilderRegistry.lean`) is now public.
   No existing public statement changes.
 
+- In Lean, the returns of the two Glamsterdam builder contracts decode to the submitted requests in order when the queues start empty.
+  `BuilderQueue.Run.deposits` and `BuilderQueue.Run.exits` (new, `Engine/Proofs/BuilderRequests.lean`) give one SSZ list per system call under the mainnet limits.
+  `getExecutionRequests_of_builderRuns` (new, same file) reads the two builder rows together, omitting each empty return.
+  The proofs use the storage links and surviving submissions of `BuilderQueue.Run`.
+
 - In Lean, `BuilderQueue.Run.fifo` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) gives the exact bytes returned by successive system calls and the requests left in each Glamsterdam builder queue ([#7584](https://github.com/ethereum/EthLib/pull/7584)).
   Each call takes up to 64 deposits or 16 exits, oldest first, including duplicates.
   Callers link surviving submissions and system calls by storage.
