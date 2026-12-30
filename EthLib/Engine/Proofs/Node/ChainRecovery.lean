@@ -7,11 +7,13 @@ import EthLib.Execution.Proofs.Blocks.Header
 /-!
 # Proofs: execution node recovery on a valid chain
 
-From any history, feeding an execution node the payloads of a valid chain never returns invalid.
+After any calls, an execution node answers each payload of a valid chain valid or accepted.
 
-One forkchoice update naming the tip then settles as valid with every post-state along the chain.
+One forkchoice update naming the tip is then valid, with every post-state along the chain.
 
-Otherwise the node met a Keccak-256 collision on a header or body trie.
+Otherwise the node met a Keccak-256 collision on a header, transaction trie or withdrawal trie.
+
+The node must know no block under the parent hash of the anchor, which would close a hash cycle.
 -/
 
 @[expose] public section
@@ -25,7 +27,7 @@ open EthLib.Execution.Transactions (Transaction)
 section Chain
 
 /-- A valid chain of `n` payloads from the anchor, with the requests that carry them. -/
-private structure Feed (config : ChainConfig) (transition : TransitionConfiguration)
+private structure ChainFeed (config : ChainConfig) (transition : TransitionConfiguration)
     (anchor : RecentBlock)
     (start : Node) (n : Nat) (V : Nat → Nat) (P : Nat → Lean.Json)
     (C : (i : Nat) → CheckedBlock (V i)) (H : Nat → Hash32) (chain : Nat → BlockChain) :
@@ -44,7 +46,7 @@ variable {config : ChainConfig} {transition : TransitionConfiguration} {anchor :
   {C : (i : Nat) → CheckedBlock (V i)} {H : Nat → Hash32} {chain : Nat → BlockChain}
 
 /-- The block of a payload, as a node keeps it once it is valid. -/
-private def entry (C : (i : Nat) → CheckedBlock (V i)) (chain : Nat → BlockChain)
+private def chainEntry (C : (i : Nat) → CheckedBlock (V i)) (chain : Nat → BlockChain)
     (i : Nat) : KnownBlock :=
   { full := ⟨(C i).fork, (C i).block⟩, powTotalDifficulty := none
     validity := .valid (chain (i + 1)).state }
@@ -55,12 +57,12 @@ private def recentAt (anchor : RecentBlock) (C : (i : Nat) → CheckedBlock (V i
   | i + 1 => { fork := (C i).fork, header := (C i).block.header, ommers := (C i).block.ommers }
 
 /-- A node that knows the first blocks of the chain, and nothing else. -/
-private def alone (start : Node) (C : (i : Nat) → CheckedBlock (V i)) (H : Nat → Hash32)
+private def chainOnlyNode (start : Node) (C : (i : Nat) → CheckedBlock (V i)) (H : Nat → Hash32)
     (chain : Nat → BlockChain) : Nat → Node
   | 0 => start
-  | i + 1 => (alone start C H chain i).recordBlock (H (i + 1)) (entry C chain i)
+  | i + 1 => (chainOnlyNode start C H chain i).recordBlock (H (i + 1)) (chainEntry C chain i)
 
-private theorem start_shape (f : Feed config transition anchor start n V P C H chain) :
+private theorem start_holds_anchor (f : ChainFeed config transition anchor start n V P C H chain) :
     start.config = config ∧ start.transition = transition ∧
       ∃ b, start.blocks[H 0]? = some b ∧ b.toRecentBlock = anchor ∧ b.powTotalDifficulty = none ∧
         b.validity = .valid (chain 0).state ∧
@@ -91,7 +93,7 @@ private theorem range_reverse (i : Nat) :
   simp [List.range_succ]
 
 /-- The last blocks of a chain after one more block, as the first ones of the reversed chain. -/
-private theorem window {α : Type} (k : Nat) (l : List α) (x : α) :
+private theorem take_reverse_window {α : Type} (k : Nat) (l : List α) (x : α) :
     ((l.take (k + 1)).reverse ++ [x]).drop (((l.take (k + 1)).reverse ++ [x]).length - (k + 1)) =
       ((x :: l).take (k + 1)).reverse := by
   rw [List.take_succ_cons, List.reverse_cons]
@@ -105,7 +107,7 @@ private theorem window {α : Type} (k : Nat) (l : List α) (x : α) :
     rw [cut, List.reverse_append]
     rfl
 
-private theorem Feed.recent (f : Feed config transition anchor start n V P C H chain) :
+private theorem ChainFeed.recent (f : ChainFeed config transition anchor start n V P C H chain) :
     ∀ i ≤ n, (chain i).recent =
       (((List.range (i + 1)).reverse.take 255).map (recentAt anchor C)).reverse := by
   intro i
@@ -119,9 +121,9 @@ private theorem Feed.recent (f : Feed config transition anchor start n V P C H c
     rw [f.next i hi]
     simp only [BlockChain.addBlock]
     rw [ih (by omega), range_reverse (i + 1), List.map_take, List.map_take, List.map_cons]
-    exact window 254 _ _
+    exact take_reverse_window 254 _ _
 
-private theorem Feed.config_eq (f : Feed config transition anchor start n V P C H chain) :
+private theorem ChainFeed.config_eq (f : ChainFeed config transition anchor start n V P C H chain) :
     ∀ i ≤ n, chain i = { config, state := (chain i).state, recent := (chain i).recent } := by
   intro i
   induction i with
@@ -132,28 +134,31 @@ private theorem Feed.config_eq (f : Feed config transition anchor start n V P C 
     simp only [BlockChain.addBlock]
     rw [ih (by omega)]
 
-private theorem Feed.last (f : Feed config transition anchor start n V P C H chain) {i : Nat}
+private theorem ChainFeed.last (f : ChainFeed config transition anchor start n V P C H chain)
+    {i : Nat}
     (hi : i ≤ n) : (chain i).recent.getLast? = some (recentAt anchor C i) := by
   rw [f.recent i hi, range_reverse, List.getLast?_reverse]
   rfl
 
-private theorem Feed.hashAt (f : Feed config transition anchor start n V P C H chain) {i : Nat}
+private theorem ChainFeed.recentAt_hash
+    (f : ChainFeed config transition anchor start n V P C H chain) {i : Nat}
     (hi : i ≤ n) : (recentAt anchor C i).header.hash = .ok (H i) := by
   cases i with
   | zero => exact f.first
   | succ i => exact f.hash i hi
 
-private theorem Feed.link (f : Feed config transition anchor start n V P C H chain) {i : Nat}
+private theorem ChainFeed.link (f : ChainFeed config transition anchor start n V P C H chain)
+    {i : Nat}
     (hi : i < n) : (C i).block.header.parentHash = H i ∧
       (C i).block.header.number = (recentAt anchor C i).header.number + 1 := by
   obtain ⟨steps, _⟩ := stateTransition_steps (f.run i hi)
   obtain ⟨p, hl, hn, hh⟩ := checkBlock_link steps.checksOk
   rw [f.last (by omega)] at hl
   cases hl
-  rw [f.hashAt (by omega)] at hh
+  rw [f.recentAt_hash (by omega)] at hh
   exact ⟨(Except.ok.inj hh).symm, hn⟩
 
-private theorem Feed.number (f : Feed config transition anchor start n V P C H chain) :
+private theorem ChainFeed.number (f : ChainFeed config transition anchor start n V P C H chain) :
     ∀ i ≤ n, (recentAt anchor C i).header.number = anchor.header.number + i := by
   intro i
   induction i with
@@ -166,7 +171,7 @@ private theorem Feed.number (f : Feed config transition anchor start n V P C H c
     omega
 
 /-- Every block of the chain is of Paris or later. -/
-private theorem Feed.paris_at (f : Feed config transition anchor start n V P C H chain) :
+private theorem ChainFeed.paris_at (f : ChainFeed config transition anchor start n V P C H chain) :
     ∀ {i : Nat}, i ≤ n → .paris ≤ (recentAt anchor C i).fork := by
   intro i
   induction i with
@@ -198,7 +203,7 @@ private theorem Distinct.mono {i j : Nat} (h : Distinct H i) (le : j ≤ i) : Di
   fun a b hab hb => h a b hab (by omega)
 
 /-- What the node of the first blocks of the chain knows. -/
-private structure Ref (H : Nat → Hash32) (root : Hash32) (config : ChainConfig)
+private structure ChainOnlyFacts (H : Nat → Hash32) (root : Hash32) (config : ChainConfig)
     (transition : TransitionConfiguration)
     (anchor : RecentBlock) (start : Node) (C : (i : Nat) → CheckedBlock (V i))
     (chain : Nat → BlockChain) (i : Nat) (node : Node) : Prop where
@@ -208,12 +213,12 @@ private structure Ref (H : Nat → Hash32) (root : Hash32) (config : ChainConfig
   transition_eq : node.transition = transition
   known : ∀ j ≤ i, ∃ b, node.blocks[H j]? = some b ∧ b.toRecentBlock = recentAt anchor C j ∧
     b.powTotalDifficulty = none ∧ b.validity = .valid (chain j).state ∧
-    ∀ k, j = k + 1 → b = entry C chain k
+    ∀ k, j = k + 1 → b = chainEntry C chain k
   only : ∀ (x : Hash32) c, node.blocks[x]? = some c → ∃ j ≤ i, x = H j
 
-private theorem Ref.walk {root : Hash32} {i : Nat} {node : Node}
-    (f : Feed config transition anchor start n V P C H chain)
-    (r : Ref H root config transition anchor start C chain i node) (hi : i ≤ n)
+private theorem ChainOnlyFacts.walk {root : Hash32} {i : Nat} {node : Node}
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    (r : ChainOnlyFacts H root config transition anchor start C chain i node) (hi : i ≤ n)
     (unknown : anchor.header.parentHash = root) (none : node.blocks[root]? = none) :
     ∀ j ≤ i, ∀ m, ancestors node.payloadTree m (H j) =
       ((List.range (j + 1)).reverse.take m).map H := by
@@ -246,9 +251,9 @@ private theorem Ref.walk {root : Hash32} {i : Nat} {node : Node}
       rw [this, ih (by omega), range_reverse (j + 1)]
       rfl
 
-private theorem Ref.chainAt {root : Hash32} {i : Nat} {node : Node}
-    (f : Feed config transition anchor start n V P C H chain)
-    (r : Ref H root config transition anchor start C chain i node) (hi : i ≤ n)
+private theorem ChainOnlyFacts.chainAt {root : Hash32} {i : Nat} {node : Node}
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    (r : ChainOnlyFacts H root config transition anchor start C chain i node) (hi : i ≤ n)
     (unknown : anchor.header.parentHash = root) (none : node.blocks[root]? = none) {j : Nat}
     (hj : j ≤ i) : node.chainAt (H j) (chain j).state = chain j := by
   rw [f.config_eq j (by omega), f.recent j (by omega)]
@@ -263,12 +268,13 @@ private theorem Ref.chainAt {root : Hash32} {i : Nat} {node : Node}
   simp [hb, hr]
 
 /-- Each block of the chain extends the node of the blocks before it. -/
-private theorem ref_of_distinct (f : Feed config transition anchor start n V P C H chain) :
+private theorem chainOnlyFacts_of_distinct
+    (f : ChainFeed config transition anchor start n V P C H chain) :
     ∀ i ≤ n, Distinct H i → (∀ j ≤ i, H j ≠ anchor.header.parentHash) →
-      Ref H anchor.header.parentHash config transition anchor start C chain i
-        (alone start C H chain i) := by
+      ChainOnlyFacts H anchor.header.parentHash config transition anchor start C chain i
+        (chainOnlyNode start C H chain i) := by
   intro i
-  obtain ⟨hc, ht, b₀, hb₀, hr₀, hp₀, hv₀, only₀⟩ := start_shape f
+  obtain ⟨hc, ht, b₀, hb₀, hr₀, hp₀, hv₀, only₀⟩ := start_holds_anchor f
   obtain ⟨total, starts⟩ := f.starts
   induction i with
   | zero =>
@@ -280,27 +286,28 @@ private theorem ref_of_distinct (f : Feed config transition anchor start n V P C
   | succ i ih =>
     intro hi distinct roots
     have r := ih (by omega) (distinct.mono (by omega)) (fun j hj => roots j (by omega))
-    have none : (alone start C H chain i).blocks[anchor.header.parentHash]? = none := by
-      cases h : (alone start C H chain i).blocks[anchor.header.parentHash]? with
+    have none : (chainOnlyNode start C H chain i).blocks[anchor.header.parentHash]? = none := by
+      cases h : (chainOnlyNode start C H chain i).blocks[anchor.header.parentHash]? with
       | none => rfl
       | some c =>
         obtain ⟨j, hj, e⟩ := r.only _ c h
         exact absurd e.symm (roots j (by omega))
-    have fresh : Fresh (alone start C H chain i) (H (i + 1)) := by
+    have fresh : Fresh (chainOnlyNode start C H chain i) (H (i + 1)) := by
       intro c hx
       obtain ⟨j, hj, e⟩ := r.only _ c hx
       exact absurd e.symm (distinct j (i + 1) (by omega) (by omega))
     have link := (f.link (i := i) hi).1
     obtain ⟨b, hb, hbr, hbp, hbv, -⟩ := r.known i (by omega)
-    have valid : (alone start C H chain i).validPostState (C i).block.header.parentHash =
+    have valid : (chainOnlyNode start C H chain i).validPostState (C i).block.header.parentHash =
         some (chain i).state := by
       rw [link]
       exact validPostState_eq_some_iff.mpr ⟨b, hb, hbv⟩
     have at' := r.chainAt f (by omega) rfl none (j := i) (by omega)
-    have term : ∀ q, ((alone start C H chain i).chainAt (C i).block.header.parentHash
+    have term : ∀ q, ((chainOnlyNode start C H chain i).chainAt (C i).block.header.parentHash
         (chain i).state).recent.getLast? = some q →
-        passesTerminalCheck (alone start C H chain i).transition
-          ((alone start C H chain i).totalDifficulty (C i).block.header.parentHash) q = true := by
+        passesTerminalCheck (chainOnlyNode start C H chain i).transition
+          ((chainOnlyNode start C H chain i).totalDifficulty (C i).block.header.parentHash) q =
+            true := by
       intro q hq
       rw [link, at', f.last (by omega)] at hq
       cases hq
@@ -317,53 +324,55 @@ private theorem ref_of_distinct (f : Feed config transition anchor start n V P C
     · intro x c hx
       by_cases hne : x = H (i + 1)
       · subst hne
-        rw [alone, recorded] at hx
+        rw [chainOnlyNode, recorded] at hx
         cases hx
         exact ⟨f.hash i hi, .inl (f.paris_at (i := i + 1) hi)⟩
-      · rw [alone, recordBlock_lookup_of_ne _ _ hne] at hx
+      · rw [chainOnlyNode, recordBlock_lookup_of_ne _ _ hne] at hx
         exact r.consistent x c hx
     · by_cases e : j = i + 1
       · subst e
-        exact ⟨entry C chain i, recorded _ _ _, rfl, rfl, rfl, fun k hk => by cases hk; rfl⟩
+        exact ⟨chainEntry C chain i, recorded _ _ _, rfl, rfl, rfl, fun k hk => by cases hk; rfl⟩
       · obtain ⟨c, hx, rest⟩ := r.known j (by omega)
         refine ⟨c, ?_, rest⟩
-        rw [alone, recordBlock_lookup_of_ne _ _ (distinct j (i + 1) (by omega) (by omega))]
+        rw [chainOnlyNode, recordBlock_lookup_of_ne _ _ (distinct j (i + 1) (by omega) (by omega))]
         exact hx
     · by_cases hne : x = H (i + 1)
       · exact ⟨i + 1, Nat.le_refl _, hne⟩
-      · rw [alone, recordBlock_lookup_of_ne _ _ hne] at hx
+      · rw [chainOnlyNode, recordBlock_lookup_of_ne _ _ hne] at hx
         obtain ⟨j, hj, e⟩ := r.only x c hx
         exact ⟨j, by omega, e⟩
 
 /-- A node knows, under the hash of a payload of the chain, a block that clashes with it. -/
-private def Bad (n : Nat) (C : (i : Nat) → CheckedBlock (V i)) (H : Nat → Hash32)
+private def HoldsCollidingBlock (n : Nat) (C : (i : Nat) → CheckedBlock (V i)) (H : Nat → Hash32)
     (chain : Nat → BlockChain) (node : Node) : Prop :=
-  ∃ i < n, ∃ c, node.blocks[H (i + 1)]? = some c ∧ BlockCollision (entry C chain i) c
+  ∃ i < n, ∃ c, node.blocks[H (i + 1)]? = some c ∧ BlockCollision (chainEntry C chain i) c
 
 /-- What every node on the way satisfies, whatever calls it got. -/
-private structure Way (config : ChainConfig) (transition : TransitionConfiguration) (root : Hash32)
-    (start node : Node) : Prop where
+private structure ReachedFacts (config : ChainConfig) (transition : TransitionConfiguration)
+    (root : Hash32) (start node : Node) : Prop where
   sound : Sound root start node
   consistent : node.Consistent
   config_eq : node.config = config
   transition_eq : node.transition = transition
   unknown : node.blocks[root]? = none
 
-private theorem way_of_reachable {node : Node}
-    (f : Feed config transition anchor start n V P C H chain) (r : Reachable start node)
+private theorem reachedFacts_of_reachable {node : Node}
+    (f : ChainFeed config transition anchor start n V P C H chain) (r : Reachable start node)
     (unknown : node.blocks[anchor.header.parentHash]? = none) :
-    Way config transition anchor.header.parentHash start node := by
-  obtain ⟨hc, ht, -⟩ := start_shape f
+    ReachedFacts config transition anchor.header.parentHash start node := by
+  obtain ⟨hc, ht, -⟩ := start_holds_anchor f
   obtain ⟨total, starts⟩ := f.starts
   exact ⟨(sound_of_ofAnchor starts).reach r, r.consistent (consistent_of_ofAnchor starts),
     r.config.trans hc, r.transition.trans ht, unknown⟩
 
 /-- Under a hash of the chain, a node without a clash knows the block of the chain. -/
-private theorem full_eq {node : Node} (f : Feed config transition anchor start n V P C H chain)
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+private theorem full_eq_chainBlock {node : Node}
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    (good : ¬ HoldsCollidingBlock n C H chain node)
     {i : Nat} (hi : i < n) (ne : H (i + 1) ≠ H 0) {c : KnownBlock}
     (hc : node.blocks[H (i + 1)]? = some c) : c.full = ⟨(C i).fork, (C i).block⟩ := by
-  obtain ⟨-, -, b₀, hb₀, -, -, -, only₀⟩ := start_shape f
+  obtain ⟨-, -, b₀, hb₀, -, -, -, only₀⟩ := start_holds_anchor f
   rcases w.sound.origin hc with ⟨d, s, hd, -⟩ | ⟨v, p, x, asked, full⟩
   · exact absurd (only₀ _ d hd) ne
   · rw [w.config_eq] at asked
@@ -376,16 +385,18 @@ private theorem full_eq {node : Node} (f : Feed config transition anchor start n
     · exact absurd ⟨i, hi, _, hc, clash⟩ good
 
 /-- The anchor stays in every node. -/
-private theorem anchor_kept {node : Node} (f : Feed config transition anchor start n V P C H chain)
-    (w : Way config transition anchor.header.parentHash start node) :
+private theorem anchor_kept {node : Node}
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    (w : ReachedFacts config transition anchor.header.parentHash start node) :
     ∃ b, start.blocks[H 0]? = some b ∧ node.blocks[H 0]? = some b ∧ b.toRecentBlock = anchor := by
-  obtain ⟨-, -, b₀, hb₀, hr, -, hv, -⟩ := start_shape f
+  obtain ⟨-, -, b₀, hb₀, hr, -, hv, -⟩ := start_holds_anchor f
   exact ⟨b₀, hb₀, w.sound.base.lookup hb₀ (by simp [hv, Validity.isAccepted]), hr⟩
 
 /-- A hash that comes twice in the chain gives a clash in a node that knows it. -/
 private theorem distinct_of_known {node : Node}
-    (f : Feed config transition anchor start n V P C H chain)
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    (good : ¬ HoldsCollidingBlock n C H chain node)
     {i : Nat} (hi : i ≤ n) (known : ∀ j ≤ i, node.blocks[H j]? ≠ none) : Distinct H i := by
   intro a b hab hb e
   obtain ⟨b, rfl⟩ : ∃ k, b = k + 1 := ⟨b - 1, by omega⟩
@@ -414,7 +425,7 @@ private theorem distinct_of_known {node : Node}
         simp only [recentAt] at h₁
         rw [h₁, h₂]
         omega
-      · rw [full_eq f w good (by omega) z hc']
+      · rw [full_eq_chainBlock f w good (by omega) z hc']
         rfl
   refine good ⟨b, by omega, c, hc, header_clash (f.hash b (by omega)) hash ?_⟩
   show (C b).block.header.number ≠ _
@@ -425,21 +436,28 @@ private theorem distinct_of_known {node : Node}
   omega
 
 /-- The node of the chain alone and a node on the way, side by side. -/
-private theorem pair_of {node : Node} (f : Feed config transition anchor start n V P C H chain)
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+private theorem chainOnlyPair {node : Node}
+    -- The requests carry a valid chain from the anchor.
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    -- The node is reached from the start without knowing the parent of the anchor.
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    -- The node holds no block that collides with a block of the chain under its hash.
+    (good : ¬ HoldsCollidingBlock n C H chain node)
+    -- The node knows the first blocks of the chain.
     {i : Nat} (hi : i ≤ n) (known : ∀ j ≤ i, node.blocks[H j]? ≠ none) :
-    Ref H anchor.header.parentHash config transition anchor start C chain i
-        (alone start C H chain i) ∧
-      Pair anchor.header.parentHash start (alone start C H chain i) node := by
+    -- The node of these blocks alone has its facts, and pairs with the node.
+    ChainOnlyFacts H anchor.header.parentHash config transition anchor start C chain i
+        (chainOnlyNode start C H chain i) ∧
+      Pair anchor.header.parentHash start (chainOnlyNode start C H chain i) node := by
   have distinct := distinct_of_known f w good hi known
   have roots : ∀ j ≤ i, H j ≠ anchor.header.parentHash := fun j hj e =>
     known j hj (by rw [e]; exact w.unknown)
-  have r := ref_of_distinct f i hi distinct roots
+  have r := chainOnlyFacts_of_distinct f i hi distinct roots
   obtain ⟨total, starts⟩ := f.starts
   refine ⟨r, (sound_of_ofAnchor starts).parents, r.sound, w.sound, r.consistent,
     w.config_eq.trans r.config_eq.symm, w.transition_eq.trans r.transition_eq.symm, ?_, w.unknown,
     fun x b c hb hc => ?_⟩
-  · cases h : (alone start C H chain i).blocks[anchor.header.parentHash]? with
+  · cases h : (chainOnlyNode start C H chain i).blocks[anchor.header.parentHash]? with
     | none => rfl
     | some c =>
       obtain ⟨j, hj, e⟩ := r.only _ c h
@@ -448,7 +466,7 @@ private theorem pair_of {node : Node} (f : Feed config transition anchor start n
     cases j with
     | zero =>
       obtain ⟨b₀, hs, hb₀, -⟩ := anchor_kept f w
-      obtain ⟨-, -, b₁, hs₁, -, -, hv, -⟩ := start_shape f
+      obtain ⟨-, -, b₁, hs₁, -, -, hv, -⟩ := start_holds_anchor f
       have := r.sound.base.lookup hs₁ (by simp [hv, Validity.isAccepted])
       rw [hs] at hs₁
       cases hs₁
@@ -461,17 +479,19 @@ private theorem pair_of {node : Node} (f : Feed config transition anchor start n
       obtain ⟨b', hb', -, -, -, he⟩ := r.known (j + 1) hj
       rw [hb] at hb'
       cases hb'
-      rw [he j rfl, full_eq f w good (by omega)
+      rw [he j rfl, full_eq_chainBlock f w good (by omega)
         (distinct 0 (j + 1) (by omega) hj).symm hc]
       rfl
 
 /-- A block of the chain that the node has judged is valid there, with the state of the chain. -/
-private theorem judged {node : Node} (f : Feed config transition anchor start n V P C H chain)
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+private theorem valid_of_judged {node : Node}
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    (good : ¬ HoldsCollidingBlock n C H chain node)
     {i : Nat} (hi : i ≤ n) (known : ∀ j ≤ i, node.blocks[H j]? ≠ none) {c : KnownBlock}
     (hc : node.blocks[H i]? = some c) (settled : c.validity.isAccepted = false) :
     c.validity = .valid (chain i).state ∧ node.chainAt (H i) (chain i).state = chain i := by
-  obtain ⟨r, p⟩ := pair_of f w good hi known
+  obtain ⟨r, p⟩ := chainOnlyPair f w good hi known
   obtain ⟨b, hb, -, -, hv, -⟩ := r.known i (Nat.le_refl _)
   obtain ⟨l, grown⟩ := r.sound.valid _ b _ hb hv
   have same := p.agree grown c hc settled
@@ -482,33 +502,47 @@ private theorem judged {node : Node} (f : Feed config transition anchor start n 
   cases h₂
   exact ⟨hv, (same.chainAt p.config _).trans (r.chainAt f hi rfl p.unknownOne (Nat.le_refl _))⟩
 
-/-- The payload after a known part of the chain is recorded, whatever its answer. -/
-private theorem records {node : Node} (f : Feed config transition anchor start n V P C H chain)
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+/-- The payload after a known part of the chain is answered valid or accepted, and recorded. -/
+private theorem newPayloadStep_answered_recorded {node : Node}
+    -- The requests carry a valid chain from the anchor.
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    -- The node is reached from the start without knowing the parent of the anchor.
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    -- The node holds no block that collides with a block of the chain under its hash.
+    (good : ¬ HoldsCollidingBlock n C H chain node)
+    -- The node knows the blocks of the chain up to the parent of the payload.
     {i : Nat} (hi : i < n) (known : ∀ j ≤ i, node.blocks[H j]? ≠ none) :
+    -- The payload is answered valid or accepted,
+    (∃ answer, (node.newPayloadStep (V i) (P i)).1 = .ok answer ∧
+      (answer.payloadStatus.status = .valid ∨ answer.payloadStatus.status = .accepted)) ∧
+    -- and the next node knows it.
     (node.newPayloadStep (V i) (P i)).2.blocks[H (i + 1)]? ≠ none := by
   have check : checkNewPayload node.config (V i) (P i) = .ok (.ok (C i)) := by
     rw [w.config_eq]; exact f.check i hi
   have link := (f.link hi).1
   obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp (known i (Nat.le_refl _))
+  have hp : node.blocks[(C i).block.header.parentHash]? = some q := by rw [link]; exact hq
   have put (b : KnownBlock) : (node.recordBlock (H (i + 1)) b).blocks[H (i + 1)]? ≠ none := by
     rw [recorded]; simp
-  have run (fresh : Fresh node (H (i + 1))) :
+  have onParent (fresh : Fresh node (H (i + 1))) :
+      (∃ answer, (node.newPayloadStep (V i) (P i)).1 = .ok answer ∧
+        (answer.payloadStatus.status = .valid ∨ answer.payloadStatus.status = .accepted)) ∧
       (node.newPayloadStep (V i) (P i)).2.blocks[H (i + 1)]? ≠ none := by
     rw [newPayloadStep_of_fresh check (f.hash i hi) fresh]
-    have hp : node.blocks[(C i).block.header.parentHash]? = some q := by rw [link]; exact hq
     obtain ⟨blk, pow, v⟩ := q
     cases v with
-    | accepted v' p' => simp only [Node.newPayloadOnParent, hp]; exact put _
-    | invalid => simp only [Node.newPayloadOnParent, hp]; exact put _
+    | accepted v' p' =>
+      simp only [Node.newPayloadOnParent, hp]
+      exact ⟨⟨_, rfl, .inr rfl⟩, put _⟩
+    | invalid => cases (valid_of_judged f w good (Nat.le_of_lt hi) known hq rfl).1
     | valid post =>
       by_cases hh : (C i).block.header.parentHash = node.forkchoice.headBlockHash
       · simp only [Node.newPayloadOnParent, hp, ite_eq_left hh]
-        obtain ⟨hv, hchain⟩ := judged f w good (Nat.le_of_lt hi) known hq rfl
+        obtain ⟨hv, hchain⟩ := valid_of_judged f w good (Nat.le_of_lt hi) known hq rfl
         cases hv
         rw [executeOn_valid (block := ⟨(C i).fork, (C i).block⟩) (after := (chain (i + 1)).state)
           ⟨C i, check, rfl⟩ hp (w.consistent _ _ hp).1 ?_ ?_]
-        · exact put _
+        · exact ⟨⟨_, rfl, .inl rfl⟩, put _⟩
         · intro q hl
           change (node.chainAt (C i).block.header.parentHash _).recent.getLast? = _ at hl
           rw [link, hchain, f.last (Nat.le_of_lt hi)] at hl
@@ -518,18 +552,25 @@ private theorem records {node : Node} (f : Feed config transition anchor start n
         · change stateTransition (node.chainAt (C i).block.header.parentHash _) _ _ = _
           rw [link, hchain]
           exact f.run i hi
-      · simp only [Node.newPayloadOnParent, hp, ite_eq_right hh]; exact put _
+      · simp only [Node.newPayloadOnParent, hp, ite_eq_right hh]
+        exact ⟨⟨_, rfl, .inr rfl⟩, put _⟩
   cases hk : node.blocks[H (i + 1)]? with
-  | none => exact run fun c hc => by rw [hk] at hc; cases hc
+  | none => exact onParent fun c hc => by rw [hk] at hc; cases hc
   | some b =>
+    have known' : ∀ j ≤ i + 1, node.blocks[H j]? ≠ none := fun j hj => by
+      by_cases e : j = i + 1
+      · subst e; rw [hk]; simp
+      · exact known j (by omega)
     obtain ⟨blk, pow, v⟩ := b
     cases v with
-    | accepted v' p' => exact run (fresh_of hk rfl)
-    | valid post => simp only [Node.newPayloadStep, check, f.hash i hi, hk]; simp
-    | invalid => simp only [Node.newPayloadStep, check, f.hash i hi, hk]; simp
+    | accepted v' p' => exact onParent (fresh_of hk rfl)
+    | valid post =>
+      simp only [Node.newPayloadStep, check, f.hash i hi, hk]
+      exact ⟨⟨_, rfl, .inl rfl⟩, by simp⟩
+    | invalid => cases (valid_of_judged f w good hi known' hk rfl).1
 
 /-- The nodes on the way: each comes from the one before by a payload, then any calls. -/
-private theorem reach_way {N : Nat → Node} (first : Reachable start (N 0))
+private theorem reachable_way {N : Nat → Node} (first : Reachable start (N 0))
     (step : ∀ i < n, Reachable ((N i).newPayloadStep (V i) (P i)).2 (N (i + 1))) :
     ∀ i ≤ n, Reachable start (N i) := by
   intro i
@@ -539,7 +580,7 @@ private theorem reach_way {N : Nat → Node} (first : Reachable start (N 0))
     intro hi
     exact (Reachable.newPayload (V i) (P i) (ih (by omega))).trans (step i hi)
 
-private theorem unknown_way {root : Hash32} {N : Nat → Node}
+private theorem lookup_root_eq_none_way {root : Hash32} {N : Nat → Node}
     (step : ∀ i < n, Reachable ((N i).newPayloadStep (V i) (P i)).2 (N (i + 1)))
     (last : (N n).blocks[root]? = none) : ∀ k ≤ n, (N (n - k)).blocks[root]? = none := by
   intro k
@@ -552,17 +593,25 @@ private theorem unknown_way {root : Hash32} {N : Nat → Node}
     exact (Reachable.newPayload (V _) (P _) .refl).keeps.lookup_eq_none
       (h.keeps.lookup_eq_none (ih (by omega)))
 
-private theorem known_way {N : Nat → Node} (f : Feed config transition anchor start n V P C H chain)
+/-- Each node on the way has its facts and knows the blocks of the chain fed so far. -/
+private theorem reachedFacts_knows_chain {N : Nat → Node}
+    -- The requests carry a valid chain from the anchor.
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    -- Any calls reach the first node from the start.
     (first : Reachable start (N 0))
+    -- Each payload, then any calls, reach the next node.
     (step : ∀ i < n, Reachable ((N i).newPayloadStep (V i) (P i)).2 (N (i + 1)))
+    -- The last node knows no block under the parent hash of the anchor.
     (last : (N n).blocks[anchor.header.parentHash]? = none)
-    (good : ∀ i ≤ n, ¬ Bad n C H chain (N i)) :
-    ∀ i ≤ n, Way config transition anchor.header.parentHash start (N i) ∧
+    -- No node holds a block that collides with a block of the chain under its hash.
+    (good : ∀ i ≤ n, ¬ HoldsCollidingBlock n C H chain (N i)) :
+    -- Each node has its facts and knows the first blocks of the chain.
+    ∀ i ≤ n, ReachedFacts config transition anchor.header.parentHash start (N i) ∧
       ∀ j ≤ i, (N i).blocks[H j]? ≠ none := by
-  have way : ∀ i ≤ n, Way config transition anchor.header.parentHash start (N i) := by
+  have way : ∀ i ≤ n, ReachedFacts config transition anchor.header.parentHash start (N i) := by
     intro i hi
-    refine way_of_reachable f (reach_way first step i hi) ?_
-    have := unknown_way step last (n - i) (by omega)
+    refine reachedFacts_of_reachable f (reachable_way first step i hi) ?_
+    have := lookup_root_eq_none_way step last (n - i) (by omega)
     rwa [show n - (n - i) = i by omega] at this
   intro i
   induction i with
@@ -577,61 +626,20 @@ private theorem known_way {N : Nat → Node} (f : Feed config transition anchor 
     obtain ⟨w, known⟩ := ih (by omega)
     by_cases e : j = i + 1
     · subst e
-      exact fun h => records f w (good i (by omega)) hi known ((step i hi).keeps.lookup_eq_none h)
+      exact fun h => (newPayloadStep_answered_recorded f w (good i (by omega)) hi known).2
+        ((step i hi).keeps.lookup_eq_none h)
     · exact fun h => known j (by omega)
         ((Reachable.newPayload (V i) (P i) .refl).keeps.lookup_eq_none
           ((step i hi).keeps.lookup_eq_none h))
 
-/-- No payload of the chain is answered invalid. -/
-private theorem never_invalid {N : Nat → Node}
-    -- The feed describes a valid chain from the anchor.
-    (f : Feed config transition anchor start n V P C H chain)
-    -- The node reaches its pre-feed state from the anchor.
-    (first : Reachable start (N 0))
-    -- Arbitrary Engine calls may run between payloads.
-    (step : ∀ i < n, Reachable ((N i).newPayloadStep (V i) (P i)).2 (N (i + 1)))
-    -- The final node does not know the anchor parent hash.
-    (last : (N n).blocks[anchor.header.parentHash]? = none)
-    -- No node along the feed encountered a hash collision.
-    (good : ∀ i ≤ n, ¬ Bad n C H chain (N i)) {i : Nat} (hi : i < n) {answer : NewPayloadAnswer}
-    -- The step for block `i` produces a payload answer.
-    (ha : ((N i).newPayloadStep (V i) (P i)).1 = .ok answer) :
-    -- The answer is neither invalid nor invalid block hash.
-    answer.payloadStatus.status ≠ .invalid ∧ answer.payloadStatus.status ≠ .invalidBlockHash := by
-  have all := known_way f first step last good
-  obtain ⟨w, known⟩ := all i (by omega)
-  obtain ⟨w', known'⟩ := all (i + 1) hi
-  have check : checkNewPayload (N i).config (V i) (P i) = .ok (.ok (C i)) := by
-    rw [w.config_eq]; exact f.check i hi
-  rcases hs : (N i).newPayloadStep (V i) (P i) with ⟨reply, next⟩
-  rw [hs] at ha
-  simp only at ha
-  subst ha
-  obtain ⟨st, re⟩ := answer
-  refine ⟨fun bad => ?_, fun bad => ?_⟩
-  · obtain ⟨c, hc, hv⟩ := newPayloadStep_invalid_known check (f.hash i hi) hs bad
-    have k := step i hi
-    rw [hs] at k
-    have hc' := k.lookup hc (by simp [hv, Validity.isAccepted])
-    have := (judged f w' (good _ hi) hi known' hc' (by simp [hv, Validity.isAccepted])).1
-    rw [hv] at this
-    cases this
-  · obtain ⟨r, -⟩ := pair_of f w' (good _ hi) hi known'
-    obtain ⟨b, hb, -, -, hv, -⟩ := r.known (i + 1) (Nat.le_refl _)
-    have e := newPayloadStep_invalidBlockHash hs bad (alone start C H chain (i + 1))
-      (r.config_eq.trans w.config_eq.symm)
-    rw [newPayloadStep_of_known_valid (by rw [r.config_eq]; exact f.check i hi) (f.hash i hi) hb
-      hv] at e
-    simp only [Except.ok.injEq, NewPayloadAnswer.mk.injEq] at e
-    rw [← e.1] at bad
-    cases bad
-
 /-- What the node knows of the chain once an update has validated its head. -/
-private theorem validated {node : Node}
+private theorem validateChain_settles {node : Node}
     -- The feed describes a valid chain from the anchor.
-    (f : Feed config transition anchor start n V P C H chain)
+    (f : ChainFeed config transition anchor start n V P C H chain)
     -- The node is reachable from the anchor without knowing its parent.
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    -- The node holds no block that collides with a block of the chain under its hash.
+    (good : ¬ HoldsCollidingBlock n C H chain node)
     -- Every block of the chain is known to the node.
     (known : ∀ j ≤ n, node.blocks[H j]? ≠ none) {after : Node}
     -- `after` is the result of validating from the tip.
@@ -643,7 +651,7 @@ private theorem validated {node : Node}
       -- Every block of the chain is recorded as valid with its chain post-state.
       ∀ j ≤ n, ∃ b, after.blocks[H j]? = some b ∧ b.powTotalDifficulty = none ∧
         b.validity = .valid (chain j).state := by
-  obtain ⟨r, p⟩ := pair_of f w good (Nat.le_refl _) known
+  obtain ⟨r, p⟩ := chainOnlyPair f w good (Nat.le_refl _) known
   obtain ⟨b, hb, -, -, hv, -⟩ := r.known n (Nat.le_refl _)
   obtain ⟨l, grown⟩ := r.sound.valid _ b _ hb hv
   have size : l.length ≤ node.blocks.size := ByHash.length_le_size grown.nodup fun x hx =>
@@ -678,11 +686,13 @@ private theorem validated {node : Node}
   simpa using this
 
 /-- An update to the head of the chain is answered valid, and gives the states of the chain. -/
-private theorem arrives {node : Node}
+private theorem forkchoiceUpdatedStep_settles {node : Node}
     -- The feed describes a valid chain from the anchor.
-    (f : Feed config transition anchor start n V P C H chain)
-    -- The node is reachable without collisions.
-    (w : Way config transition anchor.header.parentHash start node) (good : ¬ Bad n C H chain node)
+    (f : ChainFeed config transition anchor start n V P C H chain)
+    -- The node is reachable from the anchor without knowing its parent.
+    (w : ReachedFacts config transition anchor.header.parentHash start node)
+    -- The node holds no block that collides with a block of the chain under its hash.
+    (good : ¬ HoldsCollidingBlock n C H chain node)
     -- Every block of the chain is known to the node.
     (known : ∀ j ≤ n, node.blocks[H j]? ≠ none) {version : Nat} {params : Lean.Json}
     {state : ForkchoiceState} {a b : Nat}
@@ -708,7 +718,7 @@ private theorem arrives {node : Node}
             true) := by
   have hW : node.validateHead version params = node.validateChain node.blocks.size (H n) := by
     simp only [Node.validateHead, named, head]
-  obtain ⟨walk, size, entries⟩ := validated f w good known hW
+  obtain ⟨walk, size, entries⟩ := validateChain_settles f w good known hW
   have blocks := (update_shape node version params).1
   have finalized : (node.validateHead version params).finalized = node.finalized :=
     (congrArg Node.finalized (validateHead_with_blocks node version params) :)
@@ -772,31 +782,28 @@ private theorem arrives {node : Node}
 
 end Chain
 
-section Answer
+/-- A node fed the payloads of a valid chain answers each valid or accepted, whatever came before.
 
-/-- An execution node never gets stuck on a valid chain, whatever it saw before.
+One update that names the tip is then valid, with the state after each block of the chain.
 
-It gets the payloads of a valid chain in order, with any other calls in between.
-
-It answers none of them invalid, and one update then brings it to the head with the right states.
-
-Otherwise it met another block under the hash of a block of the chain: a Keccak-256 collision. -/
+Otherwise a node on the way holds a block that collides with a block of the chain under its hash.
+-/
 theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfiguration}
-    {anchor : RecentBlock} {total n : Nat} {start : Node}
-    -- The requests, the blocks that they carry, the hashes and the chain before each block.
+    {anchor : RecentBlock} {post : Execution.State.State} {total n : Nat} {start : Node}
+    -- The requests, their blocks, the hashes, the chain up to each height and the nodes.
     {version : Nat → Nat} {params : Nat → Lean.Json}
     {checked : (i : Nat) → CheckedBlock (version i)} {hash : Nat → Hash32}
     {chain : Nat → BlockChain} {node : Nat → Node}
     {updateVersion safeIndex finalizedIndex : Nat} {updateParams : Lean.Json}
     {state : ForkchoiceState}
     -- The node starts from the anchor block and its post-state.
-    (starts : Node.ofAnchor config transition anchor (chain 0).state total = some start)
+    (starts : Node.ofAnchor config transition anchor post total = some start)
     -- The anchor block is at or after the Paris merge fork.
     (paris : .paris ≤ anchor.fork)
     -- The anchor header hashes to the initial hash of the chain.
     (anchorHash : anchor.header.hash = .ok (hash 0))
     -- The reference chain starts at the anchor block.
-    (base : chain 0 = { config, state := (chain 0).state, recent := [anchor] })
+    (base : chain 0 = { config, state := post, recent := [anchor] })
     -- Each payload request passes the payload checks.
     (check : ∀ i < n, checkNewPayload config (version i) (params i) = .ok (.ok (checked i)))
     -- Each checked block header hashes to the next hash in the chain.
@@ -805,11 +812,11 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
     (run : ∀ i < n, stateTransition (chain i) (checked i).block false = .ok (chain (i + 1)).state)
     -- Each step appends the checked block and its post-state to the chain.
     (next : ∀ i < n, chain (i + 1) = (chain i).addBlock (checked i).block (chain (i + 1)).state)
-    -- The node reaches its starting state before the chain feed after any history.
+    -- Any calls take the node from the anchor to the node that gets the first payload.
     (history : Reachable start (node 0))
     -- Between consecutive payloads of the chain, any sequence of Engine calls may occur.
     (step : ∀ i < n, Reachable ((node i).newPayloadStep (version i) (params i)).2 (node (i + 1)))
-    -- The node knows no block under the parent hash of the anchor.
+    -- Assumed: the last node knows no block under the parent hash of the anchor, closing a cycle.
     (unknown : (node n).blocks[anchor.header.parentHash]? = none)
     -- The final update decodes to a forkchoice state with no payload attributes.
     (named : forkchoiceUpdatedParams updateVersion updateParams = .ok (state, none))
@@ -827,10 +834,9 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
     (safeSet : state.safeBlockHash ≠ ZERO_HASH)
     -- The finalized block hash is nonzero.
     (finalSet : state.finalizedBlockHash ≠ ZERO_HASH) :
-    -- No payload of the chain is answered invalid.
-    ((∀ i < n, ∀ answer, ((node i).newPayloadStep (version i) (params i)).1 = .ok answer →
-        answer.payloadStatus.status ≠ .invalid ∧
-          answer.payloadStatus.status ≠ .invalidBlockHash) ∧
+    -- Each payload of the chain is answered valid or accepted.
+    ((∀ i < n, ∃ answer, ((node i).newPayloadStep (version i) (params i)).1 = .ok answer ∧
+        (answer.payloadStatus.status = .valid ∨ answer.payloadStatus.status = .accepted)) ∧
       -- The update is answered valid.
       ((node n).forkchoiceUpdatedStep updateVersion updateParams).1 =
         .ok { payloadStatus := { status := .valid, latestValidHash := some (hash n) }
@@ -839,7 +845,7 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
       (∀ i ≤ n,
         ((node n).forkchoiceUpdatedStep updateVersion updateParams).2.validPostState (hash i) =
           some (chain i).state) ∧
-      -- The last block is its head, unless it had already finalized a block after it.
+      -- The tip is its head, unless it had already finalized a block after it, as step 2 allows.
       (((node n).forkchoiceUpdatedStep updateVersion updateParams).2.forkchoice = state ∨
         ∃ known, (node n).finalized = some known ∧ known ≠ hash n ∧
           onChainOf ((node n).forkchoiceUpdatedStep updateVersion updateParams).2.payloadTree known
@@ -849,18 +855,21 @@ theorem validChain_recovery {config : ChainConfig} {transition : TransitionConfi
       BlockCollision
         { full := ⟨(checked i).fork, (checked i).block⟩, powTotalDifficulty := none
           validity := .valid (chain (i + 1)).state } c := by
-  have f : Feed config transition anchor start n version params checked hash chain :=
-    ⟨paris, ⟨total, starts⟩, anchorHash, base, check, blockHash, run, next⟩
-  by_cases bad : ∃ j ≤ n, Bad n checked hash chain (node j)
+  have anchorState : (chain 0).state = post := by rw [base]
+  have f : ChainFeed config transition anchor start n version params checked hash chain :=
+    ⟨paris, ⟨total, by rw [anchorState]; exact starts⟩, anchorHash,
+      by rw [anchorState]; exact base, check, blockHash, run, next⟩
+  by_cases bad : ∃ j ≤ n, HoldsCollidingBlock n checked hash chain (node j)
   · obtain ⟨j, hj, i, hi, c, hc, clash⟩ := bad
     exact .inr ⟨i, hi, j, hj, c, hc, clash⟩
-  · have good : ∀ i ≤ n, ¬ Bad n checked hash chain (node i) := fun i hi h => bad ⟨i, hi, h⟩
-    obtain ⟨w, known⟩ := known_way f history step unknown good n (Nat.le_refl _)
-    exact .inl ⟨fun i hi answer h => never_invalid f history step unknown good hi h,
-      arrives f w (good n (Nat.le_refl _)) known named head safeOnChain finalizedOnChain safe final
-        safeSet finalSet⟩
-
-end Answer
-
+  · have good : ∀ i ≤ n, ¬ HoldsCollidingBlock n checked hash chain (node i) :=
+      fun i hi h => bad ⟨i, hi, h⟩
+    have way := reachedFacts_knows_chain f history step unknown good
+    obtain ⟨w, known⟩ := way n (Nat.le_refl _)
+    refine .inl ⟨fun i hi => ?_,
+      forkchoiceUpdatedStep_settles f w (good n (Nat.le_refl _)) known named head safeOnChain
+        finalizedOnChain safe final safeSet finalSet⟩
+    obtain ⟨wi, knowni⟩ := way i (by omega)
+    exact (newPayloadStep_answered_recorded f wi (good i (by omega)) hi knowni).1
 
 end EthLib.Engine.Node

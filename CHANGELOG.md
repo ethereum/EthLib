@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, an execution node recovers to the head and post-states of any valid chain after Paris ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
-  `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris, which then gets any Engine calls.
-  It is fed the payloads of a valid chain from the anchor, in order, with any calls in between.
-  It answers none of them `INVALID` or `INVALID_BLOCK_HASH`, and one `forkchoiceUpdated` that names the tip is answered `VALID` with the state after every block of the chain.
+- In Lean, an execution node fed a valid chain after Paris answers each payload `VALID` or `ACCEPTED`, and one update then gives the state after each block ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
+  `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris, after any Engine calls.
+  It gets the payloads of a valid chain from the anchor, in order, with any calls in between, and answers each of them `VALID` or `ACCEPTED`.
+  One `forkchoiceUpdated` without payload attributes that names the tip as head, and nonzero blocks of the chain as safe and finalized, is then answered `VALID`.
+  The node then holds the state after each block of the chain, and the head is the tip unless the node had already finalized a block after it.
   Otherwise a node on the way holds, under the hash of a block of the chain, a block that collides with it (`BlockCollision`).
+  The theorem assumes that the last node knows no block under the parent hash of the anchor.
 - In Lean, the pending consolidations observed in the states of a beacon-chain run give each source at most one target and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
   `Run.consolidationHistory` (new, `Consensus/Proofs/Transition/ConsolidationHistory.lean`) lists the entries of the consolidation queues of all states of a run.
   `Run.consolidationHistory_source_exitAssigned`, `Run.consolidationHistory_target_unique` and `Run.consolidationHistory_acyclic` (new, same file) take a run that starts with an empty consolidation queue, under a configuration with a positive withdrawability delay.
