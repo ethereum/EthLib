@@ -19,6 +19,10 @@ Not yet released.
   `HistoryStorage.Opening.before_transaction` (new, same file) gives the state before each indexed transaction, with the code and storage of the opening.
   `HistoryStorage.Opening.response_of_mem` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) is now public: it gives the word of an in-range query.
   `ChainRunTo.Admissible` (new, `Execution/Proofs/Blocks/Replay.lean`) says that each block of a list meets a condition on the chain that the blocks before it reach.
+- In Lean, before Gloas, a node that drops invalid blocks matches a clean node on finality, head, and attestation data ([#7725](https://github.com/ethereum/EthLib/pull/7725)).
+  `BeaconApi.invalidBlockRecovery_same_head_and_finality` (new, `Consensus/Proofs/BeaconApi/InvalidBlockRecovery.lean`) compares two reachable stores from one anchor.
+  The first node applies any sequence of `Store.onInvalidPayload` calls until its blocks match the clean node.
+  When dropped blocks name no later checkpoint epoch and both stores share slot, boost, equivocators, and unslashed votes, both agree on checkpoints, head, and `produceAttestationData`.
 
 - In Lean, callers can prove that cached payload timeliness committee (PTC) duties for the Gloas fork epoch still hold against a head event in that epoch ([#7718](https://github.com/ethereum/EthLib/pull/7718)).
   The check compares the successful answer's root with the event's `next_epoch_dependent_root`.

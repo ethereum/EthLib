@@ -7963,6 +7963,11 @@ Each of these reaches the receiver by synchrony, since the voter held it at its 
 The receiver's block handler then validates the delivered block as the voter's did.
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
+`BeaconApi.invalidBlockRecovery_same_head_and_finality` (`Consensus/Proofs/BeaconApi/InvalidBlockRecovery.lean`) proves optimistic invalid-block recovery before Gloas.
+Suppose two stores start from one anchor, and the first drops invalid payloads via `Store.onInvalidPayload` until its block set matches the clean store.
+Suppose dropped blocks name no checkpoint in a later epoch than the clean store, and named checkpoints after the anchor are unique per epoch.
+When both stores share the current slot, proposer boost, equivocators, and unslashed latest votes, they agree on justified checkpoint, finalized checkpoint, head, and `produceAttestationData` output.
+
 `Models.Network.Execution.honestHeadsCover_of_agreed_or_evidence` (`Consensus/Proofs/ForkChoice/HonestBlockPersistence.lean`) proves persistence of a block before Gloas.
 If every up-to-date honest head descends from a root at one attestation deadline, the heads from the next slot to a bound still do.
 So do the parents of honest proposals in that window.

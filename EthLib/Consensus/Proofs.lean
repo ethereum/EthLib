@@ -23,6 +23,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.BuilderConfig
 public import EthLib.Consensus.Proofs.BeaconApi.Encoding
 public import EthLib.Consensus.Proofs.BeaconApi.Events
 public import EthLib.Consensus.Proofs.BeaconApi.Identifiers
+public import EthLib.Consensus.Proofs.BeaconApi.InvalidBlockRecovery
 public import EthLib.Consensus.Proofs.BeaconApi.LightClient
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrap
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrapReachable
