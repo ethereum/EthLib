@@ -10907,7 +10907,9 @@ The two checkpoints are the finalized checkpoints of `left` and `right`, whose b
 The window from `lo` to `hi` starts at or after the current epoch of `x` and ends by `high`, and the two justified checkpoints that the theorem returns lie in it.
 When `x` is the last common state, a real fork meets the start of the window: both finalized blocks come after the last common block, so their epochs are at least that of `x`.
 The guard of the window at `x` (`forkGuardAt`) takes the churns of Gloas when the window may reach Gloas, as in the chain form.
-Each branch finalizes its checkpoint under its own weights, `Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`), and its own votes, by `Run.slackFinalized`.
+Each branch finalizes its checkpoint under its own weights, `Run.checkpointWeights` (`Consensus/Proofs/Transition/FfgRun.lean`).
+The vote set in `Run.slackFinalized` is `Run.stepVotes`, which allows any block that connects the same two states as a step.
+The form `accountable_safety_slack_of_forked_runs_votes` uses only votes from the blocks that each run applied.
 The theorem joins the two derivations under the unions of the weights and of the votes, by `SlackFinalized.union` (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
 That union needs one map of sets for both branches.
 The caller gives maps `V` and `U` that take, on each checkpoint that a branch weighs, the active sets of the last state of that branch.
@@ -10951,7 +10953,7 @@ Take two runs from a genesis that cache different headers at a slot, the fork sl
 `toRecordedRoot_conflicting_finalized` (same file) then makes the two finalized roots conflict, unless the runs hold hash evidence.
 It asks that the fork slot is positive, that the buffer of roots covers two epochs, and that each run cached a header from the fork slot on by the first slot of its finalized epoch.
 The last condition makes the two finalized blocks conflict, and it implies the start of the window; the epochs of the window alone do not give it.
-`accountable_safety_slack_of_forked_runs_recorded` (same file) joins these results to the form with slashing counts, for branches split at the slot of `x`.
+For branches split at the slot of `x`, `accountable_safety_slack_of_forked_runs_recorded` (same file) gives the bound with slashing counts and the votes of `Run.stepVotes`.
 Unless the runs hold hash evidence, it derives the root links of every step and the conflict of the finalized blocks.
 It also derives the two maps of active sets, the start of the window and the positive withdrawal delay, which the guard implies.
 Since `x` is at Electra or later and genesis is at Phase 0, `x` is past epoch 0.
@@ -10980,6 +10982,14 @@ Unless the runs hold hash evidence, it also proves that the correction is at mos
 A saving at one step lowers this error only when that step gives the maximum.
 The correction reads the runs, and no theorem bounds it from `x` alone below the charge from slashing counts.
 A slashed validator that leaves the set of the checkpoint still costs twice its reference weight.
+
+With the same assumptions and hash alternative, `accountable_safety_slack_of_forked_runs_recorded_votes` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) uses only the votes of the applied blocks for both justification and the stake bound.
+For each index counted in that bound, `slashable_of_ffg_votes` (same file) gives a pair of conflicting votes accepted under the public key at that index in `x`.
+Each vote may come from either full run, including the shared prefix.
+Each vote uses the key at its index before its block.
+Each branch preserves the keys already at `x`.
+Attribution to a signer still needs the BLS checks and the assumption on aggregates.
+The bound does not imply that a slashing was included or that a penalty was applied.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
@@ -11577,6 +11587,11 @@ That state must record the root of the checkpoint for its current or previous ep
 The chain theorems take weights and votes from every chain between genesis and the last state.
 `Run.slackFinalized` needs the stake and root order bounds of `SlackStepBounds` only on the steps of the run.
 The root order is an assumption on the map from roots to blocks.
+
+Under the same bounds, `Run.slackFinalized_votes` (`Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) uses `Run.votes` (`Consensus/Proofs/DirectSafety/Attestations.lean`), which reads the block that each step actually applied.
+At every prefix, the pending attestations before Altair and the target flags from Altair come from votes of that prefix.
+This suffices for the justification and finality steps.
+`Run.votes_subset_stepVotes` shows that every vote of an applied block belongs to the larger set.
 
 Adding votes and allowed weights keeps slack links, justification and finalization (`Consensus/Proofs/Models/Ffg/Monotonicity.lean`).
 `FfgFinalityMonotonicity.lean` puts the finalized checkpoint of a chain in such larger sets, with the same validator sets and second sets.

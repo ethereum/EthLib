@@ -1314,6 +1314,13 @@ Not yet released.
   Neither theorem shows that a run has such a call.
   No existing statement changes.
 
+- In Lean, from Electra, the recorded FFG stake bound traces each counted validator to conflicting votes in the blocks the runs applied.
+  `accountable_safety_slack_of_forked_runs_recorded_votes` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) gives the pair under the validator's public key at the split, unless the runs give hash evidence.
+  It keeps the stake, window and queue assumptions and the same error terms.
+  `Run.slackFinalized_votes` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) shows that the finalized checkpoint of a validated run from genesis is slack-finalized in the model with just those votes.
+  `accountable_safety_slack_of_forked_runs_votes` (new, `Consensus/Proofs/DirectSafety/FfgAccountableSafety.lean`) combines two such runs under a caller's block order.
+  Existing public statements are unchanged.
+
 - In Lean, from Electra, FFG accountable safety applies to two branches of one run from genesis without an order on blocks from the caller ([#7401](https://github.com/ethereum/EthLib/pull/7401), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `accountable_safety_slack_of_forked_runs_recorded` (new, `Consensus/Proofs/DirectSafety/RecordedOrder.lean`) takes two branches from `x` that cache different headers at the slot of `x`, and that each finalize past that split.
   It gives the bound of `accountable_safety_slack_of_forked_runs_slashingCount` in the order of the root links that the two runs record.
