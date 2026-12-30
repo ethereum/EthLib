@@ -804,14 +804,16 @@ def DueBuilderKept (g : .glamsterdam ≤ f) (n : ℕ) (s t : BeaconState p f) : 
 private theorem DueBuilderKept.refl (n : ℕ) (s : BeaconState p f) : DueBuilderKept g n s s :=
   ⟨rfl, fun b h _ _ => ⟨b, h, .refl b⟩⟩
 
-private theorem epoch_eq (h : t.slot = s.slot) : getCurrentEpoch t = getCurrentEpoch s := by
+/-- Two states at the same slot are at the same epoch. -/
+private theorem getCurrentEpoch_of_slot_eq (h : t.slot = s.slot) :
+    getCurrentEpoch t = getCurrentEpoch s := by
   unfold getCurrentEpoch; rw [h]
 
 private theorem DueBuilderKept.trans {n : ℕ} (h : DueBuilderKept g n s t) (k : DueBuilderKept g n t
     u) : DueBuilderKept g n s u :=
   ⟨k.1.trans h.1, fun b e due pos => by
     obtain ⟨b1, e1, s1⟩ := h.2 b e due pos
-    obtain ⟨b2, e2, s2⟩ := k.2 b1 e1 (by rw [s1.2.1, epoch_eq h.1]; exact due)
+    obtain ⟨b2, e2, s2⟩ := k.2 b1 e1 (by rw [s1.2.1, getCurrentEpoch_of_slot_eq h.1]; exact due)
       (Nat.lt_of_lt_of_le pos s1.2.2)
     exact ⟨b2, e2, s1.trans s2⟩⟩
 
@@ -1144,7 +1146,7 @@ private theorem exitedBuilder_processBlock
     rw [f2.builders, processOperations_builders g oo, f1.builders,
       processExecutionPayloadBid_builders g bo]
   have ev : getBuilder v g i = .ok b1 := getBuilder_eq_ok_iff.mpr (by rw [hv.1]; exact e1)
-  have ep : getCurrentEpoch v = getCurrentEpoch s := epoch_eq (hv.2.1.trans sl)
+  have ep : getCurrentEpoch v = getCurrentEpoch s := getCurrentEpoch_of_slot_eq (hv.2.1.trans sl)
   have wv : w4.slot = v.slot := (payloadInputs_processWithdrawals wo).slot
   have tv : t.slot = s.slot := ts.trans (wv.trans (hv.2.1.trans sl))
   have due1 : b1.withdrawableEpoch ≤ getCurrentEpoch v := by rw [k2, ep]; exact due
@@ -1167,7 +1169,8 @@ private theorem exitedBuilder_processBlock
   have e2 := getBuilder_eq_ok_iff.mp e2'
   have r1 : b2.executionAddress = b1.executionAddress := congrArg (·.executionAddress) kept
   have r2 : b2.withdrawableEpoch = b1.withdrawableEpoch := congrArg (·.withdrawableEpoch) kept
-  rw [withdrawableBuilder_bid_owes_nothing two bo e2' (by rw [r2, epoch_eq wv]; exact due1)] at key
+  rw [withdrawableBuilder_bid_owes_nothing two bo e2'
+    (by rw [r2, getCurrentEpoch_of_slot_eq wv]; exact due1)] at key
   change _ + owedBy i ((v.builderPendingWithdrawals g).data.toList.take n) ≤ _ + 0 at key
   have reads : owe countWeight ((v.builderPendingWithdrawals g).data.toList.take n) = n := by
     rw [owe_count fun q m => funded q (List.mem_of_mem_take m), List.length_take]
@@ -1191,7 +1194,7 @@ private theorem exitedBuilder_processBlock
     have bal := builderBalance_of_getBuilder e2'
     refine ⟨⟨b2, getBuilder_eq_ok_iff.mpr (by rw [ht]; exact e2), r1.trans (k1.trans ad),
       ?_, by omega, ?_⟩, ?_⟩
-    · rw [r2, k2, epoch_eq tv]
+    · rw [r2, k2, getCurrentEpoch_of_slot_eq tv]
       exact due
     · omega
     · rw [ct]
