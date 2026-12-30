@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, prove that an invalid payload answer removes no block known as valid at an execution node ([#7734](https://github.com/ethereum/EthLib/pull/7734)).
   `Node.onInvalidPayload_keeps_valid` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) covers Capella through Fulu, after any steps of `OptimisticStore.Interleaved`; Capella is where the payload always checks its parent hash.
   When an execution node answers `INVALID` to `engine_newPayload` for the payload of a held block, `Store.onInvalidPayload` removes from a root where the optimistic store also removes, and both removals succeed.
-  That root is the block itself, or the child of the held block whose payload hash the answer names, and the node knows its payload as invalid.
+  That root is the block itself, or a block whose held parent has the payload hash that the answer names, and the node knows its payload as invalid.
   The stores stay interleaved, and the block of the payload leaves.
   Every held block valid at that node, or at any other node from the same starting block, stays.
   Otherwise the two execution nodes hold two blocks under one hash that give a `BlockCollision`.

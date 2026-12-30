@@ -11,7 +11,7 @@ import EthLib.Engine.Proofs.Node.Proposal
 
 From Capella to Fulu, an execution node may answer `INVALID` for the payload of a held block.
 
-The beacon node removes from the child of the held block that the hash names, or from the block.
+The beacon node removes from the block, or from a block whose held parent has the named hash.
 
 That removal succeeds, and keeps every block valid at this node or another from the same start.
 
@@ -151,7 +151,11 @@ The answer is to a payload sent again for a held block; a new block and an updat
 
 The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
 
-The answering node must know every held payload, so a node still syncing is not covered. -/
+The answering node must know every held payload, so a node still syncing is not covered.
+
+The anchor block must sit at or before the anchor slot.
+
+Neither execution node may know a block under the parent hash of the start. -/
 theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     {anchorState : Consensus.BeaconState preset fork}
     {anchorBlock block : Consensus.BeaconBlock preset fork}
@@ -183,7 +187,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
       (.ok { payloadStatus := status, reason := reason }, next))
     -- That status is invalid.
     (invalid : status.status = .invalid)
-    -- Assume that each held payload has a nonzero hash, and `next` knows it from Paris on.
+    -- Assume `next` knows each held payload from Paris on, with its parent hash and nonzero hash.
     (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b →
       (b.body.executionPayload range).blockHash ≠ Vector.replicate 32 0 ∧
