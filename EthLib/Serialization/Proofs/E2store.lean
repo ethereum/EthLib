@@ -1003,18 +1003,20 @@ theorem decode_resume (b : ByteArray) :
       (∀ c : ByteArray, b.extract 0 p = c.extract 0 p → decode c = decodeFrom c p acc) ∧
       -- Either `b` ends at `p` and decodes to `acc`,
       ((p = b.size ∧ decode b = .ok acc.toList) ∨
-        -- or fewer than 8 bytes remain so the header is truncated,
-        (b.size < p + 8 ∧ decode b = .error (.truncatedHeader p b.size)) ∨
+        -- or between 1 and 7 bytes remain, so the header is truncated,
+        (p < b.size ∧ b.size < p + 8 ∧ decode b = .error (.truncatedHeader p b.size)) ∨
         -- or its reserved bytes are not zero, so each stream with these `p + 8` bytes fails,
         (p + 8 ≤ b.size ∧ ∃ x y, readHeader b p = .error (.reservedNotZero x y) ∧
           ∀ c : ByteArray, b.extract 0 (p + 8) = c.extract 0 (p + 8) →
             decode c = .error (.reservedNotZero x y)) ∨
-        -- or its header is valid and its data cut: a stream fails until it ends with the record.
+        -- or its header is valid and its data is cut.
         (∃ u, readHeader b p = .ok u ∧ b.size < p + 8 + u.length ∧
           ∀ c : ByteArray, b.extract 0 (p + 8) = c.extract 0 (p + 8) →
+            -- A stream with these `p + 8` bytes then fails while it ends before the record does,
             (c.size < p + 8 + u.length → decode c = .error (.truncatedData p u.length c.size)) ∧
-            (c.size = p + 8 + u.length → decode c =
-              .ok (acc.toList ++ [{ type := u.type, data := c.extract (p + 8) c.size }])))) := by
+            -- and decodes on from the end of the record once it holds the record.
+            (p + 8 + u.length ≤ c.size → decode c = decodeFrom c (p + 8 + u.length)
+              (acc.push { type := u.type, data := c.extract (p + 8) (p + 8 + u.length) })))) := by
   obtain ⟨p, acc, hp, h, halt⟩ := scan_complete b 0 #[] (Nat.zero_le _) (fun _ _ => rfl)
   obtain ⟨ok, top⟩ := decode_stop b p acc hp h halt
   refine ⟨p, acc, hp, ok, top, fun c he => h c ⟨le_size_of_extract_eq hp he, he⟩, ?_⟩
@@ -1024,7 +1026,7 @@ theorem decode_resume (b : ByteArray) :
     exact ok
   right
   by_cases small : b.size < p + 8
-  · refine .inl ⟨small, ?_⟩
+  · refine .inl ⟨by omega, small, ?_⟩
     rw [h b ⟨hp, rfl⟩, decodeFrom.eq_1, ite_eq_left (by omega), readHeader, dite_eq_left small]
   right
   -- A stream with the same first `p + 8` bytes resumes at `p` and reads the same header there.
@@ -1053,7 +1055,6 @@ theorem decode_resume (b : ByteArray) :
     · intro hx
       rw [ite_eq_left hx]
     · intro hx
-      rw [ite_eq_right (by omega), ← hx, decodeFrom.eq_1, ite_eq_right (by omega),
-        Array.toList_push]
+      rw [ite_eq_right (by omega)]
 
 end EthLib.Serialization.E2store
