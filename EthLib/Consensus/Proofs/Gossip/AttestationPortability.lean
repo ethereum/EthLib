@@ -1,9 +1,9 @@
 module
 
-public import EthLib.Consensus.Proofs.Gossip.Attestation
+public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
-import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 import EthLib.Consensus.Proofs.ForkChoice.Handlers
+import EthLib.Consensus.Proofs.Gossip.Attestation
 
 /-!
 # Proofs: cross-node portability of accepted single attestations
@@ -24,23 +24,6 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Serialization.Ssz
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-
-/-- Passing an ignore guard on a reject outcome leaves the continuation rejecting. -/
-private theorem andThenM_ignoreUnless_reject {ε : Type} {condition : Bool} {text reason : String}
-    {next : Unit → Except ε ValidationResult}
-    (h : (ignoreUnless condition text).andThenM next = .ok (.reject reason)) :
-    next () = .ok (.reject reason) := by
-  cases condition
-  · cases h
-  · exact h
-
-/-- Passing a true reject guard on a reject outcome leaves the continuation rejecting. -/
-private theorem andThenM_rejectUnless_reject {ε : Type} {condition : Bool} {text reason : String}
-    {next : Unit → Except ε ValidationResult}
-    (h : (rejectUnless condition text).andThenM next = .ok (.reject reason))
-    (holds : condition = true) : next () = .ok (.reject reason) := by
-  subst holds
-  exact h
 
 /-- A single attestation accepted by one store is not rejected by another agreeing on its block.
 
@@ -101,7 +84,10 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   obtain ⟨targetSame, -⟩ := ValidationResult.andThenM_eq_ok_accept.mp a
   rw [rejectUnless_eq_accept] at targetSame
   -- Replay the checks at the second store.
-  replace h := andThenM_ignoreUnless_reject h
+  rw [ignoreUnless_andThenM] at h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
   rw [indexOk, ValidationResult.accept_andThenM] at h
   unfold votedBlockOutcome at h
   by_cases known : second.blocks.contains vote.data.beaconBlockRoot = true
@@ -124,34 +110,27 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   | reject text => exact voteTimeOutcome_ne_reject clockOk
   | accept =>
   rw [ValidationResult.accept_andThenM] at h
-  replace h := andThenM_rejectUnless_reject h epochSame
+  rw [ite_eq_left epochSame, ValidationResult.accept_andThenM] at h
   -- Both stores hold the same state for the voted block, hence the same state at the target epoch.
-  obtain ⟨left, leftHeld⟩ : ∃ left : BeaconState preset fork,
-      first.blockStates[vote.data.beaconBlockRoot]? = some left := by
-    have read := stateOk
-    unfold Store.blockStateAtEpoch Store.blockState at read
-    obtain ⟨left, leftOk, -⟩ := bind_ok_iff.mp read
-    cases hget : first.blockStates[vote.data.beaconBlockRoot]? with
-    | none => simp [hget] at leftOk
-    | some st => exact ⟨st, rfl⟩
+  obtain ⟨left, start, leftHeld, startOk, run⟩ := Store.blockStateAtEpoch_eq_ok_iff.mp stateOk
   obtain rfl := sameStates left right leftHeld rightHeld
   have secondState : second.blockStateAtEpoch config checks vote.data.beaconBlockRoot
       vote.data.target.epoch = .ok state :=
-    by simpa only [Store.blockStateAtEpoch, Store.blockState, leftHeld, rightHeld] using stateOk
+    Store.blockStateAtEpoch_eq_ok_iff.mpr ⟨left, start, rightHeld, startOk, run⟩
   obtain ⟨_, otherState, h⟩ := bind_ok_iff.mp h
   obtain rfl := Except.ok.inj (secondState.symm.trans otherState)
-  replace h := andThenM_rejectUnless_reject h inRange
+  rw [ite_eq_left inRange, ValidationResult.accept_andThenM] at h
   obtain ⟨_, otherSubnet, h⟩ := bind_ok_iff.mp h
   obtain rfl := Except.ok.inj (subnetOk.symm.trans otherSubnet)
-  replace h := andThenM_rejectUnless_reject h subnetSame
+  rw [ite_eq_left subnetSame, ValidationResult.accept_andThenM] at h
   obtain ⟨_, otherCommittee, h⟩ := bind_ok_iff.mp h
   obtain rfl := Except.ok.inj (committeeOk.symm.trans otherCommittee)
-  replace h := andThenM_rejectUnless_reject h member
+  rw [ite_eq_left member, ValidationResult.accept_andThenM] at h
   obtain ⟨_, otherAttester, h⟩ := bind_ok_iff.mp h
   obtain rfl := Except.ok.inj (attesterOk.symm.trans otherAttester)
   obtain ⟨_, otherValid, h⟩ := bind_ok_iff.mp h
   obtain rfl := Except.ok.inj (validOk.symm.trans otherValid)
-  replace h := andThenM_rejectUnless_reject h signed
+  rw [ite_eq_left signed, ValidationResult.accept_andThenM] at h
   -- The target block matches on both stores.
   unfold voteOutcome at h
   obtain ⟨outcome, outcomeOk, h⟩ := bind_ok_iff.mp h
@@ -168,7 +147,8 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   cases outcome with
   | ignore text => cases h
   | reject text =>
-    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp (andThenM_rejectUnless_reject rest targetSame)
+    rw [rejectUnless_andThenM, ite_eq_left targetSame] at rest
+    obtain ⟨_, -, rest⟩ := bind_ok_iff.mp rest
     simp only [ignoreUnless, pure, Except.pure, Except.ok.injEq] at rest
     split at rest <;> cases rest
   | accept =>
@@ -185,11 +165,14 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   obtain ⟨_, secondBlockOk, h⟩ := bind_ok_iff.mp h
   obtain rfl := sameBlocks _ _ _ (Store.block_ok_iff.mp firstBlockOk)
     (Store.block_ok_iff.mp secondBlockOk)
-  replace h := andThenM_rejectUnless_reject h sameSlot
+  rw [rejectUnless_andThenM, ite_eq_left sameSlot] at h
   split at h
   · cases h
   rename_i one
-  replace h := andThenM_ignoreUnless_reject h
+  rw [ignoreUnless_andThenM] at h
+  split at h
+  swap
+  · simp [pure, Except.pure] at h
   have fine : (secondStatuses.get vote.data.beaconBlockRoot != PAYLOAD_STATUS_INVALIDATED) =
       true := by simpa using payload gloas (by simpa using one)
   simp only [fine, rejectUnless, ite_true, ignoreUnless, pure, Except.pure, Except.ok.injEq] at h
