@@ -191,7 +191,7 @@ private theorem walk_of_read
     -- The slot `query` is not before the anchor state.
     (later : anchorState.slot ≤ query) :
     -- The walk from `root` back to `query` reaches `readRoot`.
-    (·.root) <$> store.getAncestor fork ⟨root, .pending⟩ query = .ok readRoot := by
+    (·.root) <$> store.getAncestor fork { root, payloadStatus := .pending } query = .ok readRoot := by
   have reachable := reached.reachable
   obtain ⟨forked, found⟩ := reachable.known_of_blockState stored
   obtain ⟨block, rfl⟩ := reachable.block_of_fork found
