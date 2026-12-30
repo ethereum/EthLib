@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Pectra until before Hegota, a queued EIP-7002 or EIP-7251 request is served in order at its expected block ([#7726](https://github.com/ethereum/EthLib/pull/7726)).
-  `Execution.Blocks.RequestQueue.request_served_at_block_or_unclean` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) proves this over the deployed contract bytecode across any `ChainRunTo`.
-  A request with `position` entries ahead of it appears byte-for-byte in block `position / queue.maxPerBlock` at offset `record.size * (position % queue.maxPerBlock)`.
-  The only exception is a frame that collides with the contract code hash, calls the queue from `SYSTEM_ADDRESS`, or reaches tail counter `2^250`.
+- In Lean, from Pectra, a queued EIP-7002 or EIP-7251 request leaves the queue at its turn ([#7726](https://github.com/ethereum/EthLib/pull/7726)).
+  `Execution.Blocks.RequestQueue.request_served_at_block` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows the deployed contract code over a `ChainRunTo` whose blocks meet `QueueBlock`.
+  A request with `position` requests ahead of it is in block `position / maxPerBlock` of the run, after `position % maxPerBlock` earlier records.
+  `QueueFifo.queuedRecords_prefix` (new) keeps the queued records at the front of a storage that keeps the head and the old record slots.
+  `ApplyBodyRun.goodAt_withdrawn` (new) keeps a storage invariant through the transactions and withdrawals of a block, and `reads_record` of both request contracts is now public.
 
 - In Lean, before Gloas, a node started by checkpoint sync agrees with an older node on finality, head, and attestation data ([#7724](https://github.com/ethereum/EthLib/pull/7724)).
   `BeaconApi.checkpointSync_same_checkpoints_head_and_attestationData` (new, `Consensus/Proofs/BeaconApi/CheckpointSync.lean`) compares two reachable stores from different anchors.

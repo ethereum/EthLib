@@ -3596,10 +3596,6 @@ A charge of state gas lowers the reservoir first and then the gas left, and a re
 `Logic.Costs.covered` (`Logic/MeterCost.lean`) turns a cost under one counter into the same bound on the sum of the execution gas and the reservoir.
 `WithdrawalRequests.costs_add_covered` gives that bound for a call that adds a withdrawal request.
 
-`RequestQueue.request_served_at_block_or_unclean` (`Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) extends EIP-7002 and EIP-7251 queue guarantees to full block runs from Pectra until before Hegota.
-For any queued request with `position` entries ahead of it, no transaction or system call can drop, modify, or overtake it.
-Block `position / queue.maxPerBlock` returns the request byte-for-byte at offset `record.size * (position % queue.maxPerBlock)`.
-The only exception is a frame that produces a code-hash collision, calls the queue from `SYSTEM_ADDRESS`, or reaches tail counter `2^250`.
 `Logic.HoareUnder.meterCovers` and `Logic.SpecUnder.covered` lift a triple with messages, under an assumption on the frames that end messages under each meter.
 The assumption under the state gas meter must give the one under one counter, for a frame that ends a covering message, seen under one counter with its gas capped by that message.
 
@@ -3684,6 +3680,21 @@ BLOCKHASH still reads its own window during this fill.
 For written ancestors from `n - 257` through `n - 8191`, the call returns the hash and BLOCKHASH gives 0.
 The write for `n - 1` reuses the slot of `n - 8192` when that number exists.
 For a number that old or older, or at least `n`, the call reverts with no output and BLOCKHASH gives 0.
+
+### Served withdrawal and consolidation requests
+
+From Pectra, `RequestQueue.request_served_at_block` (`Execution/Proofs/Blocks/SystemCall/RequestQueueServed.lean`) follows a request queued in the contract of EIP-7002 or EIP-7251 over a run of blocks.
+It starts from a chain where the account at the queue address holds the deployed code under its hash, with any storage.
+Each block must pass its transition and meet `QueueBlock` for that contract.
+It includes `BlockApart` for that code, so it assumes that no frame or authorization outputs other code with its hash, a Keccak-256 collision.
+`OrdinaryQueueFrame` asks that each frame at the queue address, in the transactions and the other system calls, has a caller other than the system address and a tail counter below `2^250`.
+It is an assumption: such a call needs code or a key at the system address, and each added request raises the tail by one.
+`QueueCallChecks` covers the request call of the block to the queue.
+There the excess and the count of the fee rule must fit in 256 bits, and the tail must be below `2^250`.
+A request with `position` requests ahead of it is in the request list of block `position / maxPerBlock` of the run, with `maxPerBlock` the per-block cap of the contract.
+There its bytes follow `position % maxPerBlock` earlier records of the same size.
+The proof reads every path of the deployed code for a caller other than the system address, under any gas meter.
+No path writes the head or a stored record.
 
 ### SHA-256 precompile
 
