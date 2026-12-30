@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Network.SnapRange
 public import EthLib.Execution.Network.SnapServing
+public import EthLib.Execution.Proofs.Network.SnapFlatState
 public import EthLib.Execution.Proofs.Network.SnapRangeComplete
 import EthLib.Base.Proofs.Except
 import EthLib.Base.Proofs.List
@@ -273,8 +274,8 @@ theorem accountRangeOfState_accounts {state : State} {root start limit : Hash32}
     -- The node sends the wanted accounts, cut at the byte limit.
     accounts = accountsUpToBytes responseBytes wanted := by
   symm
-  simp only [accountRangeOfState, hheld, hstored, hwanted, ok_bind, ne_eq, not_true_eq_false,
-    ↓reduceIte, Option.getD_some] at hanswer
+  simp only [accountRangeOfState, accountRangeOfAccounts, hheld, hstored, hwanted, ok_bind,
+    ne_eq, not_true_eq_false, ↓reduceIte, Option.getD_some] at hanswer
   split at hanswer
   · exact congrArg Prod.fst (Except.ok.inj hanswer)
   · obtain ⟨_, -, hanswer⟩ := bind_ok_iff.mp hanswer
@@ -362,8 +363,8 @@ theorem accountRangeOfState_ok (state : State)
   by_cases other : held = root
   · subst other
     obtain ⟨data, hstored, -⟩ := accountsByHash_eq_witnesses hheld
-    simp only [accountRangeOfState, hheld, hstored, ok_bind, ne_eq, not_true_eq_false, ↓reduceIte,
-      filterMap_fullAccount]
+    simp only [accountRangeOfState, accountRangeOfAccounts, hheld, hstored, ok_bind,
+      ne_eq, not_true_eq_false, ↓reduceIte, filterMap_fullAccount]
     split
     · exact ⟨_, rfl⟩
     · -- The trie has short keys and short values, and no value is empty, so it has a root.
@@ -405,8 +406,8 @@ theorem accountRangeOfState_proof {state : State} {root start limit : Hash32}
           ⟨hash.toArray⟩) = .ok paths ∧
         -- Each node on those paths occurs once.
         proof = paths.flatten.eraseDups := by
-  simp only [accountRangeOfState, hheld, hstored, ok_bind, ne_eq, not_true_eq_false,
-    ↓reduceIte] at hanswer
+  simp only [accountRangeOfState, accountRangeOfAccounts, hheld, hstored, ok_bind,
+    ne_eq, not_true_eq_false, ↓reduceIte] at hanswer
   split at hanswer
   · rename_i full
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj hanswer)
@@ -474,8 +475,8 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
   obtain ⟨wanted, hwanted, hprefix, hnone⟩ := exists_wanted
     (stored := data.map AccountRangeWitness.rangeEntry) (List.pairwise_map.mpr sorted)
     root start limit responseBytes
-  simp only [accountRangeOfState, hroot, hstored, hwanted, ok_bind, ne_eq, not_true_eq_false,
-    ↓reduceIte, Option.getD_some, filterMap_fullAccount] at hanswer
+  simp only [accountRangeOfState, accountRangeOfAccounts, hroot, hstored, hwanted, ok_bind,
+    ne_eq, not_true_eq_false, ↓reduceIte, Option.getD_some, filterMap_fullAccount] at hanswer
   have hfrom : ((data.map AccountRangeWitness.rangeEntry).filter fun entry =>
       !decide (entry.hash.toList < start.toList)) =
       (data.filter fun a => bytesToNibbleList ⟨start.toArray⟩ ≤
@@ -553,6 +554,90 @@ theorem verifyAccountRange_accountRangeOfState {state : State} {root start limit
           ⟨fun entry inFront => List.lt_trans
             (ordered.2.2 entry inFront _ (List.mem_singleton_self _)) after,
             List.forall_mem_singleton.mpr after⟩
+
+/-! ## Account ranges from the flat state -/
+
+/-- With distinct key hashes, the flat map gives the same slim accounts in the same order. -/
+theorem FlatState.accountsByHash_ofState {state : State}
+    (search : findFlatCollision state [] = none) :
+    (FlatState.ofState state).accountsByHash = Network.accountsByHash state := by
+  obtain ⟨order, same⟩ := FlatState.accounts_and_storageRoot_ofState search
+  -- Use the same storage root for each account in the two traversals.
+  obtain ⟨digest, hashed⟩ := Classical.axiomOfChoice fun hash =>
+    FlatState.storageRoot_ok ((FlatState.ofState state).storage.getD hash ∅)
+  let slim (p : Hash32 × Account) : RangeEntry Item :=
+    { hash := p.1, data := slimAccount p.2 (digest p.1) }
+  let entry (p : Address × Account) := slim (FlatState.keyHash p.1, p.2)
+  have flat : (FlatState.ofState state).accountsByHash =
+      .ok ((FlatState.ofState state).accounts.toList.map slim) := by
+    refine mapM_eq_ok_map ?_
+    rintro ⟨hash, account⟩ _
+    simp only [hashed, ok_bind]
+    rfl
+  have ordinary : Network.accountsByHash state = .ok ((state.accounts.toList.map entry).mergeSort
+      fun a b => decide (a.hash.toList ≤ b.hash.toList)) := by
+    unfold Network.accountsByHash
+    rw [mapM_eq_ok_map (g := entry)]
+    · rfl
+    rintro ⟨a, account⟩ member
+    have inside : a ∈ state.accounts := Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr
+      (by rw [Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member]; rfl)
+    simp only [← same a inside, hashed, ok_bind]
+    rfl
+  rw [flat, ordinary]
+  -- The map compares hashes by the same bytes as the sort.
+  have sorted : ((FlatState.ofState state).accounts.toList.map slim).Pairwise
+      (fun a b => a.hash.toList < b.hash.toList) := by
+    refine List.pairwise_map.mpr (Std.ExtTreeMap.ordered_keys_toList.imp fun h => ?_)
+    rw [Vector.compare_eq_compare_toList] at h
+    exact Std.compare_eq_lt.mp h
+  have perm : ((FlatState.ofState state).accounts.toList.map slim).Perm
+      (state.accounts.toList.map entry) := by
+    have result := order.map slim
+    rw [List.map_map] at result
+    exact result
+  -- The same entries in strictly increasing order give equal lists.
+  have distinct : (state.accounts.toList.map entry).Pairwise (fun a b => a.hash ≠ b.hash) := by
+    apply perm.pairwise _ (fun h => h.symm)
+    refine sorted.imp fun lt eq => ?_
+    rw [eq] at lt
+    exact List.lt_irrefl _ lt
+  exact congrArg Except.ok (List.Perm.eq_of_pairwise
+    (fun _ _ _ _ lt gt => absurd gt (List.lt_asymm lt)) sorted
+    (pairwise_lt_sorted (fun e : RangeEntry Item => e.hash) distinct)
+    (perm.trans (List.mergeSort_perm _ _).symm))
+
+/-- Flat states that agree on accounts and their words give identical replies. -/
+theorem accountRangeOfFlatState_congr {held flat : FlatState}
+    -- The account maps agree.
+    (accounts : held.accounts = flat.accounts)
+    -- An absent slot reads as zero, and storage without an account does not matter.
+    (words : ∀ hash ∈ flat.accounts, ∀ key,
+      (held.storage.getD hash ∅).getD key 0 = (flat.storage.getD hash ∅).getD key 0)
+    -- Take any request, including a request for another root.
+    (root start limit : Hash32) (bytes : Nat) :
+    -- Both the accounts and the proof agree.
+    accountRangeOfFlatState held root start limit bytes =
+      accountRangeOfFlatState flat root start limit bytes := by
+  have stored : held.accountsByHash = flat.accountsByHash := by
+    rw [FlatState.accountsByHash, FlatState.accountsByHash, accounts]
+    refine mapM_congr fun entry member => ?_
+    have found := Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member
+    have present : entry.1 ∈ flat.accounts :=
+      Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr (by rw [found]; rfl)
+    simp only [FlatState.storageRoot_congr (words entry.1 present)]
+  rw [accountRangeOfFlatState, accountRangeOfFlatState, FlatState.stateRoot_congr accounts words,
+    stored]
+
+/-- With distinct address and slot hashes, both servers send the same accounts and proof nodes. -/
+theorem accountRangeOfFlatState_ofState {state : State}
+    (search : findFlatCollision state [] = none) (root start limit : Hash32) (bytes : Nat) :
+    accountRangeOfFlatState (FlatState.ofState state) root start limit bytes =
+      accountRangeOfState state root start limit bytes := by
+  rcases FlatState.stateRoot_ofState state with same | ⟨_, found, -⟩
+  · rw [accountRangeOfFlatState, accountRangeOfState, same, FlatState.accountsByHash_ofState search]
+  · rw [search] at found
+    contradiction
 
 /-! ## The storage ranges that the answer sends
 

@@ -4402,8 +4402,6 @@ Each node of those paths occurs once, and no other node occurs.
 EthLib chooses to keep the proof for an empty state: it is the root node of the empty trie.
 Without it, the answer would be the empty reply, which says that the node lacks the state.
 The function reads a whole state and builds its trie for each answer.
-A node reads a store that keeps accounts under their hashes, such as `FlatState` (`Execution/Network/SnapFlatState.lean`).
-No theorem says that such a store gives this answer.
 For a node with the state, the serving rule alone checks neither the byte count nor the proof nodes.
 For instance, it would allow the node to stop after the first wanted account for every budget.
 The theorems above on the cut and on the proof fix both for this function.
@@ -4411,6 +4409,20 @@ Suppose the node holds the state and there is an eligible account past the limit
 The reply holds the eligible accounts up to the limit hash and then the first one past it exactly in two cases (`accountRangeOfState_eq_append_iff`, `Execution/Proofs/Network/SnapServing.lean`).
 Either there are no eligible accounts up to the limit hash, or they have fewer bytes than the byte limit.
 An eligible account has a hash at or above the starting hash, even when the start lies past the limit hash.
+
+A node that keeps accounts and slots under their hashes can answer the same request with `accountRangeOfFlatState` (`Execution/Network/SnapServing.lean`).
+`FlatState.accountsByHash` (`Execution/Network/SnapFlatState.lean`) reads the accounts in hash order and rebuilds their storage roots from the nonzero words.
+Take a state for which `findFlatCollision` with an empty access list finds no pair.
+The search checks the addresses with accounts or storage.
+At each address it checks the slot keys, including keys with zero words.
+The flat form of that state gives the same ordered slim accounts (`FlatState.accountsByHash_ofState`, `Execution/Proofs/Network/SnapServing.lean`).
+So for every request the two servers agree on the byte cut and the exact list of proof nodes (`accountRangeOfFlatState_ofState`, same file).
+With a different root both send the empty reply.
+
+A downloaded flat state need only agree with that flat form on the account map and the words of those accounts (`accountRangeOfFlatState_congr`, same file).
+An absent slot reads as zero.
+Storage without an account and the contents of the code map do not affect the reply.
+Equality of roots alone does not supply the agreement on entries that the theorem takes.
 
 A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
 It counts only the code bytes and includes the first code that reaches or exceeds the soft limit, even at a limit of zero.
