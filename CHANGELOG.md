@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every EVM message call, creation, and pre-Glamsterdam transaction pays at least 25.5 gas per absorbed Keccak-256 block ([#7640](https://github.com/ethereum/EthLib/pull/7640)).
+  `keccakWorkStep`, `processMessageWith_keccak_gas_bound`, `processCreateMessageWith_keccak_gas_bound`, `processTransactionWith_keccak_gas_bound`, and `step_keccak256_gas_exact_iff` (new) prove the linear gas bound and its exact saturation at multiples of 544 bytes.
 - In Lean, e2store decoding can resume at the last complete record boundary of any byte stream ([#7638](https://github.com/ethereum/EthLib/pull/7638)).
   `E2store.decode_resume` (new, `Serialization/Proofs/E2store.lean`) gives the longest prefix that decodes, and every stream with the same first bytes as that prefix resumes from its records.
   It also says what follows that prefix: the end of the stream, a cut header, nonzero reserved bytes, or cut data.
