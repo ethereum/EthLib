@@ -16,6 +16,7 @@ Not yet released.
   The message starts with a fresh meter, and a caller that sends a value must have a nonce that is not 0, or code.
   `LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT from the complete record of executed steps at every depth.
   Both declarations are new in `Execution/Proofs/Evm/Logic/StateGasLedger.lean`.
+
 - In Lean, after a libp2p QUIC TLS handshake from fresh starts without a retry, both sides complete with the same key schedule ([#7656](https://github.com/ethereum/EthLib/pull/7656)).
   `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) now also gives the client's completion.
   That completion reports the peer ID that the client expected and the server's chain.
