@@ -16,12 +16,7 @@ Not yet released.
   The proof relies on the committees read in the voted block's state, as [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/42b5c82bcd57cf2389b2232025c243144b9fa9b0/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) specifies, not in the head state as in `v1.7.3`.
   Both assume that the target epoch starts at or after the anchor block.
   From Gloas, for a vote of index 1, both also assume that the receiver has not invalidated the voted payload.
-  The proof relies on the committees read in the voted block's state, not in the head state as in consensus-specs `v1.7.3`.
-  They assume that the target epoch starts at or after the anchor block.
-  From Gloas, for a vote of index 1, they also assume that the receiver has not invalidated the voted payload.
-  Otherwise the second theorem finds two different blocks at one root in the two nodes' stores.
-  The other outcome is a search that finds two different blocks at one root in the two nodes' stores.
-- In Lean, a single attestation accepted on gossip by one honest node is never rejected by another honest node unless block roots collide ([#7650](https://github.com/ethereum/EthLib/pull/7650)).
+
 - In Lean, the slashable clause of the honest signing rule does not stop an honest validator whose earlier votes were recent ([#7649](https://github.com/ethereum/EthLib/pull/7649)).
   `HonestVoteData.source_epoch_le_justified` (new, `Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) bounds the source of an honest vote by the justified epoch of the store when the voted block is from the target epoch or the epoch before.
   `Execution.maySign_of_recent_votes` (new, same file) uses it in place of the source assumption of `Execution.notSlashable_of_viableHead`, and keeps its viable head and anchor assumption.
