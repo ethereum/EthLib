@@ -9,10 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove a mainnet node before Gloas replays a valid chain block by block and ends with a head ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
-  `replayChain_mainnet` (new, `Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) starts from `getForkchoiceStore` and `onTick` at Electra or Fulu.
+- In Lean on the PQ branch, prove a mainnet node before Gloas replays a valid chain block by block and ends with a head ([#7731](https://github.com/ethereum/EthLib/pull/7731)).
+  `getForkchoiceStore_replays_chain_mainnet` (new, `Consensus/Proofs/BeaconApi/ChainReplayMainnet.lean`) starts from `getForkchoiceStore` and `onTick` at Electra or Fulu.
   It proves `onBlock` accepts every block of a valid chain in turn while `onAttestation` skips refused votes.
   At the end, the store holds every block, the final state, its justified checkpoint state, and a head.
+  Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
+  `Store.validateOnBlock_of_checks` (new, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) accepts a block before Gloas from the facts that the checks read.
 
 - In Lean on the PQ branch, the block admission proofs reach Gloas: on mainnet the block handler of a reachable store finishes every checked block within the mainnet bounds ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) now covers Electra through Gloas.

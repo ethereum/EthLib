@@ -13,6 +13,8 @@ On mainnet at Electra or Fulu, a node built from an anchor replays a valid chain
 Every block is accepted by the block handler while refused votes are skipped.
 
 At the end the store holds every block, the final state, its justified state, and a head.
+
+Otherwise a search names two different blocks of the chain with one root.
 -/
 
 namespace EthLib.Consensus
@@ -27,14 +29,14 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- A block checks each attestation it carries, on a state that follows the slots before it. -/
 private theorem included_checked (electra : .pectra ≤ fork) (before : fork < .pq)
-    -- Premises for the internal replay step.
+    -- The engine, the states before and after the block, and one of its votes.
     {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
     {block : BeaconBlock preset fork} {attestation : Attestation preset fork}
-    -- Premise `computed`.
+    -- The block runs on `state`, giving `after`.
     (computed : processBlock config .bls engine state block = .ok after)
-    -- Premise `included`.
+    -- The block carries the vote.
     (included : attestation ∈ block.body.attestations.data) :
-    -- Postcondition of the internal replay step.
+    -- A state on the way keeps the committees and passes the checks of the vote.
     ∃ mid : BeaconState preset fork, RunKept state mid ∧ SigningContextKept state mid ∧
       mid.slot = state.slot ∧
       (attestation.data.target.epoch = getPreviousEpoch state ∨
@@ -70,24 +72,24 @@ private theorem included_checked (electra : .pectra ≤ fork) (before : fork < .
 open EthLib.Consensus.Store in
 /-- A store passes the checks of an attestation from a block, from the facts they read. -/
 private theorem validate_from_block {store : Store preset} (gloas : fork < .glamsterdam)
-    -- Premises for the internal replay step.
+    -- The vote, the block of its target and the block it votes for.
     {attestation : Attestation preset fork} {target voted : ForkedBeaconBlock preset}
-    -- Premise `currentOk`.
+    -- The store reads its current slot `current`.
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- Premise `epoch`.
+    -- The target epoch is the epoch of the vote's slot.
     (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
-    -- Premise `targetKnown`.
+    -- The store holds the block of the target.
     (targetKnown : store.blocks[attestation.data.target.root]? = some target)
-    -- Premise `votedKnown`.
+    -- The store holds the block that the vote names.
     (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
-    -- Premise `notFuture`.
+    -- That block is not after the slot of the vote.
     (notFuture : voted.slot ≤ attestation.data.slot)
-    -- Premise `checkpoint`.
+    -- The chain of that block goes through the target.
     (checkpoint : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root)
-    -- Premise `past`.
+    -- The vote is from a slot before the current one.
     (past : attestation.data.slot < current) :
-    -- Postcondition of the internal replay step.
+    -- The store passes the checks of the vote as a vote from a block.
     store.validateOnAttestation config attestation true = .ok () := by
   have slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64 := by
     have := current.toNat_lt
@@ -110,52 +112,52 @@ private theorem validate_from_block {store : Store preset} (gloas : fork < .glam
 
 /-- An included vote for a held block on its target chain is accepted by the store. -/
 private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
-    -- Premises for the internal replay step.
+    -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
-    -- Premise `anchorSlot`.
+    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- Premise `positive`.
+    -- An epoch has a slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH)
-    -- Premise `delay`.
+    -- A vote waits at least one slot before a block includes it.
     (delay : 0 < (minAttestationInclusionDelay preset fork).toNat)
-    -- Premise `apart`.
+    -- The seed lookahead fits in the buffer of random mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Premise `currentOk`.
+    -- The store reads its current slot `current`.
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- Premise `window`.
+    -- The current slot is before the next scheduled consensus fork.
     (window : ∀ next ∈ config.nextConsensusFork fork,
       current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
     {engine : ExecutionEngine preset fork} {parent slotted done : BeaconState preset fork}
-    -- Premise `inTime`.
+    -- The block is not from the future.
     {block : BeaconBlock preset fork} (inTime : block.slot ≤ current)
-    -- Premise `parentHeld`.
+    -- The store holds the state of the parent of the block.
     (parentHeld : store.blockStates[block.parentRoot]? = some ⟨fork, parent⟩)
-    -- Premise `slots`.
+    -- Slots from the parent state to the block give `slotted`.
     (slots : processSlots config .bls parent block.slot = .ok slotted)
-    -- Premise `processed`.
+    -- The block runs on `slotted`, giving `done`.
     (processed : processBlock config .bls engine slotted block = .ok done)
     {attestation : Attestation preset fork}
-    -- Premise `included`.
+    -- The block carries the vote.
     (included : attestation ∈ block.body.attestations.data)
-    -- Premise `advance`.
+    -- The state of the target block goes through the empty slots up to the current one.
     (advance : ∀ (state : BeaconState preset fork) (slot : Slot),
       store.blockStates[attestation.data.target.root]? = some ⟨fork, state⟩ →
         state.slot < slot → slot ≤ current →
           ∃ after, processSlots config .bls state slot = .ok after)
-    -- Premise `walk`.
+    -- The chain of the parent goes through the target of the vote.
     (walk : store.getCheckpointBlock fork block.parentRoot attestation.data.target.epoch =
       .ok attestation.data.target.root)
     {voted : ForkedBeaconBlock preset}
-    -- Premise `votedKnown`.
+    -- The store holds the block that the vote names.
     (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
-    -- Premise `notFuture`.
+    -- That block is not after the slot of the vote.
     (notFuture : voted.slot ≤ attestation.data.slot)
-    -- Premise `votedWalk`.
+    -- The chain of that block goes through the target.
     (votedWalk : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
       attestation.data.target.epoch = .ok attestation.data.target.root)
-    -- Premise `blockRoot`.
+    -- The block root that the vote source carries from PQ on.
     (blockRoot : .pq ≤ fork → Root) :
-    -- Postcondition of the internal replay step.
+    -- The store accepts the vote and then holds the state of its target.
     ∃ after targetState,
       store.onAttestation config .bls attestation (.block blockRoot) = .ok after ∧
       after.checkpointState attestation.data.target = .ok ⟨fork, targetState⟩ := by
@@ -189,8 +191,8 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
     · obtain ⟨s, ok⟩ := advance base start baseFound lt startNow
       exact ⟨s, lookaheadState_eq_ok_iff.mpr (.inl ⟨lt, ok⟩)⟩
     · exact ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp lt, rfl⟩)⟩
-  have kept := reached.runKept_target_to_duty anchorSlot walk startOk startBlock baseFound parentHeld
-    targetOk (lookaheadState_eq_ok_iff.mpr (.inl ⟨parentLt, slots⟩))
+  have kept := reached.runKept_target_to_duty anchorSlot walk startOk startBlock baseFound
+    parentHeld targetOk (lookaheadState_eq_ok_iff.mpr (.inl ⟨parentLt, slots⟩))
   have low : attestation.data.target.epoch.toNat ≤ (getCurrentEpoch targetState).toNat := by
     have startLe' : start ≤ targetState.slot := by
       rcases lookaheadState_eq_ok_iff.mp targetOk with ⟨-, ran⟩ | ⟨le, rfl⟩
@@ -261,31 +263,32 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
   rw [same]
   exact Store.checkpointState_ok_iff.mp reading
 
-/-- Past the anchor, a justified checkpoint has a vote from the two-thirds group. -/
+/-- Past the anchor, a justified checkpoint has a vote from the group `J`. -/
 private theorem justified_has_voter {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
-    -- Premises for the internal replay step.
+    -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
-    -- Premise `sound`.
+    -- The anchor state keeps the invariant, and its slot is the slot of the anchor block.
     (sound : Invariant anchorState) (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- Premise `anchorHeader`.
+    -- The anchor state records the header of the anchor block.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
-    -- Premise `anchorZero`.
+    -- That header has a zero state root.
     (anchorZero : anchorState.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-    -- Premise `nonzero`.
+    -- No held block has a zero state root.
     (nonzero : ∀ (r : Root) (b : ForkedBeaconBlock preset), store.blocks[r]? = some b →
       b.stateRoot ≠ Vector.replicate 32 0)
-    -- Premise `positive`.
+    -- An epoch has a slot.
     (positive : 0 < preset.SLOTS_PER_EPOCH.toNat)
-    -- Premise `window`.
+    -- The buffer of block roots covers two epochs.
     (window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
-    -- Premise `apart`.
+    -- The seed lookahead fits in the buffer of random mixes.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The participation of the anchor state comes from votes, and its justification is early.
     (flags : TargetFlagsVoted Set.univ anchorState)
     (pending : PendingVoted config Set.univ anchorState) (early : JustifiedEarly anchorState)
-    -- Premise `few`.
+    -- Validators outside `J` hold less than two thirds of the stake that each held state reads.
     (few : ∀ (root : Root) (base state : BeaconState preset fork) (total : Gwei),
       store.blockStates[root]? = some ⟨fork, base⟩ →
       (state = base ∨ ∃ (slot : Slot) (childRoot : Root) (child : ForkedBeaconBlock preset),
@@ -297,9 +300,9 @@ private theorem justified_has_voter {J : Set ValidatorIndex} [DecidablePred (· 
             (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ∧
         3 * stake (fun v => balanceAt state v.toNat) {v ∈ quorumVoters state | v ∉ J} <
           2 * total.toNat)
-    -- Premise `later`.
+    -- The justified epoch is after the epoch of the anchor state.
     (later : getCurrentEpoch anchorState < store.justifiedCheckpoint.epoch) :
-    -- Postcondition of the internal replay step.
+    -- A held block carries a vote of `J` for the justified checkpoint, on the chain of its root.
     ∃ (root : Root) (vote : ValidatorIndex × AttestationData),
       vote ∈ store.votesBelow fork config checks root ∧ vote.1 ∈ J ∧
       vote.2.target = store.justifiedCheckpoint ∧
@@ -411,31 +414,31 @@ private theorem justified_has_voter {J : Set ValidatorIndex} [DecidablePred (· 
 
 /-- A block that the state after the tip accepts names the tip as its parent. -/
 private theorem parent_is_tip {checks : SignatureChecks}
-    -- Premises for the internal replay step.
+    -- The store is built from the anchor by the handlers.
     (reachable : store.ReachableAt config anchorState anchorBlock)
-    -- Premise `anchorSlot`.
+    -- The slot of the anchor block is the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
-    -- Premise `anchorHeader`.
+    -- The anchor state records the header of the anchor block.
     (anchorHeader : anchorState.latestBlockHeader.slot = anchorBlock.slot ∧
       anchorState.latestBlockHeader.proposerIndex = anchorBlock.proposerIndex ∧
       anchorState.latestBlockHeader.parentRoot = anchorBlock.parentRoot ∧
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     {tip : Root} {tipBlock : BeaconBlock preset fork}
     {state slotted after : BeaconState preset fork}
-    -- Premise `found`.
+    -- The store holds the tip block.
     (found : store.blocks[tip]? = some ⟨fork, tipBlock⟩)
-    -- Premise `stored`.
+    -- The store holds the state of the tip block.
     (stored : store.blockStates[tip]? = some ⟨fork, state⟩)
-    -- Premise `unfilled`.
+    -- That state has not filled the state root of its header yet.
     (unfilled : state.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-    -- Premise `nonzero`.
+    -- The tip block has a nonzero state root.
     (nonzero : tipBlock.stateRoot ≠ Vector.replicate 32 0)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
-    -- Premise `slots`.
+    -- Slots from that state to the next block give `slotted`.
     (slots : processSlots config checks state block.slot = .ok slotted)
-    -- Premise `processed`.
+    -- The next block runs on `slotted`, giving `after`.
     (processed : processBlock config checks engine slotted block = .ok after) :
-    -- Postcondition of the internal replay step.
+    -- The next block names the tip as its parent.
     block.parentRoot = tip := by
   obtain ⟨-, headerSlot, proposer, parent, body⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader found stored
@@ -492,9 +495,9 @@ private theorem reached_vote {checks : SignatureChecks}
 
 /-- Replaying block votes preserves the store and records accepted targets. -/
 private theorem replay_votes {checks : SignatureChecks} (source : AttestationSource fork)
-    -- Premises for the internal replay step.
+    -- The votes that the store must accept.
     (good : Attestation preset fork → Prop) :
-    -- Postcondition of the internal replay step.
+    -- The fold keeps the store reachable, and it holds the target state of each such vote.
     ∀ (votes : List (Attestation preset fork)) {store : Store preset},
       store.ForwardReachableWith config checks anchorState anchorBlock →
       (∀ attestation ∈ votes, good attestation → ∀ later : Store preset,
@@ -529,22 +532,22 @@ private theorem replay_votes {checks : SignatureChecks} (source : AttestationSou
 
 /-- The finalized epoch starts at or before the highest ancestor block. -/
 private theorem finalized_start_le_tip
-    -- Premises for the internal replay step.
+    -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
-    -- Premise `anchorSlot`.
+    -- The slot of the anchor block is the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     {tipBlock : BeaconBlock preset fork}
-    -- Premise `anchorLe`.
+    -- The tip block is not before the anchor block.
     (anchorLe : anchorBlock.slot ≤ tipBlock.slot)
-    -- Premise `last`.
+    -- No held block is after the tip block.
     (last : ∀ (root : Root) (block : BeaconBlock preset fork),
       store.blocks[root]? = some ⟨fork, block⟩ → block.slot ≤ tipBlock.slot)
-    -- Premise `names`.
+    -- A finalized epoch past the anchor is at most the epoch of a held state.
     (names : getCurrentEpoch anchorState < store.finalizedCheckpoint.epoch →
       ∃ (root : Root) (state : BeaconState preset fork),
         store.blockStates[root]? = some ⟨fork, state⟩ ∧
         store.finalizedCheckpoint.epoch ≤ getCurrentEpoch state) :
-    -- Postcondition of the internal replay step.
+    -- The finalized epoch starts at or before the tip block.
     ∃ finalSlot, computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalSlot ∧
       finalSlot ≤ tipBlock.slot := by
   have tipDown := Nat.div_mul_le_self tipBlock.slot.toNat preset.SLOTS_PER_EPOCH.toNat
@@ -804,15 +807,14 @@ private theorem Inv.unknown (inv : Inv anchorState anchorBlock current J before 
 /-- The chain of the last block goes through the finalized checkpoint, which is not after it. -/
 private theorem Inv.final (inv : Inv anchorState anchorBlock current J before state store)
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
-    -- Premise `split`.
+    -- The blocks `before` are a prefix of the chain, and the store holds the tip block.
     (split : blocks = before ++ after) {tip : Root} {block : BeaconBlock Preset.mainnet fork}
-    -- Premise `found`.
     (found : store.blocks[tip]? = some ⟨fork, block⟩)
-    -- Premise `above`.
+    -- Every held block is at or before the tip, and an ancestor of it.
     (above : ∀ (other : Root) (held : BeaconBlock Preset.mainnet fork),
       store.blocks[other]? = some ⟨fork, held⟩ → held.slot ≤ block.slot ∧
         store.isAncestor fork ⟨tip, .pending⟩ ⟨other, .pending⟩ = .ok true) :
-    -- Postcondition of the internal replay step.
+    -- The chain of the tip goes through the finalized checkpoint, which starts before the tip.
     store.getCheckpointBlock fork tip store.finalizedCheckpoint.epoch =
       .ok store.finalizedCheckpoint.root ∧
     ∃ slot, computeStartSlotAtEpoch Preset.mainnet store.finalizedCheckpoint.epoch = .ok slot ∧
@@ -878,17 +880,17 @@ private theorem Inv.final (inv : Inv anchorState anchorBlock current J before st
 
 /-- The handler adds the next block of the chain, at a root that the store did not hold. -/
 private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
-    -- Premises for the internal replay step.
+    -- The store holds the blocks `before`, which end in `state`.
     (inv : Inv anchorState anchorBlock current J before state store)
     {blocks : List (Entry fork)}
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
-    -- Premise `split`.
+    -- The next block follows the blocks `before` in the chain.
     (split : blocks = before ++ entry :: rest) (chain : Chain anchorState before state)
     {next : BeaconState Preset.mainnet fork}
-    -- Premise `accepted`.
+    -- The state transition accepts the next block on `state`, giving `next`.
     (accepted : stateTransition Config.mainnet .bls entry.1.engine state entry.2 true =
       .ok next) :
-    -- Postcondition of the internal replay step.
+    -- The handler adds the block at its new root, with its state, on top of the old tip.
     ∃ (added : Store Preset.mainnet) (root : Root),
       store.onBlock Config.mainnet .bls entry.1 entry.2 = .ok added ∧
       SszType.hashTreeRoot entry.2.message = .ok root ∧ store.blocks[root]? = none ∧
@@ -979,16 +981,16 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
 
 /-- One block of the chain and the votes that it carries keep the invariant. -/
 private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry fork)}
-    -- Premises for the internal replay step.
+    -- The store holds the blocks `before`, which end in `state`.
     (inv : Inv anchorState anchorBlock current J before state store)
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
-    -- Premise `split`.
+    -- The next block follows the blocks `before` in the chain.
     (split : blocks = before ++ entry :: rest) (chain : Chain anchorState before state)
     {next : BeaconState Preset.mainnet fork}
-    -- Premise `accepted`.
+    -- The state transition accepts the next block on `state`, giving `next`.
     (accepted : stateTransition Config.mainnet .bls entry.1.engine state entry.2 true =
       .ok next) :
-    -- Postcondition of the internal replay step.
+    -- The handler adds the block, and after its votes the store holds one more block.
     ∃ added root, store.onBlock Config.mainnet .bls entry.1 entry.2 = .ok added ∧
       SszType.hashTreeRoot entry.2.message = .ok root ∧
       Inv anchorState anchorBlock current J (before ++ [entry]) next
@@ -1278,9 +1280,9 @@ private theorem Inv.first (setup : Setup anchorState anchorBlock blocks current 
 
 /-- The rest of the blocks of the chain go into the store one by one. -/
 private theorem Inv.run (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
-    -- Premises for the internal replay step.
+    -- The state after the whole chain.
     {tip : BeaconState Preset.mainnet fork} :
-    -- Resulting invariant condition.
+    -- From each prefix that the store holds, the rest of the chain goes in.
     ∀ (rest before : List (Entry fork)) {state : BeaconState Preset.mainnet fork}
       {store : Store Preset.mainnet}, blocks = before ++ rest →
       Chain anchorState before state → Inv anchorState anchorBlock current J before state store →
@@ -1292,7 +1294,7 @@ private theorem Inv.run (setup : Setup anchorState anchorBlock blocks current J 
           return entry.2.message.body.attestations.data.toList.foldl (fun store attestation =>
             (store.onAttestation Config.mainnet .bls attestation
               (.block fun _ => root)).toOption.getD store) added) store = .ok last ∧
-        -- Resulting invariant condition.
+        -- The final store holds the whole chain.
         Inv anchorState anchorBlock current J blocks tip last
   | [], before, state, store, split, _, inv, ends => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ends
@@ -1448,7 +1450,7 @@ private theorem eq_of_findBlockRootCollision_none {preset : Preset} {fork : Fork
       · exact eq_of_findBlockRootCollision_none empty low lowRest high highRest same
 
 /-- On mainnet before Gloas, a node replays a valid chain block by block and ends with a head. -/
-public theorem replayChain_mainnet
+public theorem getForkchoiceStore_replays_chain_mainnet
     -- The fork is Electra or Fulu.
     (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
     -- The node builds its store from the anchor and sets its clock to the present.
@@ -1464,7 +1466,7 @@ public theorem replayChain_mainnet
     -- The state transition accepts the blocks in turn from the anchor state.
     (valid : ∀ i < n, stateTransition Config.mainnet .bls (sources i).engine (states i) (block i)
       true = .ok (states (i + 1)))
-    -- The anchor is a sound first block of an epoch, and its state has the header of its block.
+    -- The anchor block is at the slot of the anchor state.
     (anchorSlot : anchorBlock.slot = (states 0).slot)
     -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch Preset.mainnet anchorBlock.slot = .ok true)
@@ -1483,7 +1485,7 @@ public theorem replayChain_mainnet
       startEpoch count (states 0))
     -- Every target flag in the anchor state comes from a vote.
     (flags : TargetFlagsVoted Set.univ (states 0))
-    -- The present is in the fork, within 6500 epochs, and its shuffling is not before the anchor.
+    -- The current epoch is in the fork.
     (atFork : Config.mainnet.consensusForkAtEpoch
       (computeEpochAtSlot Preset.mainnet current) = fork)
     -- The current epoch is at most 6500 epochs after `startEpoch`.
@@ -1494,14 +1496,15 @@ public theorem replayChain_mainnet
       (computeEpochAtSlot Preset.mainnet current) = .ok dependent)
     -- The anchor block is at or before the dependent slot.
     (anchorLe : anchorBlock.slot ≤ dependent)
-    -- Each block is timely, available, respects EIP-8560, fits limits, and has nonzero root.
+    -- Each block is timely, available, passes the EIP-8560 check, fits the limits, and has a
+    -- nonzero state root.
     (each : ∀ i < n, (block i).message.slot ≤ current ∧
       validateDataAvailability Config.mainnet (sources i) (block i).message (roots (i + 1)) =
         .ok () ∧
       attesterSlashingsAllowed Config.mainnet (block i).message = true ∧
       BlockBounded BlockLimits.mainnet (block i).message.body ∧
       (block i).message.stateRoot ≠ Vector.replicate 32 0)
-    -- The anchor and the blocks have distinct roots, none of them the parent of the anchor.
+    -- The anchor block hashes to the first root.
     (anchorRoot : SszType.hashTreeRoot anchorBlock = .ok (roots 0))
     -- Each block in the chain hashes to its corresponding root.
     (hashed : ∀ i < n, SszType.hashTreeRoot (block i).message = .ok (roots (i + 1)))
@@ -1516,16 +1519,16 @@ public theorem replayChain_mainnet
       DrawsEnd Config.mainnet .bls ⟨fork, states i⟩ (current.toNat - (states i).slot.toNat) ∧
       ∀ count spent, ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, states 0⟩
         count spent ⟨fork, states i⟩ → spent ≤ BlockStep.mainnet.allowance)
-    -- The validators outside the group `J` hold less than two thirds of the active stake.
+    -- A group of validators.
     {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
-    -- Active stake exceeds 1.5 increments and validators outside `J` hold under two thirds.
+    -- The active stake exceeds 1.5 increments, and validators outside `J` hold under two thirds.
     (stakes : ∀ i ≤ n, ∀ state total, (state = states i ∨ ∃ slot ≤ current,
         processSlots Config.mainnet .bls (states i) slot = .ok state) →
         getTotalActiveBalance state = .ok total →
         3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat ∧
           3 * stake (fun v => balanceAt state v.toNat) {v ∈ quorumVoters state | v ∉ J} <
             2 * total.toNat)
-    -- The votes of the group that the blocks carry are for blocks of this chain.
+    -- The votes of `J` in the blocks read their target from the chain and name an earlier block.
     (seen : ∀ i < n, ∀ advanced,
       processSlots Config.mainnet .bls (states i) (block i).message.slot = .ok advanced →
       ∀ vote ∈ blockVotes Config.mainnet advanced (block i).message, vote.1 ∈ J →

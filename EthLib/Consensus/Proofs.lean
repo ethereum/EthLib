@@ -49,6 +49,7 @@ public import EthLib.Consensus.Proofs.AggregationWindowContracts
 public import EthLib.Consensus.Proofs.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BeaconApi.Committees
 public import EthLib.Consensus.Proofs.BeaconApi.ChainEvents
+public import EthLib.Consensus.Proofs.BeaconApi.ChainReplayMainnet
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.BeaconApi.DutiesReachable
 public import EthLib.Consensus.Proofs.BeaconApi.Config
@@ -65,7 +66,6 @@ public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrap
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientBootstrapReachable
 public import EthLib.Consensus.Proofs.BeaconApi.LightClientRun
 public import EthLib.Consensus.Proofs.BeaconApi.ObjectEvents
-public import EthLib.Consensus.Proofs.BeaconApi.ChainReplayMainnet
 public import EthLib.Consensus.Proofs.BeaconApi.OnBlockMainnet
 public import EthLib.Consensus.Proofs.BeaconApi.Outcome
 public import EthLib.Consensus.Proofs.BeaconApi.Pool
