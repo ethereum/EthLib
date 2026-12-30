@@ -12959,9 +12959,10 @@ Two equal blocks give no such collision (`not_blockCollision_self`).
 Without that assumption, the same nodes hold one block under each hash that both know, or collide (`Reachable.full_eq_or_collision`).
 With it, a block that the first node knows as invalid has no valid state in the second, or the nodes collide (`Reachable.validPostState_eq_none_or_collision`).
 
-From Capella to Fulu, an `INVALID` answer for the payload of a held block removes no block known as valid (`Node.onInvalidPayload_keeps_valid`, `Engine/Proofs/Node/InvalidPayloadUndo.lean`).
+From Capella to Fulu, an `INVALID` answer to `engine_newPayload` for the payload of a held block removes no block valid at an execution node (`Node.onInvalidPayload_keeps_valid`, `Engine/Proofs/Node/InvalidPayloadUndo.lean`).
 The beacon node runs `Store.onInvalidPayload` with the latest valid hash of the answer, after any interleaved steps of its two stores.
 The handler and the optimistic store remove from one root, both removals succeed, and the stores stay interleaved.
+That root is the block itself, or the child of the held block whose payload hash the answer names; the node knows its payload as invalid.
 The block of the payload leaves, and no block that stays has it as parent.
 Every held block whose payload the answering node, or any other node from the same starting block, knows as valid stays.
 The other conclusion is a hash that both execution nodes know as two blocks that collide (`BlockCollision`).
@@ -12969,7 +12970,9 @@ The theorem assumes that the anchor block sits at or before the slot of the anch
 It assumes that the anchor state holds the hash of the anchor payload, so a genesis anchor whose body has the default payload does not qualify.
 It also assumes that the answering node, after the answer, knows the payload of every held block.
 The node holds each such payload as a block from Paris on, with a nonzero hash and the parent hash that the beacon payload names.
-A node that answered `SYNCING` for some held payload need not know it, so the theorem does not cover that case.
+A node answers `SYNCING` without recording the payload, and EthLib models no other sync, so a node still behind the beacon node is not covered.
+A new block whose payload is answered `INVALID`, and an `INVALID` answer to an update, are not covered either.
+"Valid" here means valid at an execution node, not the status that the optimistic store keeps.
 It assumes, as the theorems above do, that neither execution node knows a block under the parent hash of the starting block.
 Along the way, `OptimisticStore.Interleaved.payload_parentHash` shows that, from Capella to Fulu, the payload of each held block builds on the payload of its held parent.
 

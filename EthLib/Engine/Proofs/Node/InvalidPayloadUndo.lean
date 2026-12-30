@@ -11,7 +11,7 @@ import EthLib.Engine.Proofs.Node.Proposal
 
 From Capella to Fulu, an execution node may answer `INVALID` for the payload of a held block.
 
-The beacon node then removes the child, on the chain, of the block that the latest valid hash names.
+The beacon node removes from the child of the held block that the hash names, or from the block.
 
 That removal succeeds, and keeps every block valid at this node or another from the same start.
 
@@ -59,22 +59,26 @@ private theorem firstInvalidBlock_on_descent {range : .bellatrix ≤ fork ∧ fo
       node.InvalidDescent ((block.body.executionPayload range).blockHash :: rest) v →
       -- The walk from `root` succeeds,
       ∃ found, store.firstInvalidBlock latest child root = .ok found ∧
-        -- and a root it finds is `child` or an ancestor, with a payload known as invalid.
+        -- and a root it finds is `child` or an ancestor, with a payload known as invalid,
         ∀ first, found = some first →
           (blockTree lower).Ancestor (some first) (some child) ∧
           ∃ value : Consensus.BeaconBlock preset fork, store.blocks[first]? = some value ∧
-            ∃ c, node.blocks[(value.body.executionPayload range).blockHash]? = some c ∧
-              c.validity = .invalid := by
+            (∃ c, node.blocks[(value.body.executionPayload range).blockHash]? = some c ∧
+              c.validity = .invalid) ∧
+            -- and a held parent that the hash `latest` names.
+            ∃ p, store.blocks[value.parentRoot]? = some p ∧
+              Consensus.marksLatestValid latest p = true := by
   intro child root
   induction child, root using firstInvalidBlock.induct (store := store)
     (latestValidHash := latest) with
   | case1 child root rootFound =>
     exact fun _ _ _ _ _ => ⟨none, firstInvalidBlock_of_unknown rootFound, fun _ h => by cases h⟩
   | case2 child root b rootFound marks =>
-    intro block rest found _ descent
+    intro block rest found parent descent
     obtain ⟨c, hc, hi, -⟩ := descent
     exact ⟨some child, firstInvalidBlock_of_named rootFound marks,
-      fun first h => by cases h; exact ⟨.refl _, block, found, c, hc, hi⟩⟩
+      fun first h => by cases h; exact ⟨.refl _, block, found, ⟨c, hc, hi⟩, b, parent ▸ rootFound,
+        marks⟩⟩
   | case3 child root b rootFound unmarked orphan =>
     exact fun _ _ _ _ _ => ⟨none, firstInvalidBlock_of_orphan rootFound (by simpa using unmarked)
       orphan, fun _ h => by cases h⟩
@@ -143,9 +147,11 @@ private theorem validPostState_eq_none_of_parent {node : Node} {root hash : Hash
 
 A block valid at this execution node, or another from the same start, stays, or Keccak-256 collides.
 
-The anchor must be a block with its post-state; a genesis block of default body does not qualify.
+The answer is to a payload sent again for a held block; a new block and an update are not covered.
 
-The answering node must know the payload of every held block, so a `SYNCING` import is excluded. -/
+The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
+
+The answering node must know every held payload, so a node still syncing is not covered. -/
 theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     {anchorState : Consensus.BeaconState preset fork}
     {anchorBlock block : Consensus.BeaconBlock preset fork}
@@ -177,7 +183,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
       (.ok { payloadStatus := status, reason := reason }, next))
     -- That status is invalid.
     (invalid : status.status = .invalid)
-    -- Assume that `next` knows each nonzero held payload as a block from Paris on, of that parent.
+    -- Assume that each held payload has a nonzero hash, and `next` knows it from Paris on.
     (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b →
       (b.body.executionPayload range).blockHash ≠ Vector.replicate 32 0 ∧
@@ -193,6 +199,15 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
         store.removeDescendants first ∧
       -- and that removal succeeds with the store `after`.
       store.removeDescendants first = .ok after ∧
+      -- The root `first` is the root of the block, or its parent is named by the hash.
+      (first = root ∨ ∃ (value parent : Consensus.BeaconBlock preset fork),
+        store.blocks[first]? = some value ∧ store.blocks[value.parentRoot]? = some parent ∧
+        status.latestValidHash = some (parent.body.executionPayload range).blockHash) ∧
+      -- The node `next` knows the payload of the block at `first` as invalid.
+      (∃ (value : Consensus.BeaconBlock preset fork) (d : KnownBlock),
+        store.blocks[first]? = some value ∧
+        next.blocks[(value.body.executionPayload range).blockHash]? = some d ∧
+        d.validity = .invalid) ∧
       -- The optimistic store removes from the same root, with the store `kept`.
       optimistic.onInvalidatedPayload first = .ok kept ∧
       -- Both stores can take further steps together.
@@ -273,26 +288,43 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     rw [← same]
     exact (Consensus.marksLatestValid_of_ne_zero range ne).mpr rfl
   -- The first invalid block is the block or one of its ancestors, and its payload is invalid.
-  obtain ⟨first, removal, above, value, firstFound, d, hFirst, hi⟩ :
+  obtain ⟨first, removal, above, value, firstFound, ⟨d, hFirst, hi⟩, rule⟩ :
       ∃ first, store.onInvalidPayload block status.latestValidHash =
         store.removeDescendants first ∧
         (blockTree lower).Ancestor (some first) (some root) ∧
         ∃ value : Consensus.BeaconBlock preset fork, store.blocks[first]? = some value ∧
-          ∃ d, next.blocks[(value.body.executionPayload range).blockHash]? = some d ∧
-            d.validity = .invalid := by
+          (∃ d, next.blocks[(value.body.executionPayload range).blockHash]? = some d ∧
+            d.validity = .invalid) ∧
+          (first = root ∨ ∃ p, store.blocks[value.parentRoot]? = some p ∧
+            status.latestValidHash = some (p.body.executionPayload range).blockHash) := by
     obtain ⟨found, walked, spec⟩ := firstInvalidBlock_on_descent lower link
       (fun r b hb => by obtain ⟨-, k, hk, -, hp⟩ := known r b hb; exact ⟨k, hk, hp⟩)
       names root block.parentRoot block rest held rfl descent
     rw [latest, onInvalidPayload_of_unnamed before rooted unmarked, walked]
     cases found with
-    | none => exact ⟨root, rfl, .refl _, block, held, entry, hEntry, bad⟩
-    | some first => exact ⟨first, rfl, spec first rfl⟩
+    | none => exact ⟨root, rfl, .refl _, block, held, ⟨entry, hEntry, bad⟩, .inl rfl⟩
+    | some first =>
+      obtain ⟨above, value, firstFound, invalidThere, p, parentFound, marks⟩ := spec first rfl
+      refine ⟨first, rfl, above, value, firstFound, invalidThere, .inr ⟨p, parentFound, ?_⟩⟩
+      -- A nonzero payload hash is named only by itself, and the hash is not zero here.
+      have nonzeroParent := (known _ p parentFound).1
+      split at marks
+      · exact absurd (by rw [(Consensus.marksLatestValid_zero range).mp marks]; rfl)
+          nonzeroParent
+      · rename_i notOld
+        by_cases zero : v = Vector.replicate 32 0
+        · rw [zero, Consensus.marksLatestValid_zero range] at marks
+          exact absurd (by rw [marks]; rfl) nonzeroParent
+        · simp only [notOld, ↓reduceIte, Option.some.injEq]
+          exact ((Consensus.marksLatestValid_of_ne_zero range zero).mp marks).symm
   obtain ⟨kept, after, optimisticOk, removed⟩ :=
     steps.removals_ok_of_lt_glamsterdam before anchorSlot first
   have gone := fun {r} {b} (found : store.blocks[r]? = some b) =>
     blocks_removeDescendants_eq_none_iff lower removed firstFound found
   have rootGone : after.blocks[root]? = none := (gone held).mpr above
-  refine ⟨first, after, kept, removal, removed, optimisticOk,
+  refine ⟨first, after, kept, removal, removed,
+    rule.imp_right (fun ⟨p, parentFound, named⟩ => ⟨value, p, firstFound, parentFound, named⟩),
+    ⟨value, d, firstFound, hFirst, hi⟩, optimisticOk,
     .invalidatedBefore before steps optimisticOk removed, rootGone,
     fun r b found => ⟨blocks_of_removeDescendants removed found, fun same => ?_⟩, ?_⟩
   · have := parent_of_removeDescendants lower removed found (parent := block)
