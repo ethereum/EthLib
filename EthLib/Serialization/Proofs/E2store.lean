@@ -13,7 +13,7 @@ The encoding is a bijection onto the bytes that decode.
 
 Its domain is the record lists whose data each have fewer than `2^32` bytes.
 
-This module also states which files decode, and where each record sits in the bytes.
+This module also states which files decode, where each record sits, and where decoding resumes.
 -/
 
 @[expose] public section
@@ -887,5 +887,169 @@ theorem readIndex_encodeIndex {index : Index} (start : index.startingNumber < 2 
     (range : ∀ offset ∈ index.offsets, -2 ^ 63 ≤ offset ∧ offset < 2 ^ 63) :
     readIndex (encodeIndex index) = .ok index :=
   readIndex_eq_ok_iff.mpr ⟨start, count, range, rfl⟩
+
+/-! ## Resuming decoding at the last complete record -/
+
+/-- Two byte arrays agree on their first `p` bytes. -/
+private def SamePrefix (b c : ByteArray) (p : Nat) : Prop :=
+  p ≤ c.size ∧ b.extract 0 p = c.extract 0 p
+
+/-- Equal prefixes imply equal sub-slices within the prefix. -/
+private theorem extract_eq_of_samePrefix {b c : ByteArray} {p : Nat} (h : SamePrefix b c p)
+    (i j : Nat) (hj : j ≤ p) :
+    b.extract i j = c.extract i j := by
+  have hh := congrArg (fun a : ByteArray => a.extract i j) h.2
+  simpa only [ByteArray.extract_extract, Nat.zero_add, Nat.min_eq_left hj] using hh
+
+/-- Two byte arrays that agree through `p + 8` read the same header at `p`. -/
+private theorem readHeader_eq_of_samePrefix {b c : ByteArray} {p : Nat} (hb : p + 8 ≤ b.size)
+    (h : SamePrefix b c (p + 8)) : readHeader b p = readHeader c p := by
+  have hc := h.1
+  have eq (n : Nat) (hn : n < p + 8) :
+      b[n]'(by omega) = c[n]'(by omega) := by
+    have lift {u v : ByteArray} (e : u = v) (x : n < u.size) (y : n < v.size) : u[n] = v[n] := by
+      cases e
+      rfl
+    have xb : n < (b.extract 0 (p + 8)).size := by rw [ByteArray.size_extract]; omega
+    have xc : n < (c.extract 0 (p + 8)).size := by rw [ByteArray.size_extract]; omega
+    simpa only [ByteArray.getElem_extract, Nat.zero_add] using lift h.2 xb xc
+  unfold readHeader
+  rw [dite_eq_right (by omega), dite_eq_right (by omega)]
+  simp only [eq (p + 0) (by omega), eq (p + 1) (by omega), eq (p + 2) (by omega),
+    eq (p + 3) (by omega), eq (p + 4) (by omega), eq (p + 5) (by omega),
+    eq (p + 6) (by omega), eq (p + 7) (by omega)]
+
+/-- Every byte array matching `b` on the first `p` bytes decodes by resuming from `(p, acc)`. -/
+private def DecodeReady (b : ByteArray) (p : Nat) (acc : Array Record) : Prop :=
+  ∀ c, SamePrefix b c p → decode c = decodeFrom c p acc
+
+/-- Advancing across one complete record preserves the resume invariant. -/
+private theorem DecodeReady.advance {b : ByteArray} {p : Nat} {acc : Array Record}
+    (h : DecodeReady b p acc) {u : Header} (hu : readHeader b p = .ok u)
+    (hd : p + 8 + u.length ≤ b.size) :
+    DecodeReady b (p + 8 + u.length)
+      (acc.push { type := u.type, data := b.extract (p + 8) (p + 8 + u.length) }) := by
+  intro c hc
+  have hl := hc.1
+  have hr := readHeader_eq_of_samePrefix (b := b) (p := p) (c := c) (by omega)
+    ⟨by omega, extract_eq_of_samePrefix hc 0 _ (by omega)⟩
+  rw [h c ⟨by omega, extract_eq_of_samePrefix hc 0 _ (by omega)⟩, decodeFrom.eq_1,
+    ite_eq_left (by omega), ← hr, hu]
+  dsimp only
+  rw [ite_eq_right (by omega), extract_eq_of_samePrefix hc _ _ (by omega)]
+
+/-- A prefix slice of `b` shares the first `p` bytes with `b`. -/
+private theorem samePrefix_extract (b : ByteArray) (p q : Nat) (hl : p ≤ q) (hu : q ≤ b.size) :
+    SamePrefix b (b.extract 0 q) p := by
+  constructor
+  · rw [ByteArray.size_extract]; omega
+  · simp only [ByteArray.extract_extract, Nat.zero_add, Nat.min_eq_left hl]
+
+/-- Once no further complete record fits, `p` is the longest decodable prefix of `b`. -/
+private theorem decode_stop (b : ByteArray) (p : Nat) (acc : Array Record)
+    (hp : p ≤ b.size) (h : DecodeReady b p acc)
+    (halt : ∀ u, readHeader b p = .ok u → b.size < p + 8 + u.length) :
+    decode (b.extract 0 p) = .ok acc.toList ∧
+      (∀ q, p < q → q ≤ b.size → ∀ rs, decode (b.extract 0 q) ≠ .ok rs) := by
+  constructor
+  · rw [h _ (samePrefix_extract b p p (Nat.le_refl _) hp), decodeFrom.eq_1,
+      ite_eq_right (by rw [ByteArray.size_extract]; omega)]
+  · intro q hq hqb rs eq
+    have sz : (b.extract 0 q).size = q := by rw [ByteArray.size_extract]; omega
+    rw [h _ (samePrefix_extract b p q (by omega) hqb), decodeFrom.eq_1,
+      ite_eq_left (by omega)] at eq
+    cases hu : readHeader (b.extract 0 q) p with
+    | error e => rw [hu] at eq; cases eq
+    | ok u =>
+      have bound := (readHeader_eq_ok hu).1
+      have bad := halt u
+        ((readHeader_eq_of_samePrefix (by omega)
+          (samePrefix_extract b (p + 8) q (by omega) hqb)).trans hu)
+      rw [hu] at eq
+      dsimp only at eq
+      rw [ite_eq_left (by omega)] at eq
+      cases eq
+
+/-- Scan forward through all complete records in `b`. -/
+private theorem scan_complete (b : ByteArray) (p : Nat) (acc : Array Record)
+    (hp : p ≤ b.size) (h : DecodeReady b p acc) :
+    ∃ q : Nat, ∃ out : Array Record, q ≤ b.size ∧ DecodeReady b q out ∧
+      (∀ u, readHeader b q = .ok u → b.size < q + 8 + u.length) := by
+  cases hu : readHeader b p with
+  | error e => exact ⟨p, acc, hp, h, by intro u he; rw [hu] at he; cases he⟩
+  | ok u =>
+    by_cases hd : p + 8 + u.length ≤ b.size
+    · exact scan_complete b _ _ hd (h.advance hu hd)
+    · refine ⟨p, acc, hp, h, ?_⟩
+      intro v hv
+      rw [hu] at hv
+      cases hv
+      omega
+termination_by b.size - p
+
+/-- Every byte array has a last complete record boundary from which decoding can resume. -/
+theorem decode_resume (b : ByteArray) :
+    -- The boundary offset `p` and decoded records `acc`.
+    ∃ (p : Nat) (acc : Array Record),
+      -- The boundary lies within `b`.
+      p ≤ b.size ∧
+      -- The prefix up to `p` decodes to `acc`.
+      decode (b.extract 0 p) = .ok acc.toList ∧
+      -- No strictly longer prefix of `b` decodes.
+      (∀ q, p < q → q ≤ b.size → ∀ rs, decode (b.extract 0 q) ≠ .ok rs) ∧
+      -- Any stream matching `b` on the first `p` bytes decodes by resuming from `(p, acc)`.
+      (∀ c : ByteArray, p ≤ c.size → b.extract 0 p = c.extract 0 p →
+        decode c = decodeFrom c p acc) ∧
+      -- Either `b` ends cleanly at `p`,
+      (p = b.size ∨
+        -- or fewer than 8 bytes remain so the header is truncated,
+        (b.size < p + 8 ∧ decode b = .error (.truncatedHeader p b.size)) ∨
+        -- or the header has nonzero reserved bytes and rejects every matching extension,
+        (p + 8 ≤ b.size ∧ ∃ x y, ∀ c : ByteArray, p + 8 ≤ c.size →
+          b.extract 0 (p + 8) = c.extract 0 (p + 8) →
+          decode c = .error (.reservedNotZero x y)) ∨
+        -- or the header is valid with an incomplete payload giving the exact retry length.
+        (∃ u, readHeader b p = .ok u ∧ b.size < p + 8 + u.length ∧
+          ∀ c : ByteArray, p + 8 ≤ c.size → b.extract 0 (p + 8) = c.extract 0 (p + 8) →
+            (c.size < p + 8 + u.length → decode c = .error (.truncatedData p u.length c.size)) ∧
+            (c.size = p + 8 + u.length → decode c =
+              .ok (acc.toList ++ [{ type := u.type, data := c.extract (p + 8) c.size }])))) := by
+  obtain ⟨p, acc, hp, h, halt⟩ := scan_complete b 0 #[] (Nat.zero_le _) (fun _ _ => rfl)
+  obtain ⟨ok, top⟩ := decode_stop b p acc hp h halt
+  refine ⟨p, acc, hp, ok, top, fun c hc he => h c ⟨hc, he⟩, ?_⟩
+  by_cases done : p = b.size
+  · exact .inl done
+  right
+  by_cases small : b.size < p + 8
+  · refine .inl ⟨small, ?_⟩
+    rw [h b ⟨hp, rfl⟩, decodeFrom.eq_1, ite_eq_left (by omega), readHeader, dite_eq_left small]
+  right
+  have next (c : ByteArray) (hc : p + 8 ≤ c.size)
+      (he : b.extract 0 (p + 8) = c.extract 0 (p + 8)) :
+      decode c = decodeFrom c p acc ∧ readHeader c p = readHeader b p :=
+    ⟨h c ⟨by omega, extract_eq_of_samePrefix (p := p + 8) ⟨hc, he⟩ 0 _ (by omega)⟩,
+      (readHeader_eq_of_samePrefix (by omega) ⟨hc, he⟩).symm⟩
+  cases hu : readHeader b p with
+  | error e =>
+    have bad : ∃ x y, e = .reservedNotZero x y := by
+      rw [readHeader, dite_eq_right small] at hu
+      dsimp only at hu
+      split at hu <;> cases hu
+      exact ⟨_, _, rfl⟩
+    obtain ⟨x, y, rfl⟩ := bad
+    refine .inl ⟨by omega, x, y, ?_⟩
+    intro c hc he
+    rw [(next c hc he).1, decodeFrom.eq_1, ite_eq_left (by omega), (next c hc he).2, hu]
+  | ok u =>
+    refine .inr ⟨u, rfl, halt u hu, ?_⟩
+    intro c hc he
+    rw [(next c hc he).1, decodeFrom.eq_1, ite_eq_left (by omega), (next c hc he).2, hu]
+    dsimp only
+    constructor
+    · intro hx
+      rw [ite_eq_left hx]
+    · intro hx
+      rw [ite_eq_right (by omega), ← hx, decodeFrom.eq_1, ite_eq_right (by omega),
+        Array.toList_push]
 
 end EthLib.Serialization.E2store
