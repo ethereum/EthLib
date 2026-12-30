@@ -17,11 +17,11 @@ At the end the store holds every block, the final state, its justified state, an
 
 namespace EthLib.Consensus
 
-section
+open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Models Models.Ffg
 
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz
+section Votes
 
-variable {preset : Preset} {fork : Fork} {config : Config}
+variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
   {store : Store preset}
 
@@ -261,16 +261,6 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
   rw [same]
   exact Store.checkpointState_ok_iff.mp reading
 
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Models Models.Ffg Serialization.Ssz
-
-variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset}
-
 /-- Past the anchor, a justified checkpoint has a vote from the two-thirds group. -/
 private theorem justified_has_voter {J : Set ValidatorIndex} [DecidablePred (· ∈ J)]
     -- Premises for the internal replay step.
@@ -419,16 +409,6 @@ private theorem justified_has_voter {J : Set ValidatorIndex} [DecidablePred (· 
   rw [target] at this
   exact absurd this (UInt64.not_le.mpr later)
 
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz
-
-variable {preset : Preset} {fork : Fork} {config : Config}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset}
-
 /-- A block that the state after the tip accepts names the tip as its parent. -/
 private theorem parent_is_tip {checks : SignatureChecks}
     -- Premises for the internal replay step.
@@ -466,76 +446,6 @@ private theorem parent_is_tip {checks : SignatureChecks}
   have rooted := (BeaconBlock.hashTreeRoot_header body).trans (reachable.root found)
   simp only [headerSlot, proposer, parent] at named
   exact Except.ok.inj (named.symm.trans rooted)
-
-/-- The next block of a valid chain passes the checks of the store that holds the chain. -/
-private theorem next_valid (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
-    -- Premises for the internal replay step.
-    (consensus : fork.consensus = fork)
-    (reachable : store.ReachableAt config anchorState anchorBlock)
-    {tip : Root} {tipBlock : BeaconBlock preset fork} {state after : BeaconState preset fork}
-    -- Premise `found`.
-    (found : store.blocks[tip]? = some ⟨fork, tipBlock⟩)
-    -- Premise `stored`.
-    (stored : store.blockStates[tip]? = some ⟨fork, state⟩)
-    -- Premise `currentOk`.
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- Premise `window`.
-    (window : ∀ next ∈ config.nextConsensusFork fork,
-      current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
-    -- Premise `finalRead`.
-    (finalRead : store.getCheckpointBlock fork tip store.finalizedCheckpoint.epoch =
-      .ok store.finalizedCheckpoint.root)
-    {finalSlot : Slot}
-    -- Premise `finalOk`.
-    (finalOk : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalSlot)
-    -- Premise `finalLe`.
-    (finalLe : finalSlot ≤ tipBlock.slot)
-    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {root : Root}
-    -- Premise `inTime`.
-    (inTime : signed.message.slot ≤ current) (onTip : signed.message.parentRoot = tip)
-    -- Premise `above`.
-    (above : tipBlock.slot < signed.message.slot)
-    -- Premise `available`.
-    (available : validateDataAvailability config sources signed.message root = .ok ())
-    -- Premise `allowed`.
-    (allowed : attesterSlashingsAllowed config signed.message = true)
-    -- Premise `accepted`.
-    (accepted : stateTransition config .bls sources.engine state signed true = .ok after) :
-    -- Postcondition of the internal replay step.
-    store.validateOnBlock config .bls sources signed root = .ok after := by
-  have forked : store.forkedBlockState tip = .ok ⟨fork, state⟩ :=
-    Store.forkedBlockState_ok_iff.mpr stored
-  have late : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt gloas
-  have payload : store.validateParentPayload signed.message = .ok () := by
-    unfold Store.validateParentPayload
-    rw [ite_eq_right late]
-    rfl
-  have across : stateTransitionAcross config .bls sources.engine ⟨fork, state⟩ signed true =
-      .ok after := by
-    rw [stateTransitionAcross_of_before consensus fun next scheduled =>
-      (UInt64.le_iff_toNat_le.mp inTime).trans_lt (window next scheduled)]
-    exact accepted
-  have notBellatrix : fork ≠ .bellatrix := by
-    rintro rfl
-    exact absurd electra (by decide)
-  have notFuture : ¬ current < signed.message.slot := UInt64.not_lt.mpr inTime
-  have notOld : ¬ signed.message.slot ≤ finalSlot :=
-    UInt64.not_le.mpr (UInt64.lt_of_le_of_lt finalLe above)
-  unfold Store.validateOnBlock
-  simp only [onTip, forked, payload, currentOk, notFuture, finalOk, notOld, finalRead, available,
-    allowed,
-    across, notBellatrix, bind, Except.bind, pure, Except.pure, Except.mapError, ne_eq,
-    not_true_eq_false, ↓reduceIte, ↓reduceDIte]
-
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz
-
-variable {preset : Preset} {fork : Fork} {config : Config}
-  {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {store : Store preset}
 
 /-- What the votes of a block leave as it was, and the checkpoint states they never drop. -/
 private structure Grown (store after : Store preset) : Prop where
@@ -658,11 +568,9 @@ private theorem finalized_start_le_tip
   exact ⟨start, computeStartSlotAtEpoch_ok_iff.mpr ⟨by omega, startNat⟩,
     UInt64.le_iff_toNat_le.mpr (by omega)⟩
 
-end
+end Votes
 
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Models Models.Ffg
+section Replay
 
 variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
   {anchorBlock : BeaconBlock Preset.mainnet fork}
@@ -767,11 +675,11 @@ private structure Inv (anchorState : BeaconState Preset.mainnet fork)
       getCurrentEpoch anchorState < vote.2.target.epoch → ∃ held,
         store.checkpointState vote.2.target = .ok ⟨fork, held⟩
 
-section Facts
+section Steps
 
 variable {blocks before after : List (Entry fork)} {current : Slot} {J : Set ValidatorIndex}
   [DecidablePred (· ∈ J)] {startEpoch count : Nat} {state : BeaconState Preset.mainnet fork}
-  {store : Store Preset.mainnet}
+  {store fresh : Store Preset.mainnet}
 
 private theorem Setup.header
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count) :
@@ -784,6 +692,68 @@ private theorem Setup.header
   rw [header]
   exact ⟨⟨rfl, rfl, rfl, body⟩, rfl⟩
 
+/-- A lookup after an insertion finds the inserted value, or an old value at another root. -/
+private theorem getElem?_insert_root_cases {α : Type} {m : Std.TreeMap Root α} {key root : Root}
+    {value found : α} (held : (m.insert key value)[root]? = some found) :
+    (root = key ∧ found = value) ∨ (root ≠ key ∧ m[root]? = some found) := by
+  rw [getElem?_insert_root] at held
+  split at held
+  · rename_i same
+    cases held
+    exact .inl ⟨same.symm, rfl⟩
+  · rename_i other
+    exact .inr ⟨fun same => other same.symm, held⟩
+
+/-- The state transition accepts one more block after a chain. -/
+private theorem Chain.snoc {entry : Entry fork} {next : BeaconState Preset.mainnet fork}
+    -- The blocks `before` lead from the anchor state to `state`.
+    (chain : Chain anchorState before state)
+    -- The state transition accepts the next block on `state`, giving `next`.
+    (accepted : stateTransition Config.mainnet .bls entry.1.engine state entry.2 true = .ok next) :
+    -- The blocks `before` and then the next block lead to `next`.
+    Chain anchorState (before ++ [entry]) next := by
+  unfold Chain at chain ⊢
+  rw [List.foldlM_append, chain]
+  simp only [List.foldlM_cons, List.foldlM_nil, accepted, bind, Except.bind, pure, Except.pure]
+
+omit [DecidablePred (· ∈ J)] in
+/-- A block that the store holds is the anchor block or a block of the chain. -/
+private theorem Inv.member (inv : Inv anchorState anchorBlock current J before state store)
+    (split : blocks = before ++ after) {root : Root} {block : BeaconBlock Preset.mainnet fork}
+    (found : store.blocks[root]? = some ⟨fork, block⟩) :
+    block ∈ anchorBlock :: blocks.map (·.2.message) := by
+  rcases List.mem_cons.mp (inv.only _ _ found) with rfl | member
+  · exact List.mem_cons_self
+  · rw [split, List.map_append]
+    exact List.mem_cons_of_mem _ (List.mem_append_left _ member)
+
+/-- Each block that the store holds after the anchor fits the mainnet block limits. -/
+private theorem Inv.bounded (inv : Inv anchorState anchorBlock current J before state store)
+    (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
+    (split : blocks = before ++ after) :
+    ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
+      store.blocks[root]? = some ⟨fork, block⟩ → block ≠ anchorBlock →
+        BlockBounded BlockLimits.mainnet block.body := by
+  intro root block found differs
+  rcases List.mem_cons.mp (inv.member split found) with same | inside
+  · exact absurd same differs
+  · obtain ⟨entry, member, rfl⟩ := List.mem_map.mp inside
+    exact setup.bounded entry member
+
+/-- Each state that the store holds runs through the empty slots and spends within the allowance. -/
+private theorem Inv.runs (inv : Inv anchorState anchorBlock current J before state store)
+    (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
+    (split : blocks = before ++ after) :
+    ∀ (root : Root) (base : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, base⟩ →
+      SignersAtEnds Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
+      DrawsEnd Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
+      ∀ count spent, ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩
+        count spent ⟨fork, base⟩ → spent ≤ BlockStep.mainnet.allowance := by
+  intro root base held
+  obtain ⟨one, two, eq, first⟩ := inv.states _ _ held
+  exact setup.runs one (two ++ after) base (by rw [split, eq, List.append_assoc]) first
+
 private theorem Inv.nonzero (inv : Inv anchorState anchorBlock current J before state store)
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
     (split : blocks = before ++ after) :
@@ -791,11 +761,7 @@ private theorem Inv.nonzero (inv : Inv anchorState anchorBlock current J before 
       store.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0 := by
   intro root block found
   obtain ⟨value, rfl⟩ := inv.reached.reachable.block_of_fork found
-  refine setup.nonzero value ?_
-  rcases List.mem_cons.mp (inv.only _ _ found) with rfl | member
-  · exact List.mem_cons_self
-  · rw [split, List.map_append]
-    exact List.mem_cons_of_mem _ (List.mem_append_left _ member)
+  exact setup.nonzero value (inv.member split found)
 
 /-- The store holds the state of its justified checkpoint. -/
 private theorem Inv.justifiedHeld (inv : Inv anchorState anchorBlock current J before state store)
@@ -825,22 +791,6 @@ private theorem Inv.justifiedHeld (inv : Inv anchorState anchorBlock current J b
   exact inv.voted _ _ _ _ found parentHeld slotsOk vote cast member
     (by rw [target]; exact epoch ▸ later)
 
-end Facts
-
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Models Models.Ffg
-
-section Step
-
-variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork} {blocks : List (Entry fork)}
-  {anchorBlock : BeaconBlock Preset.mainnet fork}
-  {blocks before after : List (Entry fork)} {current : Slot} {J : Set ValidatorIndex}
-  [DecidablePred (· ∈ J)] {startEpoch count : Nat} {state : BeaconState Preset.mainnet fork}
-  {store : Store Preset.mainnet}
-
 private theorem Inv.unknown (inv : Inv anchorState anchorBlock current J before state store)
     (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
     (split : blocks = before ++ after) : store.blocks[anchorBlock.parentRoot]? = none := by
@@ -848,12 +798,7 @@ private theorem Inv.unknown (inv : Inv anchorState anchorBlock current J before 
   | none => rfl
   | some block =>
     obtain ⟨value, rfl⟩ := inv.reached.reachable.block_of_fork found
-    have member : value ∈ anchorBlock :: blocks.map (·.2.message) := by
-      rcases List.mem_cons.mp (inv.only _ _ found) with rfl | member
-      · exact List.mem_cons_self
-      · rw [split, List.map_append]
-        exact List.mem_cons_of_mem _ (List.mem_append_left _ member)
-    obtain ⟨root, hashed, other⟩ := setup.hashed value member
+    obtain ⟨root, hashed, other⟩ := setup.hashed value (inv.member split found)
     exact absurd (Except.ok.inj (hashed.symm.trans (inv.reached.reachable.root found))) other
 
 /-- The chain of the last block goes through the finalized checkpoint, which is not after it. -/
@@ -980,8 +925,9 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
       (inv.nonzero setup split _ _ found) run.advancedOk run.block.processedOk
   obtain ⟨finalRead, finalSlot, finalOk, finalLe⟩ := inv.final setup split found above
   obtain ⟨root, hashed, -⟩ := setup.hashed _ messageIn
-  have valid := next_valid setup.electra setup.gloas setup.consensus reachable found stored
-    inv.clock setup.early finalRead finalOk finalLe (setup.inTime _ member) onTip later
+  have valid := Store.validateOnBlock_of_checks setup.electra setup.consensus
+    stored inv.clock setup.early finalOk onTip (setup.inTime _ member)
+    (UInt64.lt_of_le_of_lt finalLe later) finalRead (Store.validateParentPayload_of_lt setup.gloas)
     (setup.available _ member root hashed) (setup.allowed _ member) accepted
   have fresh : store.blocks[root]? = none := by
     cases other : store.blocks[root]? with
@@ -998,28 +944,13 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
         exact List.mem_cons_self
   obtain ⟨justified, justifiedHeld⟩ := inv.justifiedHeld setup split
   obtain ⟨dependent, dependentOk, anchorLe⟩ := setup.dependent
-  have runsHeld : ∀ (root : Root) (base : BeaconState Preset.mainnet fork),
-      store.blockStates[root]? = some ⟨fork, base⟩ →
-      SignersAtEnds Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
-      DrawsEnd Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
-      ∀ count spent, ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩
-        count spent ⟨fork, base⟩ → spent ≤ BlockStep.mainnet.allowance := by
-    intro root base held
-    obtain ⟨one, two, eq, first⟩ := inv.states _ _ held
-    exact setup.runs one (two ++ entry :: rest) base (by rw [split, eq, List.append_assoc]) first
-  have chainNext : Chain anchorState (before ++ [entry]) next := by
-    unfold Chain at chain ⊢
-    rw [List.foldlM_append, chain]
-    simp only [List.foldlM_cons, List.foldlM_nil, accepted, bind, Except.bind, pure, Except.pure]
+  have runsHeld := inv.runs setup split
+  have chainNext := chain.snoc accepted
   have splitNext : blocks = (before ++ [entry]) ++ rest := by rw [split]; simp
   obtain ⟨added, addedOk⟩ := inv.reached.onBlock_exists_mainnet setup.electra setup.gloas
     (UInt64.le_of_eq setup.anchorSlot) setup.boundary (inv.unknown setup split) setup.started
     setup.holds setup.flags inv.clock setup.atFork setup.within dependentOk anchorLe
-    (fun other held otherFound differs => by
-      rcases List.mem_cons.mp (inv.only _ _ otherFound) with same | inside
-      · exact absurd same differs
-      · obtain ⟨e, eIn, rfl⟩ := List.mem_map.mp inside
-        exact setup.bounded e (by rw [split]; exact List.mem_append_left _ eIn))
+    (inv.bounded setup split)
     (fun r s h => (runsHeld r s h).2.2) (fun r s h => (runsHeld r s h).1)
     (fun r s h => (runsHeld r s h).2.1) justifiedHeld hashed valid (setup.bounded _ member)
     (setup.runs _ _ _ splitNext chainNext).2.2
@@ -1045,22 +976,6 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
       accepted, Except.ok.injEq] at across
     subst across
     exact ⟨blocksEq, statesEq, parentHeld, tip, block, onTip, found, later, above⟩
-
-end Step
-
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Models Models.Ffg
-
-section Replay
-
-variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork} {blocks : List (Entry fork)}
-  {anchorBlock : BeaconBlock Preset.mainnet fork}
-  {blocks before after : List (Entry fork)} {current : Slot} {J : Set ValidatorIndex}
-  [DecidablePred (· ∈ J)] {startEpoch count : Nat} {state : BeaconState Preset.mainnet fork}
-  {store : Store Preset.mainnet}
 
 /-- One block of the chain and the votes that it carries keep the invariant. -/
 private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry fork)}
@@ -1100,15 +1015,8 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
     fun held => Store.onBlock_blocks_of_found addedOk held
   have addedBlock : ∀ (r : Root) (b : ForkedBeaconBlock Preset.mainnet),
       added.blocks[r]? = some b → (r = root ∧ b = ⟨fork, entry.2.message⟩) ∨
-        (r ≠ root ∧ store.blocks[r]? = some b) := by
-    intro r b held
-    rw [blocksEq, getElem?_insert_root] at held
-    split at held
-    · rename_i same
-      cases held
-      exact .inl ⟨same.symm, rfl⟩
-    · rename_i other
-      exact .inr ⟨fun same => other same.symm, held⟩
+        (r ≠ root ∧ store.blocks[r]? = some b) :=
+    fun _ _ held => getElem?_insert_root_cases (blocksEq ▸ held)
   have stateFresh : ∀ {r : Root} {s : ForkedBeaconState Preset.mainnet},
       store.blockStates[r]? = some s → r ≠ root := by
     rintro r ⟨f, s⟩ held rfl
@@ -1118,15 +1026,8 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
     cases known
   have addedState : ∀ (r : Root) (s : ForkedBeaconState Preset.mainnet),
       added.blockStates[r]? = some s → (r = root ∧ s = ⟨fork, next⟩) ∨
-        (r ≠ root ∧ store.blockStates[r]? = some s) := by
-    intro r s held
-    rw [statesEq, getElem?_insert_root] at held
-    split at held
-    · rename_i same
-      cases held
-      exact .inl ⟨same.symm, rfl⟩
-    · rename_i other
-      exact .inr ⟨fun same => other same.symm, held⟩
+        (r ≠ root ∧ store.blockStates[r]? = some s) :=
+    fun _ _ held => getElem?_insert_root_cases (statesEq ▸ held)
   have statesKept : ∀ {r : Root} {s : ForkedBeaconState Preset.mainnet},
       store.blockStates[r]? = some s → added.blockStates[r]? = some s := by
     intro r s held
@@ -1135,31 +1036,16 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
   have member : entry ∈ blocks := by rw [split]; simp
   obtain ⟨run, resultEq⟩ := stateTransition_steps accepted
   obtain ⟨justified, justifiedHeld⟩ := inv.justifiedHeld setup (after := entry :: rest) split
-  have runsHeld : ∀ (root : Root) (base : BeaconState Preset.mainnet fork),
-      store.blockStates[root]? = some ⟨fork, base⟩ →
-      SignersAtEnds Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
-      DrawsEnd Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
-      ∀ count spent, ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩
-        count spent ⟨fork, base⟩ → spent ≤ BlockStep.mainnet.allowance := by
-    intro root base held
-    obtain ⟨one, two, eq, first⟩ := inv.states _ _ held
-    exact setup.runs one (two ++ entry :: rest) base (by rw [split, eq, List.append_assoc]) first
+  have runsHeld := inv.runs setup split
   obtain ⟨-, -, -, advance, -⟩ := inv.reached.heldStates_fit_and_advance_mainnet setup.consensus
     anchorLe setup.started setup.holds inv.clock setup.early setup.within
-    (fun other held otherFound differs => by
-      rcases List.mem_cons.mp (inv.only _ _ otherFound) with same | inside
-      · exact absurd same differs
-      · obtain ⟨e, eIn, rfl⟩ := List.mem_map.mp inside
-        exact setup.bounded e (by rw [split]; exact List.mem_append_left _ eIn))
+    (inv.bounded setup split)
     (fun r s h => (runsHeld r s h).2.2) (fun r s h => (runsHeld r s h).1)
     (fun r s h => (runsHeld r s h).2.1) (fun _ _ _ steps below _ nextOk gloas => absurd gloas (by
       rw [advanceSlotsAcross_fork_of_before setup.early steps (by omega) nextOk]
       exact Nat.not_le_of_lt setup.gloas))
     justifiedHeld
-  have chainNext : Chain anchorState (before ++ [entry]) next := by
-    unfold Chain at chain ⊢
-    rw [List.foldlM_append, chain]
-    simp only [List.foldlM_cons, List.foldlM_nil, accepted, bind, Except.bind, pure, Except.pure]
+  have chainNext := chain.snoc accepted
   -- A vote of the group inside the block is accepted, whatever votes were handled before it.
   let good : Attestation Preset.mainnet fork → Prop := fun attestation =>
     getCurrentEpoch anchorState < attestation.data.target.epoch ∧
@@ -1335,20 +1221,6 @@ private theorem Inv.step {entry : Entry fork} {blocks before rest : List (Entry 
         inGroup epochLt
       exact ⟨state', grown.kept (keptAdded heldOk)⟩
 
-end Replay
-
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Models Models.Ffg 
-section Run
-
-variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
-  {anchorBlock : BeaconBlock Preset.mainnet fork}
-  {blocks : List (Entry fork)} {current : Slot} {J : Set ValidatorIndex}
-  [DecidablePred (· ∈ J)] {startEpoch count : Nat} {store fresh : Store Preset.mainnet}
-
 /-- The store built from the anchor, after a tick to the present, satisfies the invariant. -/
 private theorem Inv.first (setup : Setup anchorState anchorBlock blocks current J startEpoch count)
     (made : getForkchoiceStore Config.mainnet anchorState anchorBlock = .ok fresh)
@@ -1364,21 +1236,17 @@ private theorem Inv.first (setup : Setup anchorState anchorBlock blocks current 
   have onlyBlock : ∀ (r : Root) (b : BeaconBlock Preset.mainnet fork),
       store.blocks[r]? = some ⟨fork, b⟩ → r = root ∧ b = anchorBlock := by
     intro r b held
-    rw [blocksEq, getElem?_insert_root] at held
-    split at held
-    · rename_i same
-      cases held
-      exact ⟨same.symm, rfl⟩
-    · simp at held
+    rcases getElem?_insert_root_cases (blocksEq ▸ held) with ⟨same, eq⟩ | ⟨-, empty⟩
+    · cases eq
+      exact ⟨same, rfl⟩
+    · simp at empty
   have onlyState : ∀ (r : Root) (s : BeaconState Preset.mainnet fork),
       store.blockStates[r]? = some ⟨fork, s⟩ → r = root ∧ s = anchorState := by
     intro r s held
-    rw [statesEq, getElem?_insert_root] at held
-    split at held
-    · rename_i same
-      cases held
-      exact ⟨same.symm, rfl⟩
-    · simp at held
+    rcases getElem?_insert_root_cases (statesEq ▸ held) with ⟨same, eq⟩ | ⟨-, empty⟩
+    · cases eq
+      exact ⟨same, rfl⟩
+    · simp at empty
   have rootHeld : store.blocks[root]? = some ⟨fork, anchorBlock⟩ := by rw [blocksEq]; simp
   refine
     { reached := .tick (.anchor made) ahead ticked
@@ -1436,24 +1304,16 @@ private theorem Inv.run (setup : Setup anchorState anchorBlock blocks current J 
     rw [List.foldlM_cons, bind_ok_iff] at ends
     obtain ⟨next, accepted, ends⟩ := ends
     obtain ⟨added, root, addedOk, hashed, invNext⟩ := inv.step setup split chain accepted
-    have chainNext : Chain anchorState (before ++ [entry]) next := by
-      unfold Chain at chain ⊢
-      rw [List.foldlM_append, chain]
-      simp only [List.foldlM_cons, List.foldlM_nil, accepted, bind, Except.bind, pure,
-        Except.pure]
+    have chainNext := chain.snoc accepted
     obtain ⟨last, ran, final⟩ := Inv.run setup rest (before ++ [entry]) (by rw [split]; simp)
       chainNext invNext ends
     refine ⟨last, ?_, final⟩
     rw [List.foldlM_cons, addedOk, hashed]
     exact ran
 
-end Run
+end Steps
 
-end
-
-section
-
-open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Models Models.Ffg
+end Replay
 
 section Lists
 
@@ -1860,15 +1720,7 @@ public theorem replayChain_mainnet
         rw [slot, (stateTransition_slot (valid i lt)).2]
         exact UInt64.lt_irrefl _
   obtain ⟨justified, justifiedHeld⟩ := inv.justifiedHeld setup split
-  have runsHeld : ∀ (root : Root) (base : BeaconState Preset.mainnet fork),
-      last.blockStates[root]? = some ⟨fork, base⟩ →
-      SignersAtEnds Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
-      DrawsEnd Config.mainnet .bls ⟨fork, base⟩ (current.toNat - base.slot.toNat) ∧
-      ∀ count spent, ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, states 0⟩
-        count spent ⟨fork, base⟩ → spent ≤ BlockStep.mainnet.allowance := by
-    intro root base stored
-    obtain ⟨one, two, eq, first⟩ := inv.states _ _ stored
-    exact setup.runs one two base eq first
+  have runsHeld := inv.runs setup split
   have sized : ∀ (root : Root) (s : BeaconState Preset.mainnet fork),
       last.blockStates[root]? = some ⟨fork, s⟩ →
         StatesSized Config.mainnet .bls ⟨fork, s⟩ (current.toNat - s.slot.toNat) :=
@@ -1878,10 +1730,7 @@ public theorem replayChain_mainnet
   obtain ⟨-, light, -, -⟩ :=
     inv.reached.heldStates_fit_and_advance_mainnet consensus (UInt64.le_of_eq anchorSlot) started
       holds inv.clock early within
-      (fun other value otherFound differs => by
-        rcases message _ (inv.only _ _ otherFound) with same | ⟨i, lt, rfl⟩
-        · exact absurd same differs
-        · exact bounded i lt)
+      (inv.bounded setup split)
       (fun r s h => (runsHeld r s h).2.2) (fun r s h => (runsHeld r s h).1)
       (fun r s h => (runsHeld r s h).2.1) sized justifiedHeld
   obtain ⟨base, _, baseHeld, -, -⟩ :=
@@ -1903,7 +1752,5 @@ public theorem replayChain_mainnet
   exact ⟨added, addedOk, (Except.ok.inj link).symm⟩
 
 end Main
-
-end
 
 end EthLib.Consensus

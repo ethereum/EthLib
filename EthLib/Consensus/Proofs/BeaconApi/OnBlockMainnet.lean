@@ -430,6 +430,57 @@ theorem Config.lt_nextConsensusFork_of_consensusForkAtEpoch {preset : Preset} {c
   rw [computeEpochAtSlot, UInt64.toNat_div]
   exact (Nat.le_div_iff_mul_le positive).mpr reached
 
+/-- From Electra, a block on a held state passes the checks of the store that it reads. -/
+theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config : Config}
+    {store : Store preset}
+    -- The fork is a consensus fork from Electra.
+    (electra : .pectra ≤ fork) (consensus : fork.consensus = fork)
+    {parent : Root} {pre after : BeaconState preset fork}
+    -- The store holds the state `pre` of the parent block.
+    (held : store.blockStates[parent]? = some ⟨fork, pre⟩)
+    {current : Slot}
+    -- The store reads its current slot `current`.
+    (currentOk : store.getCurrentSlot config = .ok current)
+    -- The current slot is before the next scheduled consensus fork.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      current.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    {finalSlot : Slot}
+    -- The finalized epoch starts at `finalSlot`.
+    (finalOk : computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalSlot)
+    {sources : BlockSources preset fork} {signed : SignedBeaconBlock preset fork} {root : Root}
+    -- The block names the parent block.
+    (onParent : signed.message.parentRoot = parent)
+    -- The block is not from the future, and it is after the start of the finalized epoch.
+    (notFuture : signed.message.slot ≤ current) (notOld : finalSlot < signed.message.slot)
+    -- The chain of the parent goes through the finalized checkpoint.
+    (finalRead : store.getCheckpointBlock fork parent store.finalizedCheckpoint.epoch =
+      .ok store.finalizedCheckpoint.root)
+    -- The block passes the parent payload check, which reads the parent only from Gloas.
+    (payload : store.validateParentPayload signed.message = .ok ())
+    -- The block passes the data availability and attester slashing checks.
+    (available : validateDataAvailability config sources signed.message root = .ok ())
+    (allowed : attesterSlashingsAllowed config signed.message = true)
+    -- The state transition accepts the block on the parent state, giving `after`.
+    (accepted : stateTransition config .bls sources.engine pre signed true = .ok after) :
+    -- The store's block validation accepts the block, with the state `after`.
+    store.validateOnBlock config .bls sources signed root = .ok after := by
+  have forked : store.forkedBlockState parent = .ok ⟨fork, pre⟩ :=
+    Store.forkedBlockState_ok_iff.mpr held
+  have across : stateTransitionAcross config .bls sources.engine ⟨fork, pre⟩ signed true =
+      .ok after := by
+    rw [stateTransitionAcross_of_before consensus fun next scheduled =>
+      (UInt64.le_iff_toNat_le.mp notFuture).trans_lt (early next scheduled)]
+    exact accepted
+  have notBellatrix : fork ≠ .bellatrix := by
+    rintro rfl
+    exact absurd electra (by decide)
+  have notLater : ¬ current < signed.message.slot := UInt64.not_lt.mpr notFuture
+  have notBefore : ¬ signed.message.slot ≤ finalSlot := UInt64.not_le.mpr notOld
+  unfold Store.validateOnBlock
+  simp only [onParent, forked, payload, currentOk, notLater, finalOk, notBefore, finalRead,
+    available, allowed, across, notBellatrix, bind, Except.bind, pure, Except.pure,
+    Except.mapError, ne_eq, not_true_eq_false, ↓reduceIte, ↓reduceDIte]
+
 /-- A block that its proposer computes on the head passes the checks of its own store. -/
 theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     {preset : Preset} {fork : Fork} {config : Config} {store : Store preset}
@@ -522,8 +573,6 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     computeStartSlotAtEpoch_ok_iff.mpr ⟨by have := current.toNat_lt; omega, startNat⟩
   have checkpoint := (Store.getHead_finalized headOk viable).resolve_left past
   have held := Store.blockState_ok_iff.mp preFound
-  have forked : store.forkedBlockState head.root = .ok ⟨fork, pre⟩ :=
-    Store.forkedBlockState_ok_iff.mpr held
   -- From Gloas the check reads the parent, which is the head.
   have payloadOk : store.validateParentPayload { block with stateRoot } = .ok () := by
     by_cases gloas : .glamsterdam ≤ fork
@@ -535,31 +584,12 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
       rw [parentIsHead]
       exact parentVerified gloas parent parentFound full
     · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
-  have across : stateTransitionAcross config .bls sources.engine ⟨fork, pre⟩
-      { message := { block with stateRoot }, signature, xmssSignature } true = .ok state := by
-    rw [stateTransitionAcross_of_before consensus fun next scheduled => by
-      dsimp only
-      rw [inSlot]
-      exact early next scheduled]
-    exact transitioned
-  have notBellatrix : fork ≠ .bellatrix := by
-    rintro rfl
-    exact absurd electra (by decide)
-  have notFuture : ¬ current < block.slot := by
-    rw [inSlot]
-    exact UInt64.lt_irrefl _
-  have notOld : ¬ block.slot ≤ start := by
-    rw [inSlot, UInt64.le_iff_toNat_le, startNat]
-    omega
-  have parentEq : ({ block with stateRoot } : BeaconBlock preset fork).parentRoot = head.root :=
-    onHead
-  have slotEq : ({ block with stateRoot } : BeaconBlock preset fork).slot = block.slot := rfl
-  generalize ({ block with stateRoot } : BeaconBlock preset fork) = message at *
-  unfold Store.validateOnBlock
-  simp only [parentEq, slotEq, forked, payloadOk, currentOk, notFuture, startOk, notOld,
-    checkpoint, available, allowed, across, notBellatrix,
-    bind, Except.bind, pure, Except.pure, Except.mapError, ne_eq,
-    not_true_eq_false, ↓reduceIte, ↓reduceDIte]
+  refine Store.validateOnBlock_of_checks electra consensus held currentOk early startOk onHead
+    (UInt64.le_of_eq inSlot) (UInt64.lt_iff_toNat_lt.mpr ?_) checkpoint payloadOk available
+    allowed transitioned
+  dsimp only
+  rw [inSlot, startNat]
+  omega
 
 /-- On mainnet from Electra to Gloas, a reachable store's block handler finishes a checked block.
 
