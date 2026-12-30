@@ -20,11 +20,11 @@ import EthLib.Engine.Proofs.PreparePayload
 
 [Step 5][fcu] checks the safe and finalized hashes from the proposer's store against the head chain.
 
-From Capella to Fulu, payloads above the anchor link the chains through their recorded parents.
+From Capella to Fulu, neither block may be the anchor block; recorded parents link the chains.
 
 From Gloas, [bids][bid] link the chains when the execution layer holds the verified payloads.
 
-Either block can then be the anchor block, when the anchor state agrees with its bid.
+From Gloas, either block may be the anchor block when the anchor state has the hashes of its bid.
 
 The execution layer holds no block at the zero hash.
 
@@ -141,7 +141,7 @@ private theorem ne_anchor_of_isAncestor (anchorSlot : anchorBlock.slot ≤ ancho
   · obtain ⟨_, held, lowest, -⟩ := Store.isAncestor_parentRoot_of_ne topFound descends same
     exact ne_anchor_of_parent anchorSlot reachable held lowest rfl
 
-/-- A finalized block other than the anchor, or past genesis, is on the branch of the head. -/
+/-- The finalized block is on the branch of the head unless it is the anchor at genesis. -/
 private theorem isAncestor_finalized_of_getHead_of_past
     -- The handlers build the store from the anchor block and the anchor state.
     (reachable : Store.Reachable config anchorState anchorBlock store) {head : ForkChoiceNode}
@@ -149,7 +149,7 @@ private theorem isAncestor_finalized_of_getHead_of_past
     (selected : store.getHead config = .ok head)
     -- Some leaf is viable.
     (viable : store.getFilteredNodeTree config ≠ .ok [])
-    -- The finalized block is not the anchor block, or the finalized epoch is past genesis.
+    -- The finalized block is not the anchor block, or the finalized epoch is after genesis.
     (finalizedPast : store.blocks[store.finalizedCheckpoint.root]? ≠ some anchorBlock ∨
       store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH) :
     -- The head block is the finalized block or descends from it.
@@ -579,7 +579,7 @@ theorem forkchoiceUpdated_ne_error_of_getHead
     -- Neither block is the anchor block, or the anchor state has the hashes of the anchor bid.
     (anchored : (∀ root ∈ [safeRoot, store.finalizedCheckpoint.root],
       store.blocks[root]? ≠ some anchorBlock) ∨ BidHashesMatch gloas anchorState anchorBlock)
-    -- The finalized block is not the anchor block, or the finalized epoch is past genesis.
+    -- The finalized block is not the anchor block, or the finalized epoch is after genesis.
     (finalizedPast : store.blocks[store.finalizedCheckpoint.root]? ≠ some anchorBlock ∨
       store.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH)
     -- The safe hash is the one that the store reads for the safe block.

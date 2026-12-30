@@ -9321,7 +9321,8 @@ Not yet released.
 - In Lean, from Gloas, the forkchoice update of a proposer passes the state checks when the safe or finalized block is the checkpoint sync anchor ([#7712](https://github.com/ethereum/EthLib/pull/7712)).
   `forkchoiceUpdated_ne_error_of_prepareExecutionPayloadGloas` and `forkchoiceUpdated_ne_error_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) take `anchored` in place of `pastAnchor`.
   It holds when neither block is the anchor block, or when the anchor state and block satisfy `BidHashesMatch` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`).
-  That structure says that the latest bid of the state names the block and parent hashes of the bid of the block, and that the latest block hash of the state is that parent hash.
+  That structure says that the latest bid of the state names the block and parent hashes of the bid of the block.
+  It also says that the latest block hash of the state is that parent hash.
   The second theorem also takes `finalizedPast`: the finalized block is not the anchor block, or the finalized epoch is after genesis.
   A caller with the former `pastAnchor` passes `.inl pastAnchor`, and `.inl (pastAnchor _ (by simp))` as `finalizedPast`.
   `Store.Reachable.bidHashesMatch_of_blockState` (new, same file as `BidHashesMatch`) gives it for each held block state, given it at the anchor.

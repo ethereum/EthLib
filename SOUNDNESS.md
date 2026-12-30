@@ -9910,8 +9910,9 @@ With the last hypothesis, both hashes are nonzero whenever the checks read them,
 
 After a checkpoint sync, the anchor block can be the safe or the finalized block until the finalized checkpoint moves off it.
 The store checks only the state root of the anchor, not a block transition, so the caller must check `BidHashesMatch` on the anchor state.
-It says that the latest bid of the state has the block hash and parent hash of the anchor bid, and that the latest block hash of the state is that parent hash.
-The state that the transition of the anchor block produces satisfies it, so a real anchor does.
+It says that the latest bid of the state has the block hash and parent hash of the anchor bid.
+It also says that the latest block hash of the state is that parent hash.
+A checkpoint sync anchor satisfies it, since its state comes from the transition of its block.
 `Store.Reachable.verifyExecutionPayloadEnvelope_of_payload` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that each stored envelope passed verification on the state still held at its root, also at the anchor.
 Verification checks the payload hash against the latest bid and the parent hash against the latest block hash of that state.
 So a child that includes the anchor payload links it to the parent hash of the anchor bid, and a child that skips it builds on that parent hash.
@@ -9920,7 +9921,7 @@ So a child that includes the anchor payload links it to the parent hash of the a
 It reads `Store.isAncestor_finalized_of_getHead` (`Consensus/Proofs/ForkChoice/Ghost.lean`).
 That theorem needs a finalized epoch after genesis.
 So the caller shows that the finalized block is not the anchor block, or that the finalized epoch is after genesis.
-Neither condition holds while the finalized checkpoint is the anchor checkpoint at the genesis epoch.
+So the theorem does not cover a store whose finalized checkpoint is still the anchor at the genesis epoch.
 
 The checks can still answer `SYNCING`, when the execution layer does not hold the head, or `INVALID`.
 They also answer `VALID` without applying the update when the head is a strict ancestor of the finalized block that the execution layer knows.
