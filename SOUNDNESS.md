@@ -10967,7 +10967,7 @@ It considers the current and previous epochs separately and keeps each one that 
 It takes the largest correction over these choices, or zero if there are none.
 The active set for each epoch comes from the last state of that branch.
 `forkedRunsSlashedChange` takes the larger of the two branch maxima.
-This replaces `slashed` in the bound `b` of `accountable_safety_slack_of_runs`, with the same a priori drift and twice the same queue terms.
+This replaces `slashed` in the error of `accountable_safety_slack_of_forked_runs`, with the same a priori drift and twice the same queue terms.
 The caller supplies the queue bounds and the order and maps of the forked form.
 The correction needs neither a caller bound on slashed weight nor a count of slashings.
 

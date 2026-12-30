@@ -49,7 +49,7 @@ def slashedChange (x y : ForkedBeaconState preset) (V : Finset ValidatorIndex) :
       supported (unslashedSetAt x.state) (fun j => balanceAt x.state j.toNat) i)
     (slashedIn y.state V)
 
-/-- Whole balances add three times the smaller weight of each slashed index in both sets. -/
+/-- The change plus three times the smaller weight of slashed indices in both sets is the charge. -/
 theorem slashedChange_add_three_mul_stake_eq (x y : ForkedBeaconState preset)
     (V : Finset ValidatorIndex) :
     -- Each index in both sets keeps the smaller of its two weights.
