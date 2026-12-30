@@ -263,8 +263,8 @@ theorem latestBlockHeader_recorded_of_chainSteps {first last : ForkedBeaconState
       exact absurd newer (UInt64.lt_irrefl _)
     · exact recorded
 
-/-- A state of a run that hashes to the zero root. -/
-private def ZeroPreimage (config : Config) (checks : SignatureChecks)
+/-- A state on the chain steps from `first` to `last` hashes to the zero root. -/
+def ZeroPreimage (config : Config) (checks : SignatureChecks)
     (first last : ForkedBeaconState preset) : Prop :=
   ∃ forked : ForkedBeaconState preset,
     Relation.ReflTransGen (ChainStep config checks) first forked ∧

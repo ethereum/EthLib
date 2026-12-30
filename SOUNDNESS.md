@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1511 | 101 |
-| altair | 1531 | 103 |
-| bellatrix | 1540 | 103 |
-| shapella | 1551 | 103 |
-| dencun | 1563 | 103 |
-| pectra | 1591 | 103 |
-| fusaka | 1599 | 103 |
-| glamsterdam | 1714 | 113 |
+| phase0 | 1513 | 101 |
+| altair | 1533 | 103 |
+| bellatrix | 1542 | 103 |
+| shapella | 1553 | 103 |
+| dencun | 1565 | 103 |
+| pectra | 1593 | 103 |
+| fusaka | 1601 | 103 |
+| glamsterdam | 1716 | 113 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -13534,6 +13534,13 @@ It needs at least one index, each naming a validator whose committee assignment 
 `dutiesResponse_attester_unknown` shows that an attester index that names no validator gets the error of an invalid index, code 400.
 It reads `requestedValidator`, which gives that error for an index past the registry.
 It needs an epoch that passes the epoch check, and each earlier index to name a validator whose committee assignment succeeds.
+`dutiesResponse_attester_eq_of_dependentRoot_eq` (`Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) shows that two servers with one attester dependent root give one answer.
+Each server runs chain steps from a state just after a block, such as genesis, before the epoch that precedes the requested one.
+Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state on the steps hashes to zero.
+It needs at least two slots per epoch and both seed lookaheads of at least one epoch, which the mainnet and minimal presets meet.
+It also needs the forks to start in order, each start state on the fork schedule, and one set of signature checks for both servers.
+It does not cover epochs 0 and 1, whose dependent root is the genesis root that the caller gives.
+It does not cover a start state whose latest header is filled, such as a checkpoint at an empty slot.
 `dutiesResponse_sync_unknown` shows the same for a sync index, from Altair, at an epoch of the current or the next period.
 It needs each earlier index to name a validator.
 `dutiesResponse_ptc_unknown` shows it for a PTC index, from Gloas, in the window of `ptcDuties_eq` and with no repeated index.

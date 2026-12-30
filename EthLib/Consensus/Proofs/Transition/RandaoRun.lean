@@ -122,8 +122,9 @@ private theorem advanceSlotAcross_mixes {x y : ForkedBeaconState preset}
     rw [← mixes]
     exact kept other apart
 
-/-- A step writes no RANDAO mix outside the ring position of its ending epoch. -/
-theorem Step.mixesKeptBut {x y : ForkedBeaconState preset} (step : Step config checks x y) :
+/-- A step of a chain writes no RANDAO mix outside the ring position of its ending epoch. -/
+theorem ChainStep.mixesKeptBut {x y : ForkedBeaconState preset}
+    (step : ChainStep config checks x y) :
     MixesKeptBut (getCurrentEpoch y.state) x.state y.state := by
   cases step with
   | slot ok => exact (advanceSlotAcross_mixes ok).2.2.2
@@ -133,6 +134,32 @@ theorem Step.mixesKeptBut {x y : ForkedBeaconState preset} (step : Step config c
     change MixesKeptBut (getCurrentEpoch block.result) before block.result
     rw [epoch]
     exact mixesKeptBut_processBlock block.processedOk
+
+/-- A step writes no RANDAO mix outside the ring position of its ending epoch. -/
+theorem Step.mixesKeptBut {x y : ForkedBeaconState preset} (step : Step config checks x y) :
+    MixesKeptBut (getCurrentEpoch y.state) x.state y.state :=
+  step.chainStep.mixesKeptBut
+
+/-- Along chain steps, a RANDAO mix at a position that no epoch of the steps takes is kept. -/
+theorem readCircular_randaoMixes_of_chainSteps {first last : ForkedBeaconState preset}
+    -- Chain steps lead from `first` to `last`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last) (read : Epoch)
+    -- No epoch from the start to the end of the steps takes the position of `read`.
+    (apart : ∀ written : Epoch, getCurrentEpoch first.state ≤ written →
+      written ≤ getCurrentEpoch last.state →
+        written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
+          read % preset.EPOCHS_PER_HISTORICAL_VECTOR) :
+    -- The last state keeps the mix of the starting state at that position.
+    readCircular last.state.randaoMixes.elements read =
+      readCircular first.state.randaoMixes.elements read := by
+  induction steps with
+  | refl => rfl
+  | tail pre step ih =>
+    have last := step.currentEpoch_le
+    have first := currentEpoch_le_of_chainSteps pre
+    exact (step.mixesKeptBut read fun same =>
+      apart _ (UInt64.le_trans first last) (UInt64.le_refl _) same.symm).trans
+      (ih fun written low high => apart written low (UInt64.le_trans high last))
 
 /-- Along any run, a RANDAO mix at a position that no epoch of the run takes is kept. -/
 theorem Run.readCircular_randaoMixes {first last : ForkedBeaconState preset}
@@ -145,15 +172,8 @@ theorem Run.readCircular_randaoMixes {first last : ForkedBeaconState preset}
           read % preset.EPOCHS_PER_HISTORICAL_VECTOR) :
     -- The last state keeps the mix of the starting state at that position.
     readCircular last.state.randaoMixes.elements read =
-      readCircular first.state.randaoMixes.elements read := by
-  induction run with
-  | nil => rfl
-  | snoc pre step ih =>
-    have last := step.chainStep.currentEpoch_le
-    have first := currentEpoch_le_of_chainSteps pre.chainSteps
-    exact (step.mixesKeptBut read fun same =>
-      apart _ (UInt64.le_trans first last) (UInt64.le_refl _) same.symm).trans
-      (ih fun written low high => apart written low (UInt64.le_trans high last))
+      readCircular first.state.randaoMixes.elements read :=
+  readCircular_randaoMixes_of_chainSteps run.chainSteps read apart
 
 /-- Along a run, the epoch only grows, and each held epoch has its fold or its starting mix. -/
 private theorem run_randao_facts {first last : ForkedBeaconState preset}

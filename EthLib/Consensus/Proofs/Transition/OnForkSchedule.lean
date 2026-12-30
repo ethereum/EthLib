@@ -158,10 +158,10 @@ theorem processSlotsAcross_onForkSchedule (ordered : config.ForkEpochsOrdered)
     OnForkSchedule config after :=
   advanceSlotsAcross_onForkSchedule ordered on (processSlotsAcross_ok_iff.mp computed).2
 
-/-- When the forks start in order, each step of a run keeps a state on the fork schedule. -/
-theorem Step.onForkSchedule (ordered : config.ForkEpochsOrdered)
+/-- When the forks start in order, each step of a chain keeps a state on the fork schedule. -/
+theorem ChainStep.onForkSchedule (ordered : config.ForkEpochsOrdered)
     {before after : ForkedBeaconState preset}
-    (step : Step config checks before after) (on : OnForkSchedule config before) :
+    (step : ChainStep config checks before after) (on : OnForkSchedule config before) :
     OnForkSchedule config after := by
   cases step with
   | slot ok => exact advanceSlotAcross_onForkSchedule ordered on ok
@@ -171,14 +171,29 @@ theorem Step.onForkSchedule (ordered : config.ForkEpochsOrdered)
     rw [(frame_processBlock blockRun.processedOk).slot]
     exact on
 
+/-- When the forks start in order, chain steps from a state on the fork schedule stay on it. -/
+theorem onForkSchedule_of_chainSteps (ordered : config.ForkEpochsOrdered)
+    {first last : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) first last)
+    (on : OnForkSchedule config first) :
+    OnForkSchedule config last := by
+  induction steps with
+  | refl => exact on
+  | tail _ step ih => exact step.onForkSchedule ordered ih
+
+/-- When the forks start in order, each step of a run keeps a state on the fork schedule. -/
+theorem Step.onForkSchedule (ordered : config.ForkEpochsOrdered)
+    {before after : ForkedBeaconState preset}
+    (step : Step config checks before after) (on : OnForkSchedule config before) :
+    OnForkSchedule config after :=
+  step.chainStep.onForkSchedule ordered on
+
 /-- When the forks start in order, a run that starts on the fork schedule stays on it. -/
 theorem Run.onForkSchedule (ordered : config.ForkEpochsOrdered)
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     (on : OnForkSchedule config first) :
-    OnForkSchedule config last := by
-  induction run with
-  | nil => exact on
-  | snoc _ step ih => exact step.onForkSchedule ordered ih
+    OnForkSchedule config last :=
+  onForkSchedule_of_chainSteps ordered run.chainSteps on
 
 /-- When the forks start in order, the upgrades due at slot zero bring a Phase 0 state onto it. -/
 theorem processUpgrades_onForkSchedule_of_phase0 (ordered : config.ForkEpochsOrdered)
