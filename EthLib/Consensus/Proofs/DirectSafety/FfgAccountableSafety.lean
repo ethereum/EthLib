@@ -760,8 +760,7 @@ theorem forkedRunsSlashedChange_le_slashingCount {g x left right : ForkedBeaconS
     -- The window starts at or after the current epoch of `x`.
     (from_x : (getCurrentEpoch x.state).toNat ≤
       min left.state.finalizedCheckpoint.epoch.toNat right.state.finalizedCheckpoint.epoch.toNat) :
-    -- Count the larger number of slashings three times and the slashed active keys at `x` once,
-    -- each at the largest effective balance.
+    -- Count the larger number of slashings three times and the slashed active keys at `x` once.
     forkedRunsSlashedChange toLeft toRight ≤
       (3 * max toLeft.slashingCount toRight.slashingCount +
         (slashedIn x.state (activeSetAt x.state (getCurrentEpoch x.state).toNat)).card) *

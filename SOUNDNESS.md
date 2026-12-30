@@ -10974,7 +10974,8 @@ The correction needs neither a caller bound on slashed weight nor a count of sla
 `accountable_safety_slack_of_forked_runs_recorded_slashedChange` (`Consensus/Proofs/DirectSafety/RecordedOrder.lean`) uses this bound under the same hypotheses as the recorded form above.
 Unless the runs hold hash evidence, it also proves that the correction is at most the charge from slashing counts.
 A saving at one step lowers this error only when that step gives the maximum.
-The correction reads the runs: no theorem bounds it from `x` alone below the charge from slashing counts, and a slashed validator that leaves the set of the checkpoint still costs twice its reference weight.
+The correction reads the runs, and no theorem bounds it from `x` alone below the charge from slashing counts.
+A slashed validator that leaves the set of the checkpoint still costs twice its reference weight.
 
 `accountable_safety_slack_of_forked_runs` takes the two slashed terms as a caller bound; the form with slashing counts derives them, as above.
 After `x` the two branches can give one new index to two keys, for example when deposit requests arrive in another order.
