@@ -13524,12 +13524,6 @@ It needs each requested index that names a validator at the end of the run to na
 The period of the epoch must be at least that of the last state and at most the one after that of the first.
 So an answer for the current period stays the same while the run remains in that period.
 An answer for the next period also stays after the boundary, where the next committee becomes the current one.
-`dutiesResponse_attester_eq_of_dependentRoot_eq` (`Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) shows that two servers with one attester dependent root give one answer.
-Each server runs chain steps from a state just after a block, such as genesis, before the epoch that precedes the requested one.
-Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state on the steps hashes to zero.
-It needs at least two slots an epoch and both seed lookaheads of at least one epoch, which the mainnet and minimal presets meet.
-It does not cover epochs 0 and 1, whose dependent root is the genesis root that the caller gives.
-It does not cover a start state whose latest header is filled, such as a checkpoint at an empty slot.
 `dependentRoot_genesis` shows that the dependent root of the first two epochs, with a lag of one, is the genesis root.
 `dependentRoot_genesis_zero` shows the same for epoch 0 without a lag.
 `dependentRoot_eq` unfolds the case past the underflow: the block root at the slot before the start of the epoch a lag before.
@@ -13540,6 +13534,13 @@ It needs at least one index, each naming a validator whose committee assignment 
 `dutiesResponse_attester_unknown` shows that an attester index that names no validator gets the error of an invalid index, code 400.
 It reads `requestedValidator`, which gives that error for an index past the registry.
 It needs an epoch that passes the epoch check, and each earlier index to name a validator whose committee assignment succeeds.
+`dutiesResponse_attester_eq_of_dependentRoot_eq` (`Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) shows that two servers with one attester dependent root give one answer.
+Each server runs chain steps from a state just after a block, such as genesis, before the epoch that precedes the requested one.
+Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state on the steps hashes to zero.
+It needs at least two slots per epoch and both seed lookaheads of at least one epoch, which the mainnet and minimal presets meet.
+It also needs the forks to start in order, and each start state on the fork schedule.
+It does not cover epochs 0 and 1, whose dependent root is the genesis root that the caller gives.
+It does not cover a start state whose latest header is filled, such as a checkpoint at an empty slot.
 `dutiesResponse_sync_unknown` shows the same for a sync index, from Altair, at an epoch of the current or the next period.
 It needs each earlier index to name a validator.
 `dutiesResponse_ptc_unknown` shows it for a PTC index, from Gloas, in the window of `ptcDuties_eq` and with no repeated index.

@@ -192,10 +192,8 @@ theorem Step.onForkSchedule (ordered : config.ForkEpochsOrdered)
 theorem Run.onForkSchedule (ordered : config.ForkEpochsOrdered)
     {first last : ForkedBeaconState preset} (run : Run config checks first last)
     (on : OnForkSchedule config first) :
-    OnForkSchedule config last := by
-  induction run with
-  | nil => exact on
-  | snoc _ step ih => exact step.onForkSchedule ordered ih
+    OnForkSchedule config last :=
+  onForkSchedule_of_chainSteps ordered run.chainSteps on
 
 /-- When the forks start in order, the upgrades due at slot zero bring a Phase 0 state onto it. -/
 theorem processUpgrades_onForkSchedule_of_phase0 (ordered : config.ForkEpochsOrdered)

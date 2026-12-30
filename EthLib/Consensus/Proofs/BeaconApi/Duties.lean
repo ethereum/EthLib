@@ -48,7 +48,7 @@ private theorem attesterDuty_some {state : BeaconState preset fork} {epoch : Epo
     exact ⟨committee, assigned, rfl, rfl, rfl, rfl⟩
 
 /-- Attester duties pass the epoch check and keep the duties of the requested validators. -/
-private theorem attesterDuties_ok {state : BeaconState preset fork} {epoch : Epoch}
+theorem attesterDuties_ok {state : BeaconState preset fork} {epoch : Epoch}
     {indices : List ValidatorIndex} {duties : List AttesterDuty}
     (computed : attesterDuties state epoch indices = .ok duties) :
     checkDutyEpoch state epoch = .ok () ∧ ∃ found,
@@ -1750,7 +1750,7 @@ theorem dutiesResponse_proposer_error_code {config : Config}
   rfl
 
 /-- The epoch check passes only an epoch at most the next one, whose seed the mixes still hold. -/
-private theorem checkDutyEpoch_bounds {state : BeaconState preset fork} {epoch : Epoch}
+theorem checkDutyEpoch_bounds {state : BeaconState preset fork} {epoch : Epoch}
     (passed : checkDutyEpoch state epoch = .ok ()) :
     epoch.toNat ≤ (getCurrentEpoch state).toNat + 1 ∧
       (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <

@@ -26,7 +26,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- Steps of a chain keep the active set and the attester seed of an epoch fixed at their start. -/
 private theorem kept_of_chainSteps {base last : ForkedBeaconState preset} {epoch : Epoch}
-    -- The preset looks at least one epoch ahead.
+    -- The minimum seed lookahead is at least one epoch.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The maximum seed lookahead is at least one epoch.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
@@ -46,31 +46,16 @@ private theorem kept_of_chainSteps {base last : ForkedBeaconState preset} {epoch
       (le_activityFixedEpoch maxLookahead near),
     getSeed_eq_of_mixes_apart (readCircular_randaoMixes_of_chainSteps steps) (by omega) recent _⟩
 
-/-- A search stops at the same place when each step gives the same value. -/
-private theorem findSomeM_congr {α β ε : Type} {f g : α → Except ε (Option β)} :
-    ∀ {items : List α}, (∀ item ∈ items, f item = g item) →
-      items.findSomeM? f = items.findSomeM? g
-  | [], _ => by simp
-  | item :: rest, same => by
-    simp only [List.findSomeM?_cons, same item List.mem_cons_self,
-      findSomeM_congr fun other mem => same other (List.mem_cons_of_mem _ mem)]
-
-/-- The duty of a validator depends only on the count, the active set and the seed. -/
+/-- The duty of a validator depends only on the committee count and the committees. -/
 private theorem assignment_eq {first last : ForkedBeaconState preset} {epoch : Epoch}
     -- Both states have the same committee count per slot.
     (count : getCommitteeCountPerSlot last.state epoch =
       getCommitteeCountPerSlot first.state epoch)
     -- Both states have the same committees at `epoch`.
     (committees : CommitteesKept epoch first.state last.state)
-    -- Both states have the same active validator indices at `epoch`.
-    (active : getActiveValidatorIndicesChecked last.state epoch =
-      getActiveValidatorIndicesChecked first.state epoch)
-    -- Both states have the same attester seed at `epoch`.
-    (seed : getSeed last.state epoch DOMAIN_BEACON_ATTESTER =
-      getSeed first.state epoch DOMAIN_BEACON_ATTESTER)
-    -- The epoch is within one epoch of `first`.
+    -- The epoch is at most one epoch after `first`.
     (firstNear : epoch.toNat ≤ (getCurrentEpoch first.state).toNat + 1)
-    -- The epoch is within one epoch of `last`.
+    -- The epoch is at most one epoch after `last`.
     (lastNear : epoch.toNat ≤ (getCurrentEpoch last.state).toNat + 1)
     -- Incrementing the current epoch of `first` does not overflow.
     (firstRoom : (getCurrentEpoch first.state).toNat + 1 < 2 ^ 64)
@@ -95,37 +80,20 @@ private theorem assignment_eq {first last : ForkedBeaconState preset} {epoch : E
       committeePositions first.state epoch := by
     unfold committeePositions
     rw [count]
-  have shuffle : attesterShuffle last.state epoch = attesterShuffle first.state epoch := by
-    unfold attesterShuffle
-    rw [seed, active]
   obtain ⟨sumFirst, lowFirst⟩ := next firstNear firstRoom
   obtain ⟨sumLast, lowLast⟩ := next lastNear lastRoom
-  unfold getCommitteeAssignment
+  rw [getCommitteeAssignment_eq, getCommitteeAssignment_eq]
   simp only [sumFirst, sumLast, lowFirst, lowLast, Except.mapError, bind, Except.bind, ↓reduceIte]
   rw [positions]
   cases listed : committeePositions first.state epoch with
   | error => rfl
   | ok found =>
-    cases found with
-    | nil => rfl
-    | cons position rest =>
-      simp only [shuffle, count]
-      cases attesterShuffle first.state epoch with
-      | ok => rfl
-      | error =>
-        refine findSomeM_congr fun item mem => ?_
-        rw [committees item.1 item.2 (mem_committeePositions listed mem).1]
+    refine findSomeM?_congr fun item mem => ?_
+    rw [committees item.1 item.2 (mem_committeePositions listed mem).1]
 
 /-! ## The dependent root names the state that fixes the duties -/
 
-/-- A state on the chain steps from `base` to `last` hashes to the zero root. -/
-private def ZeroState (config : Config) (checks : SignatureChecks)
-    (base last : ForkedBeaconState preset) : Prop :=
-  ∃ u : ForkedBeaconState preset, Relation.ReflTransGen (ChainStep config checks) base u ∧
-    Relation.ReflTransGen (ChainStep config checks) u last ∧
-    SszType.hashTreeRoot u.state = .ok (Vector.replicate 32 0)
-
-/-- The state after the latest block, and the empty slots since. -/
+/-- A state just after the latest block leads to `last` by empty slots, and its header names it. -/
 private def Latest (config : Config) (checks : SignatureChecks)
     (base last : ForkedBeaconState preset) : Prop :=
   ∃ (u : ForkedBeaconState preset) (n : Nat),
@@ -159,7 +127,7 @@ private theorem named_of_chainSteps {base last : ForkedBeaconState preset}
     (own : base.state.latestBlockHeader.slot = base.state.slot)
     (steps : Relation.ReflTransGen (ChainStep config checks) base last) :
     (Latest config checks base last ∧ Named config checks base last) ∨
-      ZeroState config checks base last := by
+      ZeroPreimage config checks base last := by
   induction steps with
   | refl =>
     refine .inl ⟨⟨base, 0, .refl, rfl, rfl, own, .inl ⟨rfl, fresh⟩⟩, fun d root le read => ?_⟩
@@ -226,12 +194,12 @@ private theorem named_of_chainSteps {base last : ForkedBeaconState preset}
       exact ⟨u, z, n, r, a, b, own, c, zs, zt.tail (.block engine signed validateResult applied),
         rest⟩
 
-/-- An answer with attester duties: the state holds the seed, and the parts of the answer. -/
+/-- A successful attester answer gives its duties and root, and the epoch passed its checks. -/
 private theorem answer_parts {fork : Fork} {state : BeaconState preset fork} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot : Root} {answer : ApiEnvelope}
     -- The attester duties response succeeds.
     (ok : dutiesResponse config state .attester epoch indices genesisRoot = .ok answer) :
-    -- The envelope holds the duties, the dependent root, and the epoch bounds.
+    -- The duties and the dependent root build the envelope, and the epoch passes both checks.
     ∃ duties root, indices.mapM (attesterDuty state epoch) = .ok duties ∧
       dependentRoot state 1 epoch genesisRoot = .ok root ∧
       answer = { dependentRoot := some root,
@@ -243,24 +211,10 @@ private theorem answer_parts {fork : Fork} {state : BeaconState preset fork} {ep
   obtain ⟨duties, dutiesOk, ok⟩ := bind_ok_iff.mp ok
   obtain ⟨root, rootOk, ok⟩ := bind_ok_iff.mp ok
   simp only [pure, Except.pure, Except.ok.injEq] at ok
-  unfold attesterDuties at dutiesOk
-  by_cases none : indices.isEmpty
-  · simp [none, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at dutiesOk
-  simp only [none, Bool.false_eq_true, ↓reduceIte] at dutiesOk
-  obtain ⟨_, checked, dutiesOk⟩ := bind_ok_iff.mp dutiesOk
-  obtain ⟨found, foundOk, dutiesOk⟩ := bind_ok_iff.mp dutiesOk
-  simp only [pure, Except.pure, Except.ok.injEq] at dutiesOk
-  refine ⟨found, root, foundOk, rootOk, by rw [← ok, ← dutiesOk], ?_⟩
-  unfold checkDutyEpoch at checked
-  by_cases near : epoch.toNat ≤ (getCurrentEpoch state).toNat + 1
-  swap
-  · simp [near, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at checked
-  by_cases recent : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
-      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat
-  · exact ⟨near, recent⟩
-  · simp [near, recent, throw, throwThe, MonadExceptOf.throw] at checked
+  obtain ⟨checked, found, foundOk, rfl⟩ := attesterDuties_ok dutiesOk
+  exact ⟨found, root, foundOk, rootOk, ok.symm, checkDutyEpoch_bounds checked⟩
 
-/-- Past the first two epochs, the dependent root is the block root of the slot before an epoch. -/
+/-- Past the first two epochs, the dependent root is the block root before `epoch - 1` starts. -/
 private theorem dependentRoot_read {fork : Fork} {state : BeaconState preset fork} {epoch : Epoch}
     {genesisRoot root : Root} (late : 2 ≤ epoch.toNat) (slots : 0 < preset.SLOTS_PER_EPOCH.toNat)
     (ok : dependentRoot state 1 epoch genesisRoot = .ok root) :
@@ -353,8 +307,8 @@ private theorem same_answers {z s t : ForkedBeaconState preset} {epoch : Epoch}
     .of_seed sActive sSeed
   have tCommittees : CommitteesKept epoch z.state t.state :=
     .of_seed tActive tSeed
-  have sAssigned := assignment_eq sCount sCommittees sActive sSeed near (by omega) room room
-  have tAssigned := assignment_eq tCount tCommittees tActive tSeed near (by omega) room room
+  have sAssigned := assignment_eq sCount sCommittees near (by omega) room room
+  have tAssigned := assignment_eq tCount tCommittees near (by omega) room room
   have sKeys := (validatorKeys_prefix_and_distinct_of_chainSteps toS).1
   have tKeys := (validatorKeys_prefix_and_distinct_of_chainSteps toT).1
   have each : ∀ (index : ValidatorIndex) (a b : Option AttesterDuty),
@@ -409,20 +363,16 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
-/-- Two servers that give one dependent root give one attester duties answer.
-
-They run chain steps from states just after a block, before `epoch - 1`.
-
-Otherwise SHA-256 collides on the states or headers named by that root, or a state hashes to zero. -/
+/-- Servers with one attester dependent root give one answer, unless SHA-256 fails. -/
 theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     {base₁ base₂ state₁ state₂ : ForkedBeaconState preset} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot₁ genesisRoot₂ : Root}
     {answer₁ answer₂ : ApiEnvelope}
     -- Each epoch has at least two slots, so the epoch after the current one fits in 64 bits.
     (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The seed looks back at least one epoch, so the requested epoch's seed is fixed at the base.
+    -- The seed reads a mix at least two epochs back, so it is fixed by the start of `epoch - 1`.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- Activity is fixed at least one epoch ahead, so the requested epoch's active set is fixed.
+    -- Activations and exits take effect at least two epochs ahead, so the active set is fixed too.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
     -- The first starting state has a zero latest header state root, as just after a block.
     (fresh₁ : base₁.state.latestBlockHeader.stateRoot = Vector.replicate 32 0)
@@ -442,7 +392,7 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     (steps₁ : Relation.ReflTransGen (ChainStep config checks) base₁ state₁)
     -- Chain steps lead from `base₂` to `state₂`.
     (steps₂ : Relation.ReflTransGen (ChainStep config checks) base₂ state₂)
-    -- The requested epoch is at least 2; before it, the root is the given genesis root.
+    -- The requested epoch is at least 2, past the epochs whose root is the given genesis root.
     (late : 2 ≤ epoch.toNat)
     -- The first starting state precedes `epoch - 1`.
     (start₁ : base₁.state.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)

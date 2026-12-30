@@ -257,6 +257,14 @@ theorem exists_of_findSomeM?_eq_ok_some {ε α β : Type} {f : α → Except ε 
         obtain ⟨a', mem, found'⟩ := exists_of_findSomeM?_eq_ok_some h
         exact ⟨a', List.mem_cons_of_mem _ mem, found'⟩
 
+/-- A search over a list gives the same result when each element gives the same value. -/
+theorem findSomeM?_congr {ε α β : Type} {f g : α → Except ε (Option β)} :
+    ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.findSomeM? f = l.findSomeM? g
+  | [], _ => by simp
+  | a :: l, same => by
+    simp only [List.findSomeM?_cons, same a List.mem_cons_self,
+      findSomeM?_congr fun b mem => same b (List.mem_cons_of_mem _ mem)]
+
 /-- A search over a list that returns nothing found nothing at each element of the list. -/
 theorem forall_of_findSomeM?_eq_ok_none {ε α β : Type} {f : α → Except ε (Option β)} :
     ∀ {l : List α}, l.findSomeM? f = .ok none → ∀ a ∈ l, f a = .ok none
