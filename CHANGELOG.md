@@ -88,6 +88,15 @@ Not yet released.
   `(2n - 3)` times the unslashed active stake at the split is at most `3(n - 1)` times the stake of that set plus the sum of the tails' observed drifts, so with no drift and `n ≥ 2` the set holds at least `(2n - 3) / (3n - 3)` of it.
   `DirectSafety.view_drift` (now public) and `DirectSafety.view_quorum_slashed_evidence` (new, both `Consensus/Proofs/DirectSafety/Safety.lean`) bound the drift at a quorum of a terminal view by the tail's observed drift, and trace each validator slashed at that quorum to a slashing at `x` or to slashing evidence in the tail.
   `DirectSafety.view_target_prefix` (now public) and `DirectSafety.view_quorum_target_epoch_pos` (new, both `Consensus/Proofs/DirectSafety/Fields.lean`) read the target root of a quorum at the end of a prefix of its run, and show that a quorum never targets the genesis epoch.
+
+- In Lean, a Gloas withdrawal ledger can combine fresh `VALID` and `ACCEPTED` replies to `engine_newPayloadV5`.
+  `MixedSubmissions` (new, `Engine/Proofs/WithdrawalDeferred.lean`) links consecutive calls in ledger order.
+  Start at a node reachable from an execution anchor.
+  Only for a `VALID` reply must the caller show that the hash was unknown or held only as accepted before submission.
+  The next call must be `engine_forkchoiceUpdatedV4` for the closing execution hash and return `VALID`.
+  The resulting node must know no block under the parent hash of the anchor.
+  `VerifiedParents.consecutive_of_mixed` (new, same file) then shows that the ledger blocks ran in order on the states that node stores.
+
 - In Lean, a Gloas withdrawal ledger can now use one `VALID` answer to `engine_forkchoiceUpdatedV4`, or an update of any version, for the closing execution hash ([#7684](https://github.com/ethereum/EthLib/pull/7684)).
   `VerifiedParents.consecutive_of_accepted` (new, `Engine/Proofs/WithdrawalDeferred.lean`) gives the transitions on the states that one execution node records.
   Start at a node reachable from an execution anchor.

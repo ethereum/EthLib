@@ -17129,8 +17129,6 @@ A later submission at an accepted hash would replace the block there, but the th
 Execution checks that each block is numbered one above its parent, so the blocks after a selected payload have larger numbers than it.
 So no later selected payload has its hash, since the node would then hold a block above itself at that hash.
 The theorem needs every answer to be `ACCEPTED`.
-In this model a payload that the node has not validated can be `VALID` only when its parent is the valid head, and a child sent before the next update is `ACCEPTED`.
-Neither execution theorem covers such a mixed sequence.
 `AcceptedSubmissions.full_of_update` (same file) shows that the node keeps the exact block of a hash that no later call reuses, whatever the update answers.
 
 For example, the node can accept A on a valid parent off the head and then accept C on A.
@@ -17140,14 +17138,32 @@ If validation finds A invalid, the update cannot answer `VALID` for C.
 Validation preserves the full block under each hash (`Node.full_of_forkchoiceUpdatedCustodyStep`, same file).
 So the recent blocks stay the same during the update without a condition on the parent hash of the anchor.
 
+`VerifiedParents.consecutive_of_mixed` (`Engine/Proofs/WithdrawalDeferred.lean`) also covers a fresh `VALID` reply followed by `ACCEPTED` replies.
+From a node reachable from an execution anchor, `MixedSubmissions` (same file) links consecutive `engine_newPayloadV5` calls in ledger order.
+Each reply must be `ACCEPTED` or a fresh `VALID`.
+The next call must be `engine_forkchoiceUpdatedV4` naming the closing execution hash as head.
+It must return `VALID`.
+The final node must know no block under the parent hash of the anchor.
+This keeps the chains used for fresh `VALID` replies unchanged through the update.
+
+For example, A extends the head and gets a fresh `VALID` reply.
+Submitting A leaves the head in place, so the node answers `ACCEPTED` for a new payload C on A.
+A `VALID` update for C supplies the state after C.
+An `INVALID` reply gives no such guarantee.
+
+Once the node answers `ACCEPTED`, its next linked payload has no valid parent state to run on.
+So under these hypotheses all remaining submissions also get `ACCEPTED`.
+The proof needs no assumption that the hashes are distinct or that the update adopts the requested head.
+An update can return `VALID` without changing the head when the requested block is an ancestor of the latest known finalized block.
+
 A `Node.Consecutive` chain (`Engine/Proofs/WithdrawalHistory.lean`) records, for each block, a successful transition on its parent's chain in the final node.
 In this model the node stores the result under the block's hash, and the next block starts from it.
-In the example, C runs on the state returned by A.
-Both execution theorems use the node's own chains.
-Neither equates them with the chains supplied for the envelopes.
+In both examples, C runs on the state returned by A.
+All three execution theorems use the node's own chains.
+None equates them with the chains supplied for the envelopes.
 So the balance increases above are still shown only on the supplied chains.
 The withdrawal equality still has the collision exception above.
-Neither result proves builder solvency or guarantees that a later block selects a payload to pay the pending suffix.
+None of these results proves builder solvency or guarantees that a later block selects a payload to pay the pending suffix.
 
 `netIssuance_le_of_gloas_run` (`Consensus/Proofs/Transition/NetIssuance.lean`) bounds net staking issuance over a window of a mainnet run within Gloas.
 The run must reach the window from genesis, and each registry at the end must have at most `2^40` entries.
