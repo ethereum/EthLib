@@ -2539,6 +2539,11 @@ Not yet released.
   `onOurStream` and `onTheirStream` (new, same file) say whether an event acts on a stream that this side or the peer opened.
   No existing public statement changes.
 
+- In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order.
+  `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
+  `callTraceBlock_orderedLogs` (new, `Execution/Proofs/Rpc/CallTracer.lean`) proves that each transaction's logs match its receipt in contents and block indices.
+  It requires `ChainView.Follows`, a successful block trace with `withLog` true and `onlyTopCall` false, and a successful read of the receipt objects.
+
 - In Lean, tracing a transaction by hash agrees with tracing its whole block ([#7053](https://github.com/ethereum/EthLib/pull/7053)).
   When the block where the view finds the transaction traces without error, the answer is the trace at the index of that transaction.
   `ChainView.traceTransactionByHash_of_traceBlockRecord` (new, `Execution/Proofs/Rpc/TraceView.lean`) proves this for both the opcode logger and the call tracer.

@@ -13472,11 +13472,20 @@ A run with the call tracer gives what the run gives (`callTraceRun_output`, `Pro
 Its state overrides and its moves of precompiles follow `eth_simulateV1`, and a block override of withdrawals fails with `-32602`, as the method requires.
 The Python suite runs the 13 `calltracer-*` fixtures of the three methods and the 108 fixtures of `debug_traceCall`, and EthLib matches each one field for field, apart from the texts that the source leaves free.
 
+The [schema](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/call-tracer.yaml#L123-L186) excludes the logs of a failed frame and all its descendants, including children that succeeded (`callTraceTransaction_failed_logs`).
+A failed child still counts towards the position of the next log in its parent.
+`CallFrame.orderedLogs` (`Proofs/Rpc/CallLogOrder.lean`) takes the logs at position zero before the first child, those at position one after the first child, and so on.
+It preserves the order of logs at the same position.
+
+Before Glamsterdam, `callTraceBlock_orderedLogs` (`Proofs/Rpc/CallTracer.lean`) proves that this order gives every receipt log with its address, topics, data and block index.
+It assumes `ChainView.Follows` for the record, a successful block trace with `withLog` true and `onlyTopCall` false, and a successful read of the record's receipt objects.
+In each frame the positions are nondecreasing and at most the number of children.
+For other configurations and forks, `callTraceBlock_logIndex` still matches each reported log to its receipt under the same assumptions on the record and the two results.
+
 The source leaves these points of the call tracer open, and EthLib picks:
 - The text of `error` is EthLib's own, but for a revert, which is `execution reverted` as the source requires; the text of a `Panic(uint256)` reason is `panic code 0x<code>`.
 - `revertReason` reads `Error(string)` by the ABI rules, with the offset of the string anywhere in the data, and gives none for bytes that are not UTF-8.
   `Panic(uint256)` needs at least the 32 bytes of its code, and bytes past them are left aside.
-- A frame that fails with any error, not only a revert, has no logs, nor have its frames, since their logs never take effect; [ethereum/execution-apis#1057](https://github.com/ethereum/execution-apis/pull/1057) proposes that reading.
 - A frame that halts with an error other than a revert has no `output`: before Byzantium, a creation that cannot pay for its code keeps the output of its init code, which no account receives.
 - The error of a call or a creation that starts no message names its check: the balance, the depth, or for a creation the nonce of EIP-2681.
   The frame of such a creation, before Glamsterdam, has the gas that its message would have had.

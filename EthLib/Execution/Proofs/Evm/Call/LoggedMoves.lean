@@ -126,32 +126,39 @@ private theorem SameMoves.of_logs {a b : Evm fork Meter}
   unfold SameMoves
   rw [h]
 
-/-- An instruction other than SELFDESTRUCT records no move, unless the system address runs it. -/
-private theorem sameMoves_instruction {op : Op}
+/-- Only LOG and SELFDESTRUCT can change the logs in a step that handles no message. -/
+private theorem logs_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
-    (ordinary : op ≠ .selfdestruct) (other : evm.message.currentTarget ≠ SYSTEM_ADDRESS)
-    (hrun : instruction fork op = some run) (h : run evm = .ok after) : SameMoves evm after := by
+    -- The instruction for this opcode gives the next frame.
+    (hrun : instruction fork op = some run) (h : run evm = .ok after) :
+    -- The step keeps the logs,
+    after.substate.logs = evm.substate.logs ∨
+      -- or LOG writes a log for the current account,
+      ((∃ n, op = .log n) ∧ ∃ log : Log, log.address = evm.message.currentTarget ∧
+        after.substate.logs = evm.substate.logs.push log) ∨
+      -- or the step runs SELFDESTRUCT.
+      (op = .selfdestruct ∧ selfdestructStep fork evm = .ok after) := by
   apply instruction_cases hrun <;> intro hf
-  · exact .of_logs (stackOnlyStep_sameContext hf h).logs
-  · exact .of_logs (controlFlowStep_sameContext hf h).logs
-  · exact .of_logs (memoryDataStep_sameContext hf h).logs
-  · exact .of_logs (logs_returnOpStep hf h)
-  · exact .of_logs (environmentStep_sameContext hf h).logs
-  · exact .of_logs (logs_accountStep hf h)
-  · exact .of_logs (logs_storageStep hf h)
-  · exact .of_logs (logs_transientStorageStep hf h)
-  -- LOG writes in the name of the account that runs, which is not the system address.
+  · exact .inl (stackOnlyStep_sameContext hf h).logs
+  · exact .inl (controlFlowStep_sameContext hf h).logs
+  · exact .inl (memoryDataStep_sameContext hf h).logs
+  · exact .inl (logs_returnOpStep hf h)
+  · exact .inl (environmentStep_sameContext hf h).logs
+  · exact .inl (logs_accountStep hf h)
+  · exact .inl (logs_storageStep hf h)
+  · exact .inl (logs_transientStorageStep hf h)
   · cases op <;> simp only [logOpStep, Option.some.injEq, reduceCtorEq] at hf
     subst hf
     obtain ⟨log, writer, -, -, -, -, written⟩ := logStep_eq_ok h
-    simp [SameMoves, written, loggedMove?_of_address_ne (writer ▸ other)]
+    exact .inr (.inl ⟨⟨_, rfl⟩, log, writer, by rw [written]⟩)
   · cases op <;> simp only [selfdestructOpStep, Option.some.injEq, reduceCtorEq] at hf
-    exact absurd rfl ordinary
+    subst hf
+    exact .inr (.inr ⟨rfl, h⟩)
 
-/-- A call instruction records no move before its message runs. -/
-private theorem sameMoves_callStep {kind : CallKind} {evm : Evm fork Meter}
+/-- A call instruction writes no log before its message runs. -/
+private theorem logs_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : callStep kind evm = .ok result) :
-    result.Keeps SameMoves (fun _ _ _ => False) evm := by
+    result.Keeps (fun a b => b.substate.logs = a.substate.logs) (fun _ _ _ => False) evm := by
   rw [callStep_eq] at h
   obtain ⟨⟨call, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
   have popped := (staticStep_popCallOperands h1).1
@@ -170,22 +177,22 @@ private theorem sameMoves_callStep {kind : CallKind} {evm : Evm fork Meter}
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have paid := (resolved.trans (staticStep_payCall h5)).logs
       rcases (finishCall_eq_ok h).2 with ⟨after, rfl, -, skipped⟩ | ⟨-, -, rfl⟩
-      · exact SameMoves.of_logs ((staticStep_skipCall skipped).logs.trans paid)
-      · exact ⟨.of_logs paid, fun _ _ _ no => no.elim⟩
-    · exact SameMoves.of_logs resolved.logs
-  · exact SameMoves.of_logs accessed.logs
+      · exact (staticStep_skipCall skipped).logs.trans paid
+      · exact ⟨paid, fun _ _ _ no => no.elim⟩
+    · exact resolved.logs
+  · exact accessed.logs
 
-/-- CREATE and CREATE2 record no move before their message runs. -/
-private theorem sameMoves_createStep {kind : CreateKind} {evm : Evm fork Meter}
+/-- CREATE and CREATE2 write no log before their message runs. -/
+private theorem logs_createStep {kind : CreateKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (h : createStep kind evm = .ok result) :
-    result.Keeps SameMoves (fun _ _ _ => False) evm := by
+    result.Keeps (fun a b => b.substate.logs = a.substate.logs) (fun _ _ _ => False) evm := by
   obtain ⟨run, h⟩ := createStepUsing_run h
   have popped := run.sameContext.logs
   unfold launchCreateUsing at h
   dsimp only at h
   split at h
   · obtain ⟨after, skipped, rfl⟩ := Base.map_ok_iff.mp h
-    exact SameMoves.of_logs ((staticStep_skipCall skipped).logs.trans popped)
+    exact (staticStep_skipCall skipped).logs.trans popped
   obtain ⟨address, -, h⟩ := Base.bind_ok_iff.mp h
   have accessed := (logs_accessAddress (recordAccountRead { run.paid with returnData := .empty }
     run.paid.message.currentTarget) address).trans popped
@@ -197,11 +204,57 @@ private theorem sameMoves_createStep {kind : CreateKind} {evm : Evm fork Meter}
       ((chargeStateGas_sameContext h1).logs.trans accessed)
     split at h
     · cases h
-      exact ⟨.of_logs paid, fun _ _ _ no => no.elim⟩
+      exact ⟨paid, fun _ _ _ no => no.elim⟩
     · obtain ⟨e3, h3, h⟩ := Base.bind_ok_iff.mp h
       cases h
-      exact SameMoves.of_logs ((pushWord_sameContext h3).logs.trans paid)
-  · exact SameMoves.of_logs accessed
+      exact (pushWord_sameContext h3).logs.trans paid
+  · exact accessed
+
+/-- A call or creation keeps the caller's logs until it takes in its child. -/
+private theorem logs_messageInstruction {op : Op} {evm : Evm fork Meter}
+    {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
+    {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
+    (h : run evm = .ok result) :
+    result.Keeps (fun a b => b.substate.logs = a.substate.logs) (fun _ _ _ => False) evm := by
+  rcases messageInstruction_eq_some hrun with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact logs_callStep h
+  · exact logs_createStep h
+
+/-- Sending a message leaves the logs of the caller unchanged. -/
+theorem logs_of_step_child {evm caller : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (h : step fork evm = .ok (.child caller message resume)) :
+    caller.substate.logs = evm.substate.logs := by
+  rcases step_eq_ok_iff.mp h with ⟨-, eq⟩ | ⟨_, _, -, ⟨_, _, -, -, eq⟩ | ⟨_, -, hrun, h⟩⟩
+  · cases eq
+  · cases eq
+  · exact (logs_messageInstruction hrun h).1
+
+/-- Before Glamsterdam, a step that sends no message keeps the logs or appends one by LOG. -/
+theorem logs_of_step_next {evm after : Evm fork Meter}
+    -- The fork precedes the transfer logs of EIP-7708.
+    (before : fork < .glamsterdam)
+    -- The step gives the next frame.
+    (h : step fork evm = .ok (.next after)) :
+    -- Either the logs are unchanged,
+    after.substate.logs = evm.substate.logs ∨
+      -- or the opcode is LOG0 to LOG4
+      (∃ _ : evm.pc < evm.code.size, ∃ n, Op.ofByte fork evm.code[evm.pc] = some (.log n)) ∧
+      -- and the new log follows the old ones.
+      ∃ log, after.substate.logs = evm.substate.logs.push log := by
+  rcases step_eq_ok_iff.mp h with ⟨-, eq⟩ |
+    ⟨within, op, decoded, ⟨_, _, hop, hr, eq⟩ | ⟨_, -, hcall, h⟩⟩
+  · cases eq
+    exact .inl rfl
+  · cases eq
+    rcases logs_instruction hop hr with same | ⟨⟨n, rfl⟩, log, -, written⟩ | ⟨-, hd⟩
+    · exact .inl same
+    · exact .inr ⟨⟨within, n, decoded⟩, log, written⟩
+    · obtain ⟨_, -, _, -, paid, -, -, ⟨_, finished⟩ | ⟨_, rfl⟩⟩ := selfdestructStep_eq_ok hd
+      · left
+        rw [finishSelfdestruct_logs finished, pushTransferLog_of_lt before, paid.logs]
+      · exact .inl paid.logs
+  · exact .inl (logs_messageInstruction hcall h)
 
 /-- A step other than SELFDESTRUCT records no move, unless the system address runs code. -/
 private theorem sameMoves_step {evm : Evm fork Meter} {result : StepResult fork Meter}
@@ -211,11 +264,16 @@ private theorem sameMoves_step {evm : Evm fork Meter} {result : StepResult fork 
   rcases step_eq_ok_iff.mp h with ⟨-, rfl⟩ |
     ⟨within, op, decoded, ⟨run, after, hop, hr, rfl⟩ | ⟨run, -, hcall, h⟩⟩
   · exact SameMoves.of_logs rfl
-  · exact sameMoves_instruction (fun hsd => ordinary ⟨within, hsd ▸ decoded⟩)
-      (other (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.zero_le _) within))) hop hr
-  · rcases messageInstruction_eq_some hcall with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · exact sameMoves_callStep h
-    · exact sameMoves_createStep h
+  · rcases logs_instruction hop hr with same | ⟨-, log, writer, written⟩ | ⟨hsd, -⟩
+    · exact SameMoves.of_logs same
+    · -- LOG writes in the name of the account that runs, which is not the system address.
+      have ne := other (Nat.ne_of_gt (Nat.lt_of_le_of_lt (Nat.zero_le _) within))
+      simp [StepResult.Keeps, SameMoves, written, loggedMove?_of_address_ne (writer ▸ ne)]
+    · exact absurd ⟨within, hsd ▸ decoded⟩ ordinary
+  · have same := logs_messageInstruction hcall h
+    cases result with
+    | next _ => exact SameMoves.of_logs same
+    | child _ _ _ => exact ⟨.of_logs same.1, fun _ _ _ no => no.elim⟩
 
 /-! ## The balances after a step -/
 
