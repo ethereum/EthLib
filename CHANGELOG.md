@@ -1936,6 +1936,13 @@ Not yet released.
   So a set of the empty configuration and a delete leave states that no later request tells apart, as the source says.
   Each call on keys answers alike whatever the table, and leaves the table as it found it.
 
+- In Lean, from Glamsterdam, the state gas of a message can be proved across nested DELEGATECALLs and STATICCALLs.
+  A fresh slot holds a nonzero word that was zero before the transaction.
+  `stateGasUsed_processMessageWith_of_ledgerTrace` gives 97920 times the signed change in the number of fresh slots, including the effects of rollback.
+  The message starts with its own meter and transfers no value on entry.
+  `LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT from the complete record of executed steps at every depth.
+  Both declarations are new in `Execution/Proofs/Evm/Logic/StateGasLedger.lean`.
+
 - In Lean, under the state gas meter of EIP-8037, a run of code that the ledger follows keeps the ledger of state gas with any gas, with no specification under one counter ([#7199](https://github.com/ethereum/EthLib/pull/7199)).
   The run starts at an opcode position, with the jump destinations of its code, and each static message that it sends must end in a child that keeps the ledger.
   A step under any meter keeps a running frame at an opcode position or past the end of its code, and so does each frame that resumes from a call or a creation.

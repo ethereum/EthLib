@@ -2984,6 +2984,19 @@ The resulting meter gives the execution gas left, the reservoir and the spill.
 The spill counts state gas drawn from execution gas and still owed to it.
 A state charge draws from the reservoir first, and a refill repays the spill first.
 
+From Glamsterdam, `stateGasUsed_processMessageWith_of_ledgerTrace` (`Execution/Proofs/Evm/Logic/StateGasLedger.lean`) gives the net state gas of a message.
+The message must start with its own gas and reservoir and transfer no value on entry.
+The run of `processMessageWith` must return a frame and the complete list of events, newest first.
+`LedgerTrace` excludes CALL, CALLCODE, CREATE, CREATE2 and SELFDESTRUCT at every executed step, even in a child that reverts.
+It allows DELEGATECALL and STATICCALL at any depth the interpreter reaches.
+The proof derives each child's accounting from its run.
+
+A fresh slot holds a nonzero word that was zero before the transaction.
+The state gas used is `97920 * (final count - initial count)`, with signed subtraction.
+A delegated clear of a fresh slot can therefore contribute -97920.
+If the child reverts, its writes and its state gas cancel together.
+The result concerns the message before transaction settlement.
+
 `Logic.AccountFact` gives the address, the nonce, the balance and the code of an account that exists.
 `Logic.Change` names the slots that a message may touch and the addresses whose balances it may move.
 It also names the addresses whose accounts it may remake, by a creation or a change of a nonce or a code.
