@@ -63,7 +63,7 @@ theorem Point.mul_neg_eq_neg_mul (k : Fn) {p : Point} (hp : p.isOnCurve = true) 
     mul k (-p) = -mul k p :=
   laws.mul_neg_eq_neg_mul k hp
 
-/-- `k P = k Q` only for `P = Q`, for a nonzero `k` and points on the curve. -/
+/-- `k P = k Q` exactly when `P = Q`, for a nonzero `k` and points on the curve. -/
 theorem Point.mul_inj {k : Fn} (hk : k ≠ 0) {p q : Point} (hp : p.isOnCurve = true)
     (hq : q.isOnCurve = true) : mul k p = mul k q ↔ p = q :=
   laws.mul_inj hk hp hq

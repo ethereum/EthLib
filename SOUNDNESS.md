@@ -1586,7 +1586,7 @@ It takes each peer's share as the other made it, so it does not cover a share ch
 `Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Ecdsa.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
 `sharedSecret_p256_eq_iff` takes a private key in `[1, n - 1]` and a point `P` on the curve.
 The peer shares that give the same secret as the encoding of `P` are exactly the encodings of `P` and `-P`.
-So a share changed from the encoding of `P` gives the same secret only when it flips the sign of `Y`.
+So a share changed from the encoding of `P` gives the same secret only when it negates the y-coordinate of `P`.
 Binding the share bytes needs the transcript hash, and no theorem here proves it.
 By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, or of `n` or more, makes the key share fail, so the agreement theorem does not cover it.
 No theorem proves handshake unforgeability.

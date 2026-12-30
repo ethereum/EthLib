@@ -200,7 +200,7 @@ theorem mul_neg_eq_neg_mul (k : Fin n) {P : Point (Fin p)} (hP : P.isOnCurve = t
   rw [hC.toPoint_mul k (hC.isOnCurve_neg hP), hC.toPoint_neg hP,
     hC.toPoint_neg (hC.isOnCurve_mul k hP), hC.toPoint_mul k hP, smul_neg]
 
-/-- `k P = k Q` only for `P = Q`, for a nonzero `k` and points on the curve. -/
+/-- `k P = k Q` exactly when `P = Q`, for a nonzero `k` and points on the curve. -/
 theorem mul_inj [Fact n.Prime] {k : Fin n} (hk : k ≠ 0) {P Q : Point (Fin p)}
     (hP : P.isOnCurve = true) (hQ : Q.isOnCurve = true) : C.mul k P = C.mul k Q ↔ P = Q := by
   refine ⟨fun h => (hC.toPoint_inj hP hQ).mp ?_, congrArg (C.mul k)⟩

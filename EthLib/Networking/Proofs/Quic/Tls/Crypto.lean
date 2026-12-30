@@ -190,7 +190,7 @@ private theorem coordinate_inj {u v : Secp256r1.Fp} (same : coordinate u = coord
   Fin.ext (ByteOrder.toBE_inj (Nat.lt_trans u.isLt (by decide))
     (Nat.lt_trans v.isLt (by decide)) same)
 
-/-- The peer shares giving the P-256 secret of a point's encoding are those of ±that point. -/
+/-- Under a valid key, a share gives the secret of a curve point `P` exactly when it encodes ±P. -/
 theorem sharedSecret_p256_eq_iff {a : Vector UInt8 32} {d : Secp256r1.Fn}
     {x y : Secp256r1.Fp} {peer : ByteArray}
     -- The private key reads as a valid nonzero scalar.

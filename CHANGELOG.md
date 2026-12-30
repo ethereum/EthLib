@@ -12,7 +12,7 @@ Not yet released.
 - In Lean, characterize the P-256 peer shares that produce a given ECDHE shared secret ([#7733](https://github.com/ethereum/EthLib/pull/7733)).
   `sharedSecret_p256_eq_iff` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) takes a private key that reads as a valid scalar and an on-curve reference point.
   A peer share gives the same shared secret as that reference point exactly when it encodes the same uncompressed point or its negation.
-  `Curve.Laws.mul_neg_eq_neg_mul` and `Curve.Laws.mul_inj` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`) show that scalar multiplication commutes with negation and that a nonzero scalar is injective on the curve.
+  `Curve.Laws.mul_neg_eq_neg_mul` and `Curve.Laws.mul_inj` (new, `Cryptography/Proofs/Ecdsa/Curve.lean`) show that scalar multiplication commutes with negation and that multiplication by a nonzero scalar is injective on curve points.
   `Secp256r1.Point.mul_neg_eq_neg_mul` and `Secp256r1.Point.mul_inj` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`) state them for P-256.
 
 - In Lean, callers can derive the builder rows of a Glamsterdam block whose transactions all submit builder requests directly ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
