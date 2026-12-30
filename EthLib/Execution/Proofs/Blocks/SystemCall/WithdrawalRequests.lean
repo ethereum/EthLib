@@ -476,7 +476,7 @@ theorem costs_add_covered
 /-! ## The system call -/
 
 /-- A record has 76 bytes. -/
-private theorem size_record (read : U256 → U256) (index : U256) :
+theorem size_record (read : U256 → U256) (index : U256) :
     (record read index).size = 76 := by
   have hr : ∀ a : ByteArray, (⟨a.data.reverse⟩ : ByteArray).size = a.size := fun a => by
     simp [← ByteArray.size_data]

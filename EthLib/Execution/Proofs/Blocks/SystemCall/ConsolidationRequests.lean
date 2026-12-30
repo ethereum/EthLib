@@ -360,7 +360,7 @@ theorem spec_add_covered
 /-! ## The system call -/
 
 /-- A record has 116 bytes. -/
-private theorem size_record (read : U256 → U256) (index : U256) :
+theorem size_record (read : U256 → U256) (index : U256) :
     (record read index).size = 116 := by
   simp [record, ByteArray.size_append, size_wordBytes]
 
