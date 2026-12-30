@@ -58,6 +58,16 @@ Not yet released.
   `beaconBlockRoot_eq_of_synchronous_proposal` (new, `Consensus/Proofs/ForkChoice/HonestProposerVotes.lean`) proves that the voter heads the block at the attestation deadline, and that its vote names it.
   It holds unless roots collide or direct-safety evidence appears.
   It assumes that the votes against the block weigh less than the boost, that the voter holds no other block of the slot, and that its checkpoints are those of the block's state, after the anchor's.
+- In Lean, a Gloas proposer can use the checkpoint sync anchor as the safe block, the finalized block or both without a forkchoice state error.
+  `forkchoiceUpdated_consistent_of_getHead` (new, `Engine/Proofs/ForkchoiceConsistent.lean`) takes a reachable store with a viable leaf and a selected head.
+  The safe block must be that head or an ancestor of it.
+  The proposer advances the head state to the proposal slot and prepares the update with both hashes from the store.
+  The anchor block must be no later than its state, whose epoch is after genesis.
+  The latest bid in that state must match both hashes of the anchor bid.
+  The state's latest block hash must equal the bid's parent hash.
+  The execution layer must hold each verified payload on the branch with its parent.
+  When it holds the execution head, the safe and finalized hashes lie on its chain.
+  If it holds no block at the zero hash, the state checks cannot return `-38002`.
 - In Lean, an execution node fed a valid chain after Paris answers each payload `VALID` or `ACCEPTED`, and one update then gives the state after each block ([#7696](https://github.com/ethereum/EthLib/pull/7696)).
   `Node.validChain_recovery` (new, `Engine/Proofs/Node/ChainRecovery.lean`) takes a node started at an anchor block at or after Paris whose header commits to an empty body, after any Engine calls.
   It gets the payloads of a valid chain from the anchor, in order, with any calls in between, and answers each of them `VALID` or `ACCEPTED`.

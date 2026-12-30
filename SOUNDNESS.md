@@ -9910,6 +9910,23 @@ By the third hypothesis, the theorem does not cover a store whose finalized bloc
 
 `forkchoiceUpdated_ne_error_of_getHead` (same file) derives the ancestry of the finalized block for the head that the fork choice selects, with some viable leaf, and assumes only that of the safe block.
 It reads `Store.isAncestor_finalized_of_getHead` (`Consensus/Proofs/ForkChoice/Ghost.lean`).
+
+After checkpoint sync, `forkchoiceUpdated_consistent_of_getHead` (`Engine/Proofs/ForkchoiceConsistent.lean`) allows the safe block, the finalized block or both to be the anchor.
+The anchor state must be past the genesis epoch.
+Its latest bid must have the same block hash and parent hash as the anchor bid.
+The latest block hash of the state must be that parent hash.
+The store checks the state root at the anchor, so the caller must check these three equalities separately.
+The other conditions on the store, anchor slot, viable tree, safe ancestry, proposal and execution layer still apply.
+
+The finalized epoch is at least the anchor epoch, so the selected head is the finalized block or descends from it.
+`Store.Reachable.verifyExecutionPayloadEnvelope_of_payload` (`Consensus/Proofs/ReqResp/EnvelopeServingReachable.lean`) shows that each stored envelope passed verification against the state still held at its root.
+This includes an envelope for the anchor.
+Verification checks the payload hash against the latest bid and the parent hash against the latest block hash of that state.
+So a child that includes the anchor payload links it to the parent hash of the anchor bid.
+A child that skips the payload builds directly on that parent hash.
+When the execution layer holds the head of the update, the safe and finalized hashes lie on its chain.
+If the execution layer holds no block at the zero hash, the state checks give no error.
+
 The checks can still answer `SYNCING`, when the execution layer does not hold the head, or `INVALID`.
 They also answer `VALID` without applying the update when the head is a strict ancestor of the finalized block that the execution layer knows.
 The theorems before and from Gloas cover only the state checks.
