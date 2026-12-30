@@ -55,6 +55,12 @@ Not yet released.
   `callStepWithCharges_fst` (now public, `Execution/Proofs/Evm/Call/Charges.lean`) recovers the ordinary step from the step with charges.
   `StateGasMeter.chargeState_eq_ok_of_le` (new, `Execution/Proofs/Evm/Gas/StateGas.lean`) gives the meter after a state charge that both pools cover.
 
+- In Lean, from Gloas, a batch of payload votes accepted by BLS gossip sets both votes at every committee position of each sender.
+  `AcceptedPayloadVotes.foldlM_onPayloadAttestationMessage` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) proves that the wire calls succeed in order in a reachable store.
+  The store clock and the state of each named block must be at the voted slot.
+  Other positions keep their votes, and gossip ignores another vote by the same validator for that slot.
+  With empty initial votes and a verified payload, `AcceptedPayloadVotes.Recorded.majorities` (new, same file) counts positive positions separately for timeliness and data availability.
+
 - In Lean, two reachable stores with zero proposer boost choose the same Gloas head when both reads succeed ([#7642](https://github.com/ethereum/EthLib/pull/7642)).
   `Store.getHead_eq_of_shared_finalized_of_gloas` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) proves that two successful reads give the same root and payload status.
   It takes every premise of `Store.getHead_eq_of_shared_finalized` except the fork bound.
