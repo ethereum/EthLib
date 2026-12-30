@@ -13,7 +13,8 @@ Not yet released.
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
   `callTraceBlock_orderedLogs` (new, `Execution/Proofs/Rpc/CallTracer.lean`) proves that each transaction's logs match its receipt in contents and block indices.
   It requires `ChainView.Follows`, a successful block trace with `withLog` true and `onlyTopCall` false, and a successful read of the receipt objects.
-  `logs_of_step_next` and `logs_of_step_child` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) say how one EVM step changes the logs, and `error_eq_none_of_step_next` and `error_eq_none_of_step_resume` (new, `Execution/Proofs/Evm/Call/Halts.lean`) carry the absence of an error back through a step.
+  `logs_of_step_next` and `logs_of_step_child` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) say how one EVM step changes the logs.
+  `error_eq_none_of_step_next` and `error_eq_none_of_step_resume` (new, `Execution/Proofs/Evm/Call/Halts.lean`) carry the absence of an error back through a step.
   No existing public statement changes.
 - In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a minimum and a maximum count in every arrival order at a fixed validation time ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
   `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier kept ones.
