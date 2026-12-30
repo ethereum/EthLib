@@ -10,11 +10,13 @@ import EthLib.Consensus.Proofs.Transition.PtcKept
 import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 /-!
-# Proofs: one shuffling dependent root fixes the payload committees of an epoch
+# Proofs: one shuffling dependent root fixes the committees of an epoch
 
 The dependent root of an epoch is the root of its last block before its lookahead, or at slot 0.
 
 Two blocks of one store with that root run on from one state, at or after that start.
+
+The beacon committees agree if that state fixes activity and both branches retain the seed mix.
 
 From Gloas, the states after them give a slot of the epoch the same payload timeliness committee.
 
@@ -141,6 +143,56 @@ private theorem Store.ForwardReachableWith.common_of_dependentRoot {other : Stor
     slots blocks anchorSlot twoRoot startOk twoBase twoFound twoRun twoLate
   obtain rfl := Except.ok.inj (commonOk.symm.trans boundaryOk)
   exact ⟨common, le_slot_of_lookaheadState commonOk, toOne, toTwo⟩
+
+/-- In one store, a shared dependent root fixes the beacon committees and their count. -/
+theorem Store.ForwardReachableWith.committees_of_dependentRoot
+    -- One setting of the checks and a forward clock lead from the anchor to the store.
+    (reached : Store.ForwardReachableWith config checks anchorState anchorBlock store)
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Validator activity is fixed at least as far ahead as the seed.
+    (lookahead : preset.MIN_SEED_LOOKAHEAD ≤ preset.MAX_SEED_LOOKAHEAD)
+    {one two dependent : Root} {epoch : Epoch} {oneSlot twoSlot : Slot}
+    {oneHeld twoHeld oneState twoState : BeaconState preset fork}
+    -- The first branch gives the dependent root for this epoch.
+    (oneRoot : store.getShufflingDependentRoot one epoch = .ok dependent)
+    -- The second gives the same root.
+    (twoRoot : store.getShufflingDependentRoot two epoch = .ok dependent)
+    -- The store holds the first block state.
+    (oneFound : store.blockStates[one]? = some oneHeld)
+    -- It holds the second block state too.
+    (twoFound : store.blockStates[two]? = some twoHeld)
+    -- The first state may advance through empty slots.
+    (oneRun : lookaheadState config checks oneHeld oneSlot = .ok oneState)
+    -- So may the second state.
+    (twoRun : lookaheadState config checks twoHeld twoSlot = .ok twoState)
+    -- The first resulting state has reached the start of the lookahead.
+    (oneNear : epoch.toNat ≤ (getCurrentEpoch oneState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- So has the second.
+    (twoNear : epoch.toNat ≤ (getCurrentEpoch twoState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat)
+    -- The first state retains the mix for the attester seed.
+    (oneMix : (getCurrentEpoch oneState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The second state still holds that mix too.
+    (twoMix : (getCurrentEpoch twoState).toNat + preset.MIN_SEED_LOOKAHEAD.toNat + 1 <
+      epoch.toNat + preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) :
+    -- Every slot and committee index of the epoch gives the same committee.
+    CommitteesKept epoch oneState twoState ∧
+      -- The two states also agree on the count per slot.
+      getCommitteeCountPerSlot twoState epoch = getCommitteeCountPerSlot oneState epoch := by
+  obtain ⟨base, held⟩ := reached.held_of_dependentRoot oneRoot
+  obtain ⟨start, startOk⟩ := start_of_dependentRoot oneRoot
+  -- Advance the dependent block to the lookahead start, even across skipped slots.
+  obtain ⟨common, late, toOne, toTwo⟩ := reached.common_of_dependentRoot RunKept RunKept.refl
+    (fun a b => a.trans b) (fun ok => runKept_processSlots ok) (fun ok => runKept_processBlock ok)
+    reached anchorSlot oneRoot twoRoot held held startOk oneFound twoFound oneRun twoRun
+    (late_of_epoch_le startOk oneNear) (late_of_epoch_le startOk twoNear)
+  have near := epoch_le_of_late startOk late
+  refine toOne.committees_agree toTwo near ?_ oneMix twoMix
+  rw [UInt64.le_iff_toNat_le, activityFixedEpoch_toNat]
+  have := UInt64.le_iff_toNat_le.mp lookahead
+  have := epoch.toNat_lt
+  omega
 
 /-- What a run within one fork from Gloas keeps of the payload timeliness committees. -/
 private structure PtcKept (config : Config) (gloas : .glamsterdam ≤ fork)

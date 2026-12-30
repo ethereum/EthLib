@@ -191,6 +191,14 @@ touched dencun EthLib.Consensus.BeaconApi.AttestationRewards.toJson
 touched pectra EthLib.Consensus.BeaconApi.AttestationRewards.toJson
 touched fusaka EthLib.Consensus.BeaconApi.AttestationRewards.toJson
 touched glamsterdam EthLib.Consensus.BeaconApi.AttestationRewards.toJson
+touched phase0 EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched altair EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched bellatrix EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched shapella EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched dencun EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched pectra EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched fusaka EthLib.Consensus.BeaconApi.AttesterDuty.toJson
+touched glamsterdam EthLib.Consensus.BeaconApi.AttesterDuty.toJson
 touched phase0 EthLib.Consensus.BeaconApi.BeaconCommitteeSubscription.subnet
 touched altair EthLib.Consensus.BeaconApi.BeaconCommitteeSubscription.subnet
 touched bellatrix EthLib.Consensus.BeaconApi.BeaconCommitteeSubscription.subnet

@@ -575,7 +575,7 @@ theorem chainEvents_ptc_root_at_fork {config : Config}
   rw [carried, Except.ok.inj (read.symm.trans next)]
 
 /-- With one epoch of lookahead, the API reads the slot where the store stops its walk. -/
-private theorem dependentRoot_atDependentSlot {state : BeaconState preset fork} {epoch : Epoch}
+theorem dependentRoot_atDependentSlot {state : BeaconState preset fork} {epoch : Epoch}
     {genesisRoot root : Root} {anchor : Slot} (lag : preset.MIN_SEED_LOOKAHEAD = 1)
     (history : anchor.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
     (read : dependentRoot state 1 epoch genesisRoot = .ok root) :

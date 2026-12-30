@@ -198,7 +198,7 @@ theorem AttesterDuty.committeesAtSlot_eq_of_chainSteps
 
 That state is any state that chain steps reach from an ancestor of the duty state.
 
-Gossip reads its head state, so the theorem applies to gossip when that head is such a state. -/
+For gossip, take the voted block's state advanced to the target epoch if needed. -/
 theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     -- The configuration `config`, the checks `checks` and the ancestor `shared`.
     {config : Config} {checks : SignatureChecks} {shared : ForkedBeaconState preset}
@@ -219,7 +219,7 @@ theorem BeaconCommitteeSubscription.subnet_of_attesterDuties
     (toHead : Relation.ReflTransGen (ChainStep config checks) shared ⟨headFork, headState⟩)
     -- Validator activity for `epoch` is already fixed at `shared`.
     (fixed : epoch ≤ activityFixedEpoch shared.state) :
-    -- The index is below the head-state count at the slot epoch, which gossip requires as target.
+    -- The index is below the committee count of the other state at the slot epoch.
     duty.committeeIndex <
         getCommitteeCountPerSlot headState (computeEpochAtSlot preset duty.slot) ∧
       -- The subscription built from `duty` has the subnet result of gossip on `headState`.
@@ -394,7 +394,7 @@ theorem aggregationSubnets_of_attesterDuties
       { validatorIndex := d.validatorIndex, committeeIndex := d.committeeIndex,
         committeesAtSlot := d.committeesAtSlot, slot := d.slot,
         isAggregator := decide (d ∈ selected) : BeaconCommitteeSubscription }
-    -- Gossip reads the committee count of the slot epoch on the head state.
+    -- For gossip, take the count in the voted state at the target epoch.
     let committeesPerSlot := fun d : AttesterDuty =>
       getCommitteeCountPerSlot headState (computeEpochAtSlot preset d.slot)
     -- One subscription per duty: no subnet fails, and each selected duty gives its gossip subnet.
