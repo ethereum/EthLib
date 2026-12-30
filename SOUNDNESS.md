@@ -7432,7 +7432,7 @@ Both results take a store anchored at the fork of the vote, not one that crossed
 
 `Store.ForwardReachableWith.onBlock_exists_mainnet` (`Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) proves block admission on mainnet at Electra, Fulu or Gloas.
 For every block that passes `validateOnBlock`, `onBlock` succeeds, through the proposer boost and the pulled-up justification.
-At Gloas this includes recording the payload timeliness committee votes that the block carries.
+At Gloas this includes the step that replays the payload timeliness committee votes that the block carries.
 At Gloas it also takes the head assumptions of `Store.ForwardReachableWith.gloas_vote_data_mainnet`: sized empty-slot states and registered active equivocators.
 The block must stay within the mainnet block limits of the chain bounds, which cap its deposits and its slashed validators.
 It takes the mainnet chain bounds of `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet`, and that every target flag of the anchor state comes from a vote.
@@ -7448,7 +7448,7 @@ No theorem here proves that failure.
 The block is at the current slot, after the anchor state and before the next consensus fork.
 The anchor state has the properties that each valid block keeps, and the filtered node tree is not empty.
 It assumes the proposer's signature, the data availability and the attester slashing pause.
-From Gloas it also assumes that the check of the parent's payload passes.
+From Gloas it also assumes that a block built on the full payload of its parent has a full head, so the check of the parent's payload passes.
 It also assumes a finalized epoch other than the genesis epoch, where the head filter skips the finalized block.
 So it does not cover a store anchored at genesis before its first finalization.
 

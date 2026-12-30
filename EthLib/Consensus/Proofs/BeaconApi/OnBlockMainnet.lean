@@ -2,16 +2,16 @@ module
 
 public import EthLib.Consensus.Proofs.BeaconApi.ValidatorCanVote
 public import EthLib.Consensus.Proofs.ForkChoice.JustifiedVotes
+import EthLib.Consensus.Proofs.BeaconApi.GloasVoteData
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.Transition.PtcKept
 
 /-!
 # Proofs: block admission on mainnet from Electra through Gloas
 
-On mainnet at Electra, Fulu or Gloas, the block handler of a reachable store finishes each
-checked block.
+On mainnet at Electra, Fulu or Gloas, a reachable store's block handler finishes each checked block.
 
-At Gloas, it also records the payload timeliness committee votes that the block carries.
+At Gloas, its step that records the payload committee votes of the block also succeeds.
 
 From Electra, on any preset, a block its proposer computes on the head passes those checks.
 -/
@@ -155,8 +155,8 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
         ∃ a, s.getAncestor fork { root := r, payloadStatus := .pending } dependent = .ok a)
     -- Computing the pulled-up justification and finalization succeeds on `state`.
     (pulledOk : processJustificationAndFinalization config state = .ok pulled)
-    -- The payload attestation deadline offset is defined from Gloas onward.
-    (ptcDue : .glamsterdam ≤ fork → ∃ d, getPayloadAttestationDueMs config = .ok d)
+    -- The payload attestation deadline offset is defined.
+    (ptcDue : ∃ d, getPayloadAttestationDueMs config = .ok d)
     {tv av : Std.TreeMap Root (Array (Option Bool))}
     -- Recording the block's payload committee votes updates only the PTC vote maps.
     (votes : ({ store with
@@ -182,7 +182,7 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
       simp [Store.block, added, pure, Except.pure]
     have st : computeTimeAtSlotMs config added.genesisTimeMs current = .ok start := startOk
     by_cases gloas : .glamsterdam ≤ fork
-    · obtain ⟨d, ptcOk⟩ := ptcDue gloas
+    · obtain ⟨d, ptcOk⟩ := ptcDue
       simp only [Store.recordBlockTimeliness, Store.getTimeIntoSlotMs, own, cur, st, dueOk, gloas,
         ptcOk, bind, Except.bind, pure, Except.pure, Except.mapError, ↓reduceIte]
       exact ⟨_, _, rfl⟩
@@ -259,18 +259,18 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
     bind_ok_iff.mpr ⟨added, votes, bind_ok_iff.mpr ⟨recorded, recordOk,
       bind_ok_iff.mpr ⟨boosted, boostOk, tipOk⟩⟩⟩⟩⟩⟩
 
-
 /-- Each payload vote of an accepted block is on its parent and indexed in the post-state. -/
-private theorem votes_read {checks : SignatureChecks} {engine : ExecutionEngine preset fork}
-    {state after : BeaconState preset fork} {block : BeaconBlock preset fork}
+private theorem payloadVotes_parent_indexed {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
+    {block : BeaconBlock preset fork}
     -- The fork is from Gloas onward.
     (gloas : .glamsterdam ≤ fork)
     -- Processing the block succeeds with post-state `after`.
     (computed : processBlock config checks engine state block = .ok after) :
     -- Every payload vote targets the parent block and indexes cleanly in `after`.
-    ∀ x ∈ block.body.payloadVotes.toList, x.data.beaconBlockRoot = block.parentRoot ∧
-      ∃ indexed, getIndexedPayloadAttestation config after gloas x = .ok indexed := by
-  intro x mem
+    ∀ vote ∈ block.body.payloadVotes.toList, vote.data.beaconBlockRoot = block.parentRoot ∧
+      ∃ indexed, getIndexedPayloadAttestation config after gloas vote = .ok indexed := by
+  intro vote mem
   obtain ⟨_, -, header⟩ := latestBlockHeader_processBlock computed
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- The sync aggregate after the operations keeps the header, the slot and the committee window.
@@ -300,15 +300,17 @@ private theorem votes_read {checks : SignatureChecks} {engine : ExecutionEngine 
   rw [same] at root indexedOk
   refine ⟨by rw [root, ← headerKept, header], ?_⟩
   obtain ⟨committee, read, -⟩ := getIndexedPayloadAttestation_spec indexedOk
-  have moved : getPtc config run.result gloas x.data.slot = .ok committee :=
+  have moved : getPtc config run.result gloas vote.data.slot = .ok committee :=
     getPtc_ok_of_window (by simp only [getCurrentEpoch, slotKept])
       (congrFun windowKept.symm gloas) read
   unfold getIndexedPayloadAttestation
   rw [moved]
   exact ⟨_, rfl⟩
 
-/-- A node records each payload vote of a block that passed the state transition. -/
-private theorem votes_recorded {checks : SignatureChecks} {gloas : .glamsterdam ≤ fork}
+/-- The handler takes every payload vote of a block that passed the state transition. -/
+private theorem notifyPtcMessages_exists_ok_of_parent {checks : SignatureChecks}
+    -- The fork is from Gloas onward.
+    {gloas : .glamsterdam ≤ fork}
     -- The fork is before PQ.
     (early : fork < .pq) {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {state parent : BeaconState preset fork}
@@ -321,92 +323,86 @@ private theorem votes_recorded {checks : SignatureChecks} {gloas : .glamsterdam 
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     {root : Root} {votes : List (PayloadAttestation preset)}
     -- Each payload vote targets `root` and indexes in `state`.
-    (reads : ∀ x ∈ votes, x.data.beaconBlockRoot = root ∧
-      ∃ indexed, getIndexedPayloadAttestation config state gloas x = .ok indexed) :
+    (reads : ∀ vote ∈ votes, vote.data.beaconBlockRoot = root ∧
+      ∃ indexed, getIndexedPayloadAttestation config state gloas vote = .ok indexed) :
     -- Notifying all PTC messages succeeds when the store holds `parent` and sized vote arrays.
-    ∀ {b : Store preset}, b.blockStates[root]? = some ⟨fork, parent⟩ →
-      (∃ t, b.payloadTimelinessVote[root]? = some t ∧ t.size = (ptcSize preset fork).toNat) →
-      (∃ t, b.payloadDataAvailabilityVote[root]? = some t ∧
-        t.size = (ptcSize preset fork).toNat) →
-      ∃ b', b.notifyPtcMessages config checks gloas state votes = .ok b' := by
-  let P : Store preset → Prop := fun b => b.blockStates[root]? = some ⟨fork, parent⟩ ∧
-    (∃ t, b.payloadTimelinessVote[root]? = some t ∧ t.size = (ptcSize preset fork).toNat) ∧
-    ∃ t, b.payloadDataAvailabilityVote[root]? = some t ∧ t.size = (ptcSize preset fork).toNat
-  have fold : ∀ {β : Type} (f : Store preset → β → Except ForkChoiceError (Store preset))
-      (xs : List β), (∀ x ∈ xs, ∀ b, P b → ∃ b', f b x = .ok b' ∧ P b') →
-      ∀ b, P b → ∃ b', xs.foldlM f b = .ok b' ∧ P b' := by
-    intro β f xs
-    induction xs with
-    | nil => exact fun _ b held => ⟨b, rfl, held⟩
-    | cons x xs ih =>
-      intro steps b held
-      obtain ⟨m, one, mid⟩ := steps x List.mem_cons_self b held
-      obtain ⟨b', rest, last⟩ := ih (fun y mem => steps y (.tail _ mem)) m mid
-      exact ⟨b', by rw [List.foldlM_cons]; exact bind_ok_iff.mpr ⟨m, one, rest⟩, last⟩
-  have back := stateTransitionAcross_chainSteps step
-  intro b left timely available
+    ∀ {store : Store preset}, store.blockStates[root]? = some ⟨fork, parent⟩ →
+      (∃ timeliness, store.payloadTimelinessVote[root]? = some timeliness ∧
+        timeliness.size = (ptcSize preset fork).toNat) →
+      (∃ availability, store.payloadDataAvailabilityVote[root]? = some availability ∧
+        availability.size = (ptcSize preset fork).toNat) →
+      ∃ after, store.notifyPtcMessages config checks gloas state votes = .ok after := by
+  -- Each vote keeps the parent state and both sized vote arrays of `root`.
+  let Ready : Store preset → Prop := fun store =>
+    store.blockStates[root]? = some ⟨fork, parent⟩ ∧
+    (∃ timeliness, store.payloadTimelinessVote[root]? = some timeliness ∧
+      timeliness.size = (ptcSize preset fork).toNat) ∧
+    ∃ availability, store.payloadDataAvailabilityVote[root]? = some availability ∧
+      availability.size = (ptcSize preset fork).toNat
+  have fold : ∀ {β : Type} (handle : Store preset → β → Except ForkChoiceError (Store preset))
+      (items : List β), (∀ item ∈ items, ∀ store, Ready store →
+        ∃ after, handle store item = .ok after ∧ Ready after) →
+      ∀ store, Ready store → ∃ after, items.foldlM handle store = .ok after ∧ Ready after := by
+    intro β handle items
+    induction items with
+    | nil => exact fun _ store ready => ⟨store, rfl, ready⟩
+    | cons item items ih =>
+      intro steps store ready
+      obtain ⟨middle, first, middleReady⟩ := steps item List.mem_cons_self store ready
+      obtain ⟨after, rest, afterReady⟩ :=
+        ih (fun other mem => steps other (.tail _ mem)) middle middleReady
+      exact ⟨after, by rw [List.foldlM_cons]; exact bind_ok_iff.mpr ⟨middle, first, rest⟩,
+        afterReady⟩
+  have chain := stateTransitionAcross_chainSteps step
+  intro store parentHeld timely available
   unfold Store.notifyPtcMessages
-  refine (fold _ votes ?_ b ⟨left, timely, available⟩).imp fun _ h => h.1
-  intro x mem b held
-  obtain ⟨ra, indexed, indexedOk⟩ := reads x mem
+  refine (fold _ votes ?_ store ⟨parentHeld, timely, available⟩).imp fun _ done => done.1
+  intro vote mem store ready
+  obtain ⟨onRoot, indexed, indexedOk⟩ := reads vote mem
   obtain ⟨committee, committeeOk, indices, -⟩ := getIndexedPayloadAttestation_spec indexedOk
-  refine (fold _ indexed.attestingIndices.data.toList ?_ b held).imp fun b' h =>
-    ⟨bind_ok_iff.mpr ⟨indexed, mapError_ok_iff.mpr indexedOk, h.1⟩, h.2⟩
-  intro index listed b ⟨lb, ⟨t, tFound, tSize⟩, ⟨s, sFound, sSize⟩⟩
-  have readB : b.forkedBlockState x.data.beaconBlockRoot = .ok ⟨fork, parent⟩ :=
-    Store.forkedBlockState_ok_iff.mpr (ra ▸ lb)
-  by_cases slot : x.data.slot = parent.slot
+  refine (fold _ indexed.attestingIndices.data.toList ?_ store ready).imp fun _ done =>
+    ⟨bind_ok_iff.mpr ⟨indexed, mapError_ok_iff.mpr indexedOk, done.1⟩, done.2⟩
+  intro index listed store ⟨held, ⟨timeliness, timelyFound, timelySize⟩,
+    ⟨availability, availableFound, availableSize⟩⟩
+  have heldAtVote : store.blockStates[vote.data.beaconBlockRoot]? = some ⟨fork, parent⟩ :=
+    onRoot ▸ held
+  -- A vote for another slot than the parent's changes nothing.
+  by_cases slot : vote.data.slot = parent.slot
   swap
-  · refine ⟨b, ?_, lb, ⟨t, tFound, tSize⟩, ⟨s, sFound, sSize⟩⟩
-    simp only [Store.onPayloadAttestationMessage, readB, bind, Except.bind, slot, ne_eq,
-      not_false_eq_true, ↓reduceIte]
-    rfl
-  have old := getPtc_ok_of_chainSteps back (.refl _) gloas (slot := x.data.slot)
-    (by rw [slot]; exact Nat.le_add_right _ _) fits windowFits committeeOk
-  obtain ⟨ptc, ptcOk, sameList⟩ := map_ok_iff.mp old
+  · exact ⟨store, Store.onPayloadAttestationMessage_of_other_slot heldAtVote slot, held,
+      ⟨timeliness, timelyFound, timelySize⟩, ⟨availability, availableFound, availableSize⟩⟩
+  -- The parent state gives the committee of the vote's slot, in which the signer sits.
+  obtain ⟨ptc, ptcOk, sameList⟩ := map_ok_iff.mp (getPtc_ok_of_chainSteps chain (.refl _) gloas
+    (slot := vote.data.slot) (by rw [slot]; exact Nat.le_add_right _ _) fits windowFits
+    committeeOk)
   dsimp only at ptcOk
-  have seated : index ∈ ptc.toList := by
-    rw [indices, List.mem_mergeSort] at listed
-    unfold ptcAttesters at listed
-    obtain ⟨⟨member, bit⟩, zipped, picked⟩ := List.mem_filterMap.mp listed
-    rw [sameList]
-    cases bit
-    · simp at picked
-    · simp only [↓reduceIte, Option.some.injEq] at picked
-      exact picked ▸ (List.of_mem_zip zipped).1
-  obtain ⟨p, pLt, pAt⟩ := List.mem_iff_getElem.mp seated
-  have pSize : p < (ptcSize preset fork).toNat := by simpa using pLt
-  have pMem : (⟨p, pSize⟩ : Fin (ptcSize preset fork).toNat) ∈ ptcPositions ptc index :=
-    mem_ptcPositions.mpr (by simpa using pAt)
+  have seated : index ∈ ptc.toList :=
+    sameList ▸ mem_of_ptcAttesters (List.mem_mergeSort.mp (indices ▸ listed))
+  obtain ⟨seat, seatLt, seatAt⟩ := List.mem_iff_getElem.mp seated
+  have seatMem : (⟨seat, by simpa using seatLt⟩ : Fin (ptcSize preset fork).toNat) ∈
+      ptcPositions ptc index :=
+    mem_ptcPositions.mpr (by simpa using seatAt)
   cases firstOk : (ptcPositions ptc index).head? with
-  | none => rw [List.head?_eq_none_iff.mp firstOk] at pMem; cases pMem
+  | none => rw [List.head?_eq_none_iff.mp firstOk] at seatMem; cases seatMem
   | some first =>
-  have places : ∀ p ∈ (ptcPositions ptc index).map (·.val), p < (ptcSize preset fork).toNat := by
-    intro p pm
-    obtain ⟨q, -, rfl⟩ := List.mem_map.mp pm
-    exact q.isLt
-  obtain ⟨t', tSet⟩ := (setPtcVotes_exists_ok_iff (root := root)
-    (votes := t) (value := x.data.payloadPresent)).mpr (by rw [tSize]; exact places)
-  obtain ⟨s', sSet⟩ := (setPtcVotes_exists_ok_iff (root := root)
-    (votes := s) (value := x.data.blobDataAvailable)).mpr (by rw [sSize]; exact places)
-  have recorded : ∃ b', b.recordPtcVotes x.data (ptcPositions ptc index) = .ok b' := by
-    unfold Store.recordPtcVotes Store.ptcVotes
-    simp only [ra, tFound, sFound, bind, Except.bind, pure, Except.pure]
-    exact ⟨_, by rw [tSet, sSet]⟩
-  obtain ⟨b', recorded⟩ := recorded
-  refine ⟨b', ?_, ?_⟩
-  · simp only [Store.onPayloadAttestationMessage, readB, bind, Except.bind, gloas, early, slot,
-      and_self, ne_eq, not_true_eq_false, ↓reduceIte, ↓reduceDIte]
+  obtain ⟨after, recorded⟩ := Store.recordPtcVotes_exists_ok_of_sized vote.data
+    (ptcPositions ptc index) (by rw [onRoot]; exact timelyFound) timelySize
+    (by rw [onRoot]; exact availableFound) availableSize
+  refine ⟨after, ?_, ?_⟩
+  · simp only [Store.onPayloadAttestationMessage, Store.forkedBlockState_ok_iff.mpr heldAtVote,
+      bind, Except.bind, gloas, early, slot, and_self, ne_eq, not_true_eq_false, ↓reduceIte,
+      ↓reduceDIte]
     rw [← slot, ptcOk]
     simp only [Except.mapError, firstOk, Option.elim, pure, Except.pure]
     exact recorded
-  · obtain ⟨t0, s0, t1, s1, tf, sf, tk, sk, rfl⟩ := Store.recordPtcVotes_ok recorded
-    rw [ra] at tf sf
-    cases tFound.symm.trans tf
-    cases sFound.symm.trans sf
-    exact ⟨lb, ⟨t1, by simp [ra], (setPtcVotes_ok tk).1.trans tSize⟩,
-      ⟨s1, by simp [ra], (setPtcVotes_ok sk).1.trans sSize⟩⟩
-
+  -- Recording keeps the parent state and the size of both vote arrays.
+  · obtain ⟨_, _, timelyAfter, availableAfter, timelyRead, availableRead, timelySet, availableSet,
+      rfl⟩ := Store.recordPtcVotes_ok recorded
+    rw [onRoot] at timelyRead availableRead
+    cases timelyFound.symm.trans timelyRead
+    cases availableFound.symm.trans availableRead
+    exact ⟨held, ⟨timelyAfter, by simp [onRoot], (setPtcVotes_ok timelySet).1.trans timelySize⟩,
+      ⟨availableAfter, by simp [onRoot], (setPtcVotes_ok availableSet).1.trans availableSize⟩⟩
 
 end Steps
 
@@ -456,9 +452,10 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     (signed : ∀ slotted, processSlots config .bls pre block.slot = .ok slotted →
       verifyBlockSignature config .bls slotted
         { message := { block with stateRoot }, signature, xmssSignature } = .ok true)
-    -- From Gloas, the check of the parent's payload passes for the proposed block.
-    (payload : .glamsterdam ≤ fork →
-      store.validateParentPayload { block with stateRoot } = .ok ())
+    -- From Gloas, a block that builds on the full payload of its parent has a full head.
+    (onStatus : .glamsterdam ≤ fork → ∀ parent, store.blocks[head.root]? = some parent →
+      Store.parentPayloadStatus fork ⟨fork, { block with stateRoot }⟩ parent = .full →
+        head.payloadStatus = .full)
     {root : Root}
     -- Data availability checks pass for the proposed block.
     (available : validateDataAvailability config sources { block with stateRoot } root = .ok ())
@@ -505,10 +502,16 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
   have held := Store.blockState_ok_iff.mp preFound
   have forked : store.forkedBlockState head.root = .ok ⟨fork, pre⟩ :=
     Store.forkedBlockState_ok_iff.mpr held
-  -- Before Gloas a block holds its own payload, so the check of the parent's payload passes.
+  -- From Gloas the parent is the head, whose payload is verified when the head is full.
   have payloadOk : store.validateParentPayload { block with stateRoot } = .ok () := by
     by_cases gloas : .glamsterdam ≤ fork
-    · exact payload gloas
+    · obtain ⟨parent, parentFound⟩ := reached.reachable.known_of_blockState held
+      have parentIsHead :
+          ({ block with stateRoot } : BeaconBlock preset fork).parentRoot = head.root := onHead
+      refine (Store.validateParentPayload_ok_iff gloas).mpr
+        ⟨parent, parentIsHead ▸ parentFound, fun full => ?_⟩
+      rw [parentIsHead]
+      exact Store.isPayloadVerified_of_getHead gloas headOk (onStatus gloas parent parentFound full)
     · exact Store.validateParentPayload_of_lt (Nat.lt_of_not_le gloas)
   have across : stateTransitionAcross config .bls sources.engine ⟨fork, pre⟩
       { message := { block with stateRoot }, signature, xmssSignature } true = .ok state := by
@@ -536,15 +539,14 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
     bind, Except.bind, pure, Except.pure, Except.mapError, ne_eq,
     not_true_eq_false, ↓reduceIte, ↓reduceDIte]
 
-/-- On mainnet from Electra through Gloas, a reachable store's block handler finishes a checked
-block.
+/-- On mainnet from Electra to Gloas, a reachable store's block handler finishes a checked block.
 
-At Gloas this includes recording the payload committee votes that the block carries. -/
+At Gloas this includes the step that records the payload committee votes of the block. -/
 theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     {fork : Fork} {store : Store Preset.mainnet}
     {anchorState : BeaconState Preset.mainnet fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
-    -- The fork is Electra, Fulu or Gloas.
-    (electra : .pectra ≤ fork) (before : fork ≤ .glamsterdam)
+    -- The fork is from Electra onward.
+    (electra : .pectra ≤ fork)
     -- The store is forward-reachable from the anchor with BLS signature checks.
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
     -- The anchor block is not after its state.
@@ -621,6 +623,18 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     -- The block handler of the store succeeds.
     ∃ after, store.onBlock Config.mainnet .bls sources signed = .ok after := by
   have consensus : fork.consensus = fork := atFork ▸ Config.consensusForkAtEpoch_consensus _
+  -- Mainnet starts Heze and PQ at the far-future epoch, which the current epoch stays below.
+  have before : fork ≤ .glamsterdam := by
+    have below : ¬ FAR_FUTURE_EPOCH ≤ computeEpochAtSlot Preset.mainnet current := by
+      rw [UInt64.le_iff_toNat_le, computeEpochAtSlot, UInt64.toNat_div]
+      have : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
+      omega
+    rw [← atFork]
+    unfold Config.consensusForkAtEpoch
+    simp only [show Config.mainnet.PQ_FORK_EPOCH = FAR_FUTURE_EPOCH from rfl,
+      show Config.mainnet.HEZE_FORK_EPOCH = FAR_FUTURE_EPOCH from rfl, below, ite_false]
+    repeat' split
+    all_goals decide
   -- The current slot is before the next fork, which has not started at the current epoch.
   have early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
       current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat := by
@@ -649,7 +663,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     · exact fun _ _ _ steps below _ nextOk late => absurd late (by
         rw [advanceSlotsAcross_fork_of_before early steps (by omega) nextOk]
         exact gloas)
-  obtain ⟨heldWithin, light, justifiedWithin, -, -⟩ :=
+  obtain ⟨-, light, -, -⟩ :=
     reached.heldStates_fit_and_advance_mainnet consensus anchorSlot started holds currentOk early
       within bounded allowance signers draws sizedAll justifiedHeld
   obtain ⟨base, -, baseHeld, -, -⟩ :=
@@ -658,11 +672,9 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     anchorSlot boundary unknown (by decide) (forward.reachable.known_of_blockState baseHeld)
   have headOk : ∃ head, store.getHead Config.mainnet fork = .ok head := by
     by_cases gloas : .glamsterdam ≤ fork
-    · exact Store.getHead_exists_of_gloas gloas forward anchorSlot unknown
-        Config.committeeWindowsFit_mainnet Config.proposerScoreFits_mainnet
-        Config.headWeightsFit_mainnet tree justifiedHeld justifiedWithin heldWithin
-        (Store.headWeightAtMost_of_effectiveBalanceSum_le store
-          (light.trans (by decide : 2 ^ 57 ≤ 2 * 10 ^ 17))) (registered gloas)
+    · obtain rfl : fork = .glamsterdam := Fork.ctorIdx_injective (Nat.le_antisymm before gloas)
+      exact (reached.gloas_vote_data_mainnet anchorSlot boundary unknown started holds currentOk
+        within bounded allowance signers draws (sized gloas) justifiedHeld (registered gloas)).2.1
     · exact Store.getHead_exists (Nat.lt_of_not_le gloas) forward anchorSlot unknown (by decide)
         Config.proposerScoreFits_mainnet tree justifiedHeld
         ((Store.headWeightAtMost_of_effectiveBalanceSum_le store light _
@@ -808,7 +820,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     obtain ⟨u, uFound⟩ := Option.isSome_iff_exists.mp
       (reachable.payloadDataAvailabilityVote_isSome contained gloas)
     obtain ⟨run, runEq⟩ := stateTransition_steps transitioned
-    have reads := votes_read gloas run.block.processedOk
+    have reads := payloadVotes_parent_indexed gloas run.block.processedOk
     have lookahead : Preset.mainnet.MIN_SEED_LOOKAHEAD.toNat = 1 := by decide
     obtain ⟨c, recorded⟩ : ∃ c, ({ store with
         blocks := store.blocks.insert root ⟨preFork, signed.message⟩
@@ -816,7 +828,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
         ).recordBlockPtcVotes Config.mainnet .bls signed root state = .ok c := by
       unfold Store.recordBlockPtcVotes
       simp only [gloas, ↓reduceDIte]
-      refine votes_recorded (root := signed.message.parentRoot)
+      refine notifyPtcMessages_exists_ok_of_parent (root := signed.message.parentRoot)
         (Nat.lt_of_le_of_lt before (by decide)) across ?_ (by decide) (fun x mem => ?_) ?_
         ⟨t, ?_, reachable.votesSized gloas _ t (.inl tFound)⟩
         ⟨u, ?_, reachable.votesSized gloas _ u (.inr uFound)⟩
@@ -831,7 +843,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     exact ⟨tv, av, by rw [recorded, onlyVotes]⟩
   obtain ⟨tv, av, votes⟩ := votes
   exact addBlock_of_head valid currentOk startOk dueOk (by rw [atFork]; exact headOk)
-    dependentOk walks pulledOk (fun _ => ⟨_, rfl⟩) votes
+    dependentOk walks pulledOk ⟨_, rfl⟩ votes
 
 end Public
 
