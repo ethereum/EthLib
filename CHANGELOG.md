@@ -15,9 +15,6 @@ Not yet released.
   The two heads may be on two branches, but their walks back must reach one block.
   The slot after the signed slot must be at most one sync committee period past that block's state.
   The theorems assume a run to the anchor state from a genesis state built from deposits, and no upgrade due at a state that either store holds.
-  The walks back from the two heads must reach one block, and the slot must be in the sync committee period of that block's state or the next one.
-  The other conclusion is that a search over one root finds two different blocks in the two stores.
-  They assume a run to the anchor state from a genesis state, and no upgrade due at a state that either store holds.
 - In Lean, quorum voters with at least two thirds of the active stake signed each checkpoint that an honest store finalizes after the anchor ([#7715](https://github.com/ethereum/EthLib/pull/7715)).
   `Models.Network.Execution.finalized_quorum_signers` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean`) gives the counting state, the sent messages that sign each vote, and for each honest signer its duty and a head chain that holds the finalized block.
   It takes the stake floors, the horizon and the anchor conditions of `Execution.justifiedHonestlySigned`, and an anchor block at the start of an epoch.
