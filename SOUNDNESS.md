@@ -14477,12 +14477,13 @@ The honest validator guide of consensus-specs asks this of every external bid fr
 It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
-The constructor does not check that value against the payload.
+The constructor does not check that value against the payload, so `selectPayload` checks the gas limit only for the value that the caller gives.
 For a fetched bid, `bidEligible_ofBid_of_validateBid` assumes that the proposer's checks and candidate construction succeed with the same parent gas limit.
 Given the dependent root and preferences read by those checks, the candidate fits those preferences.
+EthLib does not tie that parent gas limit to the payload with the bid's parent hash.
 
-For a bid accepted on gossip, `steps_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/Bid.lean`) recovers the preferences for the bid's slot and dependent root.
-It also gives the builder in the parent state advanced to that slot and the gas limit from `Store.verifiedPayloadGasLimit` for the parent hash.
+For a bid accepted on gossip, `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/Bid.lean`) recovers the preferences for the bid's slot and dependent root.
+It also gives the gas limit from `Store.verifiedPayloadGasLimit` for the parent hash, and `builderMayExit_of_validateExecutionPayloadBid_eq_accept` gives the builder in the parent state advanced to that slot.
 `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that construction with that state and limit succeeds for any bid terms.
 The candidate fits those preferences even if its terms exclude it.
 

@@ -330,12 +330,12 @@ theorem builderMayExit_eq_error_iff {state : BeaconState preset fork}
     | some envelope => simp [latest, pure, Except.pure]
   · simp [latest, pure, Except.pure]
 
-/-- Gossip acceptance gives the builder, its bid limit and the preferences the bid satisfies. -/
-theorem steps_of_validateExecutionPayloadBid_eq_accept
+/-- A valid bid finds its builder, its bid limit, its preferences and its parent gas limit. -/
+private theorem steps_of_validateExecutionPayloadBid
     -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    -- There are two states, a builder and a bid limit.
+    -- There are two states, a builder, a bid limit, then the reads that bind the preferences.
     ∃ state advanced builder limit,
       -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
@@ -441,8 +441,30 @@ theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
         -- The check whether the parent payload asks that builder to exit answers no.
         builderMayExit store gloas advanced signed.message builder = .ok false := by
   obtain ⟨state, advanced, builder, _, held, slots, found, _, _, exit, -⟩ :=
-    steps_of_validateExecutionPayloadBid_eq_accept valid
+    steps_of_validateExecutionPayloadBid valid
   exact ⟨state, advanced, builder, held, slots, found, exit⟩
+
+/-- A valid bid names the fee recipient of its preferences and steps from its parent gas limit. -/
+theorem exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept
+    -- The topic accepts the bid.
+    (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
+      .ok accept) :
+    -- There are a dependent root, preferences and a parent gas limit.
+    ∃ dependentRoot preferences parentGasLimit,
+      -- The chain of the parent block gives the dependent root for the proposal epoch.
+      store.getShufflingDependentRoot signed.message.parentBlockRoot
+        (computeEpochAtSlot preset signed.message.slot) = .ok dependentRoot ∧
+        -- The node has the preferences for the slot of the bid and that root.
+        seen.proposerPreferencesFor (signed.message.slot, dependentRoot) = some preferences ∧
+        -- The bid names the fee recipient in those preferences.
+        signed.message.feeRecipient = preferences.feeRecipient ∧
+        -- The store gives the gas limit of the verified payload with the parent hash.
+        store.verifiedPayloadGasLimit gloas signed.message.parentBlockHash = some parentGasLimit ∧
+        -- The bid takes the step from that limit toward the target in the preferences.
+        isGasLimitTargetCompatible parentGasLimit signed.message.gasLimit
+          preferences.targetGasLimit = .ok true := by
+  obtain ⟨_, _, _, _, -, -, -, -, -, -, read⟩ := steps_of_validateExecutionPayloadBid valid
+  exact read
 
 /-- A valid bid finds its builder below its bid limit, so a full count admits no valid bid. -/
 theorem lt_limit_of_validateExecutionPayloadBid_eq_accept
@@ -461,7 +483,7 @@ theorem lt_limit_of_validateExecutionPayloadBid_eq_accept
         seen.executionPayloadBidCount (signed.message.slot, signed.message.parentBlockHash,
           signed.message.parentBlockRoot, signed.message.builderIndex) < limit.toNat := by
   obtain ⟨state, advanced, _, limit, held, slots, _, bounded, under, _⟩ :=
-    steps_of_validateExecutionPayloadBid_eq_accept valid
+    steps_of_validateExecutionPayloadBid valid
   exact ⟨state, advanced, limit, held, slots, bounded, under⟩
 
 /-- After a valid bid, the count of its builder for its slot and parents is at most its limit. -/

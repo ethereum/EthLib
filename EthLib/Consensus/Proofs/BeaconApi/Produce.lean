@@ -495,7 +495,7 @@ theorem bidEligible_ofBid_of_validateBid {config : Config} {checks : SignatureCh
   cases made
   exact bidEligible_eq_true_iff.mpr ⟨fee, gas⟩
 
-/-- For any terms, a bid accepted on gossip gives a candidate that fits the preferences read. -/
+/-- For any terms, a bid that gossip accepts gives a candidate fitting the preferences it read. -/
 theorem exists_bidEligible_of_validateExecutionPayloadBid_eq_accept
     -- The node's configuration, signature checks, seen messages and fork choice store.
     {config : Config} {checks : SignatureChecks} {seen : Seen} {store : Store preset fork}
@@ -524,9 +524,10 @@ theorem exists_bidEligible_of_validateExecutionPayloadBid_eq_accept
       CandidateBid.ofBid advanced gloas signed terms parentGasLimit = .ok bid ∧
       -- It fits the fee recipient and the target gas limit of those preferences.
       bidEligible preferences.feeRecipient preferences.targetGasLimit bid = true := by
-  obtain ⟨state, advanced, builder, _, held, slots, found, -, -, -, dependentRoot, preferences,
-    parentGasLimit, dependent, preferred, fee, payload, gas⟩ :=
-    steps_of_validateExecutionPayloadBid_eq_accept valid
+  obtain ⟨state, advanced, builder, held, slots, found, -⟩ :=
+    builderMayExit_of_validateExecutionPayloadBid_eq_accept valid
+  obtain ⟨dependentRoot, preferences, parentGasLimit, dependent, preferred, fee, payload, gas⟩ :=
+    exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept valid
   refine ⟨state, advanced, dependentRoot, preferences, parentGasLimit, ?_⟩
   -- The registry entry that gossip checked supplies the signer of the candidate.
   rw [CandidateBid.ofBid, getBuilder_eq_ok_iff.mpr found]

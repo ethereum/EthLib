@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits, for any bid terms, the proposer preferences the node holds for the bid's slot and dependent root ([#7669](https://github.com/ethereum/EthLib/pull/7669)).
+  `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) gives those preferences, the verified parent payload's gas limit, and the checks of the fee recipient and of the gas limit step.
+  `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/BeaconApi/Produce.lean`) proves that `CandidateBid.ofBid` succeeds in the parent state advanced to the bid's slot with that gas limit, and that the candidate passes `bidEligible`.
+  The terms may still exclude the bid.
+  No existing statement changes.
 - In Lean, from Fulu, one snapshot of an honest fork choice store bounds the validators it can later list as equivocators ([#7667](https://github.com/ethereum/EthLib/pull/7667)).
   Both the store epoch and the finalized epoch must have reached the activation epoch of EIP-8560.
   `Execution.exists_slashing_of_new_equivocator` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) locates an attester slashing in a block the snapshot holds.
@@ -112,12 +117,6 @@ Not yet released.
   `Store.validatePtcMessage_of_isValidSignatureAtSlot` (new, same file) shows that a signature verified by gossip passes the wire check when the clock is in the vote's slot.
   With empty initial votes and a verified payload, `AcceptedPayloadVotes.Recorded.majorities` (new, same file) counts the positions that vote each value, separately for timeliness and data availability.
   `AcceptedPayloadVotes.cons_iff` (new, same file) ties the batch to the gossip dispatcher, which passes its record of seen keys from one message to the next.
-
-- In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits the proposer's preferences for any bid terms.
-  `steps_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) recovers the builder in the parent state advanced to the bid's slot.
-  It also gives the preferences for that slot and dependent root and the verified parent payload's gas limit.
-  `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/BeaconApi/Produce.lean`) proves that `CandidateBid.ofBid` succeeds with that state and limit and that the candidate passes `bidEligible`.
-  The terms may still exclude the bid.
 
 - In Lean, two beacon nodes with the same dependent root return equal attester duty answers across forks ([#7651](https://github.com/ethereum/EthLib/pull/7651)).
   Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state hashes to zero.
