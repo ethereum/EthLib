@@ -280,7 +280,7 @@ private theorem processAttestation_budgetStep {budget scoreBound spent rest : Na
 
 /-- Attestations that pass at each state reached by earlier steps all succeed and flag voters. -/
 theorem foldlM_processAttestation_of_accepted_from {budget scoreBound : Nat}
-    -- The checks `checks` of the attestation steps.
+    -- The signature checks that the attestation steps use.
     {checks : SignatureChecks}
     -- The fork is Altair or later.
     (altair : .altair ≤ fork)

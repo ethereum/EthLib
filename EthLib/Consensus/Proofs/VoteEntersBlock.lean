@@ -17,6 +17,12 @@ import Batteries.Data.UInt
 From Electra, the attestation steps accept honest duty votes at the advanced state of a proposer.
 
 Each vote must have its target on the proposer's chain, and each voter gets its target flag.
+
+Otherwise two honest stores hold different blocks at one root.
+
+The steps are [`process_attestation`][spec] of the Electra beacon chain and its successors.
+
+[spec]: https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/electra/beacon-chain.md#modified-process_attestation
 -/
 
 @[expose] public section
@@ -27,7 +33,7 @@ open EthLib EthLib.Consensus EthLib.Consensus.Models.Network Base
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
 
-/-- Inside an epoch a slot keeps both justified checkpoints; past it the current one is previous. -/
+/-- A slot keeps both justified checkpoints in an epoch; past epoch 1 a new one shifts them. -/
 private theorem slot_justified {state after : BeaconState preset fork}
     (computed : advanceSlot config checks state = .ok after) :
     (getCurrentEpoch after = getCurrentEpoch state →
@@ -156,9 +162,9 @@ private theorem vote_passes {budget scoreBound : Nat}
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- The state is within the reward budget and its participation lists match the registry.
     (holds : WithinBudget budget scoreBound other) (participation : ParticipationMatches other)
-    -- The reward budget leaves 64-bit room for all votes and the block.
+    -- The budget plus 64 times the base reward ceiling for each validator fits in 64 bits.
     (room : budget + other.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
-    -- The state of the target is in the target epoch, past the first two.
+    -- The target epoch is the epoch of the target state.
     (epoch : attestation.data.target.epoch = getCurrentEpoch target)
     -- The target epoch is past the first two.
     (late : GENESIS_EPOCH + 1 < getCurrentEpoch target)
@@ -543,7 +549,7 @@ private theorem ready_of_vote {anchor : Store preset fork} (electra : .pectra �
   rw [alone]
   exact List.mem_singleton.mpr rfl
 
-/-- At the proposer's advanced state, the attestation steps accept honest votes for its chain. -/
+/-- The proposer's attestation steps accept honest votes for its chain, or honest stores collide. -/
 theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store preset fork}
     {budget scoreBound : ℕ}
     -- The fork is Electra or later.
@@ -569,7 +575,7 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
     (increment : preset.EFFECTIVE_BALANCE_INCREMENT ≠ 0)
     -- The product of effective balance increment and base reward factor fits in 64 bits.
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- An honest proposer `p` builds on a block `parent` of its own store, after the anchor.
+    -- The proposer `p` is honest and acts by time `last`.
     {p : ValidatorIndex} (proposer : p ∈ J) {k : ℕ} (kBound : (e.world k).time ≤ last)
     {parent : Root} {parentBlock : BeaconBlock preset fork}
     -- The proposer's store holds `parentBlock` at `parent`.
@@ -578,13 +584,13 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
     (notAnchor : parentBlock ≠ anchorBlock) {parentState state : BeaconState preset fork}
     -- The proposer's store holds `parentState` at `parent`.
     (stateFound : ((e.world k).state p).blockStates[parent]? = some parentState)
-    -- It advances the state of that block to its own slot, where it is the proposer.
+    -- The proposer advances the parent state to the slot `slot`.
     {slot : Slot} (advanced : lookaheadState config checks parentState slot = .ok state)
     -- The proposer index at `state` is `p`.
     (turn : getBeaconProposerIndex state = .ok p)
     -- The proposer index lies in the validator registry.
     (registered : p.toNat < state.validators.data.size)
-    -- Its slot plus the length of the buffer of block roots fits in 64 bits.
+    -- The slot of `state` plus the length of the buffer of block roots fits in 64 bits.
     (slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64)
     -- The state is within the reward budget and its participation lists match the registry.
     (holds : WithinBudget budget scoreBound state) (participation : ParticipationMatches state)
@@ -606,7 +612,7 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
       attestation.data.target.epoch = .ok attestation.data.target.root)
     -- The target is past the first two epochs.
     (late : ∀ attestation ∈ votes, GENESIS_EPOCH + 1 < attestation.data.target.epoch)
-    -- The block comes after the slot of the vote, by the end of the next epoch.
+    -- The block comes after the vote, past the inclusion delay, by the end of the next epoch.
     (timely : ∀ attestation ∈ votes,
       attestation.data.slot.toNat < state.slot.toNat ∧
       attestation.data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤

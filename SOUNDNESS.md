@@ -9566,14 +9566,17 @@ The theorem says nothing of the source and head flags, and leaves the proposer's
 An honest proposer advances the state of a block of its store, other than the anchor block, to its slot.
 The attestation steps then accept, in order, honest duty votes whose target checkpoint lies on the chain of that block, unless two honest stores hold different blocks at one root.
 Each voter then has the timely target flag in the participation list of its target epoch.
-The steps run on the advanced state, not on the state after the earlier operations of a block, and the list may be longer than the 8 entries of a block body.
+The steps run on the advanced state, not on the state after the earlier operations of a block, and the list may be longer than the 8 entries of a block body ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/f6c5571616b2e22b1975a7da6757a026f909c49b/specs/electra/beacon-chain.md#max-operations-per-block)).
 So the theorem does not show that a block holds the votes, and joining it to the operations of a block stays open.
+The votes are the one-signer votes that honest validators send, not aggregates, and the theorem stays at one fork, so a vote before an upgrade and an inclusion after it are outside it.
 Each vote must pass the committee check at the state of its target in the voter's store, since a vote of the model fixes only its data and its one signer, not its bits.
 The target epoch must be past the first two, where the epoch step does not run justification.
 The blocks held by honest stores must have nonzero state roots, and the anchor block must sit at the slot of the anchor state, at the first slot of an epoch.
-The block must come at least the minimum inclusion delay after each vote, and at most one epoch after its target epoch.
+The advanced state must come at least the minimum inclusion delay after each vote, and at most one epoch after its target epoch.
 The state needs room in the reward budget for one proposer share per vote, participation lists of the registry size, and from Gloas room for the pending payments.
-The preset bounds of the theorem hold on mainnet.
+The proposer must be the proposer of the advanced state and in its registry, and that state's slot plus the length of the buffer of block roots must fit in 64 bits.
+The preset bounds of the theorem hold for the [mainnet preset](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/presets/mainnet/phase0.yaml); `Preset.rootsReachPreviousEpoch_mainnet` (`Consensus/Proofs/Transition/Totality/Bound.lean`) proves the bound on the buffer of block roots.
+The theorem says nothing of the source and head flags.
 
 The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
 That function reads the parent of the head block before any test, at every fork, and so does `Store.getProposerHead`.
