@@ -3,15 +3,10 @@ module
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 public import EthLib.Consensus.Proofs.Containers.State
-public import EthLib.Consensus.Proofs.Containers.Block
-public import EthLib.Serialization.Proofs.Ssz.Typed.Root
-import EthLib.Consensus.Proofs.HonestAggregateIndex
-import EthLib.Consensus.Proofs.Transition.MixesKept
-import EthLib.Consensus.Proofs.Transition.BlockRoots
+import EthLib.Consensus.Proofs.Transition.RandaoRun
+import EthLib.Consensus.Proofs.Transition.RunKept
 import EthLib.Consensus.Proofs.Transition.RootLinks
-import EthLib.Consensus.Proofs.Transition.TargetUpgrades
 import EthLib.Consensus.Proofs.Transition.ValidatorKeys
-import EthLib.Consensus.Proofs.Transition.ForkBoundary
 
 /-!
 # Proofs: attester duty answers agree when dependent roots match
@@ -29,147 +24,7 @@ open EthLib.Base EthLib.Consensus EthLib.Serialization.Ssz
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Queueing a validator that waits for activation keeps the RANDAO mixes. -/
-private theorem mixes_queuePreActivation {fork : Fork} {state after : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {index : ValidatorIndex}
-    (ok : queuePreActivation state electra index = .ok after) :
-    after.randaoMixes = state.randaoMixes := by
-  simp only [queuePreActivation, bind_ok_iff, liftAccessor_ok, pure, Except.pure,
-    Except.ok.injEq] at ok
-  obtain ⟨_, _, _, _, _, _, _, lowered, _, written, rfl⟩ := ok
-  obtain ⟨_, rfl⟩ := setBalance_ok lowered
-  obtain ⟨_, rfl⟩ := setValidator_ok written
-  rfl
-
-/-- Queueing the excess of a compounding validator keeps the RANDAO mixes. -/
-private theorem mixes_queueCompoundingExcess {fork : Fork} {state after : BeaconState preset fork}
-    {electra : .pectra ≤ fork} {index : Nat}
-    (ok : queueCompoundingExcess state electra index = .ok after) :
-    after.randaoMixes = state.randaoMixes := by
-  unfold queueCompoundingExcess at ok
-  cases found : state.validators.data[index]? with
-  | none =>
-    simp only [found, pure, Except.pure, Except.ok.injEq] at ok
-    rw [ok]
-  | some validator =>
-    by_cases compounding : hasCompoundingWithdrawalCredential validator = true
-    · simp only [found, compounding, ↓reduceIte] at ok
-      obtain ⟨_, rfl⟩ := queueExcessActiveBalance_writes (liftAccessor_ok.mp ok)
-      rfl
-    · simp only [found, compounding, pure, Except.pure] at ok
-      simp only [Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at ok
-      rw [ok]
-
-/-- Each upgrade to a fork across forks keeps the RANDAO mixes. -/
-private theorem mixes_upgradeNext {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (computed : upgradeNext config checks pre = .ok post) :
-    post.val.state.randaoMixes.elements = pre.state.randaoMixes.elements := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork
-  case phase0 =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    obtain ⟨middle, folded, _, rfl⟩ := upgradeToAltair_ok upgraded
-    have kept : middle.randaoMixes.elements = state.randaoMixes.elements :=
-      foldlM_ok_invariant
-        (fun reached : BeaconState preset .altair =>
-          reached.randaoMixes.elements = state.randaoMixes.elements)
-        (fun _ _ _ held step => by
-          obtain ⟨_, rfl, _⟩ := translateAttestation_spec step
-          exact held) rfl folded
-    exact kept
-  case altair | bellatrix | shapella =>
-    simp only [upgradeNext, pure, Except.pure, Except.ok.injEq] at computed
-    subst computed
-    rfl
-  case dencun =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    simp only [upgradeToElectra, bind_ok_iff] at upgraded
-    obtain ⟨_, _, _, _, _, _, _, _, _, waiting, excess⟩ := upgraded
-    refine foldlM_ok_invariant
-      (fun reached : BeaconState preset .pectra =>
-        reached.randaoMixes.elements = state.randaoMixes.elements)
-      (fun _ _ _ held step => by rw [mixes_queueCompoundingExcess step]; exact held) ?_ excess
-    exact foldlM_ok_invariant
-      (fun reached : BeaconState preset .pectra =>
-        reached.randaoMixes.elements = state.randaoMixes.elements)
-      (fun _ _ _ held step => by rw [mixes_queuePreActivation step]; exact held) rfl waiting
-  case pectra =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at upgraded
-    obtain ⟨_, _, rfl⟩ := upgraded
-    rfl
-  case fusaka =>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
-    obtain ⟨_, upgraded, rfl⟩ := computed
-    simp only [upgradeToGloas, bind_ok_iff] at upgraded
-    obtain ⟨_, _, _, _, onboarded⟩ := upgraded
-    obtain ⟨⟨_, _, rfl⟩, _⟩ := onboardBuildersFromPendingDeposits_spec onboarded
-    rfl
-  all_goals
-    simp only [upgradeNext] at computed
-    cases computed
-
-/-- One step of a chain writes only mixes of an epoch between the epochs of its two ends. -/
-private theorem mixes_of_chainStep {before after : ForkedBeaconState preset}
-    -- One step of a chain.
-    (step : ChainStep config checks before after) (read : Epoch)
-    -- No epoch written during the step shares `read`'s ring slot.
-    (apart : ∀ written : Epoch, getCurrentEpoch before.state ≤ written →
-      written ≤ getCurrentEpoch after.state →
-        written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
-          read % preset.EPOCHS_PER_HISTORICAL_VECTOR) :
-    -- The RANDAO mix read at `read` is unchanged.
-    readCircular after.state.randaoMixes.elements read =
-      readCircular before.state.randaoMixes.elements read := by
-  have later := step.currentEpoch_le
-  cases step with
-  | slot computed =>
-    obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-    obtain ⟨same, slot⟩ := processUpgrades_induction
-      (forked := ⟨before.fork, advanced⟩)
-      (property := fun reached =>
-        reached.state.randaoMixes.elements = advanced.randaoMixes.elements ∧
-          reached.state.slot = advanced.slot)
-      (fun ⟨held, slot⟩ stepOk =>
-        ⟨(mixes_upgradeNext stepOk).trans held,
-          (upgradeFrame_upgradeNext stepOk).slot.trans slot⟩)
-      ⟨rfl, rfl⟩ upgraded
-    have epoch : getCurrentEpoch after.state = getCurrentEpoch advanced := by
-      simp only [getCurrentEpoch, slot]
-    rw [same]
-    exact mixesKeptBut_advanceSlot advancedOk read fun equal =>
-      apart _ later (UInt64.le_refl _) (epoch ▸ equal.symm)
-  | @block _ blockState _ engine signed validateResult computed =>
-    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps computed
-    exact mixesKeptBut_processBlock blockRun.processedOk read fun equal =>
-      apart _ (UInt64.le_refl _) later equal.symm
-
-/-- Steps of a chain write only mixes of an epoch between the epochs of the two ends. -/
-private theorem mixes_of_chainSteps {first last : ForkedBeaconState preset}
-    -- Any sequence of chain steps.
-    (steps : Relation.ReflTransGen (ChainStep config checks) first last) :
-    -- Every ring slot untouched by intermediate epochs keeps its RANDAO mix.
-    ∀ read : Epoch,
-      (∀ written : Epoch, getCurrentEpoch first.state ≤ written →
-        written ≤ getCurrentEpoch last.state →
-          written % preset.EPOCHS_PER_HISTORICAL_VECTOR ≠
-            read % preset.EPOCHS_PER_HISTORICAL_VECTOR) →
-      readCircular last.state.randaoMixes.elements read =
-        readCircular first.state.randaoMixes.elements read := by
-  induction steps with
-  | refl => intro _ _; rfl
-  | tail before step ih =>
-    intro read apart
-    rw [mixes_of_chainStep step read fun written low high =>
-        apart written (UInt64.le_trans (currentEpoch_le_of_chainSteps before) low) high,
-      ih read fun written low high =>
-        apart written low (UInt64.le_trans high step.currentEpoch_le)]
-
-/-- Steps of a chain across forks across forks keep the count, the active set and the seed. -/
+/-- Steps of a chain keep the active set and the attester seed of an epoch fixed at their start. -/
 private theorem kept_of_chainSteps {base last : ForkedBeaconState preset} {epoch : Epoch}
     -- The preset looks at least one epoch ahead.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
@@ -186,17 +41,10 @@ private theorem kept_of_chainSteps {base last : ForkedBeaconState preset} {epoch
     getActiveValidatorIndicesChecked last.state epoch =
         getActiveValidatorIndicesChecked base.state epoch ∧
       getSeed last.state epoch DOMAIN_BEACON_ATTESTER =
-        getSeed base.state epoch DOMAIN_BEACON_ATTESTER := by
-  have fixed := le_activityFixedEpoch (state := base.state) maxLookahead near
-  refine ⟨(activeKept_of_chainSteps steps).getActiveValidatorIndicesChecked_eq
-    fixed, getSeed_eq_of_mix _ fun shifted reads =>
-      mixes_of_chainSteps steps shifted fun written low high same => ?_⟩
-  have lowLe := UInt64.le_iff_toNat_le.mp low
-  have highLe := UInt64.le_iff_toNat_le.mp high
-  have same := congrArg UInt64.toNat same
-  rw [UInt64.toNat_mod, UInt64.toNat_mod] at same
-  exact Nat.mod_ne_of_sub_lt (low := written.toNat) (high := shifted.toNat)
-    (length := preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat) (by omega) (by omega) same.symm
+        getSeed base.state epoch DOMAIN_BEACON_ATTESTER :=
+  ⟨(activeKept_of_chainSteps steps).getActiveValidatorIndicesChecked_eq
+      (le_activityFixedEpoch maxLookahead near),
+    getSeed_eq_of_mixes_apart (readCircular_randaoMixes_of_chainSteps steps) (by omega) recent _⟩
 
 /-- A search stops at the same place when each step gives the same value. -/
 private theorem findSomeM_congr {α β ε : Type} {f g : α → Except ε (Option β)} :
@@ -268,55 +116,17 @@ private theorem assignment_eq {first last : ForkedBeaconState preset} {epoch : E
         refine findSomeM_congr fun item mem => ?_
         rw [committees item.1 item.2 (mem_committeePositions listed mem).1]
 
-/-- The invariant and the fork of the schedule hold along a chain. -/
-private theorem sound_of_chainSteps (ordered : config.ForkEpochsOrdered)
-    {base last : ForkedBeaconState preset} (holds : Invariant base.state)
-    (onTime : OnForkSchedule config base)
-    (steps : Relation.ReflTransGen (ChainStep config checks) base last) :
-    Invariant last.state ∧ OnForkSchedule config last := by
-  induction steps with
-  | refl => exact ⟨holds, onTime⟩
-  | tail _ step ih =>
-    cases step with
-    | slot computed =>
-      exact ⟨(advanceSlotAcross_invariant ih.1 computed).1, advanceSlotAcross_onForkSchedule
-        ordered ih.2 computed⟩
-    | block engine signed validateResult applied =>
-      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
-      refine ⟨(frame_processBlock blockRun.processedOk).invariant ih.1, ?_⟩
-      have time := ih.2
-      unfold OnForkSchedule at time ⊢
-      change _ = config.consensusForkAtEpoch (computeEpochAtSlot preset blockRun.processed.slot)
-      rw [processBlock_slot blockRun.processedOk]
-      exact time
-
 /-! ## The dependent root names the state that fixes the duties -/
 
-/-- One more slot after some slots is a run of one slot more. -/
-private theorem advanceSlotsAcross_snoc :
-    ∀ {n : Nat} {u s t : ForkedBeaconState preset},
-      advanceSlotsAcross config checks n u = .ok s → advanceSlotAcross config checks s = .ok t →
-        advanceSlotsAcross config checks (n + 1) u = .ok t
-  | 0, u, s, t, begun, one => by
-    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at begun
-    subst begun
-    simp only [advanceSlotsAcross]
-    exact bind_ok_iff.mpr ⟨t, one, rfl⟩
-  | n + 1, u, s, t, begun, one => by
-    rw [advanceSlotsAcross] at begun
-    obtain ⟨m, first, rest⟩ := bind_ok_iff.mp begun
-    rw [advanceSlotsAcross]
-    exact bind_ok_iff.mpr ⟨m, first, advanceSlotsAcross_snoc rest one⟩
-
-/-- A state of a run hashes to the zero root. -/
-def ZeroState (config : Config) (checks : SignatureChecks)
+/-- A state on the chain steps from `base` to `last` hashes to the zero root. -/
+private def ZeroState (config : Config) (checks : SignatureChecks)
     (base last : ForkedBeaconState preset) : Prop :=
   ∃ u : ForkedBeaconState preset, Relation.ReflTransGen (ChainStep config checks) base u ∧
     Relation.ReflTransGen (ChainStep config checks) u last ∧
     SszType.hashTreeRoot u.state = .ok (Vector.replicate 32 0)
 
 /-- The state after the latest block, and the empty slots since. -/
-def Latest (config : Config) (checks : SignatureChecks)
+private def Latest (config : Config) (checks : SignatureChecks)
     (base last : ForkedBeaconState preset) : Prop :=
   ∃ (u : ForkedBeaconState preset) (n : Nat),
     Relation.ReflTransGen (ChainStep config checks) base u ∧
@@ -328,7 +138,7 @@ def Latest (config : Config) (checks : SignatureChecks)
         last.state.latestBlockHeader = { u.state.latestBlockHeader with stateRoot := r })
 
 /-- Each recorded root since the base names a state after a block, and the slots that follow it. -/
-def Named (config : Config) (checks : SignatureChecks)
+private def Named (config : Config) (checks : SignatureChecks)
     (base last : ForkedBeaconState preset) : Prop :=
   ∀ (d : Slot) (root : Root), base.state.slot ≤ d →
     getBlockRootAtSlot last.state d = .ok root →
@@ -341,6 +151,9 @@ def Named (config : Config) (checks : SignatureChecks)
       SszType.hashTreeRoot u.state = .ok r ∧
       SszType.hashTreeRoot { u.state.latestBlockHeader with stateRoot := r } = .ok root
 
+/-- Along chain steps from a state just after a block, each recorded root names a state.
+
+Otherwise a state on the steps hashes to the zero root. -/
 private theorem named_of_chainSteps {base last : ForkedBeaconState preset}
     (fresh : base.state.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     (own : base.state.latestBlockHeader.slot = base.state.slot)
@@ -596,46 +409,29 @@ variable [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTE
   [NeZero (2 * preset.SLOTS_PER_EPOCH.toNat)]
   [NeZero ((preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat)]
 
-/-- Two states of one fork with one root are equal, or their hash inputs collide. -/
-private theorem state_binding {fork : Fork} {left right : BeaconState preset fork}
-    {root : Root}
-    -- The first state hashes to `root`.
-    (leftRoot : SszType.hashTreeRoot left = .ok root)
-    -- The second state hashes to `root`.
-    (rightRoot : SszType.hashTreeRoot right = .ok root) :
-    -- The states are equal, or two of their hashed inputs collide under SHA-256.
-    left = right ∨ ∃ x y,
-      x ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue left) ∧
-      y ∈ valueMessages (SszType.desc (BeaconState preset fork)) (SszType.toValue right) ∧
-      MessageCollision x y := by
-  rcases SszType.hashTreeRoot_binding (SszType.sized_of_hashTreeRoot leftRoot)
-      (SszType.sized_of_hashTreeRoot rightRoot) leftRoot rightRoot with same | collision
-  · exact .inl same
-  · obtain ⟨leftTree, rightTree, leftOk, rightOk, x, y, -, xIn, yIn, collided⟩ := collision
-    exact .inr ⟨x, y, by rwa [valueMessages_of_valueTree leftOk],
-      by rwa [valueMessages_of_valueTree rightOk], collided⟩
+/-- Two servers that give one dependent root give one attester duties answer.
 
-/-- Two servers that give the same dependent root give the same attester duties. -/
+They run chain steps from states just after a block, before `epoch - 1`.
+
+Otherwise SHA-256 collides on the states or headers named by that root, or a state hashes to zero. -/
 theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     {base₁ base₂ state₁ state₂ : ForkedBeaconState preset} {epoch : Epoch}
     {indices : List ValidatorIndex} {genesisRoot₁ genesisRoot₂ : Root}
     {answer₁ answer₂ : ApiEnvelope}
-    -- Each epoch has at least two slots.
+    -- Each epoch has at least two slots, so the epoch after the current one fits in 64 bits.
     (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    -- The minimum seed lookahead is at least one epoch.
+    -- The seed looks back at least one epoch, so the requested epoch's seed is fixed at the base.
     (minLookahead : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
-    -- The maximum seed lookahead is at least one epoch.
+    -- Activity is fixed at least one epoch ahead, so the requested epoch's active set is fixed.
     (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The first starting state has a zero latest header state root.
+    -- The first starting state has a zero latest header state root, as just after a block.
     (fresh₁ : base₁.state.latestBlockHeader.stateRoot = Vector.replicate 32 0)
-    -- The second starting state has a zero latest header state root.
+    -- The second starting state has a zero latest header state root, as just after a block.
     (fresh₂ : base₂.state.latestBlockHeader.stateRoot = Vector.replicate 32 0)
     -- The first starting state's latest block header is at its own slot.
     (own₁ : base₁.state.latestBlockHeader.slot = base₁.state.slot)
     -- The second starting state's latest block header is at its own slot.
     (own₂ : base₂.state.latestBlockHeader.slot = base₂.state.slot)
-    -- Each starting state keeps the transition invariant.
-    (holds₁ : Invariant base₁.state) (holds₂ : Invariant base₂.state)
     -- The fork activation epochs are ordered.
     (ordered : config.ForkEpochsOrdered)
     -- The first starting state sits at the scheduled fork of its epoch.
@@ -646,7 +442,7 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
     (steps₁ : Relation.ReflTransGen (ChainStep config checks) base₁ state₁)
     -- Chain steps lead from `base₂` to `state₂`.
     (steps₂ : Relation.ReflTransGen (ChainStep config checks) base₂ state₂)
-    -- The requested epoch is at least 2.
+    -- The requested epoch is at least 2; before it, the root is the given genesis root.
     (late : 2 ≤ epoch.toNat)
     -- The first starting state precedes `epoch - 1`.
     (start₁ : base₁.state.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
@@ -674,15 +470,18 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
         answer₁.dependentRoot ∧
       (SszType.hashTreeRoot { seen₂.state.latestBlockHeader with stateRoot := hash₂ }).toOption =
         answer₂.dependentRoot ∧
-      -- The two inputs are hashed for the roots of these two headers, or of these two states.
-      ((x ∈ valueMessages (SszType.desc BeaconBlockHeader)
-            (SszType.toValue { seen₁.state.latestBlockHeader with stateRoot := hash₁ }) ∧
-          y ∈ valueMessages (SszType.desc BeaconBlockHeader)
-            (SszType.toValue { seen₂.state.latestBlockHeader with stateRoot := hash₂ })) ∨
-        (x ∈ valueMessages (SszType.desc (BeaconState preset seen₁.fork))
-            (SszType.toValue seen₁.state) ∧
-          y ∈ valueMessages (SszType.desc (BeaconState preset seen₂.fork))
-            (SszType.toValue seen₂.state)))) ∨
+      -- The search over the inputs hashed for these two headers, or these two states, finds them.
+      (findMessageCollision
+          (valueMessages (SszType.desc BeaconBlockHeader)
+            (SszType.toValue { seen₁.state.latestBlockHeader with stateRoot := hash₁ }))
+          (valueMessages (SszType.desc BeaconBlockHeader)
+            (SszType.toValue { seen₂.state.latestBlockHeader with stateRoot := hash₂ })) =
+            some (x, y) ∨
+        findMessageCollision
+          (valueMessages (SszType.desc (BeaconState preset seen₁.fork))
+            (SszType.toValue seen₁.state))
+          (valueMessages (SszType.desc (BeaconState preset seen₂.fork))
+            (SszType.toValue seen₂.state)) = some (x, y))) ∨
     -- Or one of the servers passed through a state that hashes to 32 zero bytes.
     ∃ seen : ForkedBeaconState preset,
       ((Relation.ReflTransGen (ChainStep config checks) base₁ seen ∧
@@ -712,12 +511,13 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
   rcases SszType.hashTreeRoot_binding (BeaconBlockHeader.commitmentSized _)
       (BeaconBlockHeader.commitmentSized _) rootU rootV with sameHeader | collision
   swap
-  · obtain ⟨leftTree, rightTree, leftOk, rightOk, x, y, -, xIn, yIn, collided⟩ := collision
-    exact .inr (.inl ⟨u, v, r, q, x, y, collided, toU, toLeft, toV, toRight, rU, rV,
-      by rw [rootU]; rfl, by rw [rootV]; rfl, .inl ⟨by rwa [valueMessages_of_valueTree leftOk],
-        by rwa [valueMessages_of_valueTree rightOk]⟩⟩)
-  obtain ⟨uHolds, uTime⟩ := sound_of_chainSteps ordered holds₁ onTime₁ toU
-  obtain ⟨vHolds, vTime⟩ := sound_of_chainSteps ordered holds₂ onTime₂ toV
+  · obtain ⟨leftTree, rightTree, leftOk, rightOk, x, y, found, -, -, collided⟩ := collision
+    refine .inr (.inl ⟨u, v, r, q, x, y, collided, toU, toLeft, toV, toRight, rU, rV,
+      by rw [rootU]; rfl, by rw [rootV]; rfl, .inl ?_⟩)
+    rw [valueMessages_of_valueTree leftOk, valueMessages_of_valueTree rightOk]
+    exact found
+  have uTime := onForkSchedule_of_chainSteps ordered toU onTime₁
+  have vTime := onForkSchedule_of_chainSteps ordered toV onTime₂
   have sameSlot : u.state.slot = v.state.slot := by
     have inside := congrArg (fun header : BeaconBlockHeader => header.slot) sameHeader
     exact ownU.symm.trans (Eq.trans inside ownV)
@@ -729,10 +529,14 @@ theorem dutiesResponse_attester_eq_of_dependentRoot_eq
   obtain ⟨vFork, v⟩ := v
   cases sameFork
   subst sameHash
-  rcases state_binding rU rV with equal | ⟨x, y, xIn, yIn, collided⟩
+  rcases SszType.hashTreeRoot_binding (SszType.sized_of_hashTreeRoot rU)
+      (SszType.sized_of_hashTreeRoot rV) rU rV with equal | collision
   swap
-  · exact .inr (.inl ⟨⟨uFork, u⟩, ⟨uFork, v⟩, r, r, x, y, collided, toU, toLeft, toV, toRight,
-      rU, rV, by rw [rootU]; rfl, by rw [rootV]; rfl, .inr ⟨xIn, yIn⟩⟩)
+  · obtain ⟨leftTree, rightTree, leftOk, rightOk, x, y, found, -, -, collided⟩ := collision
+    refine .inr (.inl ⟨⟨uFork, u⟩, ⟨uFork, v⟩, r, r, x, y, collided, toU, toLeft, toV, toRight,
+      rU, rV, by rw [rootU]; rfl, by rw [rootV]; rfl, .inr ?_⟩)
+    rw [valueMessages_of_valueTree leftOk, valueMessages_of_valueTree rightOk]
+    exact found
   subst equal
   obtain rfl : m = n := by
     dsimp only at sumU sumV

@@ -13524,6 +13524,12 @@ It needs each requested index that names a validator at the end of the run to na
 The period of the epoch must be at least that of the last state and at most the one after that of the first.
 So an answer for the current period stays the same while the run remains in that period.
 An answer for the next period also stays after the boundary, where the next committee becomes the current one.
+`dutiesResponse_attester_eq_of_dependentRoot_eq` (`Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) shows that two servers with one attester dependent root give one answer.
+Each server runs chain steps from a state just after a block, such as genesis, before the epoch that precedes the requested one.
+Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state on the steps hashes to zero.
+It needs at least two slots an epoch and both seed lookaheads of at least one epoch, which the mainnet and minimal presets meet.
+It does not cover epochs 0 and 1, whose dependent root is the genesis root that the caller gives.
+It does not cover a start state whose latest header is filled, such as a checkpoint at an empty slot.
 `dependentRoot_genesis` shows that the dependent root of the first two epochs, with a lag of one, is the genesis root.
 `dependentRoot_genesis_zero` shows the same for epoch 0 without a lag.
 `dependentRoot_eq` unfolds the case past the underflow: the block root at the slot before the start of the epoch a lag before.
@@ -13659,10 +13665,6 @@ These cases of code 500 remain without a theorem:
   On those presets `ptcRoom_presets` gives the other bound on the registry from that one.
 - A dependent root can get code 500, by an overflow, at a slot of the state within `SLOTS_PER_HISTORICAL_ROOT` of `2^64`.
   So can a proposer answer for an epoch whose slots pass 64 bits.
-
-`dutiesResponse_attester_eq_of_dependentRoot_eq` (`Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves cross-server agreement for attester duties.
-Two servers reached by chain steps from fresh states before `epoch - 1` that return the same dependent root return identical attester duty envelopes.
-Otherwise, two hashed header or state inputs collide under SHA-256, or one server passed through a state hashing to 32 zero bytes.
 
 Over all the answers, these cases of code 500 remain on an input that a run or the handlers reach:
 

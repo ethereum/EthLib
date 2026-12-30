@@ -10,8 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, two beacon nodes with the same dependent root return equal attester duty answers across forks ([#7651](https://github.com/ethereum/EthLib/pull/7651)).
+  Otherwise a search finds a SHA-256 collision in the headers or states that the root names, or a state hashes to zero.
+  `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this for any preset with at least two slots per epoch and both seed lookaheads positive.
+  `ChainStep.mixesKeptBut`, `readCircular_randaoMixes_of_chainSteps` (new, `Consensus/Proofs/Transition/RandaoRun.lean`), `ChainStep.onForkSchedule` and `onForkSchedule_of_chainSteps` (new, `Consensus/Proofs/Transition/OnForkSchedule.lean`) carry the run facts to chain steps.
   Otherwise two hashed header or state inputs collide under SHA-256, or a state hashes to zero.
-  `dutiesResponse_attester_eq_of_dependentRoot_eq` (new, `Consensus/Proofs/BeaconApi/DutiesAgreement.lean`) proves this for any preset with at least two slots per epoch and positive seed lookahead.
 - In Lean, from Electra, a single attestation that one node accepts on a subnet is never rejected there by another node from the same anchor ([#7650](https://github.com/ethereum/EthLib/pull/7650)).
   `validateSingleAttestation_ne_reject_of_accept` and `Execution.validateSingleAttestation_ne_reject_or_collision` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) prove this for any preset, seen keys and clock times.
   The second theorem gives this unless the two nodes' stores hold different blocks at one root.
