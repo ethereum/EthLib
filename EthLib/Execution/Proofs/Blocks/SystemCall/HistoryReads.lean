@@ -181,7 +181,7 @@ section MeteredRead
 variable {message : Message fork} {state : TransactionState} {substate : Substate}
 
 /-- From Glamsterdam, a message that runs the code returns what the read of EIP-2935 gives. -/
-private theorem processMessage_getHash
+theorem processMessage_getHash
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
     -- The caller is not the system address.

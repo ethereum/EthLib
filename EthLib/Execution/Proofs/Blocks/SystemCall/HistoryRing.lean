@@ -185,14 +185,15 @@ theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
   frames_of_writes hyp hfork fun _ _ _ good _ _ => goodAt_of_writesStorage good
 
 /-- The frame cannot take the nonstatic write path at the history address. -/
-def NoSystemWrite (e : Evm fork Nat) : Prop :=
+def NoSystemWrite {Meter : Type} (e : Evm fork Meter) : Prop :=
   e.message.currentTarget = HISTORY_STORAGE_ADDRESS →
     e.message.caller = SYSTEM_ADDRESS → e.message.isStatic ≠ false
 
 /-- Without a privileged write, the code preserves any invariant of its storage. -/
-theorem framesKeepCode_of_noSystemWrite {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Nat → Prop}
+theorem framesKeepCode_of_noSystemWrite {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {Inv : (Bytes32 → U256) → Prop} {P : Evm fork Meter → Prop}
     (hfork : .shapella ≤ fork) (noSystemWrite : ∀ e, P e → NoSystemWrite e) :
-    FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Nat Inv P :=
+    FramesKeepCodeOn HISTORY_STORAGE_ADDRESS CODE fork Meter Inv P :=
   frames_of_writes codeHyp_CODE hfork fun e he hat _ caller static =>
     (noSystemWrite e he hat caller static).elim
 

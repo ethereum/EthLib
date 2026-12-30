@@ -215,6 +215,95 @@ theorem goodAt_processTransaction_of_all {P : Evm fork Nat → Prop}
   intro _ _ _ _ _ run first hf e hr
   exact ⟨(apart.1 counter).2 run first hf e hr, only run first hf e hr⟩
 
+section
+
+/-! ## Frame conditions with the gas meter of the fork
+
+[EIP-8037][gas] gives each system message a separate reservoir for 16 new slots.
+
+[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#system-contracts-and-system-transactions
+-/
+
+variable (P : (Meter : Type) → Evm fork Meter → Prop)
+
+/-- Every frame of the system message meets the condition under the meter of the fork. -/
+def SystemCallAll (env : BlockEnvironment fork) (b : BlockState) (target : Address)
+    (data : ByteArray) : Prop :=
+  withForkMeter fork fun Meter =>
+    CallAll (P Meter) env.chainId.toNat (systemMessage env target data) (.ofBlock b)
+      (systemSubstate env target) [] ∅
+
+/-- Every frame of the transaction meets the condition under the meter of the fork. -/
+def TransactionAllAtFork (env : BlockEnvironment fork) (b : BlockState) (included : Included)
+    (t : Transaction) (out : TransactionOutput) : Prop :=
+  withForkMeter fork fun Meter => TransactionAll Meter (P Meter) env b included t out
+
+variable {P}
+  (hyp : CodeHyp code)
+  (frames : ∀ {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter],
+    FramesKeepCodeOn address code fork Meter Inv (fun e => ¬Collides code e.output ∧ P Meter e))
+
+include hyp frames
+
+/-- A system call keeps the invariant if each of its frames meets the condition. -/
+theorem goodAt_systemCall_of_all_at_fork
+    -- The block state, target, input and output.
+    {env : BlockEnvironment fork} {b : BlockState} {target : Address} {data : ByteArray}
+    {out : SystemCallOutput}
+    -- The system call returns this output.
+    (h : systemCall env b target data = .ok out)
+    -- No frame produces code that collides.
+    (apart : SystemCallApart code env b target data)
+    -- The condition holds on the actual run.
+    (only : SystemCallAll P env b target data)
+    -- The account holds the code and meets the invariant.
+    (good : GoodAt address code Inv (.ofBlock b)) :
+    -- Both facts still hold after the call.
+    GoodAt address code Inv out.postState := by
+  unfold SystemCallAll withForkMeter at only
+  split at only
+  · rename_i late
+    rw [systemCall_unfold] at h
+    dsimp only at h
+    rw [ite_eq_left late] at h
+    obtain ⟨call, hcall, h⟩ := bind_ok_iff.mp h
+    cases h
+    refine (goodAt_processMessageCall_of_all hyp (frames (Meter := StateGasMeter))
+      (fun _ he => he.1) (fun _ ht => (Option.some.inj ht).symm) (by simp [systemMessage])
+      hcall (apart.2 late).1 ?_ good (by simp [TransactionState.ofBlock])).1
+    exact fun first hf e hr => ⟨(apart.2 late).2 first hf e hr, only first hf e hr⟩
+  · exact goodAt_systemCall_of_all (Nat.lt_of_not_le ‹_›) hyp frames h apart only good
+
+/-- A transaction keeps the invariant if each of its frames meets the condition. -/
+theorem goodAt_processTransaction_of_all_at_fork
+    -- The transaction deletes only accounts it created.
+    (active : .dencun ≤ fork)
+    -- The block state, inclusion, transaction and output.
+    {env : BlockEnvironment fork} {b : BlockState} {included : Included} {t : Transaction}
+    {out : TransactionOutput}
+    -- The transaction gives this output.
+    (h : processTransaction env b included t = .ok out)
+    -- No authorization or frame produces code that collides.
+    (apart : TransactionApart code env b included t out)
+    -- The condition holds with the gas allocated to this transaction.
+    (only : TransactionAllAtFork P env b included t out)
+    -- The account holds the code and meets the invariant.
+    (good : GoodAt address code Inv (.ofBlock b)) :
+    -- Both facts still hold after the transaction.
+    GoodAt address code Inv out.state := by
+  unfold TransactionAllAtFork withForkMeter at only
+  split at only
+  · rename_i late
+    rw [processTransaction_of_glamsterdam late] at h
+    refine goodAt_runTransaction_of_all hyp (frames (Meter := StateGasMeter)) (fun _ he => he.1)
+      active h (apart.2 late).1 ?_ good
+    intro _ _ _ _ _ run first hf e hr
+    exact ⟨(apart.2 late).2 run first hf e hr, only run first hf e hr⟩
+  · exact goodAt_processTransaction_of_all active (Nat.lt_of_not_le ‹_›) hyp frames h apart
+      only good
+
+end
+
 /-- Predicates on the calls and transactions of a body, each where the body runs it.
 
 The history call has its own predicate because it writes the parent hash. -/

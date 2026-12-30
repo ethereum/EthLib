@@ -874,11 +874,12 @@ Not yet released.
   For a run with allowed sources (through `Store.ReachableWithSourcesAndRemovals.reachableWithInvalidPayloads`), the list meets the block premises of `Store.ReachableWithSourcesAndRemovals.sampled_of_serveColumnsByRange` ([#7371](https://github.com/ethereum/EthLib/pull/7371)); the caller still supplies its sampling premise.
 
 - In Lean, a direct EIP-4788 query after the opening calls or before each transaction returns the parent beacon root from an accepted header, or reverts after an overwrite ([#7551](https://github.com/ethereum/EthLib/pull/7551)).
-  `BeaconRoots.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the writes from the headers from Dencun until Glamsterdam.
+  `BeaconRoots.opening_of_chainRunTo` (new, `Execution/Proofs/Blocks/SystemCall/BeaconTransition.lean`) derives the writes from the headers from Dencun through Glamsterdam.
   It assumes installed code, `BlockApart` and no other nonstatic call from the system address at the contract, including in nested frames.
   `BeaconRoots.Opening.response_of_written` (new, same file) covers direct reads with at least 5,100 gas, zero value and no authorizations.
   A later write to the same slots invalidates the old timestamp even if both roots are equal.
-  `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) keep a storage invariant through a system call or a transaction whose frames meet a condition.
+  `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) keep a storage invariant through a system call or a transaction whose frames meet a condition before Glamsterdam.
+  `goodAt_systemCall_of_all_at_fork` and `goodAt_processTransaction_of_all_at_fork` (new, same file) check that condition under the gas meter of the block.
 
 - In Lean, callers can prove the exact bytes that the withdrawal and consolidation contracts return across successive blocks, and which requests remain queued ([#7547](https://github.com/ethereum/EthLib/pull/7547)).
   `WithdrawalRequests.fifo` and `ConsolidationRequests.fifo` (new, `Execution/Proofs/Blocks/SystemCall/WithdrawalRequests.lean` and `ConsolidationRequests.lean`) cover surviving paid additions under the one-counter meter from Pectra, before Glamsterdam.
@@ -1433,14 +1434,16 @@ Not yet released.
   No public statement changes.
 
 - In Lean, a top-level EIP-2935 read without authorizations, from the state before a transaction of an accepted block, agrees with BLOCKHASH for each written ancestor up to 256 blocks old ([#7381](https://github.com/ethereum/EthLib/pull/7381)).
-  `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra and before Glamsterdam.
+  `HistoryStorage.opening_of_reaches` (new, `Execution/Proofs/Blocks/SystemCall/HistoryTransition.lean`) derives the stored hashes from accepted blocks from Pectra through Glamsterdam.
   It needs an ordered history, the installed code, block numbers below `2^256`, `BlockApart` (assumed: no frame or authorization outputs other code with the hash of the history code) and `NoOtherSystemWrite`, which excludes other nonstatic history calls by the system address.
   The resulting `HistoryStorage.Opening` also shows that the state before each transaction keeps the history of the opening (`HistoryStorage.SameHistory`).
   `HistoryStorage.Opening.response_eq_blockHash` (new, `Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) gives the returned bytes for a direct read from such a state in the block environment.
   The caller is not the system address and sends a 32-byte big-endian block number, no value, no authorizations and at least 5,000 gas.
   The call targets the history address for both code and storage, and its precompile table maps that address to itself.
   The same file covers older hashes through 8191 blocks, unwritten slots during activation and the revert outside the contract window.
-  Existing theorem statements stay the same.
+  `HistoryStorage.opening_of_chainRunTo` locates the header for each written hash still in range among the accepted blocks.
+  `HistoryStorage.Opening.before_transaction` gives the state before a transaction from its membership in the indexed list.
+  `HistoryStorage.Opening.response_of_mem` gives the bytes of the requested slot at the opening or before a transaction for a valid query.
   Proofs that unfold `CallGood`, `CreateGood`, `FramesKeepCode` or `BodyApart` may also need to unfold `CallGoodOn`, `CreateGoodOn`, `FramesKeepCodeOn` or `BodyChecks`, respectively.
 
 - In Lean, the untraced answer of a whole simulation is its traced answer with the logs from `0xee…ee` dropped before Glamsterdam ([#7443](https://github.com/ethereum/EthLib/pull/7443)).
@@ -9358,6 +9361,15 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, direct EIP-4788 and EIP-2935 reads on accepted blocks cover Glamsterdam with the state gas meter of EIP-8037.
+  In `BeaconBlock`, `BlockReads`, `HistoryBlock` and `HistoryStorage.Opening`, replace `counter : fork < .glamsterdam` with `supported : fork ≤ .glamsterdam`.
+  Both `DirectRead` structures require `gasFits` to show that execution gas is below `2^256` at Glamsterdam.
+  Before Glamsterdam, supply `fun late => False.elim (Nat.not_le_of_lt counter late)` for that field.
+  Both `NoOtherSystemWrite` predicates and the direct responses use `withForkMeter`, which selects the meter of each fork.
+  To recover the one-counter expressions, unfold the meter selection and use the earlier fork bound.
+  When applying `framesKeepCode_of_noSystemWrite` for either contract, specify `(Meter := Nat)` if Lean cannot infer the earlier meter.
+  If constructing `HistoryStorage.Opening` by hand, supply the successful transaction fold in `executed`.
 
 - In Lean, the end of a dequeue also records its reads of the excess and the count ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
   `DequeueTailCode.spec_head` and `DequeueTailCode.spec_excess` (`Execution/Proofs/Blocks/SystemCall/DequeueTail.lean`) now first conclude that the stopped frame holds the reads of slots 0 and 1.
