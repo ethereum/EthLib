@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.ForkChoice.Optimistic
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Basic
 public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
@@ -10,8 +11,10 @@ import EthLib.Base.Proofs.MapM
 import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.ForkChoice.AttestationScores
 import EthLib.Consensus.Proofs.ForkChoice.BlockStates
+import EthLib.Consensus.Proofs.ForkChoice.CheckpointBlocks
 import EthLib.Consensus.Proofs.ForkChoice.Ghost
 import EthLib.Consensus.Proofs.ForkChoice.HeadFailure
+import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ForkChoice.Supporters
@@ -21,7 +24,9 @@ import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
 The head of a store that the handlers build can be computed, before and from Gloas.
 
-Before Gloas, it also states exactly when the head of any store is computed.
+Before Gloas, the first comparison suffices once the viable tree is computed.
+
+From Gloas, we also prove when the head exists after repeated payload removals.
 
 This is part of [#2060][issue].
 
@@ -76,15 +81,29 @@ namespace Store
 
 variable {config : Config} {store : Store preset fork}
 
-/-- The votes for a held node can be read from any state of small enough stake. -/
-private theorem getAttestationScore_exists
+/-- The block and vote facts needed to weigh a node. -/
+private structure VoteReads (store : Store preset fork) : Prop where
+  lower : store.ParentsBelow
+  low : ∀ (root other : Root) (block otherBlock : BeaconBlock preset fork),
+    store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
+    store.blocks[other]? = some otherBlock → block.slot ≤ otherBlock.slot
+  votes : ∀ {v : ValidatorIndex} {message : LatestMessage fork},
+    store.latestMessages[v]? = some message → ∃ block, store.blocks[message.root]? = some block
+
+private theorem ForwardReachable.voteReads
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-    -- The handlers build the store from the anchor, and no tick sets the time back.
     (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block is not after the anchor state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The parent root of the anchor block names no held block.
-    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none) : VoteReads store := by
+  refine ⟨forward.reachable.parentsBelow anchorSlot unknown,
+    fun _ _ _ _ f orphan other => forward.reachable.orphans_le anchorSlot f orphan other, ?_⟩
+  intro v message latest
+  obtain ⟨attestation, rfl, origin⟩ := forward.votesHaveOrigins latest
+  obtain ⟨block, found, -⟩ := origin.voted
+  exact ⟨block, found⟩
+
+/-- The votes for a held node can be read from any state of small enough stake. -/
+private theorem getAttestationScore_exists (reads : VoteReads store)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork}
     -- The store holds a block at the root of the node.
     (found : store.blocks[node.root]? = some block) {state : BeaconState preset fork}
@@ -106,13 +125,11 @@ private theorem getAttestationScore_exists
       store.equivocatingIndices.contains entry.1 = false →
       ∃ d, (store.getSupportedNode message >>= (store.isAncestor · node)) = .ok d := by
     intro entry _ message latest _
-    obtain ⟨attestation, rfl, origin⟩ := forward.votesHaveOrigins latest
-    obtain ⟨voted, votedFound, -⟩ := origin.voted
+    obtain ⟨voted, votedFound⟩ := reads.votes latest
     obtain ⟨supported, supportedOk⟩ := getSupportedNode_exists (store := store)
-      (message := LatestMessage.ofAttestation attestation) votedFound
-    obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le
-      (forward.reachable.parentsBelow anchorSlot unknown) found
-      (fun _ _ f orphan => forward.reachable.orphans_le anchorSlot f orphan found)
+      (message := message) votedFound
+    obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le reads.lower found
+      (fun _ _ f orphan => reads.low _ _ _ _ f orphan found)
       (start := supported) (by rw [getSupportedNode_root supportedOk]; exact votedFound)
     exact ⟨d, by rw [supportedOk]; exact dOk⟩
   -- The counted balances are the stake of the supporters, all of them active.
@@ -396,8 +413,9 @@ theorem getWeight_exists
   -- Each latest vote names a held block, whose walk succeeds.
   --
   -- Their sum is at most the active stake, so it stays below `2^64`.
-  obtain ⟨votes, votesOk, votesLe, -⟩ := getAttestationScore_exists (config := config) forward
-    anchorSlot unknown found (BeaconState.registryWithinLimit_of_lt before state) (by omega)
+  obtain ⟨votes, votesOk, votesLe, -⟩ := getAttestationScore_exists
+    (forward.voteReads anchorSlot unknown) found
+    (BeaconState.registryWithinLimit_of_lt before state) (by omega)
   have scoreOk : store.scoreFromTally (store.tallyVotes state) node = .ok votes := votesOk
   rw [justifiedTally_of_state stateOk]
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
@@ -461,6 +479,229 @@ theorem getHead_exists
     (fun n _ _ => ⟨0, by simp [tiebreaker, notGloas, pure, Except.pure]⟩) _ justified
     justifiedFound
   exact ⟨head, by simp [getHead, tree, notGloas, headOk, bind, Except.bind]⟩
+
+/-! ## The viable nodes can be computed -/
+
+/-- A monadic flat map succeeds when it succeeds on each element. -/
+private theorem flatMapM_exists_ok {α β ε : Type} {f : α → Except ε (List β)} :
+    ∀ {xs : List α}, (∀ x ∈ xs, ∃ ys, f x = .ok ys) → ∃ ys, xs.flatMapM f = .ok ys
+  | [], _ => ⟨[], rfl⟩
+  | x :: xs, each => by
+    obtain ⟨first, firstOk⟩ := each x List.mem_cons_self
+    obtain ⟨rest, restOk⟩ :=
+      flatMapM_exists_ok (xs := xs) fun y member => each y (List.mem_cons_of_mem x member)
+    rw [List.flatMapM_cons]
+    simp only [firstOk, restOk, bind, Except.bind, pure, Except.pure]
+    exact ⟨_, rfl⟩
+
+section ViableNodes
+
+variable {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+
+/-- A held block has a voting source no later than the current epoch. -/
+private theorem getVotingSource_le
+    -- The handlers build the store without setting the clock back.
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    -- The anchor state satisfies the state invariant.
+    (sound : Invariant anchorState)
+    -- Slots last a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) {epoch : Epoch}
+    -- The store reads the current epoch.
+    (epochOk : store.getCurrentStoreEpoch config = .ok epoch) {root : Root}
+    -- The block is held.
+    {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
+    -- Its voting source reads and is no later than the current epoch.
+    ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch := by
+  have reachable := forward.reachable
+  have holds : store.StatesHold := (reachable.ordered sound).2
+  -- A held state's justification, pulled up or not, is no later than its epoch.
+  have pulledLe : ∀ {r : Root} {state pulled : BeaconState preset fork},
+      store.blockStates[r]? = some state → processJustificationAndFinalization state = .ok pulled →
+      pulled.currentJustifiedCheckpoint.epoch ≤ epoch := fun stateFound pulledOk =>
+    UInt64.le_trans (processJustificationAndFinalization_invariant (holds stateFound).ordered
+      (holds stateFound).settled pulledOk).2.2.1
+      (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
+  have blockOk : store.block root = .ok block := Store.block_ok_iff.mpr found
+  unfold Store.getVotingSource
+  simp only [blockOk, epochOk, bind, Except.bind]
+  split
+  · have known : store.blocks.contains root := by
+      rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
+      rfl
+    obtain ⟨checkpoint, entry⟩ :=
+      Option.isSome_iff_exists.mp (reachable.unrealizedJustification_isSome known)
+    simp only [entry]
+    refine ⟨checkpoint, rfl, ?_⟩
+    rcases reachable.unrealizedJustification_origin entry with ⟨-, same, anchorHeld⟩ |
+      ⟨-, state, pulled, stateFound, pulledOk, rfl⟩
+    · rw [same]
+      exact forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ anchorHeld
+    · exact pulledLe stateFound pulledOk
+  · obtain ⟨state, stateFound, -⟩ := reachable.blockStatesFromParents found
+    simp only [stateFound]
+    refine ⟨_, rfl, ?_⟩
+    exact UInt64.le_trans (UInt64.le_trans (holds stateFound).settled (getPreviousEpoch_le state))
+      (forward.blockState_epoch_le_current slots anchorSlot epochOk _ _ stateFound)
+
+/-- The clock, finalized boundary and voting sources needed to test every possible leaf. -/
+private def TreeBounds (config : Config) (store : Store preset fork) : Prop :=
+  ∃ epoch boundary, store.getCurrentStoreEpoch config = .ok epoch ∧
+    epoch.toNat + 2 < 2 ^ 64 ∧
+    computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok boundary ∧
+    (∀ (root : Root) (block : BeaconBlock preset fork),
+      store.blocks[root]? = some block → store.blocks[block.parentRoot]? = none →
+      block.slot ≤ boundary) ∧
+    ∀ (root : Root) (block : BeaconBlock preset fork), store.blocks[root]? = some block →
+      ∃ source, store.getVotingSource config root = .ok source ∧ source.epoch ≤ epoch
+
+/-- The finalized epoch starts between the anchor block and the current slot. -/
+private theorem ForwardReachable.treeBounds
+    -- The handlers build the store from the anchor, and no tick sets its time back.
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The slot of the anchor block is the first slot of an epoch.
+    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The latest possible epoch leaves room for the two epochs of grace of a voting source.
+    (epochRoom : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
+      2 < 2 ^ 64) :
+    -- Every held block has the bounds needed to test it as a leaf.
+    TreeBounds config store := by
+  have reachable := forward.reachable
+  obtain ⟨current, currentOk, -, -⟩ := forward.slots_le_current slots anchorSlot
+  have epochOk : store.getCurrentStoreEpoch config = .ok (computeEpochAtSlot preset current) := by
+    simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
+  -- The current epoch is at most the epoch of the latest possible clock reading.
+  have epochNat : (computeEpochAtSlot preset current).toNat =
+      current.toNat / preset.SLOTS_PER_EPOCH.toNat := by
+    simp [computeEpochAtSlot, UInt64.toNat_div]
+  have currentLe := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
+  have epochLe : (computeEpochAtSlot preset current).toNat ≤
+      (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) := by
+    rw [epochNat, ← Nat.div_div_eq_div_mul]
+    exact Nat.div_le_div_right currentLe
+  have room : (computeEpochAtSlot preset current).toNat + 2 < 2 ^ 64 := by omega
+  -- The finalized epoch is between the anchor's epoch and the current one.
+  have finalLe : store.finalizedCheckpoint.epoch ≤ computeEpochAtSlot preset current :=
+    UInt64.le_trans (reachable.finalized_le_justified sound)
+      (forward.justified_epoch_le_current sound slots anchorSlot epochOk).1
+  have anchorLe : getCurrentEpoch anchorState ≤ store.finalizedCheckpoint.epoch := by
+    rcases UInt64.le_total store.finalizedCheckpoint.epoch (getCurrentEpoch anchorState) with
+      le | le
+    · exact UInt64.le_of_eq (reachable.finalized_eq_anchor_of_epoch_le le).1.symm
+    · exact le
+  obtain ⟨boundary, boundaryOk⟩ : ∃ boundary,
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok boundary := by
+    have fits : store.finalizedCheckpoint.epoch.toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64 := by
+      have le := UInt64.le_iff_toNat_le.mp finalLe
+      have := Nat.div_mul_le_self current.toNat preset.SLOTS_PER_EPOCH.toNat
+      have := current.toNat_lt
+      calc _ ≤ (computeEpochAtSlot preset current).toNat * preset.SLOTS_PER_EPOCH.toNat :=
+            Nat.mul_le_mul_right _ le
+        _ < 2 ^ 64 := by rw [epochNat]; omega
+    unfold computeStartSlotAtEpoch
+    exact ⟨_, mulChecked_of_lt fits⟩
+  -- The anchor block, the lowest held block, sits at an epoch start at or below that boundary.
+  have aboveAnchor : anchorBlock.slot ≤ boundary := by
+    have floor := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) anchorState.slot
+    refine UInt64.le_trans (le_computeStartSlotAtEpoch_of_isStartSlotAtEpoch anchorBoundary
+      anchorSlot floor) ?_
+    rw [UInt64.le_iff_toNat_le, (computeStartSlotAtEpoch_ok_iff.mp floor).2,
+      (computeStartSlotAtEpoch_ok_iff.mp boundaryOk).2]
+    exact Nat.mul_le_mul_right _ (UInt64.le_iff_toNat_le.mp anchorLe)
+  obtain ⟨anchorRoot, -, anchorFound⟩ := reachable.anchor_known
+  have orphansLe : ∀ (root : Root) (orphan : BeaconBlock preset fork),
+      store.blocks[root]? = some orphan → store.blocks[orphan.parentRoot]? = none →
+      orphan.slot ≤ boundary := fun _ _ found orphan =>
+    UInt64.le_trans (reachable.orphans_le anchorSlot found orphan anchorFound)
+      aboveAnchor
+  exact ⟨_, _, epochOk, room, boundaryOk, orphansLe, fun _ _ found =>
+    getVotingSource_le forward sound slots anchorSlot epochOk found⟩
+
+/-- A held justified block suffices to build the tree when all leaf tests are defined. -/
+private theorem TreeBounds.getFilteredNodeTree_exists (bounds : TreeBounds config store)
+    (lower : store.ParentsBelow)
+    (justifiedHeld : ∃ block, store.blocks[store.justifiedCheckpoint.root]? = some block) :
+    ∃ nodes, store.getFilteredNodeTree config = .ok nodes := by
+  obtain ⟨epoch, boundary, epochOk, room, boundaryOk, orphansLe, sources⟩ := bounds
+  -- The rank decreases along every path, including the move from pending to empty or full.
+  suffices held : ∀ (node : ForkChoiceNode) (block : BeaconBlock preset fork),
+      store.blocks[node.root]? = some block →
+      ∃ nodes, store.filterNodeTree config node = .ok nodes by
+    obtain ⟨block, found⟩ := justifiedHeld
+    exact held _ block found
+  intro node
+  induction hrank : store.nodeRank node using Nat.strong_induction_on generalizing node with
+  | _ rank ih =>
+  intro block found
+  obtain ⟨children, childrenOk, heldChildren⟩ := Store.getNodeChildren_held lower found
+  rw [Store.filterNodeTree, childrenOk]
+  simp only [bind, Except.bind]
+  split
+  · obtain ⟨ancestor, walk⟩ := Store.getAncestor_ok_of_orphans_le lower orphansLe
+      (node := ⟨node.root, .pending⟩) found
+    -- Removing children can expose a new leaf at any held block.
+    obtain ⟨source, sourceOk, sourceLe⟩ := sources _ _ found
+    have boundOk : addChecked source.epoch 2 = .ok (source.epoch + 2) := addChecked_of_lt (by
+      have := UInt64.le_iff_toNat_le.mp sourceLe
+      simp only [UInt64.reduceToNat]
+      omega)
+    have checkpointOk : store.getCheckpointBlock node.root store.finalizedCheckpoint.epoch =
+        .ok ancestor.root := by
+      simp [getCheckpointBlock, boundaryOk, walk, Except.mapError, bind, Except.bind, pure,
+        Except.pure]
+    have viable : ∃ viable, store.isViableLeaf config node = .ok viable := by
+      unfold isViableLeaf
+      simp only [epochOk, sourceOk, checkpointOk, boundOk, bind, Except.bind, Except.mapError]
+      split <;> exact ⟨_, rfl⟩
+    obtain ⟨_, viableOk⟩ := viable
+    simp only [viableOk]
+    exact ⟨_, rfl⟩
+  · -- Each child is held and ranks below its parent, even in the same slot.
+    have each : ∀ child ∈ children, ∃ below,
+        (if _lower : store.nodeRank child < store.nodeRank node then
+          store.filterNodeTree config child
+        else throw (.parentSlotNotLower child.root)) = .ok below := by
+      intro child member
+      obtain ⟨childBlock, childFound, lowerRank⟩ := heldChildren child member
+      simp only [lowerRank, ↓reduceDIte]
+      exact ih _ (hrank ▸ lowerRank) child rfl childBlock childFound
+    obtain ⟨viable, viableOk⟩ := flatMapM_exists_ok each
+    simp only [viableOk]
+    exact ⟨_, rfl⟩
+
+/-- A forward store computes its viable tree when it holds the justified block. -/
+theorem ForwardReachable.getFilteredNodeTree_exists
+    -- The handlers build the store from the anchor, and no tick sets its time back.
+    (forward : Store.ForwardReachable config anchorState anchorBlock store)
+    -- The anchor state has the properties that each valid block keeps.
+    (sound : Invariant anchorState)
+    -- A slot lasts a positive time.
+    (slots : 0 < config.SLOT_DURATION_MS)
+    -- The anchor block is at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The slot of the anchor block is the first slot of an epoch.
+    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The store does not hold the parent of the anchor block.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    -- The latest possible epoch leaves room for the two epochs of grace of a voting source.
+    (epochRoom : (2 ^ 64 - 1) / (config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat) +
+      2 < 2 ^ 64)
+    -- The store holds its justified block.
+    (justifiedHeld : ∃ block, store.blocks[store.justifiedCheckpoint.root]? = some block) :
+    -- The viable tree can be computed, even if it has no nodes.
+    ∃ nodes, store.getFilteredNodeTree config = .ok nodes :=
+  TreeBounds.getFilteredNodeTree_exists
+    (forward.treeBounds sound slots anchorSlot anchorBoundary epochRoom)
+    (forward.reachable.parentsBelow anchorSlot unknown) justifiedHeld
+
+end ViableNodes
 
 /-! ## Before Gloas: exactly when the head is computed -/
 
@@ -896,19 +1137,49 @@ theorem getHead_eq_error_of_missing_payload_votes
 
 /-! ## From Gloas: the payload decisions and the tiebreaker -/
 
-/-- A held block of a forward store sits at or before its current slot, whose next slot fits.
+/-- The records needed to compute the Gloas weight and tiebreaker of a held node. -/
+private structure HeadReads (config : Config) (store : Store preset fork)
+    (gloas : .glamsterdam ≤ fork) : Prop extends VoteReads store where
+  clock : ∃ current, store.getCurrentSlot config = .ok current ∧
+    ∀ (root : Root) (block : BeaconBlock preset fork),
+      store.blocks[root]? = some block → block.slot ≤ current
+  boost : store.proposerBoostRoot = Vector.replicate 32 0 ∨
+    ∃ block parent, store.blocks[store.proposerBoostRoot]? = some block ∧
+      store.blocks[block.parentRoot]? = some parent
+  entries : ∀ {root : Root} {block : BeaconBlock preset fork},
+    store.blocks[root]? = some block →
+      (store.blockStates[root]?).isSome ∧ ((store.ptcTimeliness gloas)[root]?).isSome ∧
+      ((store.payloadTimelinessVote gloas)[root]?).isSome ∧
+      ((store.payloadDataAvailabilityVote gloas)[root]?).isSome
 
-A slot must last more than one millisecond. -/
-private theorem nextSlot_of_held {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork}
+private theorem ForwardReachable.headReads {anchorState : BeaconState preset fork}
+    {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
     (forward : ForwardReachable config anchorState anchorBlock store)
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (slots : 1 < config.SLOT_DURATION_MS)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    (slots : 1 < config.SLOT_DURATION_MS) : HeadReads config store gloas := by
+  obtain ⟨current, ok, le, -⟩ :=
+    forward.slots_le_current (UInt64.lt_trans (by decide) slots) anchorSlot
+  have reach := forward.reachable
+  refine ⟨forward.voteReads anchorSlot unknown, ⟨current, ok, le⟩, reach.proposerBoostRoot_held,
+    ?_⟩
+  intro root block found
+  have known : store.blocks.contains root := by
+    rw [Std.TreeMap.contains_eq_isSome_getElem?, found]
+    rfl
+  obtain ⟨state, held, -⟩ := reach.blockStatesFromParents found
+  exact ⟨Option.isSome_iff_exists.mpr ⟨state, held⟩, reach.ptcTimeliness_isSome known gloas,
+    reach.payloadTimelinessVote_isSome known gloas,
+    reach.payloadDataAvailabilityVote_isSome known gloas⟩
+
+/-- A held block sits at or before the current slot and its next slot fits. -/
+private theorem nextSlot_of_held {gloas : .glamsterdam ≤ fork}
+    (reads : HeadReads config store gloas) (slots : 1 < config.SLOT_DURATION_MS)
     {root : Root} {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) :
     ∃ current, store.getCurrentSlot config = .ok current ∧ block.slot ≤ current ∧
       addChecked block.slot 1 = .ok (block.slot + 1) := by
   have long := UInt64.lt_iff_toNat_lt.mp slots
-  obtain ⟨current, currentOk, blocksLe, -⟩ :=
-    forward.slots_le_current (UInt64.lt_trans (by decide) slots) anchorSlot
+  obtain ⟨current, currentOk, blocksLe⟩ := reads.clock
   have below := blocksLe root block found
   -- Slots of at least 2 ms leave room for one more slot after the latest one.
   have fits : block.slot.toNat + (1 : UInt64).toNat < 2 ^ 64 :=
@@ -917,12 +1188,8 @@ private theorem nextSlot_of_held {anchorState : BeaconState preset fork}
   exact ⟨current, currentOk, below, addChecked_of_lt fits⟩
 
 /-- The decision on the payload of a held node can be computed. -/
-private theorem isPreviousSlotPayloadDecision_ok {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork}
-    -- The handlers build the store from the anchor, and no tick sets the time back.
-    (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block is not after the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+private theorem isPreviousSlotPayloadDecision_ok {gloas : .glamsterdam ≤ fork}
+    (reads : HeadReads config store gloas)
     -- A slot lasts more than one millisecond.
     (slots : 1 < config.SLOT_DURATION_MS)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork}
@@ -936,7 +1203,7 @@ private theorem isPreviousSlotPayloadDecision_ok {anchorState : BeaconState pres
       store.isPreviousSlotPayloadDecision config node = .ok
         ((block.slot + 1 == current) &&
           (node.payloadStatus == .empty || node.payloadStatus == .full)) := by
-  obtain ⟨current, currentOk, -, nextOk⟩ := nextSlot_of_held forward anchorSlot slots found
+  obtain ⟨current, currentOk, -, nextOk⟩ := nextSlot_of_held reads slots found
   refine ⟨current, currentOk, nextOk, ?_⟩
   simp [isPreviousSlotPayloadDecision, block_ok_iff.mpr found, nextOk, currentOk, bind,
     Except.bind, pure, Except.pure, Except.mapError]
@@ -944,19 +1211,15 @@ private theorem isPreviousSlotPayloadDecision_ok {anchorState : BeaconState pres
 /-- From Gloas, whether to extend the payload of a held block of the previous slot can be computed.
 
 The votes of the payload committee, the boosted block and its parent are held. -/
-private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
-    (reachable : Reachable config anchorState anchorBlock store) {root : Root}
+private theorem shouldExtendPayload_ok (gloas : .glamsterdam ≤ fork)
+    (reads : HeadReads config store gloas) {root : Root}
     {block : BeaconBlock preset fork} (found : store.blocks[root]? = some block) {current : Slot}
     (currentOk : store.getCurrentSlot config = .ok current)
     (previous : addChecked block.slot 1 = .ok current) :
     ∃ extend, store.shouldExtendPayload config gloas root = .ok extend := by
-  have contains : store.blocks.contains root := by
-    rw [Std.TreeMap.contains_eq_isSome_getElem?, found]; rfl
-  obtain ⟨timely, timelyFound⟩ :=
-    Option.isSome_iff_exists.mp (reachable.payloadTimelinessVote_isSome contains gloas)
-  obtain ⟨available, availableFound⟩ :=
-    Option.isSome_iff_exists.mp (reachable.payloadDataAvailabilityVote_isSome contains gloas)
+  obtain ⟨-, -, timeliness, availability⟩ := reads.entries found
+  obtain ⟨timely, timelyFound⟩ := Option.isSome_iff_exists.mp timeliness
+  obtain ⟨available, availableFound⟩ := Option.isSome_iff_exists.mp availability
   have timelyRead : ptcVotes (store.payloadTimelinessVote gloas) root = .ok timely := by
     simp [ptcVotes, timelyFound, pure, Except.pure]
   have availableRead :
@@ -980,7 +1243,7 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
   have boosted : store.proposerBoostRoot = Vector.replicate 32 0 ∨ ∃ boostBlock,
       store.block store.proposerBoostRoot = .ok boostBlock ∧
         ∃ parent, store.block boostBlock.parentRoot = .ok parent := by
-    rcases reachable.proposerBoostRoot_held with zero | ⟨boostBlock, parent, held, parentHeld⟩
+    rcases reads.boost with zero | ⟨boostBlock, parent, held, parentHeld⟩
     · exact .inl zero
     · exact .inr ⟨boostBlock, block_ok_iff.mpr held, parent, block_ok_iff.mpr parentHeld⟩
   unfold shouldExtendPayload
@@ -1013,15 +1276,13 @@ private theorem shouldExtendPayload_ok {anchorState : BeaconState preset fork}
   · simp [verified, pure, Except.pure]
 
 /-- From Gloas, the payload-status tiebreaker of a held node can be computed. -/
-private theorem tiebreaker_exists_of_gloas {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork} (gloas : .glamsterdam ≤ fork)
-    (forward : ForwardReachable config anchorState anchorBlock store)
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot) (slots : 1 < config.SLOT_DURATION_MS)
+private theorem tiebreaker_exists_of_gloas (gloas : .glamsterdam ≤ fork)
+    (reads : HeadReads config store gloas) (slots : 1 < config.SLOT_DURATION_MS)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork}
     (found : store.blocks[node.root]? = some block) :
     ∃ t, store.tiebreaker config node = .ok t := by
   obtain ⟨current, currentOk, nextOk, decided⟩ :=
-    isPreviousSlotPayloadDecision_ok forward anchorSlot slots found
+    isPreviousSlotPayloadDecision_ok reads slots found
   simp only [tiebreaker, gloas, ↓reduceDIte, getPayloadStatusTiebreaker, decided, bind,
     Except.bind]
   split
@@ -1031,7 +1292,7 @@ private theorem tiebreaker_exists_of_gloas {anchorState : BeaconState preset for
     have same : block.slot + 1 = current := by
       simp only [Bool.and_eq_true, beq_iff_eq] at decision
       exact decision.1
-    obtain ⟨extend, extendOk⟩ := shouldExtendPayload_ok gloas forward.reachable found currentOk
+    obtain ⟨extend, extendOk⟩ := shouldExtendPayload_ok gloas reads found currentOk
       (same ▸ nextOk)
     simp only [extendOk]
     split <;> exact ⟨_, rfl⟩
@@ -1089,14 +1350,8 @@ private theorem equivocatorWeight_eq (equivocators : List ValidatorIndex)
       simp_all [balanceAt]
 
 /-- The weak-head test of a held block can be computed. -/
-private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork}
-    -- The handlers build the store from the anchor, and no tick sets the time back.
-    (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block must not be after the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The parent root of the anchor block must name no held block.
-    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+private theorem isHeadWeak_exists {gloas : .glamsterdam ≤ fork}
+    (reads : HeadReads config store gloas)
     -- The committee windows must fit.
     (fit : config.CommitteeWindowsFit preset)
     -- The head reads must fit.
@@ -1120,16 +1375,16 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
     -- The weak-head test of that block can be computed.
     ∃ weak, store.isHeadWeak config root = .ok weak := by
   have justifiedFound := checkpointState_ok_iff.mp stateOk
-  obtain ⟨headState, headFound, -, -⟩ := forward.reachable.blockStatesFromParents found
+  obtain ⟨headState, headFound⟩ := Option.isSome_iff_exists.mp (reads.entries found).1
   have headWithin := held root headState headFound
   -- The reorg threshold is the proposer score of a config whose boost is that threshold.
   obtain ⟨threshold, thresholdOk⟩ := computeProposerScore_exists
     (config := { config with PROPOSER_SCORE_BOOST := config.REORG_HEAD_WEIGHT_THRESHOLD })
     ⟨by decide, weights.reorg⟩ fit.positive within bounded
-  obtain ⟨votes, votesOk, -, votesEq⟩ := getAttestationScore_exists (config := config) forward
-    anchorSlot unknown (node := ⟨root, .pending⟩) found within (by omega)
+  obtain ⟨votes, votesOk, -, votesEq⟩ := getAttestationScore_exists
+    reads.toVoteReads (node := ⟨root, .pending⟩) found within (by omega)
   -- The committees of the block's slot read from its state, whose epoch is not past the clock.
-  obtain ⟨current, currentOk, slotLe, -⟩ := nextSlot_of_held forward anchorSlot weights.slots found
+  obtain ⟨current, currentOk, slotLe, -⟩ := nextSlot_of_held reads weights.slots found
   have currentLe := computeSlotAtTimeMs_le (mapError_ok_iff.mp currentOk)
   have seedRoom : (computeEpochAtSlot preset block.slot).toNat +
       preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat < 2 ^ 64 := by
@@ -1196,16 +1451,8 @@ private theorem isHeadWeak_exists {anchorState : BeaconState preset fork}
 
 /-- From Gloas, whether the boost applies can be computed, under the premises of the weak-head test.
 -/
-private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState preset fork}
-    {anchorBlock : BeaconBlock preset fork}
-    -- The fork is Gloas or later.
-    (gloas : .glamsterdam ≤ fork)
-    -- The handlers build the store from the anchor, and no tick sets the time back.
-    (forward : ForwardReachable config anchorState anchorBlock store)
-    -- The anchor block is not after the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The parent root of the anchor block names no held block.
-    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+private theorem shouldApplyProposerBoost_exists (gloas : .glamsterdam ≤ fork)
+    (reads : HeadReads config store gloas)
     -- The parameters let every committee window read from a held head state.
     (fit : config.CommitteeWindowsFit preset)
     -- Slots last over 1 ms, and the reorg threshold of a stake up to `2 * 10^17` Gwei fits 64 bits.
@@ -1225,7 +1472,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
     (registered : ActiveEquivocatorsRegistered store state) :
     -- Whether the boost applies is computed without error.
     ∃ apply, store.shouldApplyProposerBoost config gloas = .ok apply := by
-  rcases forward.reachable.proposerBoostRoot_held with zero | ⟨block, parent, found, parentFound⟩
+  rcases reads.boost with zero | ⟨block, parent, found, parentFound⟩
   · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
   by_cases zero : store.proposerBoostRoot = Vector.replicate 32 0
   · exact ⟨false, shouldApplyProposerBoost_of_zero gloas zero⟩
@@ -1233,7 +1480,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
   have nextFits : ∀ (root : Root) (other : BeaconBlock preset fork),
       store.blocks[root]? = some other → other.slot.toNat + 1 < 2 ^ 64 := by
     intro root other otherFound
-    obtain ⟨-, -, -, nextOk⟩ := nextSlot_of_held forward anchorSlot weights.slots otherFound
+    obtain ⟨-, -, -, nextOk⟩ := nextSlot_of_held reads weights.slots otherFound
     exact (Uint64.addChecked_ok_iff.mp nextOk).1
   have fits := nextFits _ parent parentFound
   -- The boost asks whether the parent of the boosted block is weak.
@@ -1248,7 +1495,7 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
   -- It must also hold each equivocator active in a held block's state, at that block's epoch.
   --
   -- Each held state must have its registry within the limit, so that its committees can be read.
-  obtain ⟨weak, weakOk⟩ := isHeadWeak_exists forward anchorSlot unknown fit weights stateOk within
+  obtain ⟨weak, weakOk⟩ := isHeadWeak_exists reads fit weights stateOk within
     held bounded heads registered parentFound
   cases weak
   · exact ⟨true, shouldApplyProposerBoost_of_not_weak gloas zero found parentFound
@@ -1259,12 +1506,105 @@ private theorem shouldApplyProposerBoost_exists {anchorState : BeaconState prese
     (shouldApplyProposerBoost_eq_ok_iff gloas).mpr (.inr ⟨zero, block, parent, found,
       parentFound, fits, .inr ⟨by omega, .inr ⟨weakOk, fun root other otherFound => ?_,
         decide_eq_true_iff⟩⟩⟩)⟩
-  have contains : store.blocks.contains root := by
-    rw [Std.TreeMap.contains_eq_isSome_getElem?, otherFound]
-    rfl
-  obtain ⟨timely, timelyFound⟩ :=
-    Option.isSome_iff_exists.mp (forward.reachable.ptcTimeliness_isSome contains gloas)
+  obtain ⟨timely, timelyFound⟩ := Option.isSome_iff_exists.mp (reads.entries otherFound).2.1
   exact ⟨timely, timelyFound, fun _ _ => nextFits root other otherFound⟩
+
+/-- From Gloas, under the premises of the weak-head test, a held node's weight can be computed. -/
+private theorem HeadReads.getWeight_exists (gloas : .glamsterdam ≤ fork)
+    (reads : HeadReads config store gloas)
+    -- The committee windows must fit.
+    (fit : config.CommitteeWindowsFit preset)
+    -- The proposer boost must fit the cap of `2 * 10^17` Gwei.
+    (fits : config.ProposerScoreFits preset (2 * 10 ^ 17))
+    -- The head reads must fit that cap too.
+    (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
+    -- The store must hold the state of the justified checkpoint.
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- That state must have its registry within the limit.
+    (within : state.RegistryWithinLimit)
+    -- Each held state must have its registry within the limit too.
+    (held : HeldRegistriesWithinLimit store)
+    -- Each set of active or known equivocating validators of that state weighs at most the cap.
+    (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
+    -- An equivocator active in a held block's state has a place in the justified state.
+    (registered : ActiveEquivocatorsRegistered store state) {node : ForkChoiceNode}
+    {block : BeaconBlock preset fork}
+    -- The store holds the block of the node.
+    (found : store.blocks[node.root]? = some block) :
+    -- The weight of the node, from the tally of the justified state, can be computed.
+    ∃ weight, store.getWeight config store.justifiedTally node = .ok weight := by
+  -- The active stake is one of the weights that the head bounds.
+  have bounded : stake (fun v => balanceAt state v.toNat)
+      (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17 :=
+    heads _ fun _ active => .inl active
+  obtain ⟨_, _, _, decided⟩ :=
+    isPreviousSlotPayloadDecision_ok reads weights.slots found
+  obtain ⟨votes, votesOk, votesLe, -⟩ := getAttestationScore_exists
+    reads.toVoteReads found within (by omega)
+  have scoreOk : store.scoreFromTally (store.tallyVotes state) node = .ok votes := votesOk
+  obtain ⟨apply, applyOk⟩ := shouldApplyProposerBoost_exists gloas reads fit weights
+    stateOk within held bounded heads registered
+  obtain ⟨proposer, proposerOk⟩ := computeProposerScore_exists fits fit.positive within bounded
+  have proposerLe := computeProposerScore_le proposerOk
+  have getOk : store.getProposerScore config = .ok proposer := by
+    simp [getProposerScore, stateOk, proposerOk, bind, Except.bind]
+  have sumLt : votes.toNat + proposer.toNat < 2 ^ 64 := by omega
+  rw [justifiedTally_of_state stateOk]
+  simp only [getWeight, gloas, ↓reduceIte, ↓reduceDIte, decided, scoreOk, applyOk, bind,
+    Except.bind]
+  split
+  · exact ⟨_, rfl⟩
+  split
+  · exact ⟨_, rfl⟩
+  -- The boost applies only to a boosted block, which the store holds.
+  rcases reads.boost with zero | ⟨boostBlock, -, boostFound, -⟩
+  · rw [shouldApplyProposerBoost_of_zero gloas zero, Except.ok.injEq] at applyOk
+    subst applyOk
+    simp_all
+  obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le
+    reads.lower found
+    (fun _ _ f orphan => reads.low _ _ _ _ f orphan found)
+    (start := ⟨_, .pending⟩) boostFound
+  cases d
+  · exact ⟨votes + 0, by simp [dOk, pure, Except.pure, Except.mapError,
+      addChecked_of_lt (a := votes) (b := 0) (by simp; omega)]⟩
+  · exact ⟨votes + proposer, by simp [dOk, getOk, Except.mapError, addChecked_of_lt sumLt]⟩
+
+/-- From Gloas, the head can be computed from the viable tree and the records of held blocks. -/
+private theorem HeadReads.getHead_exists (gloas : .glamsterdam ≤ fork)
+    (reads : HeadReads config store gloas)
+    -- The committee windows must fit.
+    (fit : config.CommitteeWindowsFit preset)
+    -- The proposer boost must fit the cap of `2 * 10^17` Gwei.
+    (fits : config.ProposerScoreFits preset (2 * 10 ^ 17))
+    -- The head reads must fit that cap too.
+    (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {nodes : List ForkChoiceNode}
+    -- The viable nodes must be computed.
+    (tree : store.getFilteredNodeTree config = .ok nodes) {state : BeaconState preset fork}
+    -- The store must hold the state of the justified checkpoint.
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- That state must have its registry within the limit.
+    (within : state.RegistryWithinLimit)
+    -- Each held state must have its registry within the limit too.
+    (held : HeldRegistriesWithinLimit store)
+    -- Any set of that state's active or known equivocators weighs at most the cap, its actives too.
+    (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
+    -- An equivocator active in a held block's state, at its epoch, is in the justified registry.
+    (registered : ActiveEquivocatorsRegistered store state) :
+    -- The head of the store can be computed.
+    ∃ head, store.getHead config = .ok head := by
+  cases nodes with
+  | nil => exact ⟨_, getHead_of_empty gloas tree⟩
+  | cons first rest =>
+  -- A tree that is not empty is walked from the justified node, with every weight and tiebreaker.
+  obtain ⟨justified, justifiedFound⟩ := filterNodeTree_known tree
+  obtain ⟨head, headOk⟩ := getHeadFrom_exists (config := config) (nodes := first :: rest)
+    reads.lower
+    (fun _ _ f => reads.getWeight_exists gloas fit fits weights stateOk within held heads
+      registered f)
+    (fun _ _ f => tiebreaker_exists_of_gloas gloas reads weights.slots f) _ justified
+    justifiedFound
+  exact ⟨head, by simp [getHead, tree, headOk, bind, Except.bind]⟩
 
 /-- From Gloas, under the premises of the weak-head test, a held node's weight can be computed. -/
 theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
@@ -1297,43 +1637,9 @@ theorem getWeight_exists_of_gloas {anchorState : BeaconState preset fork}
     -- The store holds the block of the node.
     (found : store.blocks[node.root]? = some block) :
     -- The weight of the node, from the tally of the justified state, can be computed.
-    ∃ weight, store.getWeight config store.justifiedTally node = .ok weight := by
-  -- The active stake is one of the weights that the head bounds.
-  have bounded : stake (fun v => balanceAt state v.toNat)
-      (getActiveValidatorIndices state (getCurrentEpoch state)).toFinset ≤ 2 * 10 ^ 17 :=
-    heads _ fun _ active => .inl active
-  obtain ⟨_, _, _, decided⟩ :=
-    isPreviousSlotPayloadDecision_ok forward anchorSlot weights.slots found
-  obtain ⟨votes, votesOk, votesLe, -⟩ := getAttestationScore_exists (config := config) forward
-    anchorSlot unknown found within (by omega)
-  have scoreOk : store.scoreFromTally (store.tallyVotes state) node = .ok votes := votesOk
-  obtain ⟨apply, applyOk⟩ := shouldApplyProposerBoost_exists gloas forward anchorSlot unknown fit
-    weights stateOk within held bounded heads registered
-  obtain ⟨proposer, proposerOk⟩ := computeProposerScore_exists fits fit.positive within bounded
-  have proposerLe := computeProposerScore_le proposerOk
-  have getOk : store.getProposerScore config = .ok proposer := by
-    simp [getProposerScore, stateOk, proposerOk, bind, Except.bind]
-  have sumLt : votes.toNat + proposer.toNat < 2 ^ 64 := by omega
-  rw [justifiedTally_of_state stateOk]
-  simp only [getWeight, gloas, ↓reduceIte, ↓reduceDIte, decided, scoreOk, applyOk, bind,
-    Except.bind]
-  split
-  · exact ⟨_, rfl⟩
-  split
-  · exact ⟨_, rfl⟩
-  -- The boost applies only to a boosted block, which the store holds.
-  rcases forward.reachable.proposerBoostRoot_held with zero | ⟨boostBlock, -, boostFound, -⟩
-  · rw [shouldApplyProposerBoost_of_zero gloas zero, Except.ok.injEq] at applyOk
-    subst applyOk
-    simp_all
-  obtain ⟨d, dOk⟩ := isAncestor_ok_of_orphans_le
-    (forward.reachable.parentsBelow anchorSlot unknown) found
-    (fun _ _ f orphan => forward.reachable.orphans_le anchorSlot f orphan found)
-    (start := ⟨_, .pending⟩) boostFound
-  cases d
-  · exact ⟨votes + 0, by simp [dOk, pure, Except.pure, Except.mapError,
-      addChecked_of_lt (a := votes) (b := 0) (by simp; omega)]⟩
-  · exact ⟨votes + proposer, by simp [dOk, getOk, Except.mapError, addChecked_of_lt sumLt]⟩
+    ∃ weight, store.getWeight config store.justifiedTally node = .ok weight :=
+  (forward.headReads gloas anchorSlot unknown weights.slots).getWeight_exists gloas fit fits
+    weights stateOk within held heads registered found
 
 /-- From Gloas, the head of a store that the handlers build can be computed. -/
 theorem getHead_exists_of_gloas
@@ -1365,19 +1671,191 @@ theorem getHead_exists_of_gloas
     -- An equivocator active in a held block's state, at its epoch, is in the justified registry.
     (registered : ActiveEquivocatorsRegistered store state) :
     -- The head of the store can be computed.
-    ∃ head, store.getHead config = .ok head := by
-  cases nodes with
-  | nil => exact ⟨_, getHead_of_empty gloas tree⟩
-  | cons first rest =>
-  -- A tree that is not empty is walked from the justified node, with every weight and tiebreaker.
-  obtain ⟨justified, justifiedFound⟩ := filterNodeTree_known tree
-  obtain ⟨head, headOk⟩ := getHeadFrom_exists (config := config) (nodes := first :: rest)
-    (forward.reachable.parentsBelow anchorSlot unknown)
-    (fun _ _ f => getWeight_exists_of_gloas gloas forward anchorSlot unknown fit fits weights
-      stateOk within held heads registered f)
-    (fun _ _ f => tiebreaker_exists_of_gloas gloas forward anchorSlot weights.slots f) _ justified
-    justifiedFound
-  exact ⟨head, by simp [getHead, tree, headOk, bind, Except.bind]⟩
+    ∃ head, store.getHead config = .ok head :=
+  (forward.headReads gloas anchorSlot unknown weights.slots).getHead_exists gloas fit fits
+    weights tree stateOk within held heads registered
+
+/-! ## The head after Gloas payload removals -/
+
+/-- The facts a removal must keep, even if it drops the justified block. -/
+private structure RemovalBounds (config : Config) (store : Store preset fork)
+    (gloas : .glamsterdam ≤ fork) (state : BeaconState preset fork) : Prop
+    extends HeadReads config store gloas where
+  tree : TreeBounds config store
+  checkpoint : store.checkpointState store.justifiedCheckpoint = .ok state
+  held : HeldRegistriesWithinLimit store
+  heads : store.HeadWeightAtMost (2 * 10 ^ 17) state
+  registered : ActiveEquivocatorsRegistered store state
+
+variable {gloas : .glamsterdam ≤ fork} {state : BeaconState preset fork}
+
+/-- A removal keeps the parent chain and the records of each surviving block. -/
+private theorem RemovalBounds.remove {first : Root} {after : Store preset fork}
+    (bounds : RemovalBounds config store gloas state)
+    (removed : store.removeFullDescendants gloas first = .ok after) :
+    after.justifiedCheckpoint = store.justifiedCheckpoint ∧
+      RemovalBounds config after gloas state := by
+  -- A surviving block with no parent already lacked that parent before the removal.
+  have orphan : ∀ {r : Root} {b : BeaconBlock preset fork}, after.blocks[r]? = some b →
+      after.blocks[b.parentRoot]? = none → store.blocks[b.parentRoot]? = none := by
+    intro r b found missing
+    cases before : store.blocks[b.parentRoot]? with
+    | none => rfl
+    | some parent =>
+      exact absurd (parent_of_removeFullDescendants bounds.lower removed found before)
+        (by simp [missing])
+  have kept {r : Root} {b : BeaconBlock preset fork} (h : after.blocks[r]? = some b) :=
+    blocks_of_removeFullDescendants removed h
+  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+  · exact ⟨rfl, bounds⟩
+  -- The root that loses its payload keeps its block, state and committee records.
+  have stays : ∀ {r : Root} {b : BeaconBlock preset fork},
+      (store.removeBlocks roots).blocks[r]? = some b → roots.contains r = false := by
+    intro r b found
+    rw [removeBlocks_blocks] at found
+    split at found
+    · cases found
+    · exact Bool.eq_false_iff.mpr (by assumption)
+  have oldState : ∀ {r : Root} {s : BeaconState preset fork},
+      (store.removeBlocks roots).blockStates[r]? = some s → store.blockStates[r]? = some s := by
+    intro r s found
+    rw [removeBlocks_blockStates] at found
+    split at found
+    · cases found
+    · exact found
+  -- The checkpoint states and the list of equivocators stay unchanged.
+  refine ⟨rfl, {
+    lower := bounds.lower.removeBlocks
+    low := ?_
+    votes := ?_
+    clock := ?_
+    boost := ?_
+    entries := ?_
+    tree := ?_
+    checkpoint := bounds.checkpoint
+    held := fun _ _ found => bounds.held _ _ (oldState found)
+    heads := bounds.heads
+    registered := fun _ _ _ f h => bounds.registered _ _ _ (kept f) (oldState h) }⟩
+  · intro r o b other found missing known
+    exact bounds.low r o b other (kept found) (orphan found missing) (kept known)
+  · -- Both filters only drop votes, and the first drops every vote for a removed block.
+    intro v message latest
+    simp only [Std.TreeMap.getElem?_filter', removeBlocks_latestMessages,
+      Option.filter_eq_some_iff, Bool.not_eq_true'] at latest
+    obtain ⟨block, found⟩ := bounds.votes latest.1.1
+    refine ⟨block, ?_⟩
+    change (store.removeBlocks roots).blocks[message.root]? = some block
+    rw [removeBlocks_blocks, latest.1.2]
+    exact found
+  · obtain ⟨current, ok, le⟩ := bounds.clock
+    exact ⟨current, ok, fun _ _ found => le _ _ (kept found)⟩
+  · -- Losing a boosted descendant clears the boost, and a surviving boost keeps its parent.
+    change (store.removeBlocks roots).proposerBoostRoot = _ ∨
+      ∃ b p, (store.removeBlocks roots).blocks[(store.removeBlocks roots).proposerBoostRoot]? =
+        some b ∧ (store.removeBlocks roots).blocks[b.parentRoot]? = some p
+    rw [removeBlocks_proposerBoostRoot]
+    split
+    · exact .inl rfl
+    · rename_i survives
+      rcases bounds.boost with zero | ⟨b, p, f, h⟩
+      · exact .inl zero
+      have found : (store.removeBlocks roots).blocks[store.proposerBoostRoot]? = some b := by
+        rwa [removeBlocks_blocks, ite_eq_right survives]
+      exact .inr ⟨b, p, found, parent_of_removeFullDescendants bounds.lower removed found h⟩
+  · intro r b found
+    simp only [removeBlocks_blockStates, removeBlocks_ptcTimeliness,
+      removeBlocks_payloadTimelinessVote, removeBlocks_payloadDataAvailabilityVote, stays found,
+      Bool.false_eq_true, ↓reduceIte]
+    exact bounds.entries (kept found)
+  · obtain ⟨epoch, boundary, epochOk, room, boundaryOk, low, sources⟩ := bounds.tree
+    refine ⟨epoch, boundary, epochOk, room, boundaryOk,
+      fun _ _ f h => low _ _ (kept f) (orphan f h), ?_⟩
+    intro r b found
+    obtain ⟨source, ok, le⟩ := sources _ _ (kept found)
+    refine ⟨source, ?_, le⟩
+    -- A voting source reads either the pulled-up justification or the block state.
+    change (store.removeBlocks roots).getVotingSource config r = .ok source
+    simpa only [getVotingSource, Store.block, removeBlocks_blocks, removeBlocks_blockStates,
+      removeBlocks_unrealizedJustifications, stays found, Bool.false_eq_true, ↓reduceIte,
+      getCurrentStoreEpoch, getCurrentSlot, removeBlocks_timeMs, removeBlocks_genesisTimeMs]
+      using ok
+
+/-- Each removal succeeds and leaves the bounds for the next one. -/
+private theorem RemovalBounds.foldlM (bounds : RemovalBounds config store gloas state)
+    (firsts : List Root) :
+    ∃ after, firsts.foldlM (fun s first => s.removeFullDescendants gloas first) store = .ok after ∧
+      after.justifiedCheckpoint = store.justifiedCheckpoint ∧
+      RemovalBounds config after gloas state := by
+  induction firsts generalizing store with
+  | nil => exact ⟨store, rfl, rfl, bounds⟩
+  | cons first rest ih =>
+    obtain ⟨next, removed⟩ := removeFullDescendants_ok gloas bounds.lower bounds.low first
+    obtain ⟨same, nextBounds⟩ := bounds.remove removed
+    obtain ⟨after, run, kept, finalBounds⟩ := ih nextBounds
+    exact ⟨after, by rw [List.foldlM_cons, bind_ok_iff]; exact ⟨next, removed, run⟩,
+      kept.trans same, finalBounds⟩
+
+/-- After Gloas payload removals, the head computes exactly when the justified block stays. -/
+theorem ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    -- The handlers build the initial store without setting the clock back.
+    (forward : ForwardReachable config anchorState anchorBlock store)
+    -- The anchor state satisfies the state invariant.
+    (sound : Invariant anchorState)
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor block is at the start of an epoch.
+    (anchorBoundary : isStartSlotAtEpoch preset anchorBlock.slot = .ok true)
+    -- The store does not hold the parent of the anchor block.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    -- The committee windows fit.
+    (fit : config.CommitteeWindowsFit preset)
+    -- The proposer boost fits the cap of `2 * 10^17` Gwei.
+    (fits : config.ProposerScoreFits preset (2 * 10 ^ 17))
+    -- Slots last over one millisecond and the reorg threshold fits at that cap.
+    (weights : config.HeadWeightsFit preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
+    -- The store holds the state of its justified checkpoint.
+    (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
+    -- Its validator registry is within the limit.
+    (within : state.RegistryWithinLimit)
+    -- Each held block state has a registry within the limit.
+    (held : HeldRegistriesWithinLimit store)
+    -- Each set of active or known equivocating validators weighs at most the cap in that state.
+    (heads : store.HeadWeightAtMost (2 * 10 ^ 17) state)
+    -- The justified state registers each equivocator active in a held state at its block epoch.
+    (registered : ActiveEquivocatorsRegistered store state)
+    -- Each root starts one removal, with no intervening handler.
+    (firsts : List Root) :
+    -- The removals succeed.
+    ∃ after, firsts.foldlM (fun s first => s.removeFullDescendants gloas first) store = .ok after ∧
+      -- The justified checkpoint does not change.
+      after.justifiedCheckpoint = store.justifiedCheckpoint ∧
+      -- The head computes exactly when the store still holds the justified block.
+      ((∃ head, after.getHead config = .ok head) ↔
+        after.blocks.contains store.justifiedCheckpoint.root = true) := by
+  -- At two milliseconds or more per slot, even the latest epoch leaves room for two more.
+  have duration : 2 ≤ config.SLOT_DURATION_MS.toNat * preset.SLOTS_PER_EPOCH.toNat :=
+    Nat.le_trans (UInt64.lt_iff_toNat_lt.mp weights.slots)
+      (Nat.le_mul_of_pos_right _ fit.positive)
+  have tree := forward.treeBounds sound (UInt64.lt_trans (by decide) weights.slots)
+    anchorSlot anchorBoundary (two_pow_64_sub_one_div_add_lt duration (by decide))
+  have initial : RemovalBounds config store gloas state :=
+    ⟨forward.headReads gloas anchorSlot unknown weights.slots, tree, stateOk, held, heads,
+      registered⟩
+  obtain ⟨after, run, same, bounds⟩ := initial.foldlM firsts
+  refine ⟨after, run, same, ?_⟩
+  rw [← same, Std.TreeMap.contains_eq_isSome_getElem?, Option.isSome_iff_exists]
+  constructor
+  · -- Even an empty viable tree requires a block at its starting root.
+    intro success
+    obtain ⟨nodes, built, -⟩ := getHead_ok_iff.mp success
+    exact filterNodeTree_known built
+  · intro known
+    obtain ⟨nodes, built⟩ := bounds.tree.getFilteredNodeTree_exists bounds.lower known
+    exact bounds.getHead_exists gloas fit fits weights built bounds.checkpoint within bounds.held
+      bounds.heads bounds.registered
 
 end Store
 
