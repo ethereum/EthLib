@@ -13,6 +13,8 @@ They are active and not slashed in that state.
 Their stake, by effective balance, is the store's votes for the node, at every fork.
 
 That needs each position of the state's registry to fit a 64-bit index, so that indices stay apart.
+
+The support that one store counts and another excludes is at most the stake on exactly one list.
 -/
 
 @[expose] public section
@@ -164,6 +166,56 @@ theorem isActiveAt_of_mem_supportersOf {state : BeaconState preset fork} {node :
   obtain ⟨validator, found, active, -⟩ :=
     (mem_unslashedActiveBalances_iff indexable).mp (List.mem_map.mpr ⟨_, inside, rfl⟩)
   simp [isActiveAt, found, active]
+
+/-- A supporter is an active unslashed voter whose vote counts for the node. -/
+theorem mem_supportersOf {state : BeaconState preset fork} {node : ForkChoiceNode}
+    {i : ValidatorIndex} :
+    i ∈ store.supportersOf state node ↔
+      i ∈ (unslashedActiveBalances state).map (·.1) ∧ store.voteCountsFor node i = true := by
+  simp only [supportersOf, List.mem_toFinset, List.mem_map, List.mem_filter, Prod.exists]
+  grind
+
+/-- The stake of the supporters of a node that the other store excludes as equivocators. -/
+def excludedSupport (counting excluding : Store preset fork) (state : BeaconState preset fork)
+    (node : ForkChoiceNode) : Nat :=
+  stake (fun i => balanceAt state i.toNat)
+    (counting.supportersOf state node ∩ excluding.equivocatingIndices.toFinset)
+
+/-- The active unslashed voters that exactly one store lists as equivocators. -/
+def disputedVoters (a b : Store preset fork) (state : BeaconState preset fork) :
+    Finset ValidatorIndex :=
+  ((unslashedActiveBalances state).map (·.1)).toFinset.filter fun i =>
+    a.equivocatingIndices.contains i ≠ b.equivocatingIndices.contains i
+
+/-- The support that each store counts and the other excludes is at most the disputed stake. -/
+theorem excludedSupport_add_excludedSupport_le (a b : Store preset fork)
+    (state : BeaconState preset fork)
+    -- The nodes may differ.
+    (x y : ForkChoiceNode) :
+    -- The excluded support of each side, summed, is at most the stake of the voters on one list.
+    a.excludedSupport b state x + b.excludedSupport a state y ≤
+      stake (fun i => balanceAt state i.toNat) (a.disputedVoters b state) := by
+  have side {s t : Store preset fork} {n : ForkChoiceNode} {i : ValidatorIndex}
+      (mem : i ∈ s.supportersOf state n ∩ t.equivocatingIndices.toFinset) :
+      i ∈ (unslashedActiveBalances state).map (·.1) ∧
+      s.equivocatingIndices.contains i = false ∧ t.equivocatingIndices.contains i = true := by
+    obtain ⟨support, excluded⟩ := Finset.mem_inter.mp mem
+    obtain ⟨active, counts⟩ := mem_supportersOf.mp support
+    obtain ⟨_, _, _, honest, _⟩ := s.exists_of_voteCountsFor counts
+    exact ⟨active, honest, List.contains_iff_mem.mpr (List.mem_toFinset.mp excluded)⟩
+  unfold excludedSupport stake
+  rw [← Finset.sum_union]
+  · apply Finset.sum_le_sum_of_subset
+    intro i mem
+    simp only [disputedVoters, Finset.mem_filter, List.mem_toFinset]
+    rcases Finset.mem_union.mp mem with left | right
+    · obtain ⟨active, ha, hb⟩ := side left
+      exact ⟨active, by rw [ha, hb]; decide⟩
+    · obtain ⟨active, hb, ha⟩ := side right
+      exact ⟨active, by rw [ha, hb]; decide⟩
+  -- A supporter in one store cannot also be excluded there.
+  · exact Finset.disjoint_left.mpr fun _ l r =>
+      Bool.false_ne_true ((side l).2.1.symm.trans (side r).2.2)
 
 end Store
 
