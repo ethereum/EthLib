@@ -91,6 +91,10 @@ Not yet released.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
   It takes the initial store and bounds of `Store.getHead_exists_of_gloas`, with the anchor state invariant and an anchor block at an epoch start in place of a computed viable tree.
   At every fork, `Store.ForwardReachable.getFilteredNodeTree_exists` (new, same file) builds the viable tree of a forward store given the justified block, anchor conditions and clock bounds.
+- In Lean, validator consolidations observed across a beacon-chain run have one target per source and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
+  `Run.consolidationHistory_source_exited`, `Run.consolidationHistory_target_unique`, and `Run.consolidationHistory_acyclic` (new, `Consensus/Proofs/Transition/ConsolidationHistory.lean`) take a run starting from an empty consolidation queue with positive withdrawability delay.
+  Every observed source keeps an assigned exit epoch in the final state, and each source has at most one target across all queues of the run.
+  No path of observed consolidations leads back from a target to its source.
 
 - In Lean, a full call trace before Glamsterdam recovers every receipt log in execution order ([#7681](https://github.com/ethereum/EthLib/pull/7681)).
   `CallFrame.orderedLogs` (new, `Execution/Proofs/Rpc/CallLogOrder.lean`) interleaves a frame's logs with its child calls by position.
