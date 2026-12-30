@@ -14,6 +14,16 @@ Not yet released.
   It also proves the store has a head, and neither `produceAttestationData` nor `producePayloadAttestationData` fails with code 500.
   `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the slot advances, the registry bounds and the justified balance bound at any consensus fork.
   The proof for Electra and Fulu now uses it.
+
+- In Lean on the PQ branch, from Gloas, one slot of honest head agreement fixes the chain of its epoch ([#7705](https://github.com/ethereum/EthLib/pull/7705)).
+  `Models.Network.Execution.gloas_epoch_agreement` (new, `Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) starts from honest heads that descend from a block at the attestation deadline of the first slot of an epoch.
+  The block must stay viable or below the justified block.
+  In each store at each time, the boost plus the votes against the block from outside a set of honest voters with recent duties must weigh less than those voters.
+  Then honest heads descend from the block from the next slot through a time after every attestation deadline of the epoch.
+  Each honest finality vote of the epoch targets the block, with the justified checkpoint of the block's state as its source.
+  No up-to-date honest store has another justified checkpoint of the epoch.
+  Each claim holds unless honest stores collide on a root or direct-safety evidence appears.
+  `Execution.justifiedState_or_evidence` and `Execution.filteredTree_of_justifiedState` (`Consensus/Proofs/ForkChoice/FastConfirmation/HonestHeads.lean`) become public.
 - In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
   `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it.
   At each epoch transition, the chain has its timely source and target flags whenever it is eligible.
