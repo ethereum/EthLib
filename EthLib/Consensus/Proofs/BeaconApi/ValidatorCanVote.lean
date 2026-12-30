@@ -118,8 +118,8 @@ private theorem lookahead_split {base first second : BeaconState preset fork} {l
     · exact kept_processSlots all
     · exact Kept.refl _
 
-/-- The state of the target of an honest vote runs on to the state that the voter reads. -/
-theorem Store.ForwardReachableWith.runKept_target_to_duty {store : Store preset}
+/-- The state at the start of a target epoch runs on to the state that a voter reads. -/
+theorem Store.ForwardReachableWith.kept_target_to_duty {store : Store preset}
     -- The store is built from the anchor by the handlers.
     (reached : store.ForwardReachableWith config checks anchorState anchorBlock)
     -- The anchor block is not after the anchor state.
@@ -484,7 +484,7 @@ theorem Store.ForwardReachableWith.vote_accepted_of_head
   obtain ⟨targetValue, rfl⟩ := reachable.block_of_fork targetKnown
   obtain ⟨base, baseFound, -, -⟩ := reachable.blockStatesFromParents targetKnown
   obtain ⟨targetState, targetOk⟩ := lookahead _ _ _ baseFound startLe
-  have kept := reached.runKept_target_to_duty anchorLe walk startOk startLe baseFound headFound
+  have kept := reached.kept_target_to_duty anchorLe walk startOk startLe baseFound headFound
     targetOk stateOk
   have startEpochLe : (computeEpochAtSlot preset current).toNat ≤
       (getCurrentEpoch targetState).toNat := by

@@ -16,7 +16,7 @@ At the end the store holds every block, the final state and its justified state.
 
 Its head is then a block of the chain.
 
-Otherwise a search names two different blocks of the chain with one root.
+Otherwise the chain shows a hash coincidence, which the statement names.
 -/
 
 namespace EthLib.Consensus
@@ -193,7 +193,7 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
     · obtain ⟨s, ok⟩ := advance base start baseFound lt startNow
       exact ⟨s, lookaheadState_eq_ok_iff.mpr (.inl ⟨lt, ok⟩)⟩
     · exact ⟨base, lookaheadState_eq_ok_iff.mpr (.inr ⟨UInt64.not_lt.mp lt, rfl⟩)⟩
-  have kept := reached.runKept_target_to_duty anchorSlot walk startOk startBlock baseFound
+  have kept := reached.kept_target_to_duty anchorSlot walk startOk startBlock baseFound
     parentHeld targetOk (lookaheadState_eq_ok_iff.mpr (.inl ⟨parentLt, slots⟩))
   have low : attestation.data.target.epoch.toNat ≤ (getCurrentEpoch targetState).toNat := by
     have startLe' : start ≤ targetState.slot := by
@@ -1421,7 +1421,7 @@ variable {fork : Fork} {anchorBlock : BeaconBlock Preset.mainnet fork}
   {block : Nat → SignedBeaconBlock Preset.mainnet fork} {roots : Nat → Root}
 
 open Classical in
-/-- The first block of the list paired with a later different block of the same root, if any. -/
+/-- The earliest block that a later different block of the list shares a root with, and that one. -/
 public noncomputable def findBlockRootCollision {preset : Preset} {fork : Fork} :
     List (BeaconBlock preset fork) → Option (BeaconBlock preset fork × BeaconBlock preset fork)
   | [] => none
@@ -1446,6 +1446,19 @@ public theorem findBlockRootCollision_valid {preset : Preset} {fork : Fork} :
       simp only [ne_eq, decide_eq_true_eq] at other
       exact ⟨fun same => other.1 same.symm, other.2.symm⟩
     · exact findBlockRootCollision_valid found
+
+/-- Blocks with distinct roots have no collision, so the search can return none. -/
+public theorem findBlockRootCollision_of_nodup {preset : Preset} {fork : Fork} :
+    ∀ {blocks : List (BeaconBlock preset fork)}, (blocks.map SszType.hashTreeRoot).Nodup →
+      findBlockRootCollision blocks = none
+  | [], _ => rfl
+  | first :: rest, distinct => by
+    simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at distinct
+    unfold findBlockRootCollision
+    rw [List.find?_eq_none.mpr fun other member found => distinct.1 other member (by
+      simp only [ne_eq, decide_eq_true_eq] at found
+      exact found.2)]
+    exact findBlockRootCollision_of_nodup distinct.2
 
 /-- When the search finds nothing, two blocks of the list with one root are the same block. -/
 private theorem eq_of_findBlockRootCollision_none {preset : Preset} {fork : Fork} :
@@ -1472,7 +1485,7 @@ private theorem eq_of_findBlockRootCollision_none {preset : Preset} {fork : Fork
       · exact back low lowRest same
       · exact eq_of_findBlockRootCollision_none empty low lowRest high highRest same
 
-/-- Before Gloas on mainnet, a node replays a valid chain to a head, or two blocks share a root. -/
+/-- Before Gloas on mainnet, a node replays a valid chain to a head, or a hash coincidence shows. -/
 public theorem getForkchoiceStore_replays_chain_mainnet
     -- The fork is Electra or Fulu.
     (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
@@ -1506,7 +1519,7 @@ public theorem getForkchoiceStore_replays_chain_mainnet
     -- The anchor state satisfies the mainnet chain bounds.
     (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
       startEpoch count (states 0))
-    -- Every target flag in the anchor state comes from a vote.
+    -- Each target flag of the anchor state is for the link of its epoch, whose root it records.
     (flags : TargetFlagsVoted Set.univ (states 0))
     -- The current epoch is in the fork.
     (atFork : Config.mainnet.consensusForkAtEpoch
@@ -1519,19 +1532,16 @@ public theorem getForkchoiceStore_replays_chain_mainnet
       (computeEpochAtSlot Preset.mainnet current) = .ok dependent)
     -- The anchor block is at or before the dependent slot.
     (anchorLe : anchorBlock.slot ≤ dependent)
-    -- Each block is timely, available, allowed by EIP-8560, bounded, and has a nonzero state root.
+    -- Each block is timely, available, allowed by EIP-8560, and within the block limits.
     (each : ∀ i < n, (block i).message.slot ≤ current ∧
       validateDataAvailability Config.mainnet (sources i) (block i).message (roots (i + 1)) =
         .ok () ∧
       attesterSlashingsAllowed Config.mainnet (block i).message = true ∧
-      BlockBounded BlockLimits.mainnet (block i).message.body ∧
-      (block i).message.stateRoot ≠ Vector.replicate 32 0)
+      BlockBounded BlockLimits.mainnet (block i).message.body)
     -- The anchor block hashes to the first root.
     (anchorRoot : SszType.hashTreeRoot anchorBlock = .ok (roots 0))
     -- Each block in the chain hashes to its corresponding root.
     (hashed : ∀ i < n, SszType.hashTreeRoot (block i).message = .ok (roots (i + 1)))
-    -- No root of the chain is the parent root of the anchor block.
-    (parentApart : ∀ i ≤ n, roots i ≠ anchorBlock.parentRoot)
     -- The state root that the anchor block carries is not zero.
     (anchorNonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
     -- Each state of the chain meets the signer, draw and spending bounds up to the present.
@@ -1574,14 +1584,26 @@ public theorem getForkchoiceStore_replays_chain_mainnet
         .ok ⟨fork, justified⟩) ∧
       ∃ head, (stores n).getHead Config.mainnet fork = .ok head ∧ ∃ i ≤ n, head.root = roots i) ∨
     -- Or a search names two different blocks of the chain with one root.
-    ∃ pair, findBlockRootCollision (anchorBlock :: (List.range n).map fun i => (block i).message) =
+    (∃ pair, findBlockRootCollision (anchorBlock :: (List.range n).map fun i => (block i).message) =
       some pair ∧ Cryptography.Hash.IsCollision (fun block : BeaconBlock Preset.mainnet fork =>
-        SszType.hashTreeRoot block) pair := by
+        SszType.hashTreeRoot block) pair) ∨
+    -- Or a root of the chain is the parent root of the anchor block.
+    (∃ i ≤ n, roots i = anchorBlock.parentRoot) ∨
+    -- Or a block of the chain has a zero state root, the root of a state that hashes to zero.
+    ∃ i < n, (block i).message.stateRoot = Vector.replicate 32 0 := by
+  by_cases parentHit : ∃ i ≤ n, roots i = anchorBlock.parentRoot
+  · exact .inr (.inr (.inl parentHit))
+  by_cases zeroRoot : ∃ i < n, (block i).message.stateRoot = Vector.replicate 32 0
+  · exact .inr (.inr (.inr zeroRoot))
+  have parentApart : ∀ i ≤ n, roots i ≠ anchorBlock.parentRoot :=
+    fun i le same => parentHit ⟨i, le, same⟩
+  have nonzero : ∀ i < n, (block i).message.stateRoot ≠ Vector.replicate 32 0 :=
+    fun i lt same => zeroRoot ⟨i, lt, same⟩
   have consensus : fork.consensus = fork := atFork ▸ Config.consensusForkAtEpoch_consensus _
   have early := Config.lt_nextConsensusFork_of_consensusForkAtEpoch (by decide) atFork
   cases search : findBlockRootCollision
       (anchorBlock :: (List.range n).map fun i => (block i).message) with
-  | some pair => exact .inr ⟨pair, rfl, findBlockRootCollision_valid search⟩
+  | some pair => exact .inr (.inl ⟨pair, rfl, findBlockRootCollision_valid search⟩)
   | none =>
   refine .inl ?_
   -- The slots of the states of the chain increase.
@@ -1617,8 +1639,7 @@ public theorem getForkchoiceStore_replays_chain_mainnet
   have inTime := fun i (hi : i < n) => (each i hi).1
   have available := fun i (hi : i < n) => (each i hi).2.1
   have allowed := fun i (hi : i < n) => (each i hi).2.2.1
-  have bounded := fun i (hi : i < n) => (each i hi).2.2.2.1
-  have nonzero := fun i (hi : i < n) => (each i hi).2.2.2.2
+  have bounded := fun i (hi : i < n) => (each i hi).2.2.2
   let entry : Nat → Entry fork := fun i => (sources i, block i)
   -- Each prefix of the list of blocks ends in the state of its length.
   have reads : ∀ {before after : List (Entry fork)} {state : BeaconState Preset.mainnet fork},
