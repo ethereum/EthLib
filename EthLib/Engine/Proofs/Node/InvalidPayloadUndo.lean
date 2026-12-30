@@ -151,7 +151,7 @@ The answer is to a payload sent again for a held block; a new block and an updat
 
 The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
 
-The answering node must know every held payload, so a node still syncing is not covered.
+The answering node must hold the block of each held payload, so a syncing node is not covered.
 
 The anchor block must sit at or before the anchor slot.
 
@@ -187,7 +187,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
       (.ok { payloadStatus := status, reason := reason }, next))
     -- That status is invalid.
     (invalid : status.status = .invalid)
-    -- Assume `next` knows each held payload from Paris on, with its parent hash and nonzero hash.
+    -- Assume `next` holds each held payload as its block, from Paris on, under a nonzero hash.
     (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b →
       (b.body.executionPayload range).blockHash ≠ Vector.replicate 32 0 ∧
