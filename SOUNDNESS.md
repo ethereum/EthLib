@@ -12666,6 +12666,15 @@ Each theorem assumes that neither node, after its last step, knows a block under
 The other conclusion of each theorem is a hash that both nodes know as two blocks whose header encodings, or encoded transactions or withdrawals, collide under Keccak-256 (`BlockCollision`).
 Two equal blocks give no such collision (`not_blockCollision_self`).
 
+A node that gets the payloads of a valid chain from its starting block recovers on that chain, whatever calls it got before (`Node.validChain_recovery`, `Engine/Proofs/Node/ChainRecovery.lean`).
+It answers each payload `VALID` or `ACCEPTED`, with any other calls in between.
+One update that names the tip as head, with blocks of the chain as safe and finalized, is then answered `VALID`.
+The node then holds the state after each block of the chain.
+The update moves the head to the tip, unless the node has already finalized a block after it, as [step 2 of `engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) allows.
+The theorem needs a starting block at or after Paris with an empty body, an update without payload attributes, and safe and finalized hashes that are not zero.
+It assumes that the last node knows no block under the parent hash of the starting block.
+The other conclusion is a node on the way that holds, under the hash of a block of the chain, a block that collides with it (`BlockCollision`).
+
 From version 4, an update may carry custody columns: 16 bytes, with one bit for each column, which [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions) adds.
 At the pinned text of the EIP its status is Last Call.
 Steps 3.2 and 3.4 of [`engine_forkchoiceUpdatedV4`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4) ask the node to adopt that set as a sampler of blob transactions, apart from the forkchoice update.
