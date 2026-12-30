@@ -178,8 +178,7 @@ def MaySign (validator : ValidatorIndex) (time : ℕ) (view : Set (Message prese
 
 Each statement of its own is a statement of its view, or a vote that it may sign then.
 
-A block must pass the EIP-8560 check on its slot, and a standalone slashing needs a store before
-the pause.
+A block needs the EIP-8560 check of its slot, and a standalone slashing an open store.
 
 EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End. -/
 def HonestSends (validator : ValidatorIndex) (time : ℕ) (view : Set (Message preset fork))
