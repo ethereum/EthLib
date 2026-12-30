@@ -1,14 +1,14 @@
 module
 
 public import EthLib.Consensus.Proofs.HonestProposer
-public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderFifo
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderBlock
 
 /-!
 # Proofs: the [builder queues][queue] return the [SSZ requests][requests] of the submissions
 
 Each nonempty return gives one [typed row][row].
 
-The records waiting at the start come first.
+A Glamsterdam body ties both returns and the remaining queues to one block.
 
 [queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
 [requests]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
@@ -270,11 +270,90 @@ theorem Run.exits
       (batches BuilderExits.MAX_EXIT_REQUESTS_PER_BLOCK waiting events) returns :=
   run.decode (k := .exit) (width := 68) rfl (by decide) IsExit exit_record waiting start sizes
 
+/-- The live records encode these inputs in order, each of the right size. -/
+structure Live (k : Kind) (store : U256 → U256) (waiting : List (Address × ByteArray)) : Prop where
+  /-- The records run from the head up to the tail, including duplicates. -/
+  records : queuedRecords k.contract.record store = waiting.map (Function.uncurry k.encode)
+  /-- Every input has the size the contract accepts. -/
+  sizes : ∀ c ∈ waiting, c.2.size = k.contract.inputSize
+
+/-- The records the block leaves are the inputs past the cap, in order. -/
+private theorem Run.live_drop {waiting : List (Address × ByteArray)} {data : ByteArray}
+    (run : Run k initial [.endBlock] [data] final) (live : Live k initial waiting) :
+    Live k final (waiting.drop k.contract.maxPerBlock) := by
+  have left := congrArg Prod.snd run.fifo
+  rw [live.records] at left
+  refine ⟨?_, fun c hc => live.sizes c (List.mem_of_mem_drop hc)⟩
+  rw [List.map_drop]
+  exact left
+
 end EthLib.Execution.Blocks.BuilderQueue
 
 namespace EthLib.Engine
 
 open Base Consensus Execution.Blocks BuilderQueue RequestQueue Serialization.Ssz
+
+/-- Prepend one row when its list has at least one record. -/
+private theorem row_cons
+    -- The type, the row to prepend and the remaining rows.
+    (t : RequestType) {row : ExecutionRequests.TypedList} {data : ByteArray}
+    {rest : List ExecutionRequests.TypedList} {rows : List ByteArray}
+    -- The type and bytes agree with the execution layer.
+    (tag : row.type = #v[t.toByte]) (bytes : row.bytes = .ok data)
+    -- Filtering by count agrees with filtering by byte length.
+    (empty : row.count = 0 ↔ data.size = 0)
+    -- The remaining lists give the remaining rows.
+    (tail : (rest.filter (·.count != 0)).mapM (fun r => do
+      return ByteArray.mk r.type.toArray ++ (← r.bytes)) = .ok rows) :
+    -- The head adds just its nonempty row.
+    ((row :: rest).filter (·.count != 0)).mapM (fun r => do
+      return ByteArray.mk r.type.toArray ++ (← r.bytes)) = .ok (requestList t data ++ rows) := by
+  by_cases zero : data.size = 0
+  · simpa only [List.filter_cons, empty.mpr zero, bne_self_eq_false, Bool.false_eq_true,
+      ↓reduceIte, requestList, zero, List.nil_append] using tail
+  · rw [List.filter_cons_of_pos (by simp [empty, zero]), requestList, ite_eq_right zero]
+    exact mapM_cons_ok.mpr ⟨_, _, by rw [bytes, tag]; rfl, tail, rfl⟩
+
+/-- The nonempty rows in type order decode to the five Gloas request lists. -/
+theorem getExecutionRequests_rows
+    -- The five byte strings and their SSZ lists.
+    {preset : Preset} {a b c d e : ByteArray}
+    {deposits : DepositRequests preset .glamsterdam}
+    {withdrawals : Consensus.WithdrawalRequests preset .glamsterdam}
+    {consolidations : Consensus.ConsolidationRequests preset .glamsterdam}
+    {builders : BuilderDepositRequests preset} {exits : BuilderExitRequests preset}
+    -- The validator deposits decode.
+    (ha : SszType.deserialize _ a = .ok deposits)
+    -- The withdrawals decode.
+    (hb : SszType.deserialize _ b = .ok withdrawals)
+    -- The consolidations decode.
+    (hc : SszType.deserialize _ c = .ok consolidations)
+    -- The builder deposits decode.
+    (hd : SszType.deserialize _ d = .ok builders)
+    -- The builder exits decode.
+    (he : SszType.deserialize _ e = .ok exits) :
+    -- Each empty list contributes no row and keeps its empty field.
+    getExecutionRequests (requestList .deposit a ++ requestList .withdrawal b ++
+      requestList .consolidation c ++ requestList .builderDeposit d ++ requestList .builderExit e) =
+      .ok ({
+        deposits, withdrawals, consolidations
+        builderDeposits := fun _ => builders
+        builderExits := fun _ => exits } : ExecutionRequests preset .glamsterdam) := by
+  apply getExecutionRequests_eq_ok_iff.mpr
+  have sa := SszType.serialize_deserialize ha
+  have sb := SszType.serialize_deserialize hb
+  have sc := SszType.serialize_deserialize hc
+  have sd := SszType.serialize_deserialize hd
+  have se := SszType.serialize_deserialize he
+  -- Use the encoder in type order so each emptiness test is independent.
+  unfold getExecutionRequestsList ExecutionRequests.typedLists
+  rw [List.append_assoc, List.append_assoc, List.append_assoc]
+  refine row_cons .deposit rfl sa (forkList_size_eq_zero_iff sa) ?_
+  refine row_cons .withdrawal rfl sb (forkList_size_eq_zero_iff sb) ?_
+  refine row_cons .consolidation rfl sc (forkList_size_eq_zero_iff sc) ?_
+  refine row_cons .builderDeposit rfl sd (limitedProgressiveList_size_eq_zero_iff sd) ?_
+  rw [← List.append_nil (requestList .builderExit e)]
+  exact row_cons .builderExit rfl se (limitedProgressiveList_size_eq_zero_iff se) rfl
 
 /-- Reading rows `0x03` and `0x04` gives the two decoded lists; an empty list has no row. -/
 theorem getExecutionRequests_builderRows
@@ -290,16 +369,74 @@ theorem getExecutionRequests_builderRows
         (requestList .builderDeposit depositData ++ requestList .builderExit exitData) =
       .ok { ExecutionRequests.empty preset .glamsterdam with
         builderDeposits := fun _ => deposits, builderExits := fun _ => exits } := by
-  apply getExecutionRequests_eq_ok_iff.mpr
-  have depositBytes := SszType.serialize_deserialize depositsRead
-  have exitBytes := SszType.serialize_deserialize exitsRead
-  -- The encoder filters by count, while the execution layer filters by byte length.
-  have depositsEmpty := limitedProgressiveList_size_eq_zero_iff depositBytes
-  have exitsEmpty := limitedProgressiveList_size_eq_zero_iff exitBytes
-  by_cases depositSize : depositData.size = 0 <;> by_cases exitSize : exitData.size = 0 <;>
-    simp [getExecutionRequestsList, ExecutionRequests.typedLists, ExecutionRequests.empty,
-      requestList, depositBytes, exitBytes, depositsEmpty, exitsEmpty, depositSize, exitSize,
-      List.mapM_cons, bind, Except.bind, pure, Except.pure,
-      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE]
+  exact getExecutionRequests_rows (a := .empty) (b := .empty) (c := .empty)
+    deserialize_forkList_empty deserialize_forkList_empty deserialize_forkList_empty
+    depositsRead exitsRead
+
+open Execution.Blocks.WithdrawalRequests (WITHDRAWAL_REQUEST)
+open Execution.Blocks.ConsolidationRequests (CONSOLIDATION_REQUEST)
+
+/-- One Glamsterdam body gives both typed builder lists and leaves the two suffixes live. -/
+theorem getExecutionRequests_of_applyBodyRun
+    -- The block runs through withdrawals, requests and rewards.
+    {config : ChainConfig} {env : Execution.Evm.BlockEnvironment .glamsterdam}
+    {block : Block .glamsterdam Execution.Transactions.Transaction}
+    {start : Execution.State.BlockState} {overrides : BodyOverrides}
+    (run : ApplyBodyRun config env block start overrides)
+    -- The withdrawal contract has its code and bounded counters after withdrawals.
+    (w : WITHDRAWAL_REQUEST.Ready run.withdrawn.blockState)
+    -- The consolidation queue meets the same conditions.
+    (c : CONSOLIDATION_REQUEST.Ready run.withdrawn.blockState)
+    -- The builder deposit code and counters are in place.
+    (d : Kind.deposit.contract.Ready run.withdrawn.blockState)
+    -- So are the builder exit code and counters.
+    (e : Kind.exit.contract.Ready run.withdrawn.blockState)
+    -- Both builder queues fit in storage.
+    (slots : ∀ k : Kind,
+      firstSlot k.width (k.contract.store run.withdrawn.blockState 3).toNat ≤ 2 ^ 256)
+    -- The deposit inputs describe the live deposit records in that state.
+    {ds es : List (Address × ByteArray)}
+    (depositsLive : Live .deposit (Kind.deposit.contract.store run.withdrawn.blockState) ds)
+    -- The exit records include the addresses of their callers.
+    (exitsLive : Live .exit (Kind.exit.contract.store run.withdrawn.blockState) es)
+    -- The validator deposits from the logs decode.
+    {deposits : DepositRequests .mainnet .glamsterdam}
+    -- Use the bytes extracted from the logs of this run.
+    (logsRead : ∀ data, depositRequests config.depositContractAddress run.txs.logs = .ok data →
+      SszType.deserialize _ data = .ok deposits)
+    -- The withdrawal and consolidation payloads decode.
+    {withdrawals : Consensus.WithdrawalRequests .mainnet .glamsterdam}
+    {consolidations : Consensus.ConsolidationRequests .mainnet .glamsterdam}
+    -- The withdrawal call returns the bytes of the first queue.
+    (withdrawalsRead : SszType.deserialize _ (WITHDRAWAL_REQUEST.payload run.withdrawn.blockState) =
+      .ok withdrawals)
+    -- The consolidation call reads the next queue.
+    (consolidationsRead : SszType.deserialize _
+      (CONSOLIDATION_REQUEST.payload run.withdrawn.blockState) = .ok consolidations) :
+    -- The actual rows decode to the three earlier lists and the two builder lists.
+    ∃ builders exits, getExecutionRequests run.requests =
+      .ok ({
+        deposits, withdrawals, consolidations
+        builderDeposits := fun _ => builders
+        builderExits := fun _ => exits } : ExecutionRequests .mainnet .glamsterdam) ∧
+      -- The oldest deposits give one typed request each, up to 64.
+      List.Forall₂ IsDeposit (ds.take 64) builders.data.toList ∧
+      -- The oldest exits give one typed request each, up to 16.
+      List.Forall₂ IsExit (es.take 16) exits.data.toList ∧
+      -- The returned block state retains exactly the remaining deposits.
+      Live .deposit (Kind.deposit.contract.store run.result.body.blockState) (ds.drop 64) ∧
+      -- It also retains exactly the remaining exits.
+      Live .exit (Kind.exit.contract.store run.result.body.blockState) (es.drop 16) := by
+  obtain ⟨logs, parsed, rows, dep, ex⟩ := run.builderQueues w c d e slots
+  -- Each run has one batch, even when its return is empty.
+  have typedD := dep.deposits ds depositsLive.records depositsLive.sizes
+  have typedE := ex.exits es exitsLive.records exitsLive.sizes
+  rw [batches, List.forall₂_cons] at typedD typedE
+  obtain ⟨builders, readD, pairedD⟩ := typedD.1
+  obtain ⟨exits, readE, pairedE⟩ := typedE.1
+  refine ⟨builders, exits, ?_, pairedD, pairedE, dep.live_drop depositsLive, ex.live_drop exitsLive⟩
+  rw [rows]
+  exact getExecutionRequests_rows (logsRead logs parsed) withdrawalsRead consolidationsRead
+    readD readE
 
 end EthLib.Engine

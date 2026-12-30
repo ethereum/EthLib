@@ -72,6 +72,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.AmountBytes
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRoots
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconRootsRing
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BeaconTransition
+public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderBlock
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderFifo

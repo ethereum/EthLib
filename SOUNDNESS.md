@@ -3473,8 +3473,18 @@ Each exit names the caller of that submission.
 `getExecutionRequests_builderRows` reads a deposit list and an exit list that decode as the builder rows alone, as Gloas requests.
 A nonempty deposit list gives row `0x03` and a nonempty exit list gives row `0x04`, in that order, the request types of [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants).
 An empty list gives no row.
-The proofs do not tie a deposit return and an exit return to one block, and do not model the rows `0x00` to `0x02`.
-They do not establish transaction inclusion, signature validity or builder registration.
+
+`ApplyBodyRun.builderQueues` (`Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) ties both returns to one successful Glamsterdam block body.
+After withdrawals, all four request contracts must hold their specified code and meet the counter bounds, and the builder record slots must fit in 256 bits.
+The withdrawal and consolidation calls preserve both builder queues.
+The deposit call preserves the exit queue, and the exit call preserves the remaining deposits.
+
+`getExecutionRequests_of_applyBodyRun` (`Engine/Proofs/BuilderRequests.lean`) assumes that the bytes for types `0x00` to `0x02` decode and that the live builder records encode the supplied inputs of the required sizes.
+Under the mainnet limits the block's rows decode to those three lists, up to 64 builder deposits and up to 16 builder exits, each in queue order.
+An empty list contributes no row.
+The output state holds exactly the two suffixes.
+For a paid submission from that storage under the frame and slot bounds above, `BuilderQueue.Submission.queued` puts the new record after the suffix.
+The proofs do not establish transaction inclusion, signature validity or builder registration.
 
 `Logic.Reaches.followsMeter` lifts a normal one-counter run to a stopped frame under the state gas meter when its execution gas initially covers that counter.
 `Logic.Reaches.followsMeter_revert` lifts, under the same bound, a run from a normal frame that ends in a revert.

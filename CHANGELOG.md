@@ -95,6 +95,12 @@ Not yet released.
   `getExecutionRequests_builderRows` (new, same file) reads a deposit list and an exit list that decode as the two builder rows, omitting each empty one, for any preset.
   The proofs use the storage links and surviving submissions of `BuilderQueue.Run`.
 
+- In Lean, a successful Glamsterdam block body returns the oldest 64 builder deposits and 16 builder exits, or all of either queue if shorter.
+  `ApplyBodyRun.builderQueues` (new, `Execution/Proofs/Blocks/SystemCall/BuilderBlock.lean`) links both calls to the same state after withdrawals, given the four contracts' code and queue bounds.
+  `getExecutionRequests_of_applyBodyRun` (new, `Engine/Proofs/BuilderRequests.lean`) also takes the live builder inputs and the decoding of the three earlier request types.
+  It gives the typed lists in order under the mainnet limits and both remaining queues in the output state.
+  `getExecutionRequests_rows` (new, same file) reads all five types for any preset, omitting each empty row.
+
 - In Lean, a Gloas run processes a due partial withdrawal once the places left by queued builder charges exceed its zero-based position ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `pendingPartialWithdrawal_processed_of_capacity` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis and a continuation from the state where the entry is due.
   `Run.partialWithdrawalCapacity` sums the places in the continuation.
