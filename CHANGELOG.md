@@ -9170,6 +9170,10 @@ Not yet released.
 - In Lean, `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) has one more conjunct: the selection proof passes the aggregator test for the size of each committee that the state of the vote gives ([#7663](https://github.com/ethereum/EthLib/pull/7663)).
   A caller that destructures its result takes one more component.
 
+- In Lean, remove `heldA` and `heldB` between `same` and `bases` in calls to the three store theorems for head agreement.
+  These are `Store.getHead_eq_of_shared_finalized`, `Store.getHead_eq_of_shared_finalized_of_gloas` and `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`).
+  `Store.Reachable.votes_held` (new, `Consensus/Proofs/ForkChoice/VoteOrigins.lean`) proves that each reachable store holds the block named by every latest vote, even after a tick to an earlier slot.
+
 - In Lean, from Fulu, honest validators running fork choice or fast confirmation cannot broadcast a block with attester slashings if its slot falls in the EIP-8560 pause ([#7659](https://github.com/ethereum/EthLib/pull/7659)).
   The sender's clock does not affect this check.
   For `.block signed`, give `HonestSends` a proof of `attesterSlashingsAllowed config signed.message = true` in place of `trivial`.

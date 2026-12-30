@@ -948,22 +948,12 @@ variable
     -- Both stores count the same vote for every voter of the justified checkpoint state.
     (same : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
       ∀ voter ∈ unslashedActiveBalances base, Store.SameVote a b voter.1)
-    -- An assumption, not yet derived from reachability.
-    --
-    -- Every latest message in the first store names a held block.
-    (heldA : ∀ (i : ValidatorIndex) message, a.latestMessages[i]? = some message →
-      ∃ block, a.blocks[message.root]? = some block)
-    -- An assumption, not yet derived from reachability.
-    --
-    -- Every latest message in the second store names a held block.
-    (heldB : ∀ (i : ValidatorIndex) message, b.latestMessages[i]? = some message →
-      ∃ block, b.blocks[message.root]? = some block)
     -- Both stores agree on the justified checkpoint state when both hold it.
     (bases : ∀ x y, a.checkpointState a.justifiedCheckpoint = .ok x →
       b.checkpointState a.justifiedCheckpoint = .ok y → x = y)
 
 include left right anchorSlot absentA absentB agree states toB toA clock justified finalized
-  boost chain room same heldA heldB bases
+  boost chain room same bases
 
 /-- Compare the successful reads of the two stores along their common walk. -/
 private theorem shared_head
@@ -1067,8 +1057,8 @@ private theorem shared_head
       b.latestMessages[i]? = some message →
       a.getSupportedNode message = b.getSupportedNode message := by
     intro i message ma mb
-    obtain ⟨x, ha⟩ := heldA i message ma
-    obtain ⟨y, hb⟩ := heldB i message mb
+    obtain ⟨x, ha⟩ := left.votes_held ma
+    obtain ⟨y, hb⟩ := right.votes_held mb
     obtain rfl := agree _ _ _ ha hb
     simp only [Store.getSupportedNode, Store.block_ok_iff.mpr ha, Store.block_ok_iff.mpr hb]
   have groups := group_same support _ [] ∅ (same baseA baseAOk)
@@ -1084,8 +1074,9 @@ private theorem shared_head
     refine score_same ?_
     rintro ⟨node, weight⟩ member
     obtain ⟨vote, member, message, held, counted, root⟩ := group_root member
-    obtain ⟨x, voted⟩ := heldA _ _ held
-    obtain ⟨y, votedB⟩ := heldB _ _ (((same baseA baseAOk vote member).2 counted).symm.trans held)
+    obtain ⟨x, voted⟩ := left.votes_held held
+    obtain ⟨y, votedB⟩ := right.votes_held
+      (((same baseA baseAOk vote member).2 counted).symm.trans held)
     rw [← root] at voted votedB
     exact ancestor_same left right anchorSlot absentA agree voted votedB first second
   have consent : ∀ g,
@@ -1120,7 +1111,7 @@ theorem Store.getHead_eq_of_shared_finalized
     headA = headB := by
   have early : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
   exact shared_head left right anchorSlot absentA absentB agree states toB toA clock justified
-    finalized boost chain room same heldA heldB bases (fun g => absurd g early)
+    finalized boost chain room same bases (fun g => absurd g early)
     (fun g => absurd g early) chosenA chosenB
 
 /-- Two reachable Gloas stores agree on the head root and status even with a common boost. -/
@@ -1147,7 +1138,7 @@ theorem Store.getHead_eq_of_shared_finalized_of_gloas_boost
     -- Both stores choose the same head.
     headA = headB := by
   exact shared_head left right anchorSlot absentA absentB agree states toB toA clock justified
-    finalized boost chain room same heldA heldB bases (fun _ => boostAgreement)
+    finalized boost chain room same bases (fun _ => boostAgreement)
     (fun _ _ _ _ one two start above read => verified one two start above read) chosenA chosenB
 
 /-- From Gloas, two unboosted stores that agree on payload verification choose the same head node.
@@ -1174,7 +1165,7 @@ theorem Store.getHead_eq_of_shared_finalized_of_gloas
     -- Both stores choose the same head.
     headA = headB := by
   exact Store.getHead_eq_of_shared_finalized_of_gloas_boost gloas left right anchorSlot absentA
-    absentB agree states toB toA clock justified finalized boost chain room same heldA heldB bases
+    absentB agree states toB toA clock justified finalized boost chain room same bases
     (fun nonzero => absurd zero nonzero) verified chosenA chosenB
 
 end
@@ -1393,14 +1384,6 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     · intro message held
       obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toV message held
       exact readyV.recorded (crossV seen) taken reads voter (by simpa using counted)
-  have held : ∀ {w : ValidatorIndex} {j : ℕ}, w ∈ J → ∀ (i : ValidatorIndex) message,
-      ((e.world j).state w).latestMessages[i]? = some message →
-        ∃ block, ((e.world j).state w).blocks[message.root]? = some block := by
-    intro w j hw i message found
-    obtain ⟨_, _, _, rfl, -, origin⟩ :=
-      e.exists_signed_origin_of_latestMessages anchored start hw found
-    obtain ⟨block, read, -⟩ := origin.voted
-    exact ⟨block, read⟩
   have stored : ∀ {s : Store preset fork} {target : Checkpoint} {x : BeaconState preset fork},
       s.checkpointState target = .ok x →
         s.storeTargetCheckpointState config checks target = .ok s := by
@@ -1414,7 +1397,7 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
       positive window hv hu quietV lateU boundU readyU none found read)
     (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
       positive window hu hv quietU lateV boundV readyV none found read) clock justified
-    finalized boost chain room same (held hv) (held hu) ?_ chosenV chosenU
+    finalized boost chain room same ?_ chosenV chosenU
   · intro root x y first second
     exact e.blockStates_eq anchored (start v hv) (start u hu) agree first second
   · intro x y first second
