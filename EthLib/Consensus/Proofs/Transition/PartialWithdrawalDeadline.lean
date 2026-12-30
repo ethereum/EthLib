@@ -20,7 +20,7 @@ From Gloas, queued builder withdrawals come first, and an empty parent withdraws
 
 So the Gloas bound counts the places that blocks on full parents leave after the builders.
 
-On mainnet, the opening builder queue, epoch boundaries and full parents bound that count.
+The opening builder queue, epoch boundaries and full parents give a lower bound on that count.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L425-L426
@@ -1257,103 +1257,143 @@ end
 
 section
 open EthLib.Base
-variable {c : Config} {K : SignatureChecks} {first last : BeaconState .mainnet .glamsterdam}
+variable {p : Preset} {c : Config} {K : SignatureChecks} {fork : Fork}
+  {gloas : .glamsterdam ≤ fork} {first last : BeaconState p fork}
 
-/-! ## A mainnet bound from counts -/
+/-! ## A bound from counts -/
 
 /-- Builder withdrawals ahead of the partials include any payment that the parent adds. -/
 private theorem Step.partialWithdrawalCapacity_ge_of_full
-    (step : Step c K { fork := .glamsterdam, state := first }
-      { fork := .glamsterdam, state := last })
+    (step : Step c K { fork, state := first } { fork, state := last })
     (full : step.onFullParent = true) :
-    min 8 (15 - ((first.builderPendingWithdrawals (by decide)).data.size +
-      step.queuedBuilderWithdrawals.length)) ≤ step.partialWithdrawalCapacity := by
+    min p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
+      (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 -
+        ((first.builderPendingWithdrawals gloas).data.size +
+          step.queuedBuilderWithdrawals.length)) ≤ step.partialWithdrawalCapacity := by
   cases step with
   | slot => contradiction
   | block engine block current ok =>
-    obtain ⟨parented, parentOk, places⟩ :=
-      Step.partialWithdrawalCapacity_block_mainnet (by decide) current ok
-    rw [places, ite_eq_left full]
+    obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+    obtain ⟨parented, _, _, _, parentOk, -⟩ :=
+      payloadExpectedWithdrawals_processBlock gloas blockRun.processedOk
     -- The new entries are the suffix after the opening queue.
-    have gl : .glamsterdam ≤ Fork.glamsterdam := by decide
-    simp only [Step.queuedBuilderWithdrawals, gl, ↓reduceDIte, parentOk, List.length_drop,
-      Array.length_toList, queuedBuilderCharges]
-    change _ ≤ min 8 (15 - min _ 15)
+    simp only [Step.partialWithdrawalCapacity, Step.queuedBuilderWithdrawals, gloas, ↓reduceDIte,
+      full, ↓reduceIte, parentOk, List.length_drop, Array.length_toList, partialWithdrawalPlaces,
+      queuedBuilderCharges]
     omega
 
-/-- The cap costs at most seven places per eight places offered to partials over the run. -/
+/-- Full parents leave places for partials after the builder queue and epoch payments.
+
+The cap `P` of the sweep costs at most `L - P` of them per `P` offered, with `L` places in all. -/
 private theorem Run.fullParentCount_le_of_partialWithdrawalCapacity
-    -- The continuation stays in Gloas.
-    (run : Run c K { fork := .glamsterdam, state := first }
-      { fork := .glamsterdam, state := last }) :
+    -- The sweep reads at least one pending partial.
+    (sweep : 0 < p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
+    -- A payload has room for the payment of the parent and one more withdrawal.
+    (payload : 2 ≤ p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat)
+    -- The continuation stays in one fork, Gloas or later.
+    (run : Run c K { fork, state := first } { fork, state := last }) :
     -- Keep the final backlog on the left so that only charged entries count against the places.
-    14 * run.fullParentCount +
-        run.builderBacklog (first.builderPendingWithdrawals (by decide)).data.size ≤
-      (first.builderPendingWithdrawals (by decide)).data.size +
-        32 * ((getCurrentEpoch last).toNat - (getCurrentEpoch first).toNat) +
-        run.partialWithdrawalCapacity + 7 * (run.partialWithdrawalCapacity / 8) := by
-  generalize same : ({ fork := .glamsterdam, state := last } : ForkedBeaconState .mainnet) =
-    target at run
+    (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 2) * run.fullParentCount +
+        run.builderBacklog (first.builderPendingWithdrawals gloas).data.size ≤
+      (first.builderPendingWithdrawals gloas).data.size +
+        p.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch last).toNat - (getCurrentEpoch first).toNat) +
+        run.partialWithdrawalCapacity +
+        (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 -
+            p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) *
+          (run.partialWithdrawalCapacity / p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) := by
+  generalize same : ({ fork, state := last } : ForkedBeaconState p) = target at run
   induction run generalizing last with
   | nil =>
     cases same
     simp [Run.fullParentCount, Run.builderBacklog, Run.partialWithdrawalCapacity]
   | @snoc middle _ pre step ih =>
     subst same
-    -- Forks never decrease, so the last step also starts in Gloas.
-    obtain ⟨f, mid⟩ := middle
-    have eq : f = .glamsterdam := Fork.ctorIdx_injective (Nat.le_antisymm
+    -- Forks never decrease, so the last step starts in the same fork.
+    obtain rfl : middle.fork = fork := Fork.ctorIdx_injective (Nat.le_antisymm
       step.chainStep.fork_le (fork_le_of_chainSteps pre.chainSteps))
-    subst f
+    obtain ⟨_, mid⟩ := middle
     have earlier := ih rfl
-    -- Allow one of the 15 places for the payment of the parent.
-    --
-    -- Each epoch boundary adds at most 32 payments (Phase 0 mainnet preset, Time parameters).
-    have added := step.queuedBuilderWithdrawals_length_le (by decide)
-    change _ ≤ _ + 32 * _ at added
+    -- A full parent adds at most one payment, an epoch boundary at most one per slot.
+    have added := step.queuedBuilderWithdrawals_length_le gloas
     have start := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps pre.chainSteps)
     have finish := UInt64.le_iff_toNat_le.mp step.chainStep.currentEpoch_le
     dsimp only at start finish
     rw [Run.fullParentCount, Run.builderBacklog, Run.partialWithdrawalCapacity]
-    have limit : Preset.mainnet.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 = 15 := by decide
-    rw [limit]
+    -- Split the epochs of the run at the last step.
+    rw [← Nat.sub_add_sub_cancel finish start, Nat.mul_add] at *
+    rw [Nat.mul_add] at *
+    generalize cap : p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat = P at *
+    have grow := Nat.div_le_div_right (c := P)
+      (Nat.le_add_right pre.partialWithdrawalCapacity step.partialWithdrawalCapacity)
     cases full : step.onFullParent with
     | false =>
       rw [full, Bool.toNat_false] at added
       rw [Bool.toNat_false]
+      have := Nat.mul_le_mul_left (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 - P) grow
       omega
     | true =>
-      have places := step.partialWithdrawalCapacity_ge_of_full full
+      have places := step.partialWithdrawalCapacity_ge_of_full (gloas := gloas) full
       rw [pre.builderPendingWithdrawals_size_eq_builderBacklog] at places
       rw [full, Bool.toNat_true] at added
       rw [Bool.toNat_true]
-      -- Only a block offering eight places can lose any to the cap, at most seven.
-      omega
+      rw [cap] at places
+      generalize p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat = W at *
+      generalize step.queuedBuilderWithdrawals.length = a at *
+      rw [Nat.mul_one, Nat.mul_one]
+      have keep := Nat.mul_le_mul_left (W - 1 - P) grow
+      by_cases capped : P ≤ step.partialWithdrawalCapacity
+      · -- A block that offers the whole cap adds one to the quotient and may lose `L - P` places.
+        have more : pre.partialWithdrawalCapacity / P + 1 ≤
+            (pre.partialWithdrawalCapacity + step.partialWithdrawalCapacity) / P := by
+          rw [← Nat.add_div_right _ sweep]
+          exact Nat.div_le_div_right (Nat.add_le_add_left capped _)
+        have := Nat.mul_le_mul_left (W - 1 - P) more
+        rw [Nat.mul_add_one] at this
+        omega
+      · -- Below the cap, the block offers every place the builders leave.
+        omega
 
-/-- On mainnet, the builder backlog and two counts suffice to prove a due entry is read. -/
-theorem pendingPartialWithdrawal_processed_of_fullParentCount_mainnet
+/-- A due entry is read once the full parents outweigh the builder queue, epochs and position.
+
+The opening builder queue, the epoch boundaries and the blocks on full parents are the counts. -/
+theorem pendingPartialWithdrawal_processed_of_fullParentCount
     -- The starting state comes from genesis deposits.
-    {g : ForkedBeaconState .mainnet} (genesis : Genesis c K g)
-    -- The history reaches the initial Gloas state.
-    (before : Run c K g { fork := .glamsterdam, state := first })
-    -- The continuation stays in Gloas.
-    (run : Run c K { fork := .glamsterdam, state := first }
-      { fork := .glamsterdam, state := last })
+    {g : ForkedBeaconState p} (genesis : Genesis c K g)
+    -- The history reaches the initial state, Gloas or later.
+    (before : Run c K g { fork, state := first })
+    -- The continuation stays in that fork.
+    (run : Run c K { fork, state := first } { fork, state := last })
     -- The zero-based position and the entry.
     {i : ℕ} {w : PendingPartialWithdrawal}
     -- The initial queue holds this occurrence at that position.
-    (queued : (first.pendingPartialWithdrawals (by decide)).data.toList[i]? = some w)
+    (queued : (first.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.toList[i]? =
+      some w)
     -- The entry is already due.
     (due : w.withdrawableEpoch ≤ getCurrentEpoch first)
-    -- Allow for the opening builder queue, epoch payments and the cap of eight partials.
-    (enough : (first.builderPendingWithdrawals (by decide)).data.size +
-      32 * ((getCurrentEpoch last).toNat - (getCurrentEpoch first).toNat) +
-      15 * (i / 8) + i % 8 < 14 * run.fullParentCount) :
+    -- The sweep reads at least one pending partial.
+    (sweep : 0 < p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
+    -- Allow for the opening builder queue, epoch payments and the cap of the sweep.
+    (enough : (first.builderPendingWithdrawals gloas).data.size +
+      p.SLOTS_PER_EPOCH.toNat * ((getCurrentEpoch last).toNat - (getCurrentEpoch first).toNat) +
+      i + (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 -
+          p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) *
+        (i / p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) <
+      (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 2) * run.fullParentCount) :
     -- A block reads this occurrence and records its withdrawal if eligible or drops it otherwise.
-    run.ProcessesPartialWithdrawal (Nat.le_refl _) i w := by
-  apply pendingPartialWithdrawal_processed_of_capacity genesis before (Nat.le_refl _) run queued due
-  -- For capacity C at most i, C + 7 * (C / 8) is at most 15 * (i / 8) + i % 8.
-  have := run.fullParentCount_le_of_partialWithdrawalCapacity
+    run.ProcessesPartialWithdrawal gloas i w := by
+  apply pendingPartialWithdrawal_processed_of_capacity genesis before gloas run queued due
+  -- A payload limit below two leaves no room on the right of the hypothesis.
+  have payload : 2 ≤ p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat := by
+    refine Nat.le_of_not_lt fun small => ?_
+    rw [Nat.sub_eq_zero_of_le (Nat.le_of_lt small), Nat.zero_mul] at enough
+    exact Nat.not_lt_zero _ enough
+  have counted :=
+    run.fullParentCount_le_of_partialWithdrawalCapacity (gloas := gloas) sweep payload
+  -- A capacity of at most `i` would lose at most as many places to the cap as `i` does.
+  refine Nat.lt_of_not_le fun small => ?_
+  have := Nat.mul_le_mul_left
+    (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 - p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat)
+    (Nat.div_le_div_right (c := p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat) small)
   omega
 
 end

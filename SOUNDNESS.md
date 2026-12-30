@@ -16736,16 +16736,21 @@ If the validator is eligible, the block records a withdrawal up to the balance a
 Otherwise it removes the entry without using a place, so the block can read more entries than its capacity.
 The result concerns the consensus record and gives no deadline for execution layer credit.
 
-On the mainnet preset, `pendingPartialWithdrawal_processed_of_fullParentCount_mainnet` (same file) gives the same result from counts when the continuation stays in Gloas.
+`pendingPartialWithdrawal_processed_of_fullParentCount` (same file) gives the same result from counts when the continuation stays in one fork, Gloas or later.
 Let `Q` be the initial number of queued builder withdrawals.
 Count the epoch boundaries `E` and the blocks on full parents `F` in the continuation.
-It suffices that `14 * F > Q + 32 * E + 15 * (i / 8) + i % 8`, with integer division.
+Let `L = MAX_WITHDRAWALS_PER_PAYLOAD - 1`, `P = MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `S = SLOTS_PER_EPOCH`.
+If `P > 0`, it suffices that `(L - 1) * F > Q + S * E + i + (L - P) * (i / P)`, with integer division and subtraction stopping at zero.
 
-Of the 15 places per full parent, allow one for its payment, leaving 14.
-Each epoch boundary can add at most 32 builder withdrawals.
-Only a block that offers eight places to partials can lose places to the cap, at most seven.
-So if the total capacity were at most `i`, the cap could account for at most `7 * (i / 8)` more places.
-This explains the position term, `i + 7 * (i / 8) = 15 * (i / 8) + i % 8`.
+Of the `L` places per full parent, allow one for the payment that settling the parent can add.
+Each epoch boundary can add at most `S` builder withdrawals, from the pending payments of one epoch (`Step.queuedBuilderWithdrawals_length_le`, `Consensus/Proofs/Transition/WithdrawalRun.lean`).
+Only a block that offers all `P` places to partials can lose places to the cap, at most `L - P`.
+So if the total capacity were at most `i`, the cap could account for at most `(L - P) * (i / P)` more places.
+
+On mainnet, Capella sets `MAX_WITHDRAWALS_PER_PAYLOAD` to `2^4` (§Presets, Execution), so `L = 15`.
+Electra sets `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` to `2^3` (§Presets, Withdrawals processing), so `P = 8`.
+Phase 0 sets `SLOTS_PER_EPOCH` to `2^5` (§Presets, Time parameters), so `S = 32`.
+The condition then reads `14 * F > Q + 32 * E + i + 7 * (i / 8)`.
 For example, start with an empty builder queue and cross one epoch boundary.
 Three blocks on full parents suffice for the due entry at position 7 because `42 > 32 + 7`.
 
