@@ -9354,12 +9354,12 @@ It needs the current slot condition and the reachability, anchor, verification a
 For each bit, a value wins in every order exactly when its minimum exceeds half the committee size, rounded down (`PayloadVoteReceiver.majority_in_every_order_iff`).
 It wins in some order exactly when its maximum does (`PayloadVoteReceiver.majority_in_some_order_iff`).
 
-Under the same conditions, `PayloadVoteReceiver.both_majorities_in_some_order_iff` tests whether one arrival order can give both positive answers after delivery.
+Under the same conditions, `PayloadVoteReceiver.both_majorities_in_some_order_iff` tests whether one arrival order can give a queried answer for each bit after delivery.
 Choose one candidate for each committee member with candidates.
 A choice for another block contributes to neither count at the target block.
 All positions of a member use the same choice.
-Such an order exists exactly when some choice gives more than half the positions for timeliness and more than half for data availability.
-These are the two votes that `Store.shouldExtendPayload` reads for a verified payload of the previous slot.
+Such an order exists exactly when some choice gives more than half the positions for each queried value.
+With both values true, these are the two votes that `Store.shouldExtendPayload` reads for a verified payload of the previous slot.
 The rule also has other ways to extend a payload.
 
 The gossip checks read the store before delivery, while a receiver checks each arrival after the earlier ones are delivered.

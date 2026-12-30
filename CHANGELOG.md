@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, callers can tell when one order of payload attestations gives a queried majority for both payload votes at once ([#7711](https://github.com/ethereum/EthLib/pull/7711)).
+  `PayloadVoteReceiver.both_majorities_in_some_order_iff` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) assumes `ReadyForFirstVotes`, the same conditions as the separate majority tests.
+  It takes one queried value for timeliness and one for data availability; the extension rule of fork choice reads both as true.
+  Choose one candidate per committee member with candidates and count all the positions of each member.
+  One delivery can give both majorities exactly when one such choice gives a strict majority for each queried value at the target block.
 - In Lean, the blocks of a Gloas withdrawal ledger run in order on one node that answers `engine_newPayloadV5` with fresh `VALID` or `ACCEPTED` ([#7707](https://github.com/ethereum/EthLib/pull/7707)).
   `MixedSubmissions` (new, `Engine/Proofs/WithdrawalDeferred.lean`) links consecutive calls in ledger order.
   Start at a node reachable from an execution anchor.
@@ -150,11 +155,6 @@ Not yet released.
   `logs_of_step_next` and `logs_of_step_child` (new, `Execution/Proofs/Evm/Call/LoggedMoves.lean`) say how one EVM step changes the logs.
   `error_eq_none_of_step_next` and `error_eq_none_of_step_resume` (new, `Execution/Proofs/Evm/Call/Halts.lean`) carry the absence of an error back through a step.
   No existing public statement changes.
-
-- In Lean, from Gloas, callers can tell when one order of payload attestations gives both positive majorities.
-  `PayloadVoteReceiver.both_majorities_in_some_order_iff` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) assumes `ReadyForFirstVotes`, the same conditions as the separate majority tests.
-  Choose one candidate per committee member with candidates and count all the positions of each member.
-  One delivery can give both majorities exactly when some such choice gives a strict majority for timeliness and another for data availability at the target block.
 
 - In Lean, from Gloas, the support for either payload vote bit at one receiver lies between a minimum and a maximum count in every arrival order at a fixed validation time ([#7677](https://github.com/ethereum/EthLib/pull/7677)).
   `PayloadVoteReceiver.acceptedArrivals` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) keeps the arrivals that pass BLS gossip on the record of seen keys left by the earlier kept ones.
