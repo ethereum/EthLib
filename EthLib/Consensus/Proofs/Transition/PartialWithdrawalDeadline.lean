@@ -1,6 +1,9 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.Trace
+public import EthLib.Consensus.Proofs.Transition.WithdrawalRun
+import EthLib.Consensus.Proofs.Transition.PayloadInputs
+import EthLib.Consensus.Proofs.Transition.Upgrade
+import Mathlib.Data.List.Forall2
 import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 import EthLib.Consensus.Proofs.Transition.PartialWithdrawalQueue
 import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
@@ -8,14 +11,16 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 /-!
 # Proofs: a deadline for queued pending partial withdrawals
 
-From Electra to before Gloas, a due queued partial withdrawal is read in time ([EIP-7251]).
+From Electra on, a due queued partial withdrawal is read in time ([EIP-7251]).
 
-Each payload reads that queue first and pays at most `c` of its entries, the limit set below.
+Before Gloas, each payload reads that queue first and pays at most `c` of its entries, set below.
 
-From Gloas builder withdrawals come first, and an empty parent stops withdrawals ([EIP-7732]).
+From Gloas, queued builder withdrawals come first, and an empty parent withdraws none ([EIP-7732]).
+
+So the Gloas bound counts the places that blocks on full parents leave after the builders.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L426
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L425-L426
 -/
 
 @[expose] public section
@@ -276,11 +281,11 @@ private theorem appends_consolidationRequest {el : .pectra ≤ f} {r : Consolida
     obtain ⟨_, w⟩ := setValidator_ok run.writtenOk
     refine .of_eq (fun e => ?_) fun e => le_of_eq ?_ <;> rw [ConsolidationRun.result, w] <;> rfl
 
-private theorem appends_slashValidator {i : ValidatorIndex} {w : Option ValidatorIndex}
-    (ok : slashValidator c s i w = .ok t) : Appends c s t := by
+private theorem keeps_slashValidator {i : ValidatorIndex} {w : Option ValidatorIndex}
+    (ok : slashValidator c s i w = .ok t) : Keeps s t := by
   by_cases el : .pectra ≤ f
   · obtain ⟨x, xo, h⟩ := slashValidator_departureQueues el ok
-    exact (keeps_initiateValidatorExit xo).grow.trans (.same fun _ => h)
+    exact (keeps_initiateValidatorExit xo).trans (.same fun _ => h)
   · exact fun e => absurd e el
 
 private theorem appends_executionRequests {b : BeaconBlockBody p f}
@@ -292,20 +297,47 @@ private theorem appends_executionRequests {b : BeaconBlockBody p f}
     ((Appends.fold (fun _ _ _ h => appends_withdrawalRequest h) h2).trans
       (Appends.fold (fun _ _ _ h => appends_consolidationRequest h) h3))
 
-/-- The operations of a block. -/
-private theorem appends_operations {b : BeaconBlockBody p f} {n : Slot}
-    (ok : processOperations c K s b n = .ok t) : Appends c s t := by
-  obtain ⟨_, _, _, h1, h2, h3, h4⟩ := processOperations_folds_of (Appends c) .refl
-    (fun a b => a.trans b) (fun h => .same fun e => deposit_departureQueues e h)
-    (fun h => (keeps_initiateValidatorExit (processVoluntaryExit_initiates h)).grow)
-    (fun h => .same fun e => credentials_departureQueues e h)
-    (fun h => appends_executionRequests h) ok
-  exact (Appends.fold (fun _ _ _ h =>
-      appends_slashValidator (slashValidator_of_processProposerSlashing h)) h1).trans
-    ((Appends.fold (fun _ _ _ h => foldlM_slashIfSlashable_rel (Appends c) .refl .trans
-      (fun _ _ x => appends_slashValidator x)
-      (foldlM_slashIfSlashable_of_processAttesterSlashing h)) h2).trans
-    ((Appends.fold (fun _ _ _ h => .same fun e => attestation_departureQueues e h) h3).trans h4))
+/-- The parent settles its payment and processes requests before the partials are read. -/
+private theorem appends_parent {g : .glamsterdam ≤ f} {b : BeaconBlockBody p f}
+    (ok : processParentExecutionPayload c K s g b = .ok t) : Appends c s t := by
+  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
+    ⟨-, a, _, _, _, _, _, _, paid, deposits, withdrawals, cons, builders, exits, -, rfl⟩
+  · exact .refl _
+  have start : Appends c s a := by rw [settleParentPayment_eq paid]; exact .same fun _ => rfl
+  exact start.trans <|
+    (Appends.fold (fun _ _ _ h => .same fun e => depositRequest_departureQueues e h)
+      deposits).trans <|
+    (Appends.fold (fun _ _ _ h => appends_withdrawalRequest h) withdrawals).trans <|
+    (Appends.fold (fun _ _ _ h => appends_consolidationRequest h) cons).trans <|
+    (Appends.fold (fun _ _ _ h => by
+      obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders h
+      exact .same fun _ => rfl) builders).trans <|
+    (Appends.fold (fun _ _ _ h => by
+      obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders h
+      exact .same fun _ => rfl) exits).trans (.same fun _ => rfl)
+
+/-- Only execution requests can append entries during operations, and only before Gloas. -/
+private theorem operations_queue {b : BeaconBlockBody p f} {n : Slot}
+    (ok : processOperations c K s b n = .ok t) :
+    Appends c s t ∧ (.glamsterdam ≤ f → Keeps s t) := by
+  let R := fun a b : BeaconState p f => Appends c a b ∧ (.glamsterdam ≤ f → Keeps a b)
+  have of_keeps {a b : BeaconState p f} (h : Keeps a b) : R a b := ⟨h.grow, fun _ => h⟩
+  have refl : ∀ a, R a a := fun a => of_keeps (.refl a)
+  have trans : ∀ {a b d}, R a b → R b d → R a d :=
+    fun h h' => ⟨h.1.trans h'.1, fun g => (h.2 g).trans (h'.2 g)⟩
+  obtain ⟨_, _, _, h1, h2, h3, h4⟩ := processOperations_folds_of R refl trans
+    (fun h => of_keeps (.same fun e => deposit_departureQueues e h))
+    (fun h => of_keeps (keeps_initiateValidatorExit (processVoluntaryExit_initiates h)))
+    (fun h => of_keeps (.same fun e => credentials_departureQueues e h))
+    (fun {_ _ _ el} h => ⟨appends_executionRequests h, fun g => absurd g
+      (Nat.not_le_of_lt el.2)⟩) ok
+  exact trans (foldlM_ok_rel R refl trans (fun _ _ _ h =>
+    of_keeps (keeps_slashValidator (slashValidator_of_processProposerSlashing h))) h1) <|
+    trans (foldlM_ok_rel R refl trans (fun _ _ _ h => foldlM_slashIfSlashable_rel R refl trans
+      (fun _ _ x => of_keeps (keeps_slashValidator x))
+      (foldlM_slashIfSlashable_of_processAttesterSlashing h)) h2) <|
+    trans (foldlM_ok_rel R refl trans (fun _ _ _ h =>
+      of_keeps (.same fun e => attestation_departureQueues e h)) h3) h4
 
 /-! ## Slots -/
 
@@ -364,18 +396,14 @@ private abbrev partialPlaces (p : Preset) : ℕ :=
   -- The Capella specification sets `2^4` in §Presets, Execution.
   min p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1)
 
-/-- The withdrawals `W` of a payload process the first `k` entries of the queue, in order.
+/-- The first `k` entries are due and processed in order after `start` prior withdrawals.
 
-Each of these entries is withdrawable.
+The cursor advances by one for each eligible entry and stays put for a dropped entry.
 
-An entry whose validator is still eligible gets the next withdrawal of `W`; any other is dropped.
-
-`J n` counts the withdrawals of `W` that go to the first `n` entries.
-
-Positions past the end of the queue are not constrained. -/
-def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdrawal) (k : ℕ) :
-    Prop :=
-  ∃ J : ℕ → ℕ, J 0 = 0 ∧ ∀ n < k, ∀ x : PendingPartialWithdrawal,
+Positions past the end of the queue are unconstrained. -/
+def PaysQueuePrefixFrom (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdrawal)
+    (start k : ℕ) : Prop :=
+  ∃ J : ℕ → ℕ, J 0 = start ∧ ∀ n < k, ∀ x : PendingPartialWithdrawal,
     -- Entry `n` of the queue is `x`.
     (s.pendingPartialWithdrawals el).data.toList[n]? = some x →
     -- It is withdrawable at the current epoch.
@@ -391,59 +419,107 @@ def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdr
       -- Otherwise it is dropped with no withdrawal.
       else J (n + 1) = J n
 
-/-- The withdrawals of a payload before Gloas: how far they read the queue, and what they pay. -/
+/-- The queue prefix processed from withdrawal zero, as a payload does before Gloas.
+
+Positions past the end of the queue are unconstrained. -/
+def PaysQueuePrefix (s : BeaconState p f) (el : .pectra ≤ f) (W : Array Withdrawal) (k : ℕ) :
+    Prop :=
+  PaysQueuePrefixFrom s el W 0 k
+
+/-- The number of queued builder withdrawals that precede partials on a full parent. -/
+def queuedBuilderCharges (s : BeaconState p f) : ℕ :=
+  if g : .glamsterdam ≤ f then
+    -- The Gloas beacon chain specification caps them at one place below the payload limit.
+    min (s.builderPendingWithdrawals g).data.size (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1)
+  else 0
+
+/-- Places for partials after the queued builder charges, reserving one for the validator sweep. -/
+def partialWithdrawalPlaces (s : BeaconState p f) : ℕ :=
+  -- The Gloas beacon chain specification keeps the Electra sweep cap after the builder charges.
+  min p.MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP.toNat
+    (p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 - queuedBuilderCharges s)
+
+/-- The partials loop sees exactly the queued builder charges as prior withdrawals. -/
+private theorem builderWithdrawals_size {g : .glamsterdam ≤ f} {prior : Array Withdrawal}
+    {index start : WithdrawalIndex} {k : ℕ}
+    (ok : getBuilderWithdrawals s g index #[] =
+      .ok { withdrawals := prior, withdrawalIndex := start, processedCount := k }) :
+    prior.size = queuedBuilderCharges s := by
+  unfold getBuilderWithdrawals at ok
+  simp only [bind_ok_iff, ensure_ok_iff] at ok
+  obtain ⟨limit, sub, _, -, loop⟩ := ok
+  have room := room_of_subChecked sub
+  obtain ⟨-, paid, eq, pays⟩ := getBuilderWithdrawals_loop_front _ _ _ _ loop
+  have len := congrArg List.length eq
+  simp only [List.nil_append, Array.length_toList, pays.length_eq,
+    List.length_take, Array.size_empty] at len
+  simp only [queuedBuilderCharges, g, ↓reduceDIte]
+  omega
+
+/-- The payload reads at least the smaller of the due prefix length and the available places. -/
 private theorem getExpectedWithdrawals_readsQueue {cap : .shapella ≤ f}
-    -- The fork is from Electra and before Gloas.
-    (el : .pectra ≤ f) (g : f < .glamsterdam)
+    -- The fork is Electra or later.
+    (el : .pectra ≤ f)
     -- The expected withdrawals of the state are `e`.
     {e : ExpectedWithdrawals} (ok : getExpectedWithdrawals s cap = .ok e) :
-    -- If the first `m` entries of the queue are due, the payload reads `min m c` of them.
+    -- If the first `m` entries are due, it reads `m` of them or at least as many as the places.
     (∀ m ≤ (s.pendingPartialWithdrawals el).data.toList.length,
       (∀ w ∈ (s.pendingPartialWithdrawals el).data.toList.take m,
         w.withdrawableEpoch ≤ getCurrentEpoch s) →
-      min m (partialPlaces p) ≤ e.processedPartialWithdrawalsCount.toNat) ∧
-    -- It processes the entries it reads, in order.
-    PaysQueuePrefix s el e.withdrawals e.processedPartialWithdrawalsCount.toNat := by
-  obtain ⟨prior, ps, a, b, h, z⟩ := getExpectedWithdrawals_partials el ok
-  obtain ⟨-, rfl, rfl⟩ | ⟨g', -⟩ := z
-  swap
-  · exact absurd g' (Nat.not_le_of_lt g)
-  obtain ⟨bs, qs, cs, ss, n1, n2, n3, n4, k1, k2, k3, k4, W, -, -, B, Q, -, -, C, -⟩ :=
+      min m (partialWithdrawalPlaces s) ≤ e.processedPartialWithdrawalsCount.toNat) ∧
+    -- Each entry read is paid or dropped after the queued builder withdrawals.
+    PaysQueuePrefixFrom s el e.withdrawals (queuedBuilderCharges s)
+      e.processedPartialWithdrawalsCount.toNat := by
+  obtain ⟨prior, ps, start, _, h, z⟩ := getExpectedWithdrawals_partials el ok
+  obtain ⟨bs, qs, cs, ss, i1, i2, i3, i4, k1, k2, k3, k4, W, -, B, B', Q, -⟩ :=
     getExpectedWithdrawals_parts ok
-  obtain ⟨rfl, rfl⟩ := B g
-  obtain ⟨rfl, -⟩ := C g
-  have E := Except.ok.inj (h.symm.trans (Q el))
-  obtain rfl : ps = qs := congrArg (·.withdrawals) E
+  -- The partials are read after the queued builder withdrawals, from the index they leave.
+  obtain ⟨rfl, rfl⟩ : prior = bs ∧ start = i1 := by
+    rcases z with ⟨g, rfl, rfl⟩ | ⟨g, _, builders⟩
+    · obtain ⟨rfl, rfl⟩ := B' g
+      exact ⟨rfl, rfl⟩
+    · have E := Except.ok.inj (builders.symm.trans (B g))
+      exact ⟨congrArg (·.withdrawals) E, congrArg (·.withdrawalIndex) E⟩
+  obtain rfl : ps = qs := congrArg (·.withdrawals) (Except.ok.inj (h.symm.trans (Q el)))
+  have size : prior.size = queuedBuilderCharges s := by
+    by_cases g : .glamsterdam ≤ f
+    · exact builderWithdrawals_size (B g)
+    · obtain ⟨rfl, -⟩ := B' (Nat.lt_of_not_le g)
+      simp only [queuedBuilderCharges, g, ↓reduceDIte, Array.size_empty]
   unfold getPendingPartialWithdrawals at h
   simp only [bind_ok_iff, ensure_ok_iff, liftAccessor_ok] at h
   obtain ⟨room, ro, _, _, h⟩ := h
   refine ⟨fun m le due => ?_, ?_⟩
   · have r := loop_processed_ge _ _ _ _ m due le h
-    have e := (Uint64.subChecked_ok_iff.mp (mapError_ok_iff.mp ro)).2
-    have z : (#[] : Array Withdrawal).size = 0 := rfl
-    simp only [z, partialPlaces] at r e ⊢
-    simp at r e
-    omega
+    have sub := (Uint64.subChecked_ok_iff.mp (mapError_ok_iff.mp ro)).2
+    simp only [Array.size_empty, Nat.add_zero, Nat.zero_add] at r
+    have roomEq : room.toNat = p.MAX_WITHDRAWALS_PER_PAYLOAD.toNat - 1 := by
+      simp at sub
+      omega
+    rw [← Nat.sub_min_sub_right, Nat.add_sub_cancel_left, roomEq, size] at r
+    exact r
   · obtain ⟨-, J, j0, jr, h⟩ := loop_pays_entries _ _ _ _ h
-    refine ⟨J, j0, fun i hi x hx => ?_⟩
+    rw [W]
+    -- Shift the payment cursor past the builders in the recorded list.
+    refine ⟨fun i => prior.size + J i, by simp [j0, size], fun i hi x hx => ?_⟩
     obtain ⟨d, v, b, hv, hb, y⟩ := h i x hx (by simpa using hi)
     have le := jr i
-    dsimp only at le hb y
+    dsimp only at le hb y ⊢
     refine ⟨d, v, b, hv, ?_, ?_⟩
-    · rw [W]
-      simp only [Array.empty_append, Array.append_empty] at hb ⊢
-      rw [Array.extract_append, Nat.zero_sub, Nat.sub_eq_zero_of_le le]
+    · rw [Array.append_assoc, Array.append_assoc, Array.extract_append, Nat.zero_sub,
+        Nat.add_sub_cancel_left, Array.extract_append, Nat.zero_sub, Nat.sub_eq_zero_of_le le]
+      rw [Array.extract_eq_self_of_le (Nat.le_add_right _ _)]
       simpa using hb
     · split at y
-      · rename_i el
+      · rename_i eligible
         obtain ⟨j1, w, hw, r⟩ := y
-        rw [ite_eq_left el]
-        refine ⟨j1, w, ?_, r⟩
-        rw [W]
-        simp only [Array.empty_append, Array.append_empty]
-        rw [Array.getElem?_append_left (Array.getElem?_eq_some_iff.mp hw).1, hw]
-      · rename_i el
-        rw [ite_eq_right el]; exact y
+        rw [ite_eq_left eligible]
+        refine ⟨by rw [j1, Nat.add_assoc], w, ?_, r⟩
+        rw [Array.append_assoc, Array.append_assoc, Array.getElem?_append_right (by omega),
+          Nat.add_sub_cancel_left, Array.getElem?_append_left
+            (Array.getElem?_eq_some_iff.mp hw).1, hw]
+      · rename_i ineligible
+        rw [ite_eq_right ineligible, y]
 
 /-- One signed block before Gloas reads a prefix of the queue and only appends at the end. -/
 private theorem applySignedBlock_queue {E : ExecutionEngine p f} {B : SignedBeaconBlock p f}
@@ -477,10 +553,13 @@ private theorem applySignedBlock_queue {E : ExecutionEngine p f} {B : SignedBeac
   swap
   · exact absurd g' (Nat.not_le_of_lt g)
   obtain rfl := Except.ok.inj (eo.symm.trans eo')
-  obtain ⟨h1, h2⟩ := getExpectedWithdrawals_readsQueue el g eo
+  obtain ⟨h1, h2⟩ := getExpectedWithdrawals_readsQueue el eo
+  have early : ¬ .glamsterdam ≤ f := Nat.not_le_of_lt g
+  simp only [partialWithdrawalPlaces, queuedBuilderCharges, early, ↓reduceDIte, Nat.sub_zero]
+    at h1 h2
   obtain ⟨-, -, ve⟩ := processEth1Data_eq run.input.votedOk
   obtain ⟨_, re⟩ := processRandao_eq run.input.revealedOk
-  have G := appends_operations run.operatedOk
+  have G := (operations_queue run.operatedOk).1
   obtain ⟨_, se⟩ := processSyncAggregate_eq (run.syncedOk (Nat.le_trans (by decide) el))
   obtain ⟨_, _, he⟩ := processBlockHeader_eq ho
   generalize run.input.headed = h at *
@@ -566,11 +645,11 @@ private theorem upgradeToElectra_queue_empty {x : BeaconState p .dencun} {y : Be
   rw [show y.pendingPartialWithdrawals = _ from k2.trans k1]
   simp [carryFields, show ¬ Fork.pectra ≤ .dencun from by decide]
 
-/-- One upgrade before Gloas keeps the queue from Electra or enters Electra with an empty queue. -/
+/-- One upgrade keeps the queue from Electra or enters Electra with an empty queue. -/
 private theorem upgradeNext_queue {x : ForkedBeaconState p}
     {y : {y : ForkedBeaconState p // x.fork < y.fork}}
-    -- The upgrade succeeds, into a fork from Electra and before Gloas.
-    (ok : upgradeNext c K x = .ok y) (g : y.val.fork < .glamsterdam) (el : .pectra ≤ y.val.fork) :
+    -- The upgrade succeeds, into a fork from Electra on.
+    (ok : upgradeNext c K x = .ok y) (el : .pectra ≤ y.val.fork) :
     -- Either it keeps the queue and the end of the exit queue,
     (∃ el' : .pectra ≤ x.fork, (y.val.state.pendingPartialWithdrawals el).data =
         (x.state.pendingPartialWithdrawals el').data ∧
@@ -591,44 +670,44 @@ private theorem upgradeNext_queue {x : ForkedBeaconState p}
     simp only [upgradeToFulu, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at h
     obtain ⟨_, _, rfl⟩ := h
     exact .inl ⟨show Fork.pectra ≤ .pectra by decide, rfl, rfl⟩
-  · obtain ⟨_, _, rfl⟩ := ok; exact absurd g (show ¬ Fork.glamsterdam < .glamsterdam by decide)
+  · obtain ⟨_, h, rfl⟩ := ok
+    obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps h
+    exact .inl ⟨show Fork.pectra ≤ .fusaka by decide, rfl, rfl⟩
 
 private theorem queueSorted_processUpgrades {x y : ForkedBeaconState p}
     (ok : processUpgrades c K x = .ok y)
-    (g : y.fork < .glamsterdam) (o : QueueSorted c x.state) : QueueSorted c y.state := by
+    (o : QueueSorted c x.state) : QueueSorted c y.state := by
   refine processUpgrades_induction
-    (property := fun z => z.fork < .glamsterdam → QueueSorted c z.state)
-    (fun {x y} o ok g => ?_) (fun _ => o) ok g
+    (property := fun z => QueueSorted c z.state)
+    (fun {x y} o ok => ?_) o ok
   intro el
-  obtain ⟨el', q, e⟩ | ⟨-, q⟩ := upgradeNext_queue ok g el
-  · rw [q, e]; exact o (Nat.lt_trans y.property g) el'
+  obtain ⟨el', q, e⟩ | ⟨-, q⟩ := upgradeNext_queue ok el
+  · rw [q, e]; exact o el'
   · rw [q]; exact ⟨.nil, by simp⟩
 
-/-- From Electra to before Gloas the upgrades keep the queue and the end of the exit queue. -/
+/-- From Electra on the upgrades keep the queue and the end of the exit queue. -/
 private theorem processUpgrades_queue_kept {x y : ForkedBeaconState p}
-    -- The upgrades succeed, from Electra to before Gloas.
+    -- The upgrades succeed, from Electra on.
     (ok : processUpgrades c K x = .ok y)
-    (el : .pectra ≤ x.fork) (g : y.fork < .glamsterdam) (el' : .pectra ≤ y.fork) :
+    (el : .pectra ≤ x.fork) (el' : .pectra ≤ y.fork) :
     -- The queue and the end of the exit queue stay.
     (y.state.pendingPartialWithdrawals el').data = (x.state.pendingPartialWithdrawals el).data ∧
       y.state.earliestExitEpoch el' = x.state.earliestExitEpoch el := by
   refine (processUpgrades_induction (property := fun z => .pectra ≤ z.fork ∧
-    ∀ el' : .pectra ≤ z.fork, z.fork < .glamsterdam →
+    ∀ el' : .pectra ≤ z.fork,
     (z.state.pendingPartialWithdrawals el').data = (x.state.pendingPartialWithdrawals el).data ∧
       z.state.earliestExitEpoch el' = x.state.earliestExitEpoch el)
-    (fun {a b} h ok => ⟨Nat.le_trans h.1 (Nat.le_of_lt b.property), fun e g => ?_⟩)
-    ⟨el, fun _ _ => ⟨rfl, rfl⟩⟩ ok).2 el' g
-  obtain ⟨e', q, r⟩ | ⟨l, -⟩ := upgradeNext_queue ok g e
-  · have := h.2 e' (Nat.lt_trans b.property g)
+    (fun {a b} h ok => ⟨Nat.le_trans h.1 (Nat.le_of_lt b.property), fun e => ?_⟩)
+    ⟨el, fun _ => ⟨rfl, rfl⟩⟩ ok).2 el'
+  obtain ⟨e', q, r⟩ | ⟨l, -⟩ := upgradeNext_queue ok e
+  · have := h.2 e'
     exact ⟨q.trans this.1, r.trans this.2⟩
   · exact absurd h.1 (Nat.not_le_of_lt l)
 
-/-- A slot step before Gloas. -/
+/-- A slot step preserves queue order across upgrades. -/
 private theorem advanceSlotAcross_queue {x y : ForkedBeaconState p}
     -- The slot step succeeds.
-    (ok : advanceSlotAcross c K x = .ok y)
-    -- Its fork is before Gloas.
-    (g : y.fork < .glamsterdam) :
+    (ok : advanceSlotAcross c K x = .ok y) :
     -- It keeps the queue sorted.
     (QueueSorted c x.state → QueueSorted c y.state) ∧
     -- From Electra it keeps the queue and never moves the end of the exit queue back.
@@ -636,28 +715,223 @@ private theorem advanceSlotAcross_queue {x y : ForkedBeaconState p}
       (y.state.pendingPartialWithdrawals el').data = (x.state.pendingPartialWithdrawals el).data ∧
       (x.state.earliestExitEpoch el).toNat ≤ (y.state.earliestExitEpoch el').toNat := by
   obtain ⟨m, h, w⟩ := bind_ok_iff.mp ok
-  refine ⟨fun o => queueSorted_processUpgrades w g ?_, fun el el' => ?_⟩
+  refine ⟨fun o => queueSorted_processUpgrades w ?_, fun el el' => ?_⟩
   · by_cases al : .altair ≤ x.fork
     · exact o.grow (keeps_advanceSlot al h).grow
     · exact fun el => absurd (Nat.le_trans (by decide) el) al
-  · obtain ⟨a, b⟩ := processUpgrades_queue_kept w el g el'
+  · obtain ⟨a, b⟩ := processUpgrades_queue_kept w el el'
     obtain ⟨a', b'⟩ := keeps_advanceSlot (Nat.le_trans (by decide) el) h el
     exact ⟨a.trans a', by rw [b]; exact b'⟩
 
-/-- Along every run from a genesis state to a state before Gloas the queue is in order. -/
+/-! ## Gloas blocks -/
+
+/-- Places for partial withdrawals in a Gloas step, zero for slots and empty parents. -/
+def Step.partialWithdrawalCapacity {x y : ForkedBeaconState p} : Step c K x y → ℕ
+  | .slot _ => 0
+  | .block (fork := f) (before := s) E B current ok =>
+    if g : .glamsterdam ≤ f then
+      if (Step.block E B current ok).onFullParent then
+        -- Settlement can add a builder charge before this very sweep.
+        match processParentExecutionPayload c K s g B.message.body with
+        | .ok parented => partialWithdrawalPlaces parented
+        -- A failed parent step cannot occur in an accepted block.
+        | .error _ => 0
+      else 0
+    else 0
+
+/-- On mainnet a block on a full parent offers `min(8, 15 - b)` places for `b` builder charges.
+
+The charges count after the parent settles; any other block offers none. -/
+theorem Step.partialWithdrawalCapacity_block_mainnet
+    -- The block runs under the mainnet preset from Gloas on.
+    {s t : BeaconState .mainnet f} {E : ExecutionEngine .mainnet f}
+    {B : SignedBeaconBlock .mainnet f}
+    -- Gloas introduces the parent payload step.
+    (g : .glamsterdam ≤ f)
+    -- No upgrade is due.
+    (current : upgradeDue c { fork := f, state := s } = false)
+    -- The signed block is accepted.
+    (ok : applySignedBlock c K E s B true = .ok t) :
+    -- The block first settles the parent.
+    ∃ parented, processParentExecutionPayload c K s g B.message.body = .ok parented ∧
+      -- Only a full parent offers places, after charging its updated builder queue.
+      (Step.block E B current ok).partialWithdrawalCapacity =
+        if (Step.block E B current ok).onFullParent then
+          -- Electra sets `2^3` in §Presets, Withdrawals processing.
+          --
+          -- Capella sets `2^4` in §Presets, Execution, and one place stays for the validator sweep.
+          min 8 (15 - queuedBuilderCharges parented) else 0 := by
+  obtain ⟨sr, rfl⟩ := applySignedBlock_steps ok
+  obtain ⟨parented, _, _, _, parentOk, -⟩ :=
+    payloadExpectedWithdrawals_processBlock g sr.processedOk
+  refine ⟨parented, parentOk, ?_⟩
+  simp only [Step.partialWithdrawalCapacity, g, ↓reduceDIte, parentOk]
+  rfl
+
+/-- The number of entries removed in a Gloas step, including those dropped without payment. -/
+def Step.partialsProcessed {x y : ForkedBeaconState p} : Step c K x y → ℕ
+  | .slot _ => 0
+  | .block (fork := f) (before := s) (after := t) _ B _ _ =>
+    if g : .glamsterdam ≤ f then
+      -- New requests join before withdrawals, so compare with the queue after the parent.
+      match processParentExecutionPayload c K s g B.message.body with
+      | .ok parented =>
+        let el : .pectra ≤ f := Nat.le_trans (by decide) g
+        (parented.pendingPartialWithdrawals el).data.size -
+          (t.pendingPartialWithdrawals el).data.size
+      | .error _ => 0
+    else 0
+
+/-- The places offered to partial withdrawals along the Gloas part of a run. -/
+def Run.partialWithdrawalCapacity {x y : ForkedBeaconState p} : Run c K x y → ℕ
+  | .nil => 0
+  | .snoc pre step => pre.partialWithdrawalCapacity + step.partialWithdrawalCapacity
+
+/-- The number of entries read along the Gloas part of a run, counting equal entries apart. -/
+def Run.partialsProcessed {x y : ForkedBeaconState p} : Run c K x y → ℕ
+  | .nil => 0
+  | .snoc pre step => pre.partialsProcessed + step.partialsProcessed
+
+/-- In Gloas, the steps after withdrawals keep the queue and cannot lower the exit epoch. -/
+private theorem keeps_afterWithdrawals {g : .glamsterdam ≤ f} {B : BeaconBlockBody p f}
+    {n : Slot} {a b d e : BeaconState p f}
+    -- The bid follows the withdrawal step.
+    (bid : processExecutionPayloadBid c K s g (B.signedExecutionPayloadBid g) = .ok a)
+    -- The reveal updates the randomness.
+    (reveal : processRandao c K a B = .ok b)
+    -- The block votes on the deposit contract.
+    (vote : processEth1Data b B = .ok d)
+    -- The operations read the parent slot.
+    (ops : processOperations c K d B n = .ok e)
+    -- The sync aggregate gives the final state.
+    (sync : processSyncAggregate c K e (Nat.le_trans (by decide) g)
+      (B.syncAggregate (Nat.le_trans (by decide) g)) = .ok t) :
+    -- The queue is unchanged from the withdrawal output to the final state.
+    Keeps s t := by
+  refine Keeps.trans (.same fun el => ?_) (((operations_queue ops).2 g).trans (.same fun _ => ?_))
+  · obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
+    obtain ⟨_, rfl⟩ := processRandao_eq reveal
+    have same := congrArg (departureQueues el) (processEth1Data_eq vote).2.2
+    exact same
+  · rw [(processSyncAggregate_eq sync).choose_spec]
+    rfl
+
+/-- A Gloas block appends only while processing its parent, then reads a prefix of the queue. -/
+private theorem gloas_block_queue {E : ExecutionEngine p f} {B : SignedBeaconBlock p f}
+    -- No upgrade is due at the start of this Gloas block.
+    (g : .glamsterdam ≤ f) (current : upgradeDue c { fork := f, state := s } = false)
+    -- The signed block succeeds with the state root checked.
+    (ok : applySignedBlock c K E s B true = .ok t)
+    -- The queue starts in order.
+    (sorted : QueueSorted c s) :
+    -- The queue exists from Electra.
+    let el : .pectra ≤ f := Nat.le_trans (by decide) g
+    -- The step keeps the accepted block and its inputs.
+    let step := Step.block E B current ok
+    -- The queue stays in order.
+    QueueSorted c t ∧
+    -- The withdrawals read the state after the parent and header.
+    ∃ parented headed, processParentExecutionPayload c K s g B.message.body = .ok parented ∧
+      -- The header step then gives the state that the withdrawals read.
+      processBlockHeader parented B.message = .ok headed ∧
+      -- Only the parent appends.
+      (∃ a, (headed.pendingPartialWithdrawals el).data.toList =
+        (s.pendingPartialWithdrawals el).data.toList ++ a) ∧
+      -- The block drops exactly the entries it reads.
+      (t.pendingPartialWithdrawals el).data.toList =
+        (headed.pendingPartialWithdrawals el).data.toList.drop step.partialsProcessed ∧
+      -- Each due entry is read or advances by at least the capacity of the step.
+      (∀ l w, (headed.pendingPartialWithdrawals el).data.toList[l]? = some w →
+        w.withdrawableEpoch ≤ getCurrentEpoch s →
+        min (l + 1) step.partialWithdrawalCapacity ≤ step.partialsProcessed) ∧
+      -- A nonempty read is on a full parent and uses the recorded list.
+      (0 < step.partialsProcessed → step.onFullParent = true ∧
+        PaysQueuePrefixFrom headed el (t.payloadExpectedWithdrawals g).data
+          (queuedBuilderCharges headed) step.partialsProcessed) := by
+  intro el step
+  obtain ⟨sr, rfl⟩ := applySignedBlock_steps ok
+  have computed := sr.processedOk
+  obtain ⟨parented, headed, withdrawn, _, _, _, _, payload, parentOk, header, withdrawals,
+    bid, reveal, vote, ops, sync⟩ := processBlock_gloas_ok g computed
+  have rest := keeps_afterWithdrawals bid reveal vote ops sync
+  obtain ⟨_, _, he⟩ := processBlockHeader_eq header
+  have front : Appends c s headed := (appends_parent parentOk).trans
+    (.same fun _ => by rw [he]; rfl)
+  have ordered := sorted.grow front
+  obtain ⟨a, append, -⟩ := front el
+  have epoch : getCurrentEpoch headed = getCurrentEpoch s := by
+    unfold getCurrentEpoch
+    rw [he]
+    exact congrArg (fun slot => computeEpochAtSlot p slot)
+      (payloadInputs_processParentExecutionPayload parentOk).slot
+  have full : step.onFullParent = true ↔ isParentBlockFull headed g = true := by
+    simp only [step, Step.onFullParent, g, ↓reduceDIte, decide_eq_true_eq]
+    exact (isParentBlockFull_iff_of_processBlock computed parentOk header).symm
+  have capacity : step.partialWithdrawalCapacity =
+      if step.onFullParent then partialWithdrawalPlaces headed else 0 := by
+    simp only [step, Step.partialWithdrawalCapacity, g, ↓reduceDIte, parentOk, he]
+    rfl
+  have count : step.partialsProcessed = (headed.pendingPartialWithdrawals el).data.size -
+      (withdrawn.pendingPartialWithdrawals el).data.size := by
+    simp only [step, Step.partialsProcessed, g, ↓reduceDIte, parentOk, (rest el).1, he]
+  rcases withdrawals_departureQueues el withdrawals with ⟨yes, expected, found, paid⟩ |
+    ⟨g', no, same⟩
+  · have onFull := full.mpr (yes g)
+    have drop : (withdrawn.pendingPartialWithdrawals el).data.toList =
+        (headed.pendingPartialWithdrawals el).data.toList.drop
+          expected.processedPartialWithdrawalsCount.toNat :=
+      (congrArg Array.toList (congrArg (·.2.2.2.2) paid)).trans
+        (updatePendingPartialWithdrawals_toList _ _ _)
+    have reads : step.partialsProcessed = expected.processedPartialWithdrawalsCount.toNat := by
+      have len := congrArg List.length drop
+      simp only [Array.length_toList, List.length_drop] at len
+      have bound := (getExpectedWithdrawals_bounds found).2.2.1 el
+      omega
+    have after := ordered.drop drop (congrArg Prod.fst paid)
+    obtain ⟨lower, pays⟩ := getExpectedWithdrawals_readsQueue el found
+    refine ⟨after.grow rest.grow, parented, headed, parentOk, header, ⟨a, append⟩,
+      by rw [(rest el).1, reads, drop], fun l w atPos due => ?_, fun _ => ⟨onFull, ?_⟩⟩
+    · rw [capacity, ite_eq_left onFull, reads]
+      apply lower _ (List.getElem?_eq_some_iff.mp atPos).1
+      -- Every earlier entry is due too, including entries at the same epoch.
+      intro v hv
+      obtain ⟨j, hj, eq⟩ := List.mem_take_iff_getElem.mp hv
+      rw [epoch]
+      refine UInt64.le_trans ?_ due
+      rw [← (List.getElem?_eq_some_iff.mp atPos).2, ← eq]
+      rcases Nat.lt_or_eq_of_le (show j ≤ l by omega) with lt | rfl
+      · exact UInt64.le_iff_toNat_le.mpr (List.pairwise_iff_getElem.mp (ordered el).1 j l _ _ lt)
+      · exact UInt64.le_refl _
+    · -- Both decompositions read the same state and therefore the same withdrawals.
+      obtain ⟨_, _, _, _, p', h', w', -, -, recorded⟩ :=
+        payloadExpectedWithdrawals_processBlock g computed
+      cases p'.symm.trans parentOk
+      cases h'.symm.trans header
+      obtain ⟨_, found', -, charged⟩ := processWithdrawals_recorded g (yes g) w'
+      cases found'.symm.trans found
+      rw [reads, recorded, charged]
+      exact pays
+  · have empty : step.onFullParent = false := by
+      exact Bool.eq_false_iff.mpr fun h => Bool.noConfusion (no.symm.trans (full.mp h))
+    subst withdrawn
+    have zero : step.partialsProcessed = 0 := count.trans (Nat.sub_self _)
+    exact ⟨ordered.grow rest.grow, parented, headed, parentOk, header, ⟨a, append⟩,
+      by rw [(rest el).1, zero, List.drop_zero], by simp [capacity, empty], by simp [zero]⟩
+
+/-- Along every run from genesis the queue is in order, including through the Gloas upgrade. -/
 private theorem Run.queueSorted {g x : ForkedBeaconState p} (gen : Genesis c K g)
-    (run : Run c K g x)
-    (early : x.fork < .glamsterdam) : QueueSorted c x.state := by
+    (run : Run c K g x) : QueueSorted c x.state := by
   induction run with
   | nil => exact fun el => absurd el (by rw [gen.phase0]; decide)
   | @snoc x y pre st ih =>
-    have o := ih (Nat.lt_of_le_of_lt st.chainStep.fork_le early)
     cases st with
-    | slot ok => exact (advanceSlotAcross_queue ok early).1 o
+    | slot ok => exact (advanceSlotAcross_queue ok).1 ih
     | @block f a b E B due ok =>
+      by_cases gl : .glamsterdam ≤ f
+      · exact (gloas_block_queue gl due ok ih).1
       by_cases el : .pectra ≤ f
-      · obtain ⟨k, u, q, e, g, -, -⟩ := applySignedBlock_queue el early ok
-        exact (o.drop q e).grow g
+      · obtain ⟨k, u, q, e, g, -, -⟩ := applySignedBlock_queue el (Nat.lt_of_not_le gl) ok
+        exact (ih.drop q e).grow g
       · exact fun e => absurd e el
 end
 
@@ -723,7 +997,7 @@ private theorem Run.entry_served_or_advanced {x y : ForkedBeaconState p}
     have now := currentEpoch_le_of_chainSteps pre.chainSteps
     cases st with
     | slot ok =>
-      obtain ⟨o', s⟩ := advanceSlotAcross_queue ok g
+      obtain ⟨o', s⟩ := advanceSlotAcross_queue ok
       exact .inr ⟨o' oz, l, le, a, by rw [(s em el').1, q], by simpa [Run.blockCount] using n⟩
     | @block f s t E B due ok =>
       obtain ⟨k, u, qu, eu, gr, rd, py⟩ := applySignedBlock_queue em g ok
@@ -755,35 +1029,35 @@ private theorem Run.entry_served_or_advanced {x y : ForkedBeaconState p}
 
 /-! ## The results -/
 
-/-- Along a run from genesis, from Electra to before Gloas, the queue is sorted by due epoch.
+/-- Along a run from genesis, from Electra on, the queue is sorted by due epoch.
 
 So no withdrawable entry waits behind one that is not yet withdrawable. -/
 theorem Run.pendingPartialWithdrawals_sorted
     {preset : Preset} {config : Config} {checks : SignatureChecks} {g x : ForkedBeaconState preset}
     -- The run starts from a genesis state and reaches `x`.
     (genesis : Genesis config checks g) (run : Run config checks g x)
-    -- State `x` is at Electra or later, and before Gloas.
-    (electra : .pectra ≤ x.fork) (early : x.fork < .glamsterdam) :
+    -- State `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork) :
     -- Each entry is withdrawable no later than every entry behind it.
     (x.state.pendingPartialWithdrawals electra).data.toList.Pairwise
       (fun v w => v.withdrawableEpoch ≤ w.withdrawableEpoch) :=
-  ((Run.queueSorted genesis run early) electra).1.imp UInt64.le_iff_toNat_le.mpr
+  ((Run.queueSorted genesis run) electra).1.imp UInt64.le_iff_toNat_le.mpr
 
-/-- Along a run from genesis, from Electra to before Gloas, each queued entry has a due bound.
+/-- Along a run from genesis, from Electra on, each queued entry has a due bound.
 
 It is due by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`. -/
 theorem Run.pendingPartialWithdrawal_withdrawableEpoch_le
     {preset : Preset} {config : Config} {checks : SignatureChecks} {g x : ForkedBeaconState preset}
     -- The run starts from a genesis state and reaches `x`.
     (genesis : Genesis config checks g) (run : Run config checks g x)
-    -- State `x` is at Electra or later, and before Gloas.
-    (electra : .pectra ≤ x.fork) (early : x.fork < .glamsterdam)
+    -- State `x` is at Electra or later.
+    (electra : .pectra ≤ x.fork)
     -- Entry `w` is in the queue at `x`.
     {w : PendingPartialWithdrawal} (queued : w ∈ (x.state.pendingPartialWithdrawals electra).data) :
     -- Its withdrawable epoch is at most the end of the exit queue plus the delay.
     w.withdrawableEpoch.toNat ≤ (x.state.earliestExitEpoch electra).toNat +
       config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat :=
-  ((Run.queueSorted genesis run early) electra).2 w (Array.mem_toList_iff.mpr queued)
+  ((Run.queueSorted genesis run) electra).2 w (Array.mem_toList_iff.mpr queued)
 
 /-- From Electra to before Gloas, a due queued partial withdrawal is processed by a deadline.
 
@@ -841,7 +1115,6 @@ theorem pendingPartialWithdrawal_processed_by_deadline
   have gm : m.fork < .glamsterdam :=
     Nat.lt_of_le_of_lt (fork_le_of_chainSteps run.chainSteps) early
   have o := Run.queueSorted genesis before
-    (Nat.lt_of_le_of_lt (fork_le_of_chainSteps wait.chainSteps) gm)
   rcases Run.entry_served_or_advanced wait electra em gm o queued with
     ⟨f, h, s, t, E, B, d, ok, l, k, a, a', c, l1, lk, qs, r⟩ | ⟨om, l1, le, a1, q1, -⟩
   · exact ⟨f, h, s, t, E, B, d, ok, l, k, a, a', (Run.contains_append _ _ _).mpr (.inl c), l1,
@@ -858,6 +1131,125 @@ theorem pendingPartialWithdrawal_processed_by_deadline
   · have := n due
     simp only [partialPlaces] at this
     omega
+end
+
+section
+open EthLib.Base
+variable {p : Preset} {c : Config} {K : SignatureChecks} {g x y : ForkedBeaconState p}
+
+/-! ## The Gloas deadline -/
+
+/-- Given `w` at position `i` of the initial queue, a block on a full parent reads that occurrence.
+
+The number of entries read before this block fixes the position even for duplicate entries. -/
+def Run.ProcessesPartialWithdrawal (run : Run c K x y) (gl : .glamsterdam ≤ x.fork)
+    (i : ℕ) (w : PendingPartialWithdrawal) : Prop :=
+  ∃ (f : Fork) (h : .glamsterdam ≤ f) (s t : BeaconState p f)
+    (E : ExecutionEngine p f) (B : SignedBeaconBlock p f)
+    (current : upgradeDue c { fork := f, state := s } = false)
+    (ok : applySignedBlock c K E s B true = .ok t)
+    (pre : Run c K x { fork := f, state := s }) (tail : Run c K { fork := f, state := t } y),
+    let step := Step.block E B current ok
+    let el : .pectra ≤ f := Nat.le_trans (by decide) h
+    -- The run splits around this accepted block on a full parent.
+    run = (pre.snoc step).append tail ∧ step.onFullParent = true ∧
+    -- The parent and header give the state that the withdrawals read.
+    ∃ parented headed l a, processParentExecutionPayload c K s h B.message.body = .ok parented ∧
+      processBlockHeader parented B.message = .ok headed ∧
+      -- Capacity had not yet passed the initial position before this block.
+      pre.partialWithdrawalCapacity ≤ i ∧
+      -- Earlier reads account for the shift to position `l` in the prefix read here.
+      pre.partialsProcessed + l = i ∧ l < step.partialsProcessed ∧
+      (headed.pendingPartialWithdrawals el).data.toList[l]? = some w ∧
+      -- The original suffix still precedes all later arrivals.
+      (headed.pendingPartialWithdrawals el).data.toList =
+        (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gl)).data.toList.drop
+          pre.partialsProcessed ++ a ∧
+      -- The block removes this prefix and records its payments after the queued builder charges.
+      (t.pendingPartialWithdrawals el).data.toList =
+        (headed.pendingPartialWithdrawals el).data.toList.drop step.partialsProcessed ∧
+      PaysQueuePrefixFrom headed el (t.payloadExpectedWithdrawals h).data
+        (queuedBuilderCharges headed) step.partialsProcessed
+
+/-- A due entry is read or advances by at least the accumulated capacity. -/
+private theorem Run.processed_or_advanced (run : Run c K x y) (gl : .glamsterdam ≤ x.fork)
+    -- The queue starts in order.
+    (sorted : QueueSorted c x.state) {i : ℕ} {w : PendingPartialWithdrawal}
+    -- The entry at position `i` is already due.
+    (queued : (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gl)).data.toList[i]? =
+      some w) (due : w.withdrawableEpoch ≤ getCurrentEpoch x.state) :
+    -- The run reads this occurrence,
+    run.ProcessesPartialWithdrawal gl i w ∨
+    -- or the queue stays in order with the entry still in its original suffix.
+    QueueSorted c y.state ∧ run.partialWithdrawalCapacity ≤ run.partialsProcessed ∧
+      run.partialsProcessed ≤ i ∧ ∃ a, (y.state.pendingPartialWithdrawals
+        (Nat.le_trans (by decide)
+          (Nat.le_trans gl (fork_le_of_chainSteps run.chainSteps)))).data.toList =
+        (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gl)).data.toList.drop
+          run.partialsProcessed ++ a := by
+  have hi := (List.getElem?_eq_some_iff.mp queued).1
+  induction run with
+  | nil => exact .inr ⟨sorted, le_rfl, Nat.zero_le _, [], by simp [Run.partialsProcessed]⟩
+  | @snoc z y pre step ih =>
+    have gz : .glamsterdam ≤ z.fork := Nat.le_trans gl (fork_le_of_chainSteps pre.chainSteps)
+    rcases ih with ⟨f, h, s, t, E, B, d, ok, first, tail, eq, r⟩ |
+      ⟨order, cap, le, old, queue⟩
+    · exact .inl ⟨f, h, s, t, E, B, d, ok, first, tail.snoc step, by rw [eq, Run.append], r⟩
+    have now := UInt64.le_trans due (currentEpoch_le_of_chainSteps pre.chainSteps)
+    cases step with
+    | slot ok =>
+      obtain ⟨kept, same⟩ := advanceSlotAcross_queue ok
+      refine .inr ⟨kept order, cap, le, old, ?_⟩
+      rw [(same (Nat.le_trans (by decide) gz) _).1]
+      exact queue
+    | @block f s t E B d ok =>
+      let el : .pectra ≤ f := Nat.le_trans (by decide) gz
+      let st := Step.block E B d ok
+      obtain ⟨next, parented, headed, parentOk, header, ⟨more, joined⟩, drop, advance, pays⟩ :=
+        gloas_block_queue gz d ok order
+      have front : (headed.pendingPartialWithdrawals el).data.toList =
+          (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gl)).data.toList.drop
+            pre.partialsProcessed ++ (old ++ more) := by
+        rw [joined, show (s.pendingPartialWithdrawals el).data.toList = _ from queue,
+          List.append_assoc]
+      let l := i - pre.partialsProcessed
+      have atPos : (headed.pendingPartialWithdrawals el).data.toList[l]? = some w := by
+        rw [front, List.getElem?_append_left (by simp only [List.length_drop]; omega),
+          List.getElem?_drop, Nat.add_sub_of_le le, queued]
+      by_cases read : l < st.partialsProcessed
+      · obtain ⟨full, paid⟩ := pays (Nat.lt_of_le_of_lt (Nat.zero_le _) read)
+        exact .inl ⟨f, gz, s, t, E, B, d, ok, pre, .nil, rfl, full, parented, headed, l, _,
+          parentOk, header, cap.trans le, Nat.add_sub_of_le le, read, atPos, front, drop, paid⟩
+      · have lower := advance l w atPos now
+        change min (l + 1) st.partialWithdrawalCapacity ≤ st.partialsProcessed at lower
+        refine .inr ⟨next, Nat.add_le_add cap (show st.partialWithdrawalCapacity ≤
+          st.partialsProcessed by omega), show pre.partialsProcessed + st.partialsProcessed ≤ i
+          by omega, old ++ more, ?_⟩
+        rw [drop, front, List.drop_append_of_le_length, List.drop_drop]
+        · rfl
+        · simp only [List.length_drop]
+          change st.partialsProcessed ≤ _
+          omega
+
+/-- A Gloas run processes a due partial once the places left by builders exceed its position. -/
+theorem pendingPartialWithdrawal_processed_of_capacity
+    -- The run from genesis reaches Gloas.
+    (genesis : Genesis c K g) (before : Run c K g x) (gl : .glamsterdam ≤ x.fork)
+    -- The continuation starts at that state.
+    (run : Run c K x y) {i : ℕ} {w : PendingPartialWithdrawal}
+    -- Entry `w` is at zero-based position `i`.
+    (queued : (x.state.pendingPartialWithdrawals (Nat.le_trans (by decide) gl)).data.toList[i]? =
+      some w)
+    -- The entry is due at the start of the continuation.
+    (due : w.withdrawableEpoch ≤ getCurrentEpoch x.state)
+    -- The places along the continuation exceed `i`; only blocks on full parents offer any.
+    (capacity : i < run.partialWithdrawalCapacity) :
+    -- A block reads the entry and records its withdrawal if eligible, dropping it otherwise.
+    run.ProcessesPartialWithdrawal gl i w := by
+  rcases run.processed_or_advanced gl (Run.queueSorted genesis before) queued due with
+    served | ⟨-, lower, upper, -⟩
+  · exact served
+  · exact absurd (lower.trans upper) (Nat.not_le_of_lt capacity)
 end
 
 end EthLib.Consensus

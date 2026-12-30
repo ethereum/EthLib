@@ -16354,11 +16354,29 @@ If the run from that state on has `n` blocks and `i < c * n`, a block between th
 The payload of that block pays it, up to the balance above `MIN_ACTIVATION_BALANCE`, if its validator is still eligible for a partial withdrawal; otherwise the entry is dropped with no withdrawal.
 The proof uses that the queue stays sorted by withdrawable epoch along such a run (`Run.pendingPartialWithdrawals_sorted`, same file), since a request joins its end at an epoch that never moves back.
 `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (same file) bounds the withdrawable epoch of each entry by the end of the exit queue plus `MIN_VALIDATOR_WITHDRAWABILITY_DELAY`.
-These two run theorems are proved only before Gloas, the reach of this proof.
-From Gloas the deadline fails per block: [the builder withdrawals come first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L426) and can fill every place open to the queue, and a block on an empty parent withdraws nothing.
+Both hold from Electra on, Gloas included.
+
+From Gloas, [queued builder withdrawals come first](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md?plain=1#L425-L426).
+They can fill every place open to partial withdrawals, and a block on an empty parent processes no withdrawals.
+So counting blocks alone gives no deadline.
+
+Take a run from genesis to a Gloas state, and a due entry at zero-based position `i` there.
+`Run.partialWithdrawalCapacity` adds the places open to partial withdrawals in the continuation.
+Only blocks on full parents contribute.
+On mainnet a block on a full parent contributes `min(8, 15 - b)` (`Step.partialWithdrawalCapacity_block_mainnet`, same file).
+Here 15 is `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, one place below the payload limit.
+Here `b` counts queued builder withdrawals charged after settling the parent.
+For example, if the parent adds one payment to a queue of 14, all 15 places go to builders.
+With only 14 charges, one place remains.
+
+When the sum exceeds `i`, `pendingPartialWithdrawal_processed_of_capacity` (same file) identifies a block that reads the entry.
+The number of entries read before the block fixes its position among equal entries, and later requests join behind it.
+If the validator is eligible, the block records a withdrawal up to the balance above `MIN_ACTIVATION_BALANCE` left after earlier withdrawals.
+Otherwise it removes the entry without using a place, so the block can read more entries than its capacity.
+The result concerns the consensus record and gives no deadline for execution layer credit.
 
 For a run within one fork from Gloas on, the theorems below bound how many entries precede a newly released payment.
-As above, `c` is the number of places of a block on a full parent.
+Here `c = MAX_WITHDRAWALS_PER_PAYLOAD - 1` counts the places for queued builder withdrawals on a full parent.
 Start with an upper bound `B` on the queue length, zero at the upgrade to Gloas (`upgradeToGloas_builderFields`, `Consensus/Proofs/Transition/Upgrade.lean`).
 At each step, `Run.builderBacklog` (`Consensus/Proofs/Transition/BuilderBacklog.lean`) adds the number of entries that the step appends.
 For a block on a full parent it then subtracts `c`, stopping at zero.
