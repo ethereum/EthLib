@@ -15,7 +15,7 @@ Otherwise runs to two held states bound the accountable stake, or show hash evid
 
 Each viable leaf of the store descends from the finalized block, at every finalized epoch.
 
-[Gasper] §4.1 pairs a block with an epoch.
+[Gasper] §4.1 pairs a block with an epoch and §8.6 measures stake from a reference block.
 
 [Gasper]: https://arxiv.org/abs/2003.03052v3
 -/
@@ -222,6 +222,75 @@ theorem Store.Reachable.nonempty_run_of_blockState {config : Config}
     fun next scheduled => early next scheduled held
   exact ⟨tail⟩
 
+/-- The run from a held block follows the headers that the store reads on the chain. -/
+private def Store.HasChainRun {config : Config} {checks : SignatureChecks}
+    {g : ForkedBeaconState preset} {start : BeaconState preset fork}
+    (store : Store preset fork) (base : BeaconBlock preset fork)
+    (pre : Run config checks g ⟨fork, start⟩) (root : Root) (state : BeaconState preset fork) :
+    Prop :=
+    -- A run `tail` leads from the starting state to `state`, with headers `extra`.
+    ∃ (tail : Run config checks ⟨fork, start⟩ ⟨fork, state⟩)
+      (extra : List BeaconBlockHeader),
+      -- The run adds the headers of the blocks on the chain to those of the shared run.
+      (pre.append tail).headers = pre.headers ++ extra ∧
+      -- At each slot from the first block on, `reached` ends the chain of `root` at or below it.
+      ∀ slot : Slot, base.slot ≤ slot → ∃ reached : Root,
+        store.ancestorRoots root slot reached ∧
+        -- It is the first block's root when no header of `extra` is at or before that slot.
+        (((extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? = none ∧
+            SszType.hashTreeRoot base = .ok reached) ∨
+          -- Otherwise it is the root of the last header of `extra` at or before that slot.
+          ∃ header, (extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? =
+              some header ∧ SszType.hashTreeRoot header = .ok reached)
+
+/-- A transition extends the run of the parent and adds the child's header to the chain. -/
+private theorem Store.HasChainRun.step {config : Config} {checks : SignatureChecks}
+    {g : ForkedBeaconState preset} {start parent state : BeaconState preset fork}
+    {base anchorBlock parentBlock : BeaconBlock preset fork} {anchorState : BeaconState preset fork}
+    {store : Store preset fork} {root : Root} {pre : Run config checks g ⟨fork, start⟩}
+    {engine : ExecutionEngine preset fork} {signed : SignedBeaconBlock preset fork}
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The store holds the message of the signed block.
+    (found : store.blocks[root]? = some signed.message)
+    -- It also holds the parent.
+    (parentFound : store.blocks[signed.message.parentRoot]? = some parentBlock)
+    -- The parent precedes the block.
+    (lower : parentBlock.slot < signed.message.slot)
+    -- The block takes the parent state to the child state.
+    (transitioned : stateTransition config checks engine parent signed true = .ok state)
+    -- The child is before the next fork.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The run to the parent follows its chain from the starting block.
+    (previous : store.HasChainRun base pre signed.message.parentRoot parent) :
+    -- The run to the child follows its chain from the same block.
+    store.HasChainRun base pre root state := by
+  obtain ⟨tailP, extraP, headersP, lastP⟩ := previous
+  obtain ⟨run, -⟩ := stateTransition_steps transitioned
+  obtain ⟨bodyRoot, bodyHashed, -⟩ := latestBlockHeader_processBlock run.block.processedOk
+  obtain ⟨tail, headersT, -⟩ :=
+    exists_run_of_stateTransition pre tailP transitioned early
+  let header : BeaconBlockHeader := ⟨signed.message.slot, signed.message.proposerIndex,
+    signed.message.parentRoot, signed.message.stateRoot, bodyRoot⟩
+  have headerOk : DirectSafety.blockHeader signed.message = some header := by
+    simp [DirectSafety.blockHeader, bodyHashed, Except.toOption, header]
+  have headerRoot : SszType.hashTreeRoot header = .ok root :=
+    (BeaconBlock.hashTreeRoot_header bodyHashed).trans (reachable.root found)
+  refine ⟨tail, extraP ++ [header], ?_, fun slot later => ?_⟩
+  · rw [headersT, headersP, headerOk]
+    simp
+  · by_cases above : signed.message.slot ≤ slot
+    · refine ⟨root, ⟨_, Store.getAncestor_of_le found above, rfl⟩, .inr ⟨header, ?_, headerRoot⟩⟩
+      have : header.slot.toNat ≤ slot.toNat := UInt64.le_iff_toNat_le.mp above
+      simp [List.filter_append, this]
+    · obtain ⟨reached, walk, cases⟩ := lastP slot later
+      refine ⟨reached, Store.ancestorRoots_of_parent found parentFound lower
+        (UInt64.not_le.mp above) walk, ?_⟩
+      have : ¬ header.slot.toNat ≤ slot.toNat := fun le =>
+        above (UInt64.le_iff_toNat_le.mpr le)
+      simpa [List.filter_append, this] using cases
+
 /-- A held state follows from the anchor state by a run whose blocks are those of its chain. -/
 private theorem Store.Reachable.exists_run_of_blockState {config : Config}
     {checks : SignatureChecks} {anchorState : BeaconState preset fork}
@@ -242,62 +311,61 @@ private theorem Store.Reachable.exists_run_of_blockState {config : Config}
     {root : Root} {state : BeaconState preset fork}
     -- The store holds `state` at `root`.
     (held : store.blockStates[root]? = some state) :
-    -- A run `tail` leads from the anchor state to `state`, with headers `extra`.
-    ∃ (tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩)
-      (extra : List BeaconBlockHeader),
-      -- The run adds the headers of the blocks on the chain to those of the run to the anchor.
-      (pre.append tail).headers = pre.headers ++ extra ∧
-      -- At each slot from the anchor block on, `reached` ends the chain of `root` at or below it.
-      ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
-        store.ancestorRoots root slot reached ∧
-        -- It is the anchor block's root when no header of `extra` is at or before that slot.
-        (((extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? = none ∧
-            SszType.hashTreeRoot anchorBlock = .ok reached) ∨
-          -- Otherwise it is the root of the last header of `extra` at or before that slot.
-          ∃ header, (extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? =
-              some header ∧ SszType.hashTreeRoot header = .ok reached) := by
-  refine reachable.blockState_induction imported (fun root state => ∃ (tail : Run config checks
-      ⟨fork, anchorState⟩ ⟨fork, state⟩) (extra : List BeaconBlockHeader),
-      (pre.append tail).headers = pre.headers ++ extra ∧
-      ∀ slot : Slot, anchorBlock.slot ≤ slot → ∃ reached : Root,
-        store.ancestorRoots root slot reached ∧
-        (((extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? = none ∧
-            SszType.hashTreeRoot anchorBlock = .ok reached) ∨
-          ∃ header, (extra.filter fun header => header.slot.toNat ≤ slot.toNat).getLast? =
-              some header ∧ SszType.hashTreeRoot header = .ok reached))
-    (fun root found => ?_) (fun root block parent state _ engine signed found held _ ok message
+    -- A run from the anchor to the state follows the chain of the block.
+    store.HasChainRun anchorBlock pre root state := by
+  refine reachable.blockState_induction imported (store.HasChainRun anchorBlock pre)
+    (fun root found => ?_) (fun _ _ _ _ _ _ _ found held _ ok message
       parentHeld transitioned previous => ?_) held
-  · -- The anchor state ends the run to the anchor, and every later walk stays at its block.
-    exact ⟨.nil, [], by simp [Run.append], fun slot later =>
+  · exact ⟨.nil, [], by simp [Run.append], fun slot later =>
       ⟨root, ⟨_, Store.getAncestor_of_le found later, rfl⟩, .inl ⟨by simp, reachable.root found⟩⟩⟩
   subst ok message
   obtain ⟨parentBlock, parentFound, -⟩ := linked.stateAfter _ _ parentHeld
-  have lower := linked.parentsBelow _ _ _ found parentFound
-  obtain ⟨tailP, extraP, headersP, lastP⟩ := previous
-  obtain ⟨run, -⟩ := stateTransition_steps transitioned
-  obtain ⟨bodyRoot, bodyHashed, -⟩ := latestBlockHeader_processBlock run.block.processedOk
-  obtain ⟨tail, headersT, -⟩ :=
-    exists_run_of_stateTransition pre tailP transitioned fun next scheduled =>
-      early next scheduled held
-  let header : BeaconBlockHeader := ⟨signed.message.slot, signed.message.proposerIndex,
-    signed.message.parentRoot, signed.message.stateRoot, bodyRoot⟩
-  have headerOk : DirectSafety.blockHeader signed.message = some header := by
-    simp [DirectSafety.blockHeader, bodyHashed, Except.toOption, header]
-  have headerRoot : SszType.hashTreeRoot header = .ok root :=
-    (BeaconBlock.hashTreeRoot_header bodyHashed).trans (reachable.root found)
-  refine ⟨tail, extraP ++ [header], ?_, fun slot later => ?_⟩
-  · rw [headersT, headersP, headerOk]
-    simp
-  · by_cases above : signed.message.slot ≤ slot
-    · refine ⟨root, ⟨_, Store.getAncestor_of_le found above, rfl⟩, .inr ⟨header, ?_, headerRoot⟩⟩
-      have : header.slot.toNat ≤ slot.toNat := UInt64.le_iff_toNat_le.mp above
-      simp [List.filter_append, this]
-    · obtain ⟨reached, walk, cases⟩ := lastP slot later
-      refine ⟨reached, Store.ancestorRoots_of_parent found parentFound lower
-        (UInt64.not_le.mp above) walk, ?_⟩
-      have : ¬ header.slot.toNat ≤ slot.toNat := fun le =>
-        above (UInt64.le_iff_toNat_le.mpr le)
-      simpa [List.filter_append, this] using cases
+  exact previous.step reachable found parentFound (linked.parentsBelow _ _ _ found parentFound)
+    transitioned fun next scheduled => early next scheduled held
+
+/-- A walk to a held ancestor gives a run from its state, with the headers of the walk. -/
+private theorem Store.Reachable.chainRun_of_isAncestor {config : Config}
+    {checks : SignatureChecks} {anchorState start state : BeaconState preset fork}
+    {anchorBlock base : BeaconBlock preset fork} {store : Store preset fork}
+    {g : ForkedBeaconState preset} {common root : Root}
+    -- The store is reachable from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor state is at or after its block.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The parent of the anchor is absent.
+    (unknown : store.blocks[anchorBlock.parentRoot]? = none)
+    -- Each block was imported with the checks of the run.
+    (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
+    -- No held state reaches the next fork.
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄, store.blockStates[root]? = some state →
+      state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The shared run ends at the state of the common block.
+    (pre : Run config checks g ⟨fork, start⟩)
+    -- The store holds the common block.
+    (found : store.blocks[common]? = some base)
+    -- Its state is the last state of the shared run.
+    (initial : store.blockStates[common]? = some start)
+    -- The store holds the final state.
+    (held : store.blockStates[root]? = some state)
+    -- Its block descends from the common block.
+    (descends : store.isAncestor { root } { root := common } = .ok true) :
+    -- The run follows the chain from the common block.
+    store.HasChainRun base pre root state := by
+  obtain ⟨node, walk, rooted⟩ := Store.getAncestor_of_isAncestor found descends
+  -- Carry the held state as a premise so each child supplies its own fork bound.
+  refine reachable.getAncestor_induction
+    (fun r s => store.blockStates[r]? = some s → store.HasChainRun base pre r s)
+    ?_ anchorSlot imported walk held (ancestorState := start) (by rw [rooted]; exact initial)
+    ?_ held
+  · intro r parent s t c engine signed child parentFound parentHeld _ ok transition ih kept
+    subst ok
+    exact (ih parentHeld).step reachable child parentFound
+      (reachable.parentsBelow anchorSlot unknown _ _ _ child parentFound) transition
+      fun next scheduled => early next scheduled kept
+  · rw [rooted]
+    exact fun _ => ⟨.nil, [], by simp [Run.append], fun slot later =>
+      ⟨common, ⟨_, Store.getAncestor_of_le found later, rfl⟩, .inl ⟨by simp, reachable.root found⟩⟩⟩
 
 /-- A store checkpoint is the anchor checkpoint or a field of a terminal view of a run. -/
 theorem Store.Reachable.checkpoint_terminalView {config : Config}
@@ -621,6 +689,24 @@ private theorem Store.Reachable.terminalView_of_after {config : Config}
     | pulled pulled ok => exact ⟨root, state, tail, .pulled pulled ok, held, eq, .inr ok,
         (fun horizon later => heldEnough held horizon later), headers⟩
 
+/-- A terminal view reads justification and finality from the state or its pull-up. -/
+private theorem mem_checkpoints_of_view {state view : BeaconState preset fork}
+    {checkpoint : Checkpoint}
+    -- The view is the state or the result of the justification step.
+    (selected : view = state ∨ processJustificationAndFinalization state = .ok view)
+    -- The checkpoint is the justified or finalized field of the view.
+    (field : checkpoint = view.currentJustifiedCheckpoint ∨
+      checkpoint = view.finalizedCheckpoint) :
+    -- It belongs to the checkpoints of the state or of that step.
+    checkpoint ∈ [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
+        state.finalizedCheckpoint] ∨
+      ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
+        checkpoint ∈ [pulled.currentJustifiedCheckpoint, pulled.previousJustifiedCheckpoint,
+          pulled.finalizedCheckpoint] := by
+  rcases selected with rfl | ok
+  · exact .inl (by rcases field with rfl | rfl <;> simp)
+  · exact .inr ⟨view, ok, by rcases field with rfl | rfl <;> simp⟩
+
 /-- After the anchor epoch, one finalized checkpoint is on a justified chain, or evidence holds. -/
 private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {config : Config}
     {checks : SignatureChecks}
@@ -716,20 +802,6 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
     extraA, headersA, lastA⟩ :=
     reachableEarlier.terminalView_of_after anchorSlot unknownEarlier importedEarlier earlyEarlier
       pre heldEnough (·.finalizedCheckpoint) _ afterF (.inr ⟨rfl, .inl rfl⟩)
-  -- Each field of a view is one of the three checkpoints of its held state or of the step on it.
-  have member {state : BeaconState preset fork} {view : BeaconState preset fork}
-      {checkpoint : Checkpoint}
-      (selected : view = state ∨ processJustificationAndFinalization state = .ok view)
-      (field : checkpoint = view.currentJustifiedCheckpoint ∨
-        checkpoint = view.finalizedCheckpoint) :
-      checkpoint ∈ [state.currentJustifiedCheckpoint, state.previousJustifiedCheckpoint,
-          state.finalizedCheckpoint] ∨
-        ∃ pulled, processJustificationAndFinalization state = .ok pulled ∧
-          checkpoint ∈ [pulled.currentJustifiedCheckpoint, pulled.previousJustifiedCheckpoint,
-            pulled.finalizedCheckpoint] := by
-    rcases selected with rfl | ok
-    · exact .inl (by rcases field with rfl | rfl <;> simp)
-    · exact .inr ⟨view, ok, by rcases field with rfl | rfl <;> simp⟩
   -- An anchor state that hashes to zero is hash evidence of the run through it.
   have evidence (zero : SszType.hashTreeRoot anchorState = .ok (Vector.replicate 32 0)) :
       DirectSafety.HashEvidence ((pre.append left).hashObjects ++
@@ -748,9 +820,9 @@ private theorem Store.Reachable.finalized_ancestor_or_accountable_of_view {confi
     --
     -- The one exception is an anchor state that hashes to the zero root.
     rcases reachableEarlier.getCheckpointBlock_of_blockState sound anchorSlot positive window heldA
-        (member selectedA (.inr fieldA)) afterF with ⟨blockA, -⟩ | zero
+        (mem_checkpoints_of_view selectedA (.inr fieldA)) afterF with ⟨blockA, -⟩ | zero
     · rcases reachable.getCheckpointBlock_of_blockState sound anchorSlot positive window heldB
-          (member selectedB (.inl fieldB)) afterJ with ⟨blockB, -⟩ | zero
+          (mem_checkpoints_of_view selectedB (.inl fieldB)) afterJ with ⟨blockB, -⟩ | zero
       · obtain ⟨start, startOk, -⟩ := Store.getCheckpointBlock_ok_iff.mp blockA
         have later : anchorBlock.slot ≤ start :=
           UInt64.le_trans anchorSlot (slot_le_of_getCurrentEpoch_lt positive afterF startOk)
@@ -1221,6 +1293,187 @@ theorem Store.Reachable.finalized_prefix_or_accountable {config : Config}
       found hashed)
   · exact .inl read
   · exact .inr evidence
+
+/-- Ordered checkpoints give a prefix read or accountable safety from a later common block. -/
+theorem Store.Reachable.finalized_prefix_or_accountable_of_common_block {config : Config}
+    {checks : SignatureChecks}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {store earlier : Store preset fork} {g : ForkedBeaconState preset}
+    {j : Checkpoint} {common : Root} {base : BeaconBlock preset fork}
+    {start : BeaconState preset fork}
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers build `earlier` from the same anchor.
+    (reachableEarlier : Store.Reachable config anchorState anchorBlock earlier)
+    -- The preset meets the parameters of direct safety.
+    (parameters : DirectSafety.Parameters preset)
+    -- The state `g` is a genesis built from deposits.
+    (genesis : Genesis config checks g)
+    -- A run leads from the state `g` to the anchor state.
+    (pre : Run config checks g ⟨fork, anchorState⟩)
+    -- The anchor state is at or after its block.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor block has a nonzero state root.
+    (nonzero : anchorBlock.stateRoot ≠ Vector.replicate 32 0)
+    -- The store does not hold the parent of the anchor block.
+    (unknownParent : store.blocks[anchorBlock.parentRoot]? = none)
+    -- Nor does `earlier`.
+    (unknownEarlier : earlier.blocks[anchorBlock.parentRoot]? = none)
+    -- Each block of the store was imported with the signature checks `checks`.
+    (imported : store.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
+    -- So was each block of `earlier`.
+    (importedEarlier : earlier.BlockStatesFromParents config (· = checks) anchorState anchorBlock)
+    -- Each state held by the store is before the first slot of the next fork.
+    (early : ∀ next ∈ config.nextConsensusFork fork, ∀ ⦃root : Root⦄
+      ⦃state : BeaconState preset fork⦄,
+      store.blockStates[root]? = some state →
+      state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- So is each state held by `earlier`.
+    (earlyEarlier : ∀ next ∈ config.nextConsensusFork fork,
+      ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+      earlier.blockStates[root]? = some state →
+      state.slot.toNat < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The checkpoint `j` is the justified or unrealized justified checkpoint of the store.
+    (selected : j = store.justifiedCheckpoint ∨ j = store.unrealizedJustifiedCheckpoint)
+    -- The finalized epoch of `earlier` is at most the epoch of `j`.
+    (ordered : earlier.finalizedCheckpoint.epoch ≤ j.epoch)
+    -- The common block is after the anchor.
+    (later : anchorBlock.slot < base.slot)
+    -- The first store holds the block at its root.
+    (foundA : earlier.blocks[common]? = some base)
+    -- The second holds the same block there.
+    (foundB : store.blocks[common]? = some base)
+    -- The first store holds the reference state at that block.
+    (initialA : earlier.blockStates[common]? = some start)
+    -- The second holds the same state there.
+    (initialB : store.blockStates[common]? = some start)
+    -- The finalized chain reaches the common block.
+    (fromA : earlier.isAncestor { root := earlier.finalizedCheckpoint.root }
+      { root := common } = .ok true)
+    -- The justified chain reaches it too.
+    (fromB : store.isAncestor { root := j.root } { root := common } = .ok true)
+    -- Every run to a held state of either store has a stake floor to one epoch past `j`.
+    (enough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+      (earlier.blockStates[root]? = some state ∨ store.blockStates[root]? = some state) →
+      ∀ tail : Run config checks ⟨fork, anchorState⟩ ⟨fork, state⟩,
+        DirectSafety.EnoughStake (pre.append tail) j.epoch.toNat)
+    -- So does each held state of either store after epoch 1, to one epoch past `j`.
+    (heldEnough : ∀ ⦃root : Root⦄ ⦃state : BeaconState preset fork⦄,
+      (earlier.blockStates[root]? = some state ∨ store.blockStates[root]? = some state) →
+      (getCurrentEpoch state).toNat ≤ j.epoch.toNat + 1 →
+      GENESIS_EPOCH + 1 < getCurrentEpoch state →
+      3 * preset.EFFECTIVE_BALANCE_INCREMENT.toNat <
+        2 * Models.stake (DirectSafety.effectiveWeight state) (DirectSafety.activeKeys state)) :
+    -- Either the finalized checkpoint of `earlier` is the checkpoint block of its epoch from `j`.
+    store.getCheckpointBlock j.root
+      earlier.finalizedCheckpoint.epoch = .ok earlier.finalizedCheckpoint.root ∨
+    -- Or the shared run continues from the anchor to the common state.
+    ∃ (toCommon : Run config checks ⟨fork, anchorState⟩ ⟨fork, start⟩)
+      -- Two tails then lead to the states that supplied the checkpoints.
+      (stateA stateB : BeaconState preset fork)
+      (left : Run config checks ⟨fork, start⟩ ⟨fork, stateA⟩)
+      (right : Run config checks ⟨fork, start⟩ ⟨fork, stateB⟩)
+      (va : DirectSafety.TerminalView ⟨fork, stateA⟩)
+      (vb : DirectSafety.TerminalView ⟨fork, stateB⟩),
+      -- The last step of the shared run applies the common block itself.
+      (∃ (before : BeaconState preset fork)
+        (prefixRun : Run config checks ⟨fork, anchorState⟩ ⟨fork, before⟩)
+        (engine : ExecutionEngine preset fork) (signed : SignedBeaconBlock preset fork)
+        (due : upgradeDue config ⟨fork, before⟩ = false)
+        (ok : applySignedBlock config checks engine before signed true = .ok start),
+        signed.message = base ∧ toCommon = prefixRun.snoc (.block engine signed due ok)) ∧
+      -- The first store holds its state on a chain through the common block.
+      (∃ r, earlier.blockStates[r]? = some stateA ∧
+        earlier.isAncestor { root := r } { root := common } = .ok true) ∧
+      -- So does the second store.
+      (∃ r, store.blockStates[r]? = some stateB ∧
+        store.isAncestor { root := r } { root := common } = .ok true) ∧
+      -- The first view gives the finalized checkpoint.
+      va.state.finalizedCheckpoint = earlier.finalizedCheckpoint ∧
+      -- The second view gives the justified checkpoint.
+      vb.state.currentJustifiedCheckpoint = j ∧
+      -- Stake and drift start at the common state, with votes and hashes from the full runs.
+      DirectSafety.AccountableOrHashEvidence (pre.append toCommon) left right j.epoch.toNat := by
+  -- A block after the anchor cannot be an ancestor of the anchor itself.
+  obtain ⟨finalBlock, finalHeld, baseLe⟩ := Store.slot_le_of_isAncestor foundA fromA
+  have afterF : getCurrentEpoch anchorState < earlier.finalizedCheckpoint.epoch := by
+    apply UInt64.not_le.mp
+    intro low
+    obtain ⟨_, hashed, anchorHeld⟩ := reachableEarlier.anchor_known
+    have same := Except.ok.inj (hashed.symm.trans
+      (reachableEarlier.finalized_eq_anchor_of_epoch_le low).2)
+    rw [same, finalHeld, Option.some.injEq] at anchorHeld
+    exact UInt64.not_le.mpr later (anchorHeld ▸ baseLe)
+  have afterJ := UInt64.lt_of_lt_of_le afterF ordered
+  -- Retain the views and their stake floors, including a pull-up on either side.
+  obtain ⟨rootA, stateA, _, va, heldA, fieldA, selectedA, terminalA, -⟩ :=
+    reachableEarlier.terminalView_of_after anchorSlot unknownEarlier importedEarlier earlyEarlier
+      pre (fun _ _ held => heldEnough (.inl held)) (·.finalizedCheckpoint) _ afterF
+      (.inr ⟨rfl, .inl rfl⟩)
+  obtain ⟨rootB, stateB, _, vb, heldB, fieldB, selectedB, terminalB, -⟩ :=
+    reachable.terminalView_of_after anchorSlot unknownParent imported early pre
+      (fun _ _ held => heldEnough (.inr held)) (·.currentJustifiedCheckpoint) j afterJ
+      (.inl ⟨rfl, selected⟩)
+  -- Each checkpoint lies on the chain of the block that supplied its view.
+  have sound : Invariant anchorState := (DirectSafety.run_justified_separated pre genesis).1
+  have positive : 0 < preset.SLOTS_PER_EPOCH.toNat := by have := parameters.slots; omega
+  have window : 2 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
+    have := parameters.roots
+    omega
+  have notZero : SszType.hashTreeRoot anchorState ≠ .ok (Vector.replicate 32 0) := by
+    rw [reachable.anchorState_root]
+    exact fun eq => nonzero (Except.ok.inj eq)
+  obtain ⟨readA, -⟩ := (reachableEarlier.getCheckpointBlock_of_blockState sound anchorSlot
+    positive window heldA (mem_checkpoints_of_view selectedA (.inr fieldA)) afterF).resolve_right
+      notZero
+  obtain ⟨readB, -⟩ := (reachable.getCheckpointBlock_of_blockState sound anchorSlot positive
+    window heldB (mem_checkpoints_of_view selectedB (.inl fieldB)) afterJ).resolve_right notZero
+  -- Follow each chain through its checkpoint to the common block.
+  obtain ⟨slot, block, slotOk, knownA, le, upA⟩ := Store.isAncestor_of_getCheckpointBlock readA
+  obtain ⟨_, _, _, knownB, _, upB⟩ := Store.isAncestor_of_getCheckpointBlock readB
+  have walkA := Store.isAncestor_trans knownA foundA upA fromA
+  have walkB := Store.isAncestor_trans knownB foundB upB fromB
+  -- Recover the actual import of the common block in the first store.
+  obtain ⟨kept, keptAt, _, origin⟩ := importedEarlier foundA
+  rw [initialA, Option.some.injEq] at keptAt
+  subst kept
+  have different : base ≠ anchorBlock := by
+    rintro rfl
+    exact UInt64.lt_irrefl _ later
+  obtain ⟨parent, c, engine, signed, ok, message, parentHeld, transition⟩ := origin different
+  subst c
+  -- Keep all votes through that import, including votes in the common block.
+  obtain ⟨toParent⟩ := reachableEarlier.nonempty_run_of_blockState importedEarlier earlyEarlier
+    parentHeld
+  obtain ⟨before, slots, due, applied, -⟩ := run_of_stateTransition transition
+    fun next scheduled => (stateTransition_slot transition).2 ▸ earlyEarlier next scheduled initialA
+  let toCommon := (toParent.append slots).snoc (.block engine signed due applied)
+  let shared := pre.append toCommon
+  obtain ⟨left, _, headersA, lastA⟩ := reachableEarlier.chainRun_of_isAncestor anchorSlot
+    unknownEarlier importedEarlier earlyEarlier shared foundA initialA heldA walkA
+  obtain ⟨right, _, headersB, lastB⟩ := reachable.chainRun_of_isAncestor anchorSlot
+    unknownParent imported early shared foundB initialB heldB walkB
+  by_cases paths : (shared.append left).checkpointPath earlier.finalizedCheckpoint.epoch =
+      (shared.append right).checkpointPath earlier.finalizedCheckpoint.epoch
+  · -- If both tails skip the boundary, the last header can be that of the common block.
+    rw [finalHeld, Option.some.injEq] at knownA
+    have within : base.slot ≤ slot := UInt64.le_trans baseLe (knownA ▸ le)
+    have read := getCheckpointBlock_eq_of_checkpointPath headersA headersB lastA lastB
+      slotOk within paths readA
+    exact .inl (Store.getCheckpointBlock_of_le ordered read readB).2
+  · -- The full runs disagree by the finalized boundary.
+    have conflict : DirectSafety.Conflict (shared.append left) (shared.append right)
+        va.state.finalizedCheckpoint j := by
+      rw [← fieldA]
+      simpa only [DirectSafety.Conflict, UInt64.min_def, ite_eq_left ordered] using paths
+    refine .inr ⟨toCommon, stateA, stateB, left, right, va, vb,
+      ⟨before, toParent.append slots, engine, signed, due, applied, message, rfl⟩,
+      ⟨rootA, heldA, walkA⟩, ⟨rootB, heldB, walkB⟩, fieldA.symm, fieldB.symm, ?_⟩
+    -- Reassociate the runs so the original floors still cover every call from genesis.
+    exact DirectSafety.accountable_safety_justified_terminal shared left right va vb parameters
+      genesis j (by unfold shared; rw [← Run.append_assoc]; exact enough (.inl heldA) _)
+      (by unfold shared; rw [← Run.append_assoc]; exact enough (.inr heldB) _)
+      terminalA terminalB (.inr fieldB) (fieldA ▸ ordered) conflict
 
 /-- Two stores' justified checkpoints of one epoch are equal, or the two stores give evidence. -/
 theorem Store.Reachable.justified_eq_or_accountable {config : Config}
