@@ -8864,22 +8864,20 @@ No dishonest voter that the first store does not count as an equivocator signs t
 The justified block must be on the finalized chain and not before the first slot of the finalized epoch, which fails when both checkpoints name a block from before that slot.
 `Store.getHead_eq_of_shared_finalized` (same file) is the store-level result: two reachable stores of one anchor choose one head when they hold the same blocks above finality and agree on block states, the justified checkpoint state, clock, checkpoints, boost and counted votes (`Store.SameVote`).
 It takes the same two premises on the justified block, and latest votes that name held blocks; no theorem yet derives the latter from reachability.
+It also assumes that the anchor block is no later than the anchor state, and that neither store holds the parent of the anchor block.
 
 From Gloas, `Store.getHead_eq_of_shared_finalized_of_gloas` (same file) gives equality of the root and the payload status when both head reads succeed.
-It keeps the store premises above, requires zero proposer boost in both stores and adds `Store.PayloadAgreement`.
-The anchor block must be no later than the anchor state, and neither store may hold the parent of the anchor block.
+It keeps the store premises above and requires zero proposer boost in both stores.
+The boost is zero from the start of each slot until the node boosts a timely block of that slot.
 The justified checkpoint states must agree if both stores have them.
 Neither store needs to read that state to return the empty node of the justified block when no leaf is viable.
 
-The stores must agree on which shared blocks on the finalized chain have a locally verified payload, from the start of the finalized epoch.
-A block of the previous slot has a contest when both its empty and its full node are viable.
-In each contest, each store must count more than half of the payload committee for timeliness and more than half for data availability.
-The committee members who voted yes can differ between stores.
-
-Local verification matters even with those votes.
-Suppose both walks reach the same viable block of the previous slot and the block has no descendants.
-With both majorities, a store that verified the payload chooses the full node.
-A store that did not verify it has only the empty child, so the heads differ even though the roots match.
+The stores must also agree on which shared blocks on the finalized chain have a locally verified payload, from the start of the finalized epoch.
+That is an assumption: no theorem derives it for honest nodes, and it is where their Gloas heads can differ.
+Suppose both walks reach the same block of the previous slot and the block has no descendants.
+A store that verified the payload has a full and an empty child, and one that did not has only the empty child.
+With no boosted block, the fork choice extends every verified payload, so the first store chooses the full node whatever the payload committee votes.
+The heads then differ even though the roots match.
 The theorem does not show that the network brings the stores into agreement.
 
 ### Balance-weighted draws
