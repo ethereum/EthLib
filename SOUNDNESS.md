@@ -13098,7 +13098,7 @@ A call completes with a gas limit exactly when `eth_call` answers data at that l
 For a direct call to an active precompile, EthLib proves the interval from a successful `eth_call` at the capped upper limit (`estimateGas_eq_of_precompile`, `Proofs/Rpc/PrecompileEstimate.lean`).
 The block must resolve to a fork from Fusaka up to but excluding Glamsterdam, and the call uses its header environment.
 The recipient must not delegate.
-The request sends zero value and omits the gas price, fee cap, priority fee, blob fee cap, blob hashes and authorization list.
+The request sends zero value and omits the gas price, fee cap, priority fee, blob hashes and authorization list.
 An access list is allowed.
 
 Preparation checks the calldata floor and the intrinsic gas, including any access list charges.
@@ -13106,7 +13106,8 @@ The precompile gets the gas left after the intrinsic charge.
 Success at the upper limit establishes that the input succeeds at the precompile price.
 Within the search range, the call completes exactly from `max(calldata floor, intrinsic gas + precompile price)` through the upper limit, inclusive.
 EthLib's search returns that minimum.
-More generally, when the limits that complete up to the upper limit are exactly those from a positive threshold, the search returns that threshold (`estimateGas_eq_of_completes_iff`, `Proofs/Rpc/Estimate.lean`).
+More generally, take an estimate whose request gives an upper limit, and a positive threshold at most that limit.
+If the limits that complete up to the upper limit are exactly those from the threshold, the search returns the threshold (`estimateGas_eq_of_completes_iff`, `Proofs/Rpc/Estimate.lean`).
 The API does not require minimality.
 
 EthLib lists each address and storage key that the call read or wrote, as the state tracker records them, a revert included.

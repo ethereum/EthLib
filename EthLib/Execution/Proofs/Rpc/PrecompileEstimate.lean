@@ -268,7 +268,7 @@ private theorem exists_run_ok_iff_price_le {addr cost : Nat} {data out : ByteArr
     rw [Precompiles.run_of_price_le hp enough]
     exact ⟨out, hu⟩
 
-/-- A direct precompile call that succeeds at the capped limit has an exact gas estimate. -/
+/-- A direct precompile call that succeeds at the capped limit estimates to its least limit. -/
 theorem estimateGas_eq_of_precompile {out : ByteArray}
     -- The block parameter resolves to this block.
     (hr : v.resolve p = .ok (some r))
@@ -288,8 +288,6 @@ theorem estimateGas_eq_of_precompile {out : ByteArray}
     (hfee : tx.namesFee = false)
     -- It has no blob hashes.
     (hb : tx.blobVersionedHashes = none)
-    -- It has no blob fee cap.
-    (hbf : tx.maxFeePerBlobGas = none)
     -- It has no authorization list.
     (hau : tx.authorizationList = none)
     -- The call succeeds at the request or block limit capped at 2^24.
@@ -314,6 +312,13 @@ theorem estimateGas_eq_of_precompile {out : ByteArray}
       v.estimateGas tx p c = .ok least := by
   let upper := min TX_MAX_GAS_LIMIT (tx.gas.getD r.block.header.gasLimit)
   obtain ⟨s, _, hs, -⟩ := ethCall_eq_ok_iff.mp hu
+  -- Preparation rejects a blob fee cap without blob hashes.
+  have hbf : tx.maxFeePerBlobGas = none := by
+    cases hm : tx.maxFeePerBlobGas with
+    | none => rfl
+    | some f =>
+      simp only [prepareCall, ofBlock, hr, ok_bind, henv] at hs
+      simp [prepareCallIn, hb, hm, ensure, bind, Except.bind] at hs
   have hn := prepareCall_nonce_lt hr hs
   have ht := toTransaction_of_prepareCall (tx := tx) hr henv hfee hs
   have atLimit {g : Nat} {t : Transaction} :=
@@ -342,12 +347,12 @@ theorem estimateGas_eq_of_precompile {out : ByteArray}
       authorizations_of_toTransaction_eq_ok ht', accesses_of_toTransaction_eq_ok ht,
       accesses_of_toTransaction_eq_ok ht']
     omega
-  refine ⟨interval, estimateGas_eq_of_completes_iff ?_ hu ?_ interval⟩
-  · exact estimateRequestGas_of_capped hr hf
-  · have h := TX_BASE_le_intrinsicGas hf.2 who s.transaction
-    unfold GasCosts.TX_BASE at h
-    change 0 < least
-    unfold least
-    omega
+  refine ⟨interval, estimateGas_eq_of_completes_iff (estimateRequestGas_of_capped hr hf) ?_
+    ((interval upper (Nat.le_refl _)).mp hc) interval⟩
+  have h := TX_BASE_le_intrinsicGas hf.2 who s.transaction
+  unfold GasCosts.TX_BASE at h
+  change 0 < least
+  unfold least
+  omega
 
 end EthLib.Execution.Rpc.ChainView

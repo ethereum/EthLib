@@ -281,14 +281,14 @@ theorem estimateGas_pred_not_completes {g : Nat} (h : v.estimateGas tx p c = .ok
       omega
     · exact Or.inr h1
 
-/-- The estimate is the positive threshold from which the call completes, up to its search limit. -/
-theorem estimateGas_eq_of_completes_iff {upper least : Nat} {out : ByteArray}
+/-- The estimate is a positive threshold from which the call completes up to the search limit. -/
+theorem estimateGas_eq_of_completes_iff {upper least : Nat}
     -- The estimator supplies an explicit upper limit.
     (hgas : v.estimateRequestGas tx.gas p = .ok (some upper))
-    -- The call at that limit succeeds.
-    (hu : v.ethCall { tx with gas := some upper } p c = .ok out)
     -- The threshold is positive.
     (hpos : 0 < least)
+    -- The threshold is within the search range.
+    (hle : least ≤ upper)
     -- Up to that limit the call completes exactly from the threshold on.
     (hinterval : ∀ g ≤ upper, v.Completes tx p c g ↔ least ≤ g) :
     -- The estimate equals the threshold.
@@ -296,6 +296,7 @@ theorem estimateGas_eq_of_completes_iff {upper least : Nat} {out : ByteArray}
   cases h : v.estimateGas tx p c with
   | error e =>
     have he := (estimateGas_eq_error_iff hgas).mp h
+    obtain ⟨out, hu⟩ := completes_iff.mp ((hinterval upper (Nat.le_refl _)).mpr hle)
     rw [hu] at he
     contradiction
   | ok ans =>
