@@ -144,10 +144,10 @@ theorem Checkpoint.toNat_epoch_ite (old new : Checkpoint) :
   · have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ‹_›)
     omega
 
-/-- From Fulu, a block that EIP-8560 allows has no attester slashing from the disabled epoch.
+/-- From Fulu, a block of the disabled epoch or later that EIP-8560 allows has no attester slashing.
 
 EIP-8560, §Blocks. -/
-theorem attesterSlashings_isEmpty_of_attesterSlashingsAllowed {config : Config}
+theorem attesterSlashings_empty_of_attesterSlashingsAllowed {config : Config}
     {block : BeaconBlock preset fork}
     -- The block meets the rule of attester slashings of EIP-8560.
     (allowed : attesterSlashingsAllowed config block = true)
@@ -1311,7 +1311,7 @@ theorem validateOnBlock_attesterSlashings_empty {checks : SignatureChecks}
       computeEpochAtSlot preset signed.message.slot) :
     -- The block carries no attester slashing.
     signed.message.body.attesterSlashings.data.isEmpty = true :=
-  attesterSlashings_isEmpty_of_attesterSlashingsAllowed
+  attesterSlashings_empty_of_attesterSlashingsAllowed
     (validateOnBlock_attesterSlashingsAllowed valid) fulu disabled
 
 /-- A block that passes the checks is not from the future, and is after the finalized slot. -/

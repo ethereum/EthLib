@@ -11609,7 +11609,7 @@ A lagging store can still permit it after the network reaches activation.
 Any sender, honest or not, may carry a vote of another honest validator only after that vote was sent.
 A Byzantine sender can still send a slashing whose honest votes were already sent, and the network can deliver it during the pause.
 
-For a block, both protocols check the epoch of its slot (EIP-8560, §Blocks).
+For a block, both protocols check the epoch of its slot (EIP-8560, §Activation and End).
 From Fulu, an honest validator may send a block of the disabled epoch or later only if its attester slashing list is empty (`HonestSends.attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/HonestDuties.lean`).
 This holds whatever the sender's clock reads and whoever signed the votes in the slashings.
 The proof needs neither a proposal duty nor successful block validation.
