@@ -9,8 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Gloas, one arrival order of payload attestations gives a queried majority for both payload votes exactly when one choice of a candidate per committee member does ([#7711](https://github.com/ethereum/EthLib/pull/7711)).
+  `PayloadVoteReceiver.both_majorities_in_some_order_iff` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) assumes `PayloadVoteReceiver.ReadyForFirstVotes`, as the single-bit majority results do.
+  It takes one queried value for timeliness and one for data availability.
+  The extension rule of fork choice queries both as true.
+  A candidate is an arrival that passes the gossip checks on the initial record, for any block.
+  The choice is one per member, and it counts at every position of that member.
 - In Lean, from Gloas, callers can tell when one order of payload attestations gives a queried majority for both payload votes at once ([#7711](https://github.com/ethereum/EthLib/pull/7711)).
-  `PayloadVoteReceiver.both_majorities_in_some_order_iff` (new, `Consensus/Proofs/Gossip/PayloadVotes.lean`) assumes `ReadyForFirstVotes`, the same conditions as the separate majority tests.
   It takes one queried value for timeliness and one for data availability; the extension rule of fork choice reads both as true.
   Choose one candidate per committee member with candidates and count all the positions of each member.
   One delivery can give both majorities exactly when one such choice gives a strict majority for each queried value at the target block.

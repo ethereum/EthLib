@@ -904,7 +904,7 @@ theorem majority_in_some_order_iff
     r.some_order_iff initial arrivals root ptc _ value ready.current _
       (r.reads initial arrivals root ptc value ready).2⟩
 
-/-! ## Both positive majorities in one order -/
+/-! ## Both majorities in one order -/
 
 /-- Putting the chosen messages first realizes every member's choice in the same order. -/
 private theorem exists_order_of_choices
@@ -940,17 +940,17 @@ private theorem exists_order_of_choices
     rw [head]
     simpa [sender x mem, choice] using (eq_of_beq chosen_x : pick x.validatorIndex = some x).symm
 
-/-- One order gives both queried majorities exactly when one candidate per member wins both. -/
+/-- One order gives both queried majorities exactly when one choice per member gives both. -/
 theorem both_majorities_in_some_order_iff
     -- The receiver starts with empty votes for a verified payload.
     (ready : r.ReadyForFirstVotes initial arrivals root ptc)
-    -- The queried timeliness and data availability values; fork choice extends on both true.
+    -- The queried values of timeliness and data availability, both true in the extension rule.
     (timelyValue availableValue : Bool) :
     -- One permutation of the raw arrivals gives one successful delivery.
     (∃ order after, List.Perm order arrivals ∧ r.deliverAccepted initial order = .ok after ∧
-      -- The receiver's timeliness decision returns the queried value.
+      -- The timeliness decision confirms the queried value.
       after.payloadTimeliness gloas root timelyValue = .ok true ∧
-      -- The same store's data availability decision returns its queried value.
+      -- The data availability decision of the same store confirms its queried value.
       after.payloadDataAvailability gloas root availableValue = .ok true) ↔
     -- Choose once per validator, even for a member with several positions.
     ∃ pick : ValidatorIndex → Option PayloadAttestationMessage,
@@ -988,7 +988,7 @@ theorem both_majorities_in_some_order_iff
     refine ⟨pick, ?_, of_decide_eq_true (Except.ok.inj (t.symm.trans timely)),
       of_decide_eq_true (Except.ok.inj (a.symm.trans available))⟩
     intro i _
-    -- A permutation preserves each member's candidates, including those for other roots.
+    -- A permutation keeps each member's candidates up to order, including those for other roots.
     have same := r.candidates_perm initial arrivals perm i
     cases head : pick i with
     | none =>
