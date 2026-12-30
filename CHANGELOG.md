@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, the pending consolidations seen in the states of a beacon-chain run give each source at most one target and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
+- In Lean, the pending consolidations observed in the states of a beacon-chain run give each source at most one target and form no cycle ([#7695](https://github.com/ethereum/EthLib/pull/7695)).
   `Run.consolidationHistory` (new, `Consensus/Proofs/Transition/ConsolidationHistory.lean`) lists the entries of the consolidation queues of all states of a run.
   `Run.consolidationHistory_source_exitAssigned`, `Run.consolidationHistory_target_unique` and `Run.consolidationHistory_acyclic` (new, same file) take a run that starts with an empty consolidation queue, under a configuration with a positive withdrawability delay.
-  Every listed source keeps an assigned exit epoch in the final state.
+  Every observed source keeps an assigned exit epoch in the final state.
   Each source has at most one target across all queues of the run, not only within one queue.
+  No path of observed consolidations leads back from the target of an entry to its source.
+  `findValidatorByPubkey_indices_ne` (new, `Consensus/Proofs/Transition/PendingConsolidations.lean`) proves that two different pubkeys found in the registry sit at different indices.
   No path of listed consolidations leads back from the target of an entry to its source.
   `consolidationRequest_indices_ne` (`Consensus/Proofs/Transition/PendingConsolidations.lean`) is now public.
 - In Lean, two reachable fork choice stores can measure accountable safety from a common block after their anchor ([#7692](https://github.com/ethereum/EthLib/pull/7692)).

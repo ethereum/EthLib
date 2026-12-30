@@ -1339,20 +1339,20 @@ private theorem PendingApart.consolidations {electra : .pectra ≤ fork}
   exact kept
 
 /-- Two different pubkeys found in the registry are at two different indices. -/
-theorem consolidationRequest_indices_ne {state : BeaconState preset fork}
-    {p q : Cryptography.Bls.BLSPubkey} {i j : UInt64}
+theorem findValidatorByPubkey_indices_ne {state : BeaconState preset fork}
+    {p q : Cryptography.Bls.BLSPubkey} {i j : ValidatorIndex}
     -- The two pubkeys differ.
     (differ : p ≠ q)
-    -- The registry search finds the first pubkey at index `i`.
-    (foundA : (findValidatorByPubkey state p).map (·.val) = some i.toNat)
-    -- The registry search finds the second pubkey at index `j`.
-    (foundB : (findValidatorByPubkey state q).map (·.val) = some j.toNat) :
+    -- The registry search finds `p` at index `i`.
+    (foundP : (findValidatorByPubkey state p).map (·.val) = some i.toNat)
+    -- The registry search finds `q` at index `j`.
+    (foundQ : (findValidatorByPubkey state q).map (·.val) = some j.toNat) :
     -- The two indices differ.
     i ≠ j := by
   intro same
   subst same
-  obtain ⟨a, foundA, indexA⟩ := Option.map_eq_some_iff.mp foundA
-  obtain ⟨b, foundB, indexB⟩ := Option.map_eq_some_iff.mp foundB
+  obtain ⟨a, foundA, indexA⟩ := Option.map_eq_some_iff.mp foundP
+  obtain ⟨b, foundB, indexB⟩ := Option.map_eq_some_iff.mp foundQ
   obtain rfl : a = b := Fin.ext (indexA.trans indexB.symm)
   unfold findValidatorByPubkey at foundA foundB
   have keyA := (Array.findFinIdx?_eq_some_iff.mp foundA).1
@@ -1619,7 +1619,7 @@ private theorem request {electra : .pectra ≤ fork} {request : ConsolidationReq
     -- The target is found in the registry, by its pubkey.
     obtain ⟨found, -, index⟩ := Option.map_eq_some_iff.mp accepted.targetFirst
     -- The request names two different pubkeys, so two different indices.
-    exact ⟨queued.1, queued.2 holds.2 (consolidationRequest_indices_ne accepted.different
+    exact ⟨queued.1, queued.2 holds.2 (findValidatorByPubkey_indices_ne accepted.different
       accepted.sourceFirst accepted.targetFirst) (by omega)⟩
 
 /-- Every epoch stage keeps the order for a fixed bound. -/

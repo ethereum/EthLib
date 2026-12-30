@@ -10,7 +10,9 @@ Under EIP-7251, an accepted consolidation request sets the source exit epoch and
 
 An entry is observed when it sits in the consolidation queue of some state of the run.
 
-From an empty queue and a positive withdrawability delay, each observed source has an exit epoch.
+The theorems start from an empty queue and a positive withdrawability delay.
+
+Then each observed source has an assigned exit epoch in the final state.
 
 Across all queues of a run, each source has at most one target and no path forms a cycle.
 -/
@@ -121,7 +123,7 @@ private theorem request (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.
   · exact refl _
   · exact frame (.compounding switched) life
   · have apart : i ≠ j :=
-      consolidationRequest_indices_ne accepted.different accepted.sourceFirst accepted.targetFirst
+      findValidatorByPubkey_indices_ne accepted.different accepted.sourceFirst accepted.targetFirst
     obtain ⟨_, _, _, _, _, assigned, _, _, write, same, queue⟩ :=
       queueConsolidation_queued delay queued
     have exit : ExitAssigned t i := by
@@ -253,7 +255,7 @@ end ConsolidationHistoryKeeps
 
 variable {first last : ForkedBeaconState preset}
 
-/-- The entries of the consolidation queues of all states of a run, in order. -/
+/-- The entries of the consolidation queues of all states of a run, once per state holding them. -/
 def Run.consolidationHistory (run : Run config checks first last) : List PendingConsolidation :=
   run.states.flatMap fun x => fundingSources x.state
 
@@ -284,12 +286,12 @@ theorem Run.consolidationHistory_source_exitAssigned
     -- A positive delay rules out a far-future exit: exit plus delay must fit in 64 bits.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- An entry observed in the consolidation queue of some state along the run.
-    {c : PendingConsolidation} (mem : c ∈ run.consolidationHistory) :
+    {c : PendingConsolidation} (observed : c ∈ run.consolidationHistory) :
     -- The final registry records an assigned exit epoch for the source validator.
     ∃ v, last.state.validators.data[c.sourceIndex.toNat]? = some v ∧
       v.exitEpoch ≠ FAR_FUTURE_EPOCH := by
   obtain ⟨_, _, good⟩ := consolidationHistory_sound run empty delay
-  exact (good c mem).1
+  exact (good c observed).1
 
 /-- Across all consolidation queues observed along a run, each source has at most one target. -/
 theorem Run.consolidationHistory_target_unique
@@ -302,15 +304,15 @@ theorem Run.consolidationHistory_target_unique
     -- Two entries `c` and `d`.
     {c d : PendingConsolidation}
     -- The first entry was observed in a consolidation queue along the run.
-    (memC : c ∈ run.consolidationHistory)
+    (observedC : c ∈ run.consolidationHistory)
     -- The second entry was observed in a consolidation queue along the run.
-    (memD : d ∈ run.consolidationHistory)
+    (observedD : d ∈ run.consolidationHistory)
     -- Both entries share the same source validator index.
     (sameSource : c.sourceIndex = d.sourceIndex) :
     -- The two observed consolidation entries are identical.
     c = d := by
   obtain ⟨edge, _, good⟩ := consolidationHistory_sound run empty delay
-  exact (good c memC).2.1.symm.trans ((congrArg edge sameSource).trans (good d memD).2.1)
+  exact (good c observedC).2.1.symm.trans ((congrArg edge sameSource).trans (good d observedD).2.1)
 
 /-- No path of observed consolidations leads from the target of an entry back to its source. -/
 theorem Run.consolidationHistory_acyclic
@@ -321,7 +323,7 @@ theorem Run.consolidationHistory_acyclic
     -- A positive delay rules out a far-future exit: exit plus delay must fit in 64 bits.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- An entry observed in the consolidation queue of some state along the run.
-    {c : PendingConsolidation} (mem : c ∈ run.consolidationHistory) :
+    {c : PendingConsolidation} (observed : c ∈ run.consolidationHistory) :
     -- No path of observed consolidations (including length zero) leads from target back to source.
     ¬ Relation.ReflTransGen
         (fun i j => { sourceIndex := i, targetIndex := j } ∈ run.consolidationHistory)
@@ -334,7 +336,7 @@ theorem Run.consolidationHistory_acyclic
     induction path with
     | refl => exact Nat.le_refl _
     | tail _ link ih => exact Nat.le_trans ih (Nat.le_of_lt (good _ link).2.2)
-  exact fun path => Nat.not_le_of_lt (good c mem).2.2 (mono path)
+  exact fun path => Nat.not_le_of_lt (good c observed).2.2 (mono path)
 
 end ConsolidationHistory
 
