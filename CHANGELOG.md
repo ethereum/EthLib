@@ -9,6 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, callers can derive a surviving builder submission from the output of a direct Glamsterdam transaction ([#7675](https://github.com/ethereum/EthLib/pull/7675)).
+  `BuilderQueue.Direct.submission` (new, `Execution/Proofs/Blocks/SystemCall/BuilderFifo.lean`) links the first frame to the queue before the transaction and after settlement.
+  `Direct.accepted` gives success and the storage after one insertion, with the count plus one modulo `2^256`.
+  `Kind.words` (now public) gives the words written at the tail.
+  `Direct.queued` gives one more live record at the tail.
+  `Direct.rejected` gives a revert and unchanged storage for an inhibited, underpaid or understaked request.
+  `Direct.inhibited` gives the same while the contract is inhibited, however much the transaction pays.
+  These results require Glamsterdam, a non-system sender, no authorizations, the installed code, the request size, and bounds on the gas and the fee loop.
+  The new record also needs ordered pointers and room for its slots.
+  `exists_runFrame_of_processTransaction` (new, `Execution/Proofs/Transactions/DirectCall.lean`) gives the frame and settled storage for direct calls without authorizations.
+  It requires Glamsterdam, nonempty code, no delegation and a recipient outside the precompiles.
+  `DirectEntry` (new, same file) gives the state at entry to the frame, after the gas purchase and any value transfer.
+
 - In Lean, from Electra, when a node accepts a signed aggregate, another node from the same anchor rejects it only for a payload that it marks invalid ([#7670](https://github.com/ethereum/EthLib/pull/7670)).
   `invalidated_of_validateAggregateAndProof_accept_reject` and `Execution.invalidated_of_validateAggregateAndProof_accept_reject_or_collision` (new, `Consensus/Proofs/Gossip/AttestationPortability.lean`) prove this for any preset, seen keys and clock times.
   The second theorem gives this unless the two nodes' stores hold different blocks at one root.
