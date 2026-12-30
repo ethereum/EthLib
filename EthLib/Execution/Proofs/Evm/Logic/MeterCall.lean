@@ -968,6 +968,147 @@ private theorem resumeCall_of_halt
   simp only [advance, GasMeter.refill, GasMeter.absorb,
     StateGasMeter.absorb, zero, spill, reservoir, Nat.add_zero, Bool.false_eq_true, ite_false]
 
+/-- The call pays before either the balance or the depth can stop it. -/
+private theorem callStepWithCharges_value_of_absent
+    -- From Glamsterdam, CALL charges state gas before it caps the grant.
+    (hf : .glamsterdam ≤ fork)
+    -- The frame, the operands and the rest of the stack.
+    {evm : Evm fork StateGasMeter} {g a v i isz o osz : U256} {rest : List U256}
+    -- CALL takes the gas, address, value and both memory ranges from the stack.
+    (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
+    -- The transfer is nonzero.
+    (hv : v ≠ 0)
+    -- The frame may write.
+    (writable : evm.message.isStatic = false)
+    -- The recipient has no account, even if the address runs a precompile.
+    (absent : evm.state.getAccountOptional (toAddressMasked a) = none) :
+    -- Seven pops leave room for the result.
+    ∃ stack : Stack, stack.val = rest ∧ stack.val.length < STACK_LIMIT ∧
+      -- Access, the value transfer and both memory ranges cost execution gas.
+      let to := toAddressMasked a
+      let access := AccessKind.of to evm.substate.accessedAddresses
+      let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
+      let price := callBaseCost fork access + (ACCOUNT_WRITE + CALL_STIPEND) + growth.cost
+      -- A shortage here fails before the account read.
+      if evm.gas.gasLeft < price then callStepWithCharges .call evm = .error .outOfGas
+      else
+        -- A failed state charge halts the frame but keeps the read and the warm address.
+        let read := { evm with
+          stack, state := evm.state.recordAccountRead to
+          substate := { evm.substate with
+            accessedAddresses := evm.substate.accessedAddresses.insert to } }
+        let left := evm.gas.gasLeft - price
+        if evm.gas.reservoir + left < NEW_ACCOUNT_STATE_GAS then
+          callStepWithCharges .call evm = .ok (.next (exceptionalHalt read .outOfGas), none)
+        else
+          -- Only the charge beyond the reservoir reduces the gas subject to the cap.
+          let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
+          let grant := min g.toNat (maxMessageCallGas (left - spill))
+          let reservoir := evm.gas.reservoir - NEW_ACCOUNT_STATE_GAS
+          -- The balance and depth checks see the frame after all three payments.
+          let paid := { read with gas := { evm.gas with
+            gasLeft := left - spill - grant, spill := evm.gas.spill + spill, reservoir } }
+          -- A successful finish determines both the step and its charge record.
+          ∀ result, finishCall .call
+            { gas := g, address := to, value := v, inputStart := i, inputSize := isz,
+              outputStart := o, outputSize := osz }
+            { codeAddress := to, code := .empty, delegated := false, accessCost := 0 }
+            (grant + CALL_STIPEND) NEW_ACCOUNT_STATE_GAS growth.expandBy paid = .ok result →
+          -- Only a skip returns the unused reservoir immediately.
+          callStepWithCharges .call evm = .ok (result, some {
+            targetAccess := { kind := access, cost := callBaseCost fork access }
+            delegateAccess := none, valueCost := ACCOUNT_WRITE + CALL_STIPEND
+            newAccountExecutionGas := 0, newAccountStateGas := NEW_ACCOUNT_STATE_GAS
+            requestedGas := g.toNat, grantedGas := grant, stipend := CALL_STIPEND
+            returnedReservoir := match result with
+              | .next _ => some reservoir
+              | .child .. => none }) := by
+  -- Seven pops leave a stack with room for the result.
+  obtain ⟨stack, tail, pop⟩ : ∃ stack : Stack, stack.val = rest ∧
+      popCallOperands .call evm =
+        .ok (⟨g, toAddressMasked a, v, i, isz, o, osz⟩, { evm with stack }) := by
+    rcases evm with ⟨_, ⟨l, hl⟩, _⟩
+    simp only at hst
+    subst hst
+    exact ⟨_, rfl, rfl⟩
+  have room : stack.val.length < STACK_LIMIT := by
+    have bound := evm.stack.property
+    rw [hst] at bound
+    rw [tail]
+    simp only [List.length_cons] at bound
+    omega
+  refine ⟨stack, tail, room, ?_⟩
+  generalize run : callStepWithCharges .call evm = result
+  have berlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hf
+  have cap : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hf
+  -- The first check prices the access, the transfer and the expansion before any read.
+  simp only [callStepWithCharges, callStepUsing, pop, bind, Except.bind, writable,
+    Bool.false_eq_true, false_and, and_false, ite_false, accessAddress, ge_iff_le, berlin,
+    ite_true, checkGas, GasMeter.gasLeft, hf, true_and, callValueCost, hv] at run
+  dsimp only
+  split
+  · rename_i short
+    simp only [short, ite_true] at run
+    subst result
+    rfl
+  rename_i enough
+  -- An absent account is dead and has empty code, so no delegate adds an access.
+  have dead : evm.state.isAccountAlive (toAddressMasked a) = false := by
+    simp only [TransactionState.isAccountAlive, absent]
+  have code : evm.state.getAccountCode (toAddressMasked a) = .ok .empty := by
+    simp [TransactionState.getAccountCode, TransactionState.getAccount, absent,
+      State.EMPTY_ACCOUNT, TransactionState.getCode]
+  have direct : delegateOf evm.message.txEnv (toAddressMasked a) .empty = none := by
+    simp only [delegateOf, delegatedAddress_empty, ite_self]
+  have readCode : (evm.state.recordAccountRead (toAddressMasked a)).getAccountCode
+      (toAddressMasked a) = .ok .empty := code
+  simp only [enough, ite_false, pure, Except.pure, recordAccountRead, bindDelegation,
+    readCode, Except.mapError, bind, Except.bind, direct, payCallUsing, ge_iff_le, hf,
+    ne_eq, true_and, ite_true, callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
+    Nat.add_zero, callValueCost, hv, callNewAccountStateGas,
+    TransactionState.isAccountAlive_recordAccountRead,
+    dead, Bool.false_eq_true, not_false_eq_true, chargeGas, GasMeter.charge, StateGasMeter.charge,
+    chargeStateGas, GasMeter.chargeState] at run
+  -- Only the execution price has been deducted when the state charge falls due.
+  let price := callBaseCost fork (AccessKind.of (toAddressMasked a)
+    evm.substate.accessedAddresses) + (ACCOUNT_WRITE + CALL_STIPEND) +
+    (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
+  let left := evm.gas.gasLeft - price
+  let m := { evm.gas with gasLeft := left }
+  -- A shortage in the two pools together halts the frame with its target read.
+  split
+  · rename_i short
+    have out : m.chargeState NEW_ACCOUNT_STATE_GAS = .error .outOfGas :=
+      StateGasMeter.chargeState_eq_error_iff.mpr ⟨short, rfl⟩
+    rw [out] at run
+    subst result
+    rfl
+  rename_i covered
+  have paid := StateGasMeter.chargeState_eq_ok_of_le (meter := m) (Nat.le_of_not_lt covered)
+  rw [paid] at run
+  -- The cap after the spill keeps the grant within the remaining execution gas.
+  let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
+  let grant := min g.toNat (maxMessageCallGas (left - spill))
+  have fits : grant ≤ left - spill :=
+    Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
+  have limit : ¬m.gasLeft - (NEW_ACCOUNT_STATE_GAS - m.reservoir) <
+      min g.toNat (maxMessageCallGas (m.gasLeft - (NEW_ACCOUNT_STATE_GAS - m.reservoir))) :=
+    Nat.not_lt.mpr fits
+  -- Recording the reservoir leaves the outcome of the paid call unchanged.
+  intro step finished
+  simp only [messageCallGasUsing, GasMeter.gasLeft, ge_iff_le, cap, true_and, Nat.add_zero,
+    Nat.zero_le, ite_true, Nat.sub_zero, hv, ite_false, limit] at run
+  subst result
+  simp only [finishCall, finishCallUsing, writable, Bool.false_eq_true, false_and, and_false,
+    ite_false] at finished ⊢
+  split at finished
+  · rename_i low
+    rw [ite_eq_left low, finished]
+    cases step <;> rfl
+  · rename_i funded
+    rw [ite_eq_right funded, finished]
+    cases step <;> rfl
+
 /-- A funded CALL with value to an absent account either runs out of gas or enters the child. -/
 theorem callStep_value_of_absent
     -- From Glamsterdam, CALL charges state gas before it caps the grant.
@@ -1036,88 +1177,33 @@ theorem callStep_value_of_absent
             -- The caller pushes 0 and loses only the execution price and the grant.
             ∃ after, resume child.val = .ok after ∧ after.stack.val = 0 :: rest ∧
               after.gas = { evm.gas with gasLeft := left - grant }) := by
-  -- Seven pops leave a stack with room for the result.
-  obtain ⟨stack, tail, pop⟩ : ∃ stack : Stack, stack.val = rest ∧
-      popCallOperands .call evm =
-        .ok (⟨g, toAddressMasked a, v, i, isz, o, osz⟩, { evm with stack }) := by
-    rcases evm with ⟨_, ⟨l, hl⟩, _⟩
-    simp only at hst
-    subst hst
-    exact ⟨_, rfl, rfl⟩
-  have room : stack.val.length < STACK_LIMIT := by
-    have bound := evm.stack.property
-    rw [hst] at bound
-    rw [tail]
-    simp only [List.length_cons] at bound
-    omega
+  obtain ⟨stack, tail, room, run⟩ :=
+    callStepWithCharges_value_of_absent hf hst hv writable absent
   refine ⟨stack, tail, ?_⟩
   -- Read the plain result by erasing the charge record of the same step.
   rw [← callStepWithCharges_fst]
-  generalize run : callStepWithCharges .call evm = result
-  have berlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hf
-  have cap : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hf
-  -- The first check prices the access, the transfer and the expansion before any read.
-  simp only [callStepWithCharges, callStepUsing, pop, bind, Except.bind, writable,
-    Bool.false_eq_true, false_and, and_false, ite_false, accessAddress, ge_iff_le, berlin,
-    ite_true, checkGas, GasMeter.gasLeft, hf, true_and, callValueCost, hv] at run
-  dsimp only
-  split
+  dsimp only at run ⊢
+  split at run
   · rename_i short
-    simp only [short, ite_true] at run
-    subst result
+    rw [ite_eq_left short, run]
     rfl
   rename_i enough
-  -- An absent account is dead and has empty code, so no delegate adds an access.
-  have dead : evm.state.isAccountAlive (toAddressMasked a) = false := by
-    simp only [TransactionState.isAccountAlive, absent]
-  have code : evm.state.getAccountCode (toAddressMasked a) = .ok .empty := by
-    simp [TransactionState.getAccountCode, TransactionState.getAccount, absent,
-      State.EMPTY_ACCOUNT, TransactionState.getCode]
-  have direct : delegateOf evm.message.txEnv (toAddressMasked a) .empty = none := by
-    simp only [delegateOf, delegatedAddress_empty, ite_self]
-  have readCode : (evm.state.recordAccountRead (toAddressMasked a)).getAccountCode
-      (toAddressMasked a) = .ok .empty := code
-  simp only [enough, ite_false, pure, Except.pure, recordAccountRead, bindDelegation,
-    readCode, Except.mapError, bind, Except.bind, direct, payCallUsing, ge_iff_le, hf,
-    ne_eq, true_and, ite_true, callExtraGas, callNewAccountExecutionGas, callNewAccountCost,
-    Nat.add_zero, callValueCost, hv, callNewAccountStateGas,
-    TransactionState.isAccountAlive_recordAccountRead,
-    dead, Bool.false_eq_true, not_false_eq_true, chargeGas, GasMeter.charge, StateGasMeter.charge,
-    chargeStateGas, GasMeter.chargeState] at run
-  -- Only the execution price has been deducted when the state charge falls due.
-  let price := callBaseCost fork (AccessKind.of (toAddressMasked a)
-    evm.substate.accessedAddresses) + (ACCOUNT_WRITE + CALL_STIPEND) +
-    (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
-  let left := evm.gas.gasLeft - price
-  let m := { evm.gas with gasLeft := left }
-  -- A shortage in the two pools together halts the frame with its target read.
-  split
+  rw [ite_eq_right enough]
+  split at run
   · rename_i short
-    have out : m.chargeState NEW_ACCOUNT_STATE_GAS = .error .outOfGas :=
-      StateGasMeter.chargeState_eq_error_iff.mpr ⟨short, rfl⟩
-    rw [out] at run
-    subst result
+    rw [ite_eq_left short, run]
     rfl
   rename_i covered
-  have paid := StateGasMeter.chargeState_eq_ok_of_le (meter := m) (Nat.le_of_not_lt covered)
-  rw [paid] at run
-  -- The cap after the spill keeps the grant within the remaining execution gas.
-  let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
-  let grant := min g.toNat (maxMessageCallGas (left - spill))
-  have fits : grant ≤ left - spill :=
-    Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
-  have limit : ¬m.gasLeft - (NEW_ACCOUNT_STATE_GAS - m.reservoir) <
-      min g.toNat (maxMessageCallGas (m.gasLeft - (NEW_ACCOUNT_STATE_GAS - m.reservoir))) :=
-    Nat.not_lt.mpr fits
+  rw [ite_eq_right covered]
   -- The balance and depth checks now allow the message to run.
   have balance : ¬(evm.state.getAccount evm.message.currentTarget).balance < v := by
     simpa [BitVec.lt_def, BitVec.le_def] using funded
-  simp only [messageCallGasUsing, GasMeter.gasLeft, ge_iff_le, cap, true_and, Nat.add_zero,
-    Nat.zero_le, ite_true, Nat.sub_zero, hv, ite_false, limit, finishCallUsing,
-    writable, Bool.false_eq_true, false_and, and_false, callerFrame, recordAccountRead,
+  simp only [finishCall, finishCallUsing, writable, Bool.false_eq_true, false_and,
+    and_false, ite_false, callerFrame, recordAccountRead,
     TransactionState.getAccount_recordAccountRead, balance, genericCall, gt_iff_lt,
-    Nat.not_lt.mpr depth, keepReads, Functor.map, Except.map] at run
-  subst result
+    Nat.not_lt.mpr depth] at run
+  specialize run _ rfl
+  rw [run]
   refine ⟨rfl, rfl, ?_⟩
   -- Resume from the exceptional halt of this very message.
   intro repaid child e ran halt exceptional
@@ -1125,6 +1211,14 @@ theorem callStep_value_of_absent
     (n := NEW_ACCOUNT_STATE_GAS) (o := o) (osz := osz) (caller := _) room ran halt exceptional
   refine ⟨after, resumed, flag.trans (by rw [← tail]; rfl), ?_⟩
   -- Move the grant before the charge so the refill cancels that charge directly.
+  let price := callBaseCost fork (AccessKind.of (toAddressMasked a)
+    evm.substate.accessedAddresses) + (ACCOUNT_WRITE + CALL_STIPEND) +
+    (extendMemory evm.memory.size [(i, isz), (o, osz)]).cost
+  let left := evm.gas.gasLeft - price
+  let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
+  let grant := min g.toNat (maxMessageCallGas (left - spill))
+  have fits : grant ≤ left - spill :=
+    Nat.le_trans (Nat.min_le_right _ _) (Nat.sub_le _ _)
   have still : NEW_ACCOUNT_STATE_GAS ≤ evm.gas.reservoir + (left - grant) := by
     change ¬evm.gas.reservoir + left < NEW_ACCOUNT_STATE_GAS at covered
     unfold spill at fits
@@ -1137,5 +1231,128 @@ theorem callStep_value_of_absent
     callMessage, Nat.zero_add]
   rw [Nat.sub_right_comm left spill grant]
   exact restore
+
+/-- A skipped call returns its grant and stipend and repays the spill before the reservoir. -/
+private theorem cancel_value_call (meter : StateGasMeter) (left amount grant : Nat)
+    -- Both pools together cover the account charge.
+    (covered : amount ≤ meter.reservoir + left)
+    -- The grant fits after the spill.
+    (fits : grant ≤ left - (amount - meter.reservoir)) :
+    -- The paid meter has already withheld the grant.
+    let spill := amount - meter.reservoir
+    let paid := { meter with
+      gasLeft := left - spill - grant
+      reservoir := meter.reservoir - amount, spill := meter.spill + spill }
+    -- The refill can also retire earlier spill from the reservoir's share.
+    let back := min meter.spill (min meter.reservoir amount)
+    (paid.drain.refill amount).cancel (StateGasMeter.start (grant + CALL_STIPEND) paid.reservoir) =
+      { meter with
+        gasLeft := left + CALL_STIPEND + back
+        reservoir := meter.reservoir - back, spill := meter.spill - back } := by
+  simp only [StateGasMeter.cancel, StateGasMeter.start, StateGasMeter.refill, StateGasMeter.drain,
+    StateGasMeter.mk.injEq, true_and, and_true]
+  omega
+
+/-- A CALL that lacks the balance or exceeds the depth limit must still pay for a new account. -/
+theorem callStep_value_skip_of_absent
+    -- From Glamsterdam, CALL charges state gas before it caps the grant.
+    (hf : .glamsterdam ≤ fork)
+    -- The frame, the operands and the rest of the stack.
+    {evm : Evm fork StateGasMeter} {g a v i isz o osz : U256} {rest : List U256}
+    -- CALL takes the gas, address, value and both memory ranges from the stack.
+    (hst : evm.stack.val = g :: a :: v :: i :: isz :: o :: osz :: rest)
+    -- The transfer is nonzero.
+    (hv : v ≠ 0)
+    -- The frame may write.
+    (writable : evm.message.isStatic = false)
+    -- The recipient has no account, even if the address runs a precompile.
+    (absent : evm.state.getAccountOptional (toAddressMasked a) = none)
+    -- The balance is too low or one more frame would pass the depth limit.
+    (skip : (evm.state.getAccount evm.message.currentTarget).balance < v ∨
+      STACK_DEPTH_LIMIT < evm.message.depth + 1) :
+    -- The pops leave the rest of the stack.
+    ∃ stack : Stack, stack.val = rest ∧
+      -- Access, the value transfer and both memory ranges cost execution gas.
+      let to := toAddressMasked a
+      let access := AccessKind.of to evm.substate.accessedAddresses
+      let growth := extendMemory evm.memory.size [(i, isz), (o, osz)]
+      let price := callBaseCost fork access + (ACCOUNT_WRITE + CALL_STIPEND) + growth.cost
+      -- A shortage here fails before the account read.
+      if evm.gas.gasLeft < price then
+        callStep .call evm = .error .outOfGas ∧
+        -- The step with charges fails at the same check.
+        callStepWithCharges .call evm = .error .outOfGas
+      else
+        -- A failed state charge halts the frame but keeps the read and the warm address.
+        let read := { evm with
+          stack, state := evm.state.recordAccountRead to
+          substate := { evm.substate with
+            accessedAddresses := evm.substate.accessedAddresses.insert to } }
+        let left := evm.gas.gasLeft - price
+        if evm.gas.reservoir + left < NEW_ACCOUNT_STATE_GAS then
+          callStep .call evm = .ok (.next (exceptionalHalt read .outOfGas)) ∧
+          -- The halt gives no charge record.
+          callStepWithCharges .call evm = .ok (.next (exceptionalHalt read .outOfGas), none)
+        else
+          -- Only the charge beyond the reservoir reduces the gas subject to the cap.
+          let spill := NEW_ACCOUNT_STATE_GAS - evm.gas.reservoir
+          let grant := min g.toNat (maxMessageCallGas (left - spill))
+          let reservoir := evm.gas.reservoir - NEW_ACCOUNT_STATE_GAS
+          -- A refill pays back any earlier spill up to the part drawn from the reservoir.
+          let back := min evm.gas.spill (min evm.gas.reservoir NEW_ACCOUNT_STATE_GAS)
+          -- The call pushes 0 in place of its operands.
+          ∃ pushed : Stack, pushed.val = 0 :: rest ∧
+            -- The caller keeps both reads, grows memory, clears return data and advances.
+            let after := advance { read with
+              stack := pushed, returnData := .empty
+              memory := memoryExtend evm.memory growth.expandBy
+              state := read.state.recordAccountRead evm.message.currentTarget
+              -- The grant returns in full along with the stipend and the refill.
+              gas := { evm.gas with
+                gasLeft := left + CALL_STIPEND + back
+                reservoir := evm.gas.reservoir - back, spill := evm.gas.spill - back } }
+            -- Both steps return the same frame without a child.
+            callStep .call evm = .ok (.next after) ∧
+            -- The charge records the reservoir left after payment, before the refill.
+            callStepWithCharges .call evm = .ok (.next after, some {
+              targetAccess := { kind := access, cost := callBaseCost fork access }
+              delegateAccess := none, valueCost := ACCOUNT_WRITE + CALL_STIPEND
+              newAccountExecutionGas := 0, newAccountStateGas := NEW_ACCOUNT_STATE_GAS
+              requestedGas := g.toNat, grantedGas := grant, stipend := CALL_STIPEND
+              returnedReservoir := some reservoir }) := by
+  obtain ⟨stack, tail, room, run⟩ :=
+    callStepWithCharges_value_of_absent hf hst hv writable absent
+  refine ⟨stack, tail, ?_⟩
+  -- Read the plain result by erasing the charge record of the same step.
+  rw [← callStepWithCharges_fst]
+  dsimp only at run ⊢
+  split at run
+  · rename_i short
+    rw [ite_eq_left short, run]
+    exact ⟨rfl, rfl⟩
+  rename_i enough
+  rw [ite_eq_right enough]
+  split at run
+  · rename_i short
+    rw [ite_eq_left short, run]
+    exact ⟨rfl, rfl⟩
+  rename_i covered
+  rw [ite_eq_right covered]
+  -- The skip refunds the account charge, then returns the grant, stipend and reservoir.
+  rw [finishCall_eq_skip (by simp [writable]) (by simpa using skip)] at run
+  have pushed : stack.push 0 = .ok ⟨0 :: stack.val, room⟩ :=
+    Stack.push_eq_ok_iff.mpr ⟨room, rfl⟩
+  simp only [skipCall, refillStateGas, callerFrame, recordAccountRead, pushWord, pushed,
+    pure, Except.pure, bind, Except.bind, Functor.map, Except.map] at run
+  specialize run _ rfl
+  -- The capped grant fits even when state gas has drawn on execution gas.
+  have refund := cancel_value_call evm.gas _ _ _ (Nat.le_of_not_lt covered)
+    (Nat.le_trans (Nat.min_le_right g.toNat (maxMessageCallGas _)) (Nat.sub_le _ _))
+  simp only [GasMeter.credit, GasMeter.refill, GasMeter.drain, GasMeter.reservoir] at run
+  dsimp only at refund
+  rw [refund] at run
+  rw [run]
+  refine ⟨_, ?_, rfl, rfl⟩
+  simp only [tail]
 
 end EthLib.Execution.Evm.Logic

@@ -377,6 +377,11 @@ Not yet released.
   A slot step or a block on an empty parent contributes zero.
   `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
 
+- In Lean, from Glamsterdam, a nonstatic CALL with nonzero value to an absent account has an exact gas rule when it skips the child.
+  The caller must pay for the new account before a low balance or the depth limit can stop the call.
+  `callStep_value_skip_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) gives both out-of-gas cases and the exact frame and charge record on a skip under `StateGasMeter`.
+  The caller pushes 0, clears the return data and recovers the grant, the stipend and the new account charge.
+
 - In Lean, from Glamsterdam, a CALL with value to an absent account has an exact gas rule for its entry under `StateGasMeter` ([#7641](https://github.com/ethereum/EthLib/pull/7641)).
   `callStep_value_of_absent` (new, `Execution/Proofs/Evm/Logic/MeterCall.lean`) assumes a nonstatic caller with enough balance and room for a child.
   It gives both out-of-gas cases or the child message and charge record, with the grant capped after the new account charge.
