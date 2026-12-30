@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, one more unit of gas used by the parent moves the next EIP-1559 base fee by at most 1 when its base fee is at most eight times its gas target ([#7690](https://github.com/ethereum/EthLib/pull/7690)).
+  For a positive target and a parent base fee at least that, it moves the fee by at least 1.
+  `calculateBaseFeePerGas_le_add_sub` and `calculateBaseFeePerGas_add_sub_le` (new, `Execution/Proofs/Fees/BaseFee.lean`) add these steps up over a range of gas used.
+  `calculateBaseFeePerGas_strictMono_iff` (new) shows that, for a positive target, the next base fee strictly rises with the gas used exactly in the second case.
+  `calculateBaseFeePerGas_interval_surjective_iff` (new) characterizes by the two end fees of a range of gas used when the next base fee takes every integer value between them.
+  `calculateBaseFeePerGas_interval_strictMono_iff` (new) characterizes by the same two fees when it strictly rises on the range.
 - In Lean, Casper FFG accountable safety on two branches from `x` can charge slashed validators only for the weight they lose or gain ([#7687](https://github.com/ethereum/EthLib/pull/7687), part of [#6512](https://github.com/ethereum/EthLib/issues/6512)).
   `slashedChange` (new, `Consensus/Proofs/DirectSafety/FfgWeightChange.lean`) counts twice each loss and once each gain of the validators slashed at the state of the weight, and `change_le_stateDrift_add_slashedChange` (new, same file) adds it to the drift.
   A slashed reference validator that stays active at the same effective balance adds zero; `slashedChange_add_three_mul_stake_eq` (new, same file) gives the exact saving over the whole-balance charge.
