@@ -8035,6 +8035,13 @@ The anchor store checks neither, and without them a justified root may be one th
 So the late half of the root's viability rests on the Byzantine bound, the stake floors and these conditions.
 The signed-justification theorem keeps its statement for callers that supply the signer.
 
+`Execution.finalized_quorum_signers` in `Consensus/Proofs/ForkChoice/FastConfirmation/FinalizedSigners.lean` proves quorum signing for each finalized checkpoint after the anchor.
+Either the finalized checkpoint is still the anchor's, or unslashed active signers holding two thirds of active stake signed for it.
+Each honest signer voted at the attestation deadline from an up-to-date store whose head chain contains the finalized block.
+When non-honest stake is below two thirds of active stake, at least one signer is honest.
+The theorem assumes the anchor header and zero-state-root conditions, positive slot duration and inclusion delay, and the direct-safety parameters.
+It also assumes nonzero held block state roots, absence of the anchor parent, and active stake above three halves of an increment.
+
 Three premises of these headlines need a word on when they hold.
 
 The headlines do not assume a common committee-preserving state behind every recent vote and the head.
