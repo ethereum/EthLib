@@ -7380,6 +7380,18 @@ Each of these reaches the receiver by synchrony, since the voter held it at its 
 The receiver's block handler then validates the delivered block as the voter's did.
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
+`Store.ForwardReachableWith.validator_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the voter's side on mainnet from Electra before Gloas.
+It reads one store that the handlers build from the anchor with the BLS checks.
+That store has a head, and each validator assigned to the current slot gets its attestation data.
+A secret key whose public key the registry holds then builds the vote, if its signature of the data is not the point at infinity (`Signatures.Apart`).
+After one tick to a later slot of the same or the next epoch, that store accepts the vote from the wire.
+It assumes a current slot before the next fork and within 6500 epochs of the first epoch of the chain, which is at most 2^40.
+It assumes the facts of a chain at the anchor state with the mainnet start, step and a budget of `2^57` Gwei.
+The anchor block starts an epoch, is at the slot of its state, has a header that its state records, and has a parent that the store does not hold.
+It assumes block limits on held blocks after the anchor and the mainnet allowance on the chains to held states, and signer balances and ending random draws on their empty slots.
+It also assumes a held justified state, a committee that fits an attestation, and no held block with a zero state root.
+It covers only the voter's own store after one tick, not other receivers or later events.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.

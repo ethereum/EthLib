@@ -112,7 +112,7 @@ theorem VoteAt.data_head {anchor : Store preset}
     head, block, headOk, known, dataRoot, blocks head.root block known⟩
 
 /-- An honest vote names its voter's head checkpoint, given history reads that agree with walks. -/
-private theorem HonestVoteData.target_read_of_history {store : Store preset}
+theorem HonestVoteData.target_read_of_history {store : Store preset}
     -- The store is reachable from the anchor.
     (reachable : Store.ReachableAt config anchorState anchorBlock store)
     -- The anchor block is at the slot of the anchor state.
@@ -758,7 +758,7 @@ private theorem epoch_recent_at_next_slot {slot next : Slot}
 
 open EthLib.Consensus.Store in
 /-- Known blocks, a recent target and a past slot discharge the wire attestation checks. -/
-private theorem validateOnAttestation_of_facts {store : Store preset}
+theorem validateOnAttestation_of_facts {store : Store preset}
     {attestation : Attestation preset fork} {target voted : ForkedBeaconBlock preset}
     -- The current slot of the store is `current`.
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)

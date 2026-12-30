@@ -1268,6 +1268,63 @@ theorem SlotBacklogsBounded.of_fork_lt_pq :
       exact SlotBacklogsBounded.of_fork_lt_pq rest early steps (by omega) reached shifted next
         nextOk late
 
+/-- Slots that end before the next fork epoch stay at the fork of the state. -/
+theorem advanceSlotsAcross_fork_of_before {fork : Fork} {slot : ℕ}
+    -- No upgrade is due through `slot`.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      slot < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat) :
+    -- The following holds for every count of slots and every two states `q` and `after`.
+    ∀ (count : ℕ) {q : BeaconState preset fork} {after : ForkedBeaconState preset},
+      -- The slots end by `slot`.
+      q.slot.toNat + count ≤ slot →
+      -- The slots succeed.
+      advanceSlotsAcross config checks count { fork, state := q } = .ok after →
+      -- The state reached is at the same fork.
+      after.fork = fork
+  | 0, _, _, _, computed => by
+    simp only [advanceSlotsAcross, pure, Except.pure, Except.ok.injEq] at computed
+    subst computed
+    rfl
+  | count + 1, q, after, within, computed => by
+    obtain ⟨reached, reachedOk, rest⟩ := bind_ok_iff.mp computed
+    rw [advanceSlotAcross_of_before fun next mem => by
+      have := early next mem
+      omega] at reachedOk
+    cases advanced : advanceSlot config checks q with
+    | error => simp [advanced, Except.map] at reachedOk
+    | ok r =>
+      simp only [advanced, Except.map, Except.ok.injEq] at reachedOk
+      subst reachedOk
+      exact advanceSlotsAcross_fork_of_before early count
+        (by rw [advanceSlot_slot advanced]; omega) rest
+
+/-- Slots that end before the next fork epoch have their backlogs fit, since none reaches PQ. -/
+theorem SlotBacklogsBounded.of_before {fork : Fork} {slot count : ℕ}
+    {q : BeaconState preset fork}
+    -- No upgrade is due through `slot`.
+    (early : ∀ next ∈ config.nextConsensusFork fork,
+      slot < next.2.toNat * preset.SLOTS_PER_EPOCH.toNat)
+    -- The slots end by `slot`.
+    (within : q.slot.toNat + count ≤ slot) :
+    -- At each slot whose upgrades reach PQ, the consolidation backlog fits.
+    SlotBacklogsBounded config checks { fork, state := q } count := by
+  intro steps below reached reachedOk next nextOk late electra before
+  exfalso
+  have same := advanceSlotsAcross_fork_of_before early steps (by omega) reachedOk
+  have slot := advanceSlotsAcross_slot steps reachedOk
+  obtain ⟨_, r⟩ := reached
+  dsimp only at same slot before nextOk
+  subst same
+  rw [advanceSlotAcross_of_before fun next mem => by
+    have := early next mem
+    omega] at nextOk
+  cases advanced : advanceSlot config checks r with
+  | error => simp [advanced, Except.map] at nextOk
+  | ok after =>
+    simp only [advanced, Except.map, Except.ok.injEq] at nextOk
+    subst nextOk
+    exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le before late)
+
 /-- One slot of a chain succeeds, with the upgrades due at the slot it reaches. -/
 theorem ChainHolds.advanceSlotAcross_exists_ok
     -- The encoding of the state of each fork is lawful.
