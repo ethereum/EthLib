@@ -10,9 +10,11 @@ import EthLib.Consensus.Proofs.ForkChoice.Handlers
 
 A single attestation that one honest node accepts on a subnet is never rejected by another.
 
+The other node may still ignore it, for example when it lacks the voted block.
+
 Both nodes read the voted block's state at the target epoch, so differing heads cannot split them.
 
-Forwarding an accepted vote incurs no rejection penalty unless honest nodes hold colliding blocks.
+The exception is two stores that hold different blocks at one root.
 -/
 
 @[expose] public section
@@ -40,15 +42,9 @@ private theorem andThenM_rejectUnless_reject {ε : Type} {condition : Bool} {tex
   subst holds
   exact h
 
-/-- Stores with the same state for a block compute the same state at any target epoch. -/
-private theorem blockStateAtEpoch_congr {first second : Store preset fork} {root : Root}
-    (same : first.blockStates[root]? = second.blockStates[root]?) (epoch : Epoch) :
-    first.blockStateAtEpoch config checks root epoch =
-      second.blockStateAtEpoch config checks root epoch := by
-  unfold Store.blockStateAtEpoch Store.blockState
-  rw [same]
+/-- A single attestation accepted by one store is not rejected by another agreeing on its block.
 
-/-- A single attestation accepted by one store is not rejected by another agreeing on its block. -/
+The other store may still ignore it. -/
 theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ fork)
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {first second : Store preset fork}
@@ -66,8 +62,8 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
     (aboveAnchor : ∀ start, computeStartSlotAtEpoch preset vote.data.target.epoch = .ok start →
       anchorBlock.slot ≤ start)
     {firstSeen secondSeen : Seen} {firstStatuses secondStatuses : PayloadStatuses}
-    -- From Gloas, the receiver's execution layer has not invalidated the voted block's payload.
-    (payload : .glamsterdam ≤ fork →
+    -- From Gloas, for a vote of index 1, the receiver has not invalidated the voted payload.
+    (payload : .glamsterdam ≤ fork → vote.data.index = 1 →
       secondStatuses.get vote.data.beaconBlockRoot ≠ PAYLOAD_STATUS_INVALIDATED)
     {firstTime secondTime subnetId : UInt64}
     -- The first store accepts the attestation on `subnetId`.
@@ -141,7 +137,7 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   obtain rfl := sameStates left right leftHeld rightHeld
   have secondState : second.blockStateAtEpoch config checks vote.data.beaconBlockRoot
       vote.data.target.epoch = .ok state :=
-    (blockStateAtEpoch_congr (leftHeld.trans rightHeld.symm) _).symm.trans stateOk
+    by simpa only [Store.blockStateAtEpoch, Store.blockState, leftHeld, rightHeld] using stateOk
   obtain ⟨_, otherState, h⟩ := bind_ok_iff.mp h
   obtain rfl := Except.ok.inj (secondState.symm.trans otherState)
   replace h := andThenM_rejectUnless_reject h inRange
@@ -192,15 +188,18 @@ theorem validateSingleAttestation_ne_reject_of_accept (electra : .pectra ≤ for
   replace h := andThenM_rejectUnless_reject h sameSlot
   split at h
   · cases h
+  rename_i one
   replace h := andThenM_ignoreUnless_reject h
   have fine : (secondStatuses.get vote.data.beaconBlockRoot != PAYLOAD_STATUS_INVALIDATED) =
-      true := by simpa using payload gloas
+      true := by simpa using payload gloas (by simpa using one)
   simp only [fine, rejectUnless, ite_true, ignoreUnless, pure, Except.pure, Except.ok.injEq] at h
   split at h <;> cases h
 
 namespace Models.Network
 
-/-- An accepted single attestation is never rejected by another honest node unless roots collide. -/
+/-- An accepted single attestation is never rejected by another node, or their stores collide.
+
+The other node may still ignore it. -/
 theorem Execution.validateSingleAttestation_ne_reject_or_collision
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {anchor : Store preset fork} {sources : BlockSources preset fork}
@@ -212,41 +211,41 @@ theorem Execution.validateSingleAttestation_ne_reject_or_collision
       assignment genesisTimeMs) J)
     -- The anchor store is built from `anchorState` and `anchorBlock`.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest node starts from the anchor store.
-    (start : ∀ v ∈ J, e.start v = anchor)
-    -- Two honest nodes.
-    {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J) (receiverHonest : receiver ∈ J)
-    -- Both events occur at or before `last`.
-    {n k last : ℕ} (sendTime : (e.world n).time ≤ last) (receiveTime : (e.world k).time ≤ last)
-    {vote : SingleAttestation}
+    -- The sender starts from the anchor store.
+    {sender receiver : ValidatorIndex} (startSender : e.start sender = anchor)
+    -- The receiver starts from it too.
+    (startReceiver : e.start receiver = anchor)
+    {n k : ℕ} {vote : SingleAttestation}
     -- The anchor block is not after the start slot of the vote's target epoch.
     (aboveAnchor : ∀ first, computeStartSlotAtEpoch preset vote.data.target.epoch =
       .ok first → anchorBlock.slot ≤ first)
     {senderSeen receiverSeen : Seen} {senderStatuses receiverStatuses : PayloadStatuses}
-    -- From Gloas, the receiver's execution layer has not invalidated the voted block's payload.
-    (payload : .glamsterdam ≤ fork →
+    -- From Gloas, for a vote of index 1, the receiver has not invalidated the voted payload.
+    (payload : .glamsterdam ≤ fork → vote.data.index = 1 →
       receiverStatuses.get vote.data.beaconBlockRoot ≠ PAYLOAD_STATUS_INVALIDATED)
     {senderClock receiverClock subnetId : UInt64}
-    -- The sender accepts the single attestation on `subnetId`.
+    -- The sender's store after `n` events accepts the single attestation on `subnetId`.
     (accepted : validateSingleAttestation config checks senderSeen
       ((e.world n).state sender) senderStatuses electra vote senderClock subnetId =
         .ok .accept) :
-    -- The receiver never rejects it on `subnetId`, or two honest nodes hold colliding blocks.
+    -- The receiver's store after `k` events never rejects it on `subnetId`,
     (∀ reason : String, validateSingleAttestation config checks receiverSeen
       ((e.world k).state receiver) receiverStatuses electra vote receiverClock subnetId ≠
         .ok (.reject reason)) ∨
-      HonestCollision (e := e) last := by
-  rcases e.blocksAgree_or_collision last with agree | collision
-  swap
-  · exact .inr collision
-  have sameBlocks := agree sender senderHonest receiver receiverHonest n k sendTime receiveTime
-  have reached := e.forwardReachable
-    (fun v honest => (start v honest) ▸ Store.ForwardReachable.anchor anchored)
-  exact .inl (validateSingleAttestation_ne_reject_of_accept electra
-    (reached k receiver receiverHonest).reachable sameBlocks
-    (fun _ _ left right => e.blockStates_eq anchored (start sender senderHonest)
-      (start receiver receiverHonest) sameBlocks left right)
-    aboveAnchor payload accepted)
+      -- or a search over one root names two different blocks in those two stores.
+      ∃ root collision, Store.findBlockCollision ((e.world n).state sender)
+        ((e.world k).state receiver) [root] = some collision := by
+  by_cases sameBlocks : ∀ (r : Root) b c, ((e.world n).state sender).blocks[r]? = some b →
+      ((e.world k).state receiver).blocks[r]? = some c → b = c
+  · have reached := e.reachable_of_start (startReceiver ▸ Store.Reachable.anchor anchored) k
+    exact .inl (validateSingleAttestation_ne_reject_of_accept electra reached sameBlocks
+      (fun _ _ left right => e.blockStates_eq anchored startSender startReceiver sameBlocks
+        left right) aboveAnchor payload accepted)
+  · -- Otherwise a search over a shared root finds two different blocks.
+    push Not at sameBlocks
+    obtain ⟨root, left, right, heldLeft, heldRight, different⟩ := sameBlocks
+    exact .inr ⟨root, (root, left, right),
+      by simp [Store.findBlockCollision, heldLeft, heldRight, different]⟩
 
 end Models.Network
 

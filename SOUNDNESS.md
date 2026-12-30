@@ -9318,10 +9318,11 @@ The two vote topics also reject a subnet that is not the one of the committee by
 They read the committee, its members and the signatures in the same state.
 These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) in the pinned release `v1.7.4`.
 
-`validateSingleAttestation_ne_reject_of_accept` (`Consensus/Proofs/Gossip/AttestationPortability.lean`) uses this property from Electra.
+`validateSingleAttestation_ne_reject_of_accept` (`Consensus/Proofs/Gossip/AttestationPortability.lean`) relies on this reading of the voted block's state, from Electra.
 A single attestation accepted by one store is never rejected by another reachable store that agrees on its blocks and on the voted block's state.
-`Execution.validateSingleAttestation_ne_reject_or_collision` lifts this to any two honest nodes started from one anchor, unless two honest nodes hold different blocks under one root.
-It assumes the target epoch starts at or after the anchor block and, from Gloas, that the receiver has not invalidated the voted block's payload.
+The other store may still ignore it.
+`Execution.validateSingleAttestation_ne_reject_or_collision` lifts this to any two nodes started from one anchor, unless their two stores hold different blocks at one root.
+It assumes the target epoch starts at or after the anchor block and, from Gloas, for a vote of index 1, that the receiver has not invalidated the voted payload.
 
 From Gloas, `validateExecutionPayloadBid` (`Consensus/Gossip/Bid.lean`) ignores a bid unless the store has verified a payload with its parent block hash, as the [bid topic](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-execution_payload_bid) specifies.
 It reads the gas limit of the parent from that payload too (`Store.verifiedPayloadGasLimit`).
