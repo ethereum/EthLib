@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the blocks of a Gloas withdrawal ledger run in order on one node that answers `engine_newPayloadV5` with fresh `VALID` or `ACCEPTED` ([#7707](https://github.com/ethereum/EthLib/pull/7707)).
+  `MixedSubmissions` (new, `Engine/Proofs/WithdrawalDeferred.lean`) links consecutive calls in ledger order.
+  Start at a node reachable from an execution anchor.
+  Only for a `VALID` reply must the caller show that the hash was unknown or held only as accepted before submission.
+  The next call must be an update of any version (Gloas calls `engine_forkchoiceUpdatedV4`) for the closing execution hash and return `VALID`.
+  The resulting node must know no block under the parent hash of the anchor.
+  `VerifiedParents.consecutive_of_mixed` (new, same file) then shows that the ledger blocks ran in order on the states that node stores.
 - In Lean, from Electra, a node can defer a gossip aggregate and process it after other fork choice events ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
   `Models.Network.Execution.onAttestation_of_gossip_of_le` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the original indexed attestation and the exact update to the later store.
   It takes the anchor, preset, BLS and voted block conditions of `Store.ForwardReachableWith.onAttestation_of_gossip` at the gossip store.
