@@ -9449,21 +9449,6 @@ The two vote topics also reject a subnet that is not the one of the committee by
 They read the committee, its members and the signatures in the same state.
 These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) in the pinned release `v1.7.4`.
 
-`Execution.invalidated_of_validateAggregateAndProof_accept_reject` (`Consensus/Proofs/Gossip/AttestationPortability.lean`) compares the gossip results for the same signed aggregate from Electra through Gloas.
-The two nodes start from one anchor in a fork-choice execution with fixed signature checks.
-Their stores must agree on shared blocks, and the target epoch must start at or after the anchor block.
-The nodes may have different heads, clocks and records of seen messages, and the comparison can use different event counts.
-When both nodes reach the committee checks, they use the same state of the voted block at the target epoch.
-That state gives the same committee, aggregator selection and membership.
-The signature checks that they reach agree for the selection proof, the outer message and the aggregate.
-
-If the sender accepts and the receiver rejects, the vote has data index 1 at Gloas.
-The receiver's store has verified the payload of the voted block, but the receiver's separate status input marks it invalid.
-`attestationPayloadOutcome_eq_reject` (`Consensus/Proofs/Gossip/Attestation.lean`) gives this condition in both directions for the payload check on a known block once the same-slot rule passes.
-The receiver can ignore the message earlier if it lacks the voted block.
-It can also ignore the message if it has seen an aggregate for the same data and committee that covers every set bit.
-Validation can also return an error.
-
 From Electra, `validateSingleAttestation_ne_reject_of_accept` (`Consensus/Proofs/Gossip/AttestationPortability.lean`) relies on this reading of the voted block's state.
 A single attestation accepted by one store is never rejected by another reachable store that agrees on every block both hold and on the voted block's state.
 The other store may still ignore it, or fail with an error.
@@ -9471,6 +9456,17 @@ The other store may still ignore it, or fail with an error.
 Both theorems assume that the target epoch starts at or after the anchor block.
 From Gloas, for a vote of index 1, they also assume that the receiver has not invalidated the voted payload.
 The statuses of payloads are inputs of each node, outside the network model.
+
+From Electra, `invalidated_of_validateAggregateAndProof_accept_reject` (same file) takes a signed aggregate that one store accepts and another reachable store rejects, under the same agreement on blocks and on the voted block's state.
+The two stores may have different heads, clocks and records of seen messages.
+Both read the voted block's state at the target epoch, so the proof replays the committee, the aggregator selection, membership and the three signature checks with the same results.
+The rejection then needs Gloas, data index 1, a payload that the receiver's store has verified, and a receiver status input that marks it invalid.
+`Execution.invalidated_of_validateAggregateAndProof_accept_reject_or_collision` lifts this to any two nodes of one fork-choice execution started from one anchor, unless their two stores hold different blocks at one root.
+Both theorems assume that the target epoch starts at or after the anchor block.
+In the model every node imports blocks with the same block sources, so a disagreement between execution clients appears only through the status inputs.
+`attestationPayloadOutcome_eq_reject` (`Consensus/Proofs/Gossip/Attestation.lean`) gives the two rejection cases of the payload checks from Gloas: a vote in the slot of its block with a nonzero index, and a verified payload marked invalid.
+The receiver can still ignore the aggregate, for example for a covering aggregate already seen, a missing voted block, the clock, a different finalized checkpoint, or a payload that is unverified or optimistic.
+Validation can also return an error.
 
 From Electra, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) takes a signed aggregate that gossip accepts with BLS checks.
 The wire handler `Store.onAttestation` accepts its attestation once the store clock is past the vote's slot, while the target epoch is current or previous.

@@ -224,40 +224,39 @@ theorem attestationPayloadOutcome_eq_accept {data : AttestationData}
     by_cases invalid : statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_INVALIDATED <;>
     simp_all [ignoreUnless, rejectUnless, ValidationResult.andThen]
 
-/-- After the same-slot check, only a verified payload with invalid status can cause rejection. -/
+/-- From Gloas the payload checks of a vote on a known block reject exactly in these cases. -/
 theorem attestationPayloadOutcome_eq_reject {data : AttestationData}
+    -- Let `voted` be a block, and `reason` a reason.
     {voted : BeaconBlock preset fork} {reason : String}
-    -- Gloas adds the payload checks.
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- The store holds the voted block.
-    (known : store.block data.beaconBlockRoot = .ok voted)
-    -- A vote in the slot of its block has index 0.
-    (sameSlot : voted.slot = data.slot → data.index = 0) :
-    -- The payload checks reject exactly in the following case.
+    -- The store holds the block voted for, and it is `voted`.
+    (known : store.block data.beaconBlockRoot = .ok voted) :
+    -- The payload checks reject with `reason` exactly in one of the two cases below.
     attestationPayloadOutcome store statuses data = .ok (.reject reason) ↔
-      -- The vote says that the payload is present.
-      data.index = 1 ∧
-      -- The store has verified it.
-      store.isPayloadVerified gloas data.beaconBlockRoot = true ∧
-      -- The separate status input marks it invalid.
-      statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_INVALIDATED ∧
-      -- The reason identifies the failed check.
-      reason = "attested payload is invalid" := by
-  have slotOk : (voted.slot != data.slot || data.index == 0) = true := by
-    by_cases eq : voted.slot = data.slot
-    · simp [sameSlot eq]
-    · simp [eq]
-  simp only [attestationPayloadOutcome, gloas, dite_true, known, bind, Except.bind,
-    rejectUnless_andThenM, slotOk, ite_true, ignoreUnless_andThenM, pure, Except.pure,
-    ignoreUnless_andThen]
-  -- An unverified or optimistic payload stops the checks before the invalid status can reject.
-  by_cases one : data.index = 1 <;>
-    by_cases verified : store.isPayloadVerified gloas data.beaconBlockRoot = true <;>
+      -- The vote is in the slot of its block, and its index is not 0,
+      (voted.slot = data.slot ∧ data.index ≠ 0 ∧
+        reason = "same-slot attestation must attest with index 0") ∨
+      -- or the vote is in a later slot and says that the payload is present,
+      (voted.slot ≠ data.slot ∧ data.index = 1 ∧
+        -- the store has verified that payload,
+        store.isPayloadVerified gloas data.beaconBlockRoot = true ∧
+        -- and the separate status input marks it invalid.
+        statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_INVALIDATED ∧
+        reason = "attested payload is invalid") := by
+  -- The invalid status is not the unvalidated one.
+  have distinct : PAYLOAD_STATUS_INVALIDATED ≠ PAYLOAD_STATUS_NOT_VALIDATED := by
+    simp [PAYLOAD_STATUS_INVALIDATED, PAYLOAD_STATUS_NOT_VALIDATED]
+  unfold attestationPayloadOutcome
+  simp only [gloas, dite_true, known, bind, Except.bind, rejectUnless_andThenM,
+    ignoreUnless_andThenM, pure, Except.pure]
+  by_cases same : voted.slot = data.slot <;> by_cases one : data.index = 1 <;>
+    by_cases zero : data.index = 0 <;>
+    by_cases verifiedRoot : store.isPayloadVerified gloas data.beaconBlockRoot = true <;>
+    by_cases optimistic : statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_NOT_VALIDATED <;>
     by_cases invalid : statuses.get data.beaconBlockRoot = PAYLOAD_STATUS_INVALIDATED <;>
-    simp [one, verified, invalid, rejectUnless]
-  · simp [PAYLOAD_STATUS_INVALIDATED, PAYLOAD_STATUS_NOT_VALIDATED]
+    simp_all [ignoreUnless, rejectUnless, ValidationResult.andThen] <;>
     exact eq_comm
-  · split <;> simp
 
 /-- From Gloas a vote whose payload checks pass, with an allowed index, passes the fork choice.
 
