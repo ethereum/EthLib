@@ -11886,6 +11886,20 @@ It can fail once `onBlock` imports a child of an anchor whose state records a fi
 The anchor block counts as held at the snapshot, though the store never validated it.
 A store can process a held block's slashing later, so its list can still grow.
 
+Two Fulu stores can retain different lists of equivocators during the pause (EIP-8560, §Security Considerations).
+`Store.exists_pivot_of_getHead_ne` (`Consensus/Proofs/ForkChoice/SlashingPivot.lean`) compares any two stores before Gloas whose head reads succeed.
+They must share the blocks, viable tree, justified checkpoint and its state, and proposer boost root.
+For each active unslashed validator in that state that neither store excludes, both stores must have the same latest message or both have none.
+Neither store has to result from a slashing in the other.
+
+If the heads differ, the proof finds a parent where the first walk picks child x and the second picks child y.
+Each winning margin is the weight of the chosen child minus the weight of the other child in that store.
+Their sum M is positive because a tie in either store goes to the greater root.
+Let A(n) be the stake supporting n in the first store that the second excludes, and B(n) the converse (`Store.excludedSupport`, `Consensus/Proofs/ForkChoice/Supporters.lean`).
+Then `M + A(y) + B(x) = A(x) + B(y)`.
+The two terms on the right count disjoint groups, so M is at most the total effective balance of the active unslashed validators on exactly one list.
+If the lists agree or differ only on voters with zero effective balance, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`).
+
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
 In that window, `accountable_safety_attestations` bounds the stake of keys whose conflicting votes the runs accepted, or gives hash evidence.
 With the changes in the validator set charged as drift, this is the one-third claim of [EIP-8560, Proposer Slashings](https://github.com/ethereum/EIPs/blob/ac34b0a5761332f33805f910d6aab52ccc495954/EIPS/eip-8560.md#proposer-slashings); one third follows when those changes are absent (`AttesterBound.third`).

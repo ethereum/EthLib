@@ -151,6 +151,13 @@ Not yet released.
   The terms may still exclude the bid.
   No existing statement changes.
 
+- In Lean, before Gloas, a new theorem explains a difference between two successful head reads when the stores exclude different voters.
+  The stores must share the blocks, viable tree, justified checkpoint and its state, and proposer boost root.
+  The latest messages must agree for each active unslashed voter that neither store excludes.
+  `Store.exists_pivot_of_getHead_ne` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) finds a parent where the walks choose different children and accounts for both winning margins.
+  Their sum is positive and at most the total effective balance of the active unslashed voters that exactly one store lists as equivocators.
+  If each such balance is zero, the heads agree (`Store.getHead_eq_of_zero_balance_disputedVoters`, new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`).
+
 - In Lean, from Fulu, one snapshot of an honest fork choice store bounds the validators it can later list as equivocators ([#7667](https://github.com/ethereum/EthLib/pull/7667)).
   Both the store epoch and the finalized epoch must have reached the activation epoch of EIP-8560.
   `Execution.exists_slashing_of_new_equivocator` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) locates an attester slashing in a block the snapshot holds.
