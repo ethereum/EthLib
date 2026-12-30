@@ -15,6 +15,7 @@ Not yet released.
   `Store.NoEarlyEquivocation` (new, `Consensus/Proofs/ForkChoice/Head.lean`) names that test, and `Store.shouldApplyProposerBoost_eq_ok_iff` now states its last case with it.
   When payload votes decide a tie, only the joint result of the two majorities must match.
   The vote vectors may differ.
+
 - In Lean, from Gloas, the blocks of the withdrawal ledger run in order on one execution node that answered their requests ([#7657](https://github.com/ethereum/EthLib/pull/7657)).
   `VerifiedParents.parent_hashes` (new, `Engine/Proofs/WithdrawalHistory.lean`) links the selected payloads in branch order, across skipped payloads and intervening slots.
   `VerifiedParents.consecutive` (new, same file) runs each block on the state that the node stores at its parent, as `Node.Consecutive` (new, same file) records.
