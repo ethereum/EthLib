@@ -17,6 +17,8 @@ On mainnet from Electra before Gloas, a validator on duty gets its data and buil
 Its node accepts the vote after one tick to a later slot of the same or the next epoch.
 
 This holds within 6500 epochs of the first epoch of the chain, and before the next fork.
+
+At any fork, the held states of such a store go through the empty slots to the current slot.
 -/
 
 @[expose] public section
@@ -664,6 +666,16 @@ private theorem budgeted {start : RunStart} {step : BlockStep}
   rw [← getCurrentEpoch_toNat] at within
   exact holds.bounded.effective_le (holds.run conditions within) (by omega)
 
+/-- A state that keeps the facts of a chain has its registry within the limit. -/
+private theorem registered_within {start : RunStart} {step : BlockStep}
+    {budget epochs lastEpoch startEpoch blocks : Nat} {state : BeaconState preset fork}
+    (conditions : ChainConditions preset config start step budget epochs lastEpoch)
+    (holds : ChainHolds config start step budget startEpoch blocks state)
+    (within : state.slot.toNat / preset.SLOTS_PER_EPOCH.toNat ≤ startEpoch + epochs) :
+    state.RegistryWithinLimit := by
+  rw [← getCurrentEpoch_toNat] at within
+  exact holds.bounded.size_le.trans (holds.run conditions within).load.1
+
 /-- The one consensus fork before Altair is Phase 0. -/
 private theorem phase0_of_lt_altair : ∀ fork : Fork, fork.consensus = fork → fork < .altair →
     fork = .phase0 := by
@@ -674,6 +686,159 @@ private theorem phase0_of_lt_altair : ∀ fork : Fork, fork.consensus = fork →
 
 variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
   {anchorBlock : BeaconBlock Preset.mainnet fork} {store : Store Preset.mainnet}
+
+/-- On mainnet, held states go through the empty slots to the current slot.
+
+Each held state has its registry within the limit.
+
+So does the justified state, whose effective balances sum to at most `2^57` Gwei. -/
+theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
+    -- The fork is a consensus fork.
+    (consensus : fork.consensus = fork)
+    -- The handlers build the store from the anchor with the BLS checks.
+    (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
+    -- The anchor block is not after its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The first epoch of the chain is at most 2^40.
+    {startEpoch blocks : Nat} (started : startEpoch ≤ 2 ^ 40)
+    -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
+    (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
+      startEpoch blocks anchorState)
+    -- The current slot of the store is `current`.
+    {current : Slot} (currentOk : store.getCurrentSlot Config.mainnet = .ok current)
+    -- The current slot is before the next fork.
+    (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
+      current.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat)
+    -- The current epoch is at most 6500 epochs after the first epoch.
+    (within : current.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤ startEpoch + 6500)
+    -- Each held block after the anchor is within the mainnet limits.
+    (bounded : ∀ (root : Root) (block : BeaconBlock Preset.mainnet fork),
+      store.blocks[root]? = some ⟨fork, block⟩ → block ≠ anchorBlock →
+        BlockBounded BlockLimits.mainnet block.body)
+    -- The blocks of the chain to a held state spend at most the mainnet allowance.
+    (allowance : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ → ∀ count spent,
+        ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
+          ⟨fork, state⟩ → spent ≤ BlockStep.mainnet.allowance)
+    -- On the empty slots after a held state, the signers hold at most the active balance.
+    (signers : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+        SignersAtEnds Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
+    -- On the same slots, the random draws of the epoch transitions end.
+    (draws : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+        DrawsEnd Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
+    -- On the same slots, each state from Gloas on the way is sized, so it has a root.
+    (sized : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+        StatesSized Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat))
+    -- The store holds the state of its justified checkpoint.
+    {justified : BeaconState Preset.mainnet fork}
+    -- The store holds that state at the fork.
+    (justifiedHeld :
+      store.checkpointState store.justifiedCheckpoint = .ok ⟨fork, justified⟩) :
+    -- Each held state has its registry within the limit.
+    HeldRegistriesWithinLimit store fork ∧
+      -- The effective balances of the justified state sum to at most `2^57` Gwei.
+      effectiveBalanceSum justified ≤ 2 ^ 57 ∧
+      -- The justified state has its registry within the limit.
+      justified.RegistryWithinLimit ∧
+      -- Each held state goes through the empty slots to each later slot up to the current one.
+      ∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
+        store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
+          ∃ after, processSlots Config.mainnet .bls state slot = .ok after := by
+  have forward := reached.forwardReachable
+  have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide
+  -- Each held state ends a chain of blocks from the anchor state.
+  have chains : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ → ∃ count spent,
+        ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
+          ⟨fork, state⟩ ∧ spent ≤ BlockStep.mainnet.allowance := by
+    intro root state held
+    obtain ⟨count, spent, chain⟩ := chain_of_held reached slots anchorSlot consensus currentOk
+      early bounded signers held
+    exact ⟨count, spent, chain, allowance _ _ held _ _ chain⟩
+  -- So each slot advance from it succeeds and keeps the balance and registry bounds.
+  have advance : ∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
+      store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
+        ∃ after, processSlots Config.mainnet .bls state slot = .ok after ∧
+          effectiveBalanceSum after ≤ 2 ^ 57 ∧ after.RegistryWithinLimit := by
+    intro root state slot held later le
+    have leNat := UInt64.le_iff_toNat_le.mp le
+    have ahead := UInt64.lt_iff_toNat_lt.mp later
+    obtain ⟨count, spent, chain, spentLe⟩ := chains root state held
+    have notDue : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
+        slot.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat :=
+      fun next scheduled => leNat.trans_lt (early next scheduled)
+    have slotWithin := (Nat.div_le_div_right (c := Preset.mainnet.SLOTS_PER_EPOCH.toNat)
+      leNat).trans within
+    obtain ⟨after, computed, kept⟩ := processSlotsAcross_exists_ok_of_chain_mainnet started holds
+      chain spentLe later slotWithin
+      (fun steps below => signers _ _ held steps (by dsimp only at below ⊢; omega))
+      (fun steps below => draws _ _ held steps (by dsimp only at below ⊢; omega))
+      (fun steps below => sized _ _ held steps (by dsimp only at below ⊢; omega))
+      (fun altair => by
+        -- Phase 0 ends at the Altair epoch, 74240, below the limit on epochs before Altair.
+        have limit := Preset.epochLimitBeforeAltair_mainnet
+        obtain rfl := phase0_of_lt_altair fork consensus altair
+        have due := notDue _ rfl
+        have epoch : Config.mainnet.ALTAIR_FORK_EPOCH.toNat = 74240 := by decide
+        have length : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
+        dsimp only at due ⊢
+        rw [epoch, length] at due
+        rw [length]
+        omega)
+    rw [processSlotsAcross_of_before notDue] at computed
+    cases slotsOk : processSlots Config.mainnet .bls state slot with
+    | error fault => rw [slotsOk] at computed; cases computed
+    | ok value =>
+      rw [slotsOk] at computed
+      cases computed
+      have afterWithin : value.slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤
+          startEpoch + 6500 := by
+        rw [(processSlots_slot slotsOk).2]
+        exact slotWithin
+      exact ⟨value, rfl, budgeted ((chainConditions_mainnet started).spend spentLe) kept
+        afterWithin, registered_within ((chainConditions_mainnet started).spend spentLe) kept
+        afterWithin⟩
+  obtain ⟨current', currentOk', -, statesLe⟩ := forward.slots_le_current slots anchorSlot
+  obtain rfl : current = current' := Except.ok.inj (currentOk.symm.trans currentOk')
+  have epochOk : store.getCurrentStoreEpoch Config.mainnet =
+      .ok (computeEpochAtSlot Preset.mainnet current) := by
+    simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
+  -- Each held state has its balances within the budget and its registry within the limit.
+  have keeps : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+        effectiveBalanceSum state ≤ 2 ^ 57 ∧ state.RegistryWithinLimit := by
+    intro root state held
+    obtain ⟨count, spent, chain, spentLe⟩ := chains _ _ held
+    have heldWithin := (Nat.div_le_div_right (c := Preset.mainnet.SLOTS_PER_EPOCH.toNat)
+      (UInt64.le_iff_toNat_le.mp (statesLe _ _ held))).trans within
+    have kept := ChainHolds.of_chainReaches (chainConditions_mainnet started) (Nat.le_refl _)
+      (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds chain
+      spentLe heldWithin
+    exact ⟨budgeted ((chainConditions_mainnet started).spend spentLe) kept heldWithin,
+      registered_within ((chainConditions_mainnet started).spend spentLe) kept heldWithin⟩
+  -- The justified state is a held state, or such a state after empty slots.
+  obtain ⟨base, start, baseHeld, startOk, fromBase⟩ :=
+    reached.checkpointStatesFromBlocks (Store.checkpointState_ok_iff.mp justifiedHeld)
+  have justifiedFits : effectiveBalanceSum justified ≤ 2 ^ 57 ∧ justified.RegistryWithinLimit := by
+    rcases fromBase with ⟨-, rfl⟩ | ⟨later, _, rfl, slotsOk⟩
+    · exact keeps _ _ baseHeld
+    · have startLe : start ≤ current := by
+        have epochLe := UInt64.le_iff_toNat_le.mp
+          (forward.justified_epoch_le_current holds.invariant slots anchorSlot epochOk).1
+        rw [UInt64.le_iff_toNat_le, (computeStartSlotAtEpoch_ok_iff.mp startOk).2]
+        refine (Nat.mul_le_mul_right _ epochLe).trans ?_
+        simp only [computeEpochAtSlot, UInt64.toNat_div]
+        exact Nat.div_mul_le_self _ _
+      obtain ⟨after, computed, fits⟩ := advance _ _ _ baseHeld later startLe
+      rw [slotsOk] at computed
+      cases computed
+      exact fits
+  exact ⟨fun root state held => (keeps root state held).2, justifiedFits.1, justifiedFits.2,
+    fun root state slot held later le => (advance root state slot held later le).imp
+      fun _ both => both.1⟩
 
 /-- Each held state goes through the empty slots, and the store has a head. -/
 private theorem slots_and_head
@@ -728,97 +893,25 @@ private theorem slots_and_head
       -- The store has a head.
       ∃ head, store.getHead Config.mainnet fork = .ok head := by
   have forward := reached.forwardReachable
-  have slots : 0 < Config.mainnet.SLOT_DURATION_MS := by decide
-  -- Each held state ends a chain of blocks from the anchor state.
-  have chains : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
-      store.blockStates[root]? = some ⟨fork, state⟩ → ∃ count spent,
-        ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
-          ⟨fork, state⟩ ∧ spent ≤ BlockStep.mainnet.allowance := by
-    intro root state held
-    obtain ⟨count, spent, chain⟩ := chain_of_held reached slots anchorSlot consensus currentOk
-      early bounded signers held
-    exact ⟨count, spent, chain, allowance _ _ held _ _ chain⟩
-  -- So each slot advance from it succeeds, and keeps the effective balances within the budget.
-  have advance : ∀ (root : Root) (state : BeaconState Preset.mainnet fork) (slot : Slot),
-      store.blockStates[root]? = some ⟨fork, state⟩ → state.slot < slot → slot ≤ current →
-        ∃ after, processSlots Config.mainnet .bls state slot = .ok after ∧
-          effectiveBalanceSum after ≤ 2 ^ 57 := by
-    intro root state slot held later le
-    have leNat := UInt64.le_iff_toNat_le.mp le
-    have ahead := UInt64.lt_iff_toNat_lt.mp later
-    obtain ⟨count, spent, chain, spentLe⟩ := chains root state held
-    have notDue : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
-        slot.toNat < next.2.toNat * Preset.mainnet.SLOTS_PER_EPOCH.toNat :=
-      fun next scheduled => leNat.trans_lt (early next scheduled)
-    have slotWithin := (Nat.div_le_div_right (c := Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-      leNat).trans within
-    obtain ⟨after, computed, kept⟩ := processSlotsAcross_exists_ok_of_chain_mainnet started holds
-      chain spentLe later slotWithin
-      (fun steps below => signers _ _ held steps (by dsimp only at below ⊢; omega))
-      (fun steps below => draws _ _ held steps (by dsimp only at below ⊢; omega))
-      (fun steps below next nextOk gloas => absurd gloas (by
-        -- The states on the way stay at the fork, which is before Gloas.
-        rw [advanceSlotsAcross_fork_of_before notDue steps (by dsimp only at below; omega)
-          nextOk]
-        exact Nat.not_le_of_lt before))
-      (fun altair => by
-        -- Phase 0 ends at the Altair epoch, 74240, below the limit on epochs before Altair.
-        have limit := Preset.epochLimitBeforeAltair_mainnet
-        obtain rfl := phase0_of_lt_altair fork consensus altair
-        have due := notDue _ rfl
-        have epoch : Config.mainnet.ALTAIR_FORK_EPOCH.toNat = 74240 := by decide
-        have length : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
-        dsimp only at due ⊢
-        rw [epoch, length] at due
-        rw [length]
-        omega)
-    rw [processSlotsAcross_of_before notDue] at computed
-    cases slotsOk : processSlots Config.mainnet .bls state slot with
-    | error fault => rw [slotsOk] at computed; cases computed
-    | ok value =>
-      rw [slotsOk] at computed
-      cases computed
-      refine ⟨value, rfl, budgeted ((chainConditions_mainnet started).spend spentLe) kept ?_⟩
-      rw [(processSlots_slot slotsOk).2]
-      exact slotWithin
-  obtain ⟨current', currentOk', -, statesLe⟩ := forward.slots_le_current slots anchorSlot
-  obtain rfl : current = current' := Except.ok.inj (currentOk.symm.trans currentOk')
-  have epochOk : store.getCurrentStoreEpoch Config.mainnet =
-      .ok (computeEpochAtSlot Preset.mainnet current) := by
-    simp [Store.getCurrentStoreEpoch, currentOk, bind, Except.bind, pure, Except.pure]
-  -- The justified state is a held state, or such a state after empty slots.
-  obtain ⟨base, start, baseHeld, startOk, fromBase⟩ :=
-    reached.checkpointStatesFromBlocks (Store.checkpointState_ok_iff.mp justifiedHeld)
-  have light : effectiveBalanceSum justified ≤ 2 ^ 57 := by
-    rcases fromBase with ⟨-, rfl⟩ | ⟨later, _, rfl, slotsOk⟩
-    · obtain ⟨count, spent, chain, spentLe⟩ := chains _ _ baseHeld
-      have baseWithin := (Nat.div_le_div_right (c := Preset.mainnet.SLOTS_PER_EPOCH.toNat)
-        (UInt64.le_iff_toNat_le.mp (statesLe _ _ baseHeld))).trans within
-      exact budgeted ((chainConditions_mainnet started).spend spentLe)
-        (ChainHolds.of_chainReaches (chainConditions_mainnet started) (Nat.le_refl _)
-          (blockStep_covers_mainnet startEpoch) (by decide) (by decide) (by decide) holds chain
-          spentLe baseWithin) baseWithin
-    · have startLe : start ≤ current := by
-        have epochLe := UInt64.le_iff_toNat_le.mp
-          (forward.justified_epoch_le_current holds.invariant slots anchorSlot epochOk).1
-        rw [UInt64.le_iff_toNat_le, (computeStartSlotAtEpoch_ok_iff.mp startOk).2]
-        refine (Nat.mul_le_mul_right _ epochLe).trans ?_
-        simp only [computeEpochAtSlot, UInt64.toNat_div]
-        exact Nat.div_mul_le_self _ _
-      obtain ⟨after, computed, small⟩ := advance _ _ _ baseHeld later startLe
-      rw [slotsOk] at computed
-      cases computed
-      exact small
+  -- Before Gloas, the states on the way stay at the fork, so none is from Gloas.
+  have sized : ∀ (root : Root) (state : BeaconState Preset.mainnet fork),
+      store.blockStates[root]? = some ⟨fork, state⟩ →
+        StatesSized Config.mainnet .bls ⟨fork, state⟩ (current.toNat - state.slot.toNat) :=
+    fun _ _ _ steps below _ nextOk gloas => absurd gloas (by
+      rw [advanceSlotsAcross_fork_of_before early steps (by omega) nextOk]
+      exact Nat.not_le_of_lt before)
+  obtain ⟨-, light, -, advance⟩ := reached.heldStates_fit_and_advance_mainnet consensus anchorSlot
+    started holds currentOk early within bounded allowance signers draws sized justifiedHeld
   -- The viable nodes are computed and the justified stake is small, so the head exists.
-  obtain ⟨nodes, tree⟩ := forward.getFilteredNodeTree_exists holds.invariant slots anchorSlot
-    boundary unknown (by decide) (forward.reachable.known_of_blockState baseHeld)
+  obtain ⟨base, start, baseHeld, -, -⟩ :=
+    reached.checkpointStatesFromBlocks (Store.checkpointState_ok_iff.mp justifiedHeld)
+  obtain ⟨nodes, tree⟩ := forward.getFilteredNodeTree_exists holds.invariant (by decide)
+    anchorSlot boundary unknown (by decide) (forward.reachable.known_of_blockState baseHeld)
   obtain ⟨head, found⟩ := Store.getHead_exists before forward anchorSlot unknown (by decide)
     Config.proposerScoreFits_mainnet tree justifiedHeld
     ((Store.headWeightAtMost_of_effectiveBalanceSum_le store light _
       fun _ member => .inl member).trans (by decide))
-  refine ⟨fun root state slot held later le => ?_, head, found⟩
-  obtain ⟨after, computed, -⟩ := advance root state slot held later le
-  exact ⟨after, computed⟩
+  exact ⟨advance, head, found⟩
 
 end Store
 

@@ -7404,6 +7404,22 @@ It assumes block limits on held blocks after the anchor and the mainnet allowanc
 It also assumes a held justified state, a committee that fits an attestation, and no held block with a zero state root.
 It covers only the voter's own store after one tick, not other receivers or later events.
 
+`Store.ForwardReachableWith.gloas_vote_data_mainnet` (`Consensus/Proofs/BeaconApi/GloasVoteData.lean`) covers the vote-data endpoints on mainnet at Gloas.
+It reads one store that the handlers build, with the BLS checks, from an anchor at Gloas.
+So it does not cover a store whose anchor is before Gloas and whose blocks cross the upgrade.
+Each held state goes through the empty slots up to the current slot, and the store has a head.
+Neither attestation data nor payload attestation data then fails with code 500.
+It assumes a current slot within 6500 epochs, about 29 days, of the first epoch of the chain, which is at most 2^40.
+It assumes the facts of a chain at the anchor state with the mainnet start, step and a budget of `2^57` Gwei.
+The anchor block starts an epoch, is not after its state, and has a parent that the store does not hold.
+It assumes block limits on held blocks after the anchor and the mainnet allowance on the chains to held states.
+On the empty slots after each held state, it assumes signer balances, ending random draws and sized states.
+It also assumes a held justified state in whose registry each active equivocator of a held block has a place.
+The store can check that last fact, as it reads only held blocks, held states, known equivocators and the justified state.
+Only mainnet is covered, as the chain bounds that `Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet` reuses are proved for the mainnet preset and configuration.
+The theorem excludes code 500 only: an optimistic head still gets code 503.
+A slot before the head or after the current slot gets code 400.
+
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.
 It applies `Execution.source_surplus_or_historical_evidence`, which derives the receiver's source-weight surplus from the caller's checked reads, rather than assuming that surplus.
 The conclusion retains alternatives: a collision between blocks held by honest stores, or `HistoricalDirectSafetyEvidence`.
