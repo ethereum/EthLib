@@ -11979,6 +11979,8 @@ The bound fails only with `HashEvidence`, and the attribution of each key only w
 These theorems alone do not show that a block of either run could include a slashing built from those signatures.
 An aggregate checked on one run may not verify against the registry of the other, the validator may already be withdrawable, and a domain may be older than the previous fork.
 `singleAttesterSlashing` (`DirectSafety/Includable.lean`) is the attester slashing whose two attestations name one validator alone, with two given signatures.
+At Electra and Fulu, `HonestBlock.punish_doubleVoter` (`Consensus/Proofs/HonestBlockSlashing.lean`) lifts this to a full signed block.
+An honest unslashed proposer can include the conflicting-vote evidence in a valid block that slashes the offender and leaves every other validator unslashed.
 `processAttesterSlashing_single_eq_slashValidator` takes the two data of a double or surround vote with the domains and signing roots that their `SignedIn` holds, and two signatures by the key alone that verify on them.
 Those signatures are given, not derived: the relation of signatures does not give them, and a signature that merely exists is not one that someone holds.
 The state reads the fork version of each signature at the target epoch of its data, and has the genesis validators root of the runs.

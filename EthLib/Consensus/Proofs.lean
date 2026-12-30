@@ -307,6 +307,7 @@ public import EthLib.Consensus.Proofs.HonestSyncCommittee
 public import EthLib.Consensus.Proofs.HonestValidator
 public import EthLib.Consensus.Proofs.HonestProposer
 public import EthLib.Consensus.Proofs.HonestBlockLimits
+public import EthLib.Consensus.Proofs.HonestBlockSlashing
 public import EthLib.Consensus.Proofs.HonestRunSlotSteps
 public import EthLib.Consensus.Proofs.NoExitAlongRuns
 public import EthLib.Consensus.Proofs.HonestPtcSeat
