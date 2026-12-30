@@ -7913,7 +7913,8 @@ It names honest voters, unslashed and active in the store's justified state, wit
 Their stake exceeds the conflicting latest votes of all other validators plus the proposer boost.
 The theorem proves that the votes of that set do not conflict.
 The opposing side holds the votes of validators outside the set: adversarial votes at full stake, and honest votes the set leaves out, such as older ones.
-At the first slot only one committee can be in the set, so the opposing side must then stay below about a committee minus the boost.
+At the first slot only one committee can be in the set.
+The opposing side must then weigh less than the honest stake of that committee minus the boost.
 That side still counts older honest votes that conflict with the root, and the boost is charged even when it supports the root.
 No premise bounds adversarial stake directly; a caller derives the tally from such a bound and a bound on older conflicting votes.
 The agreement at the first deadline and the root's viability (the justified block is on the root, or the root is a viable node) are premises, not results.
