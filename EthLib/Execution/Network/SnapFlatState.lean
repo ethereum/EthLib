@@ -87,7 +87,7 @@ def storageRoot (slots : Std.ExtTreeMap Hash32 U256) : Except TrieError Hash32 :
 def accountsByHash (flat : FlatState) : Except TrieError (List (RangeEntry Item)) :=
   -- The account map already orders the hashes by their bytes.
   flat.accounts.toList.mapM fun (hash, account) => do
-    -- Rebuild the root from the slot hashes, even when the account has no slots.
+    -- Rebuild the storage root from the words under the slot hashes; no slots give the empty root.
     let storageHash ← storageRoot (flat.storage.getD hash ∅)
     return { hash, data := slimAccount account storageHash }
 

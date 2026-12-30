@@ -8,7 +8,7 @@ public import EthLib.Execution.State.Tracker
 /-!
 # `Execution.Network.SnapServing`
 
-A node answers requests for accounts, storage slots and bytecodes from its state.
+A node answers requests for accounts, storage slots and bytecodes from its state or flat state.
 
 For accounts see [GetAccountRange (0x00)][get] and [AccountRange (0x01)][range].
 
@@ -56,7 +56,7 @@ def accountsUpToBytes (limit : Nat) : List (RangeEntry Item) → List (RangeEntr
 
 /-- The accounts and the proof of a GetAccountRange answer, from the complete list of slim accounts.
 
-The caller supplies slim bodies that decode, strictly increasing by hash, and checks the root.
+The caller passes slim bodies that decode, in strictly increasing hash order, at the checked root.
 
 EthLib's reading: the first account past the limit hash may follow others, when the bytes allow it.
 
@@ -88,18 +88,20 @@ def accountRangeOfAccounts (stored : List (RangeEntry Item)) (root start limit :
   -- The two paths share their upper nodes, and each node goes once.
   return (sent, paths.flatten.eraseDups)
 
-/-- The accounts and the proof with which a node that has `state` answers a GetAccountRange request.
+/-- The accounts and the proof with which a node answers a GetAccountRange request from its state.
 
-It makes the choices of the shared cut above. -/
+The byte cut, the proof and EthLib's two choices are those of the shared cut. -/
 def accountRangeOfState (state : State) (root start limit : Hash32) (responseBytes : Nat) :
     Except TrieError (List (RangeEntry Item) × List ByteArray) := do
   -- GetAccountRange: a node without the state of the root must send the empty reply.
   if (← stateRoot keccak256 state) ≠ root then return ([], [])
   accountRangeOfAccounts (← accountsByHash state) root start limit responseBytes
 
-/-- Answer GetAccountRange on [snap/1 and snap/2][unchanged] without address or slot preimages.
+/-- The accounts and the proof of a GetAccountRange answer from a flat state, without preimages.
 
-It makes the choices of the shared cut above.
+It serves [snap/1 and snap/2][unchanged] alike.
+
+The byte cut, the proof and EthLib's two choices are those of the shared cut.
 
 [unchanged]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages -/
 def accountRangeOfFlatState (flat : FlatState) (root start limit : Hash32) (responseBytes : Nat) :

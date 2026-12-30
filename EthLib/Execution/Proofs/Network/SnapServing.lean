@@ -11,7 +11,7 @@ import EthLib.Execution.Proofs.Trie.Total
 import EthLib.Serialization.Proofs.Rlp.Scalar
 
 /-!
-# Proofs: serving account ranges, storage ranges and bytecodes from a state
+# Proofs: serving account ranges, storage ranges and bytecodes from a state or flat state
 
 The answer from a state follows the rule for its request.
 
@@ -352,7 +352,7 @@ private theorem encodeAccount_size_lt {account : Account} {storageRoot : Hash32}
   cases h.symm.trans encoded
   omega
 
-/-- The shared cut answers every request when the full bodies of its accounts form a trie. -/
+/-- The shared cut answers every request when the trie of the full account bodies has a root. -/
 private theorem accountRangeOfAccounts_ok {stored : List (RangeEntry Item)} {digest : Hash32}
     -- The trie of the full bodies has a root.
     (hplain : Trie.root keccak256 { secured := false, data := stored.filterMap (fun entry =>
@@ -627,7 +627,7 @@ theorem FlatState.accountsByHash_ofState {state : State}
 theorem accountRangeOfFlatState_congr {held flat : FlatState}
     -- The account maps agree.
     (accounts : held.accounts = flat.accounts)
-    -- An absent slot reads as zero, and storage without an account does not matter.
+    -- At each account, every slot hash has the same word in both, 0 when it is not set.
     (words : ∀ hash ∈ flat.accounts, ∀ key,
       (held.storage.getD hash ∅).getD key 0 = (flat.storage.getD hash ∅).getD key 0)
     -- Take any request, including a request for another root.
@@ -638,7 +638,7 @@ theorem accountRangeOfFlatState_congr {held flat : FlatState}
   rw [accountRangeOfFlatState, accountRangeOfFlatState, FlatState.stateRoot_congr accounts words,
     FlatState.accountsByHash_congr accounts words]
 
-/-- With distinct address and slot hashes, both servers send the same accounts and proof nodes. -/
+/-- With distinct address and slot hashes, the flat and the state server send the same reply. -/
 theorem accountRangeOfFlatState_ofState {state : State}
     -- The search checks addresses and the slot keys at each address.
     (search : findFlatCollision state [] = none)

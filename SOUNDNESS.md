@@ -4412,7 +4412,7 @@ An eligible account has a hash at or above the starting hash, even when the star
 
 A node that keeps accounts and slots under their hashes can answer the same request with `accountRangeOfFlatState` (`Execution/Network/SnapServing.lean`).
 `FlatState.accountsByHash` (`Execution/Network/SnapFlatState.lean`) reads the accounts in hash order and rebuilds their storage roots from the nonzero words.
-Take a state for which `findFlatCollision` with an empty access list finds no pair.
+Take a state for which `findFlatCollision` with an empty block access list finds no pair.
 The search checks the addresses with accounts or storage.
 At each address it checks the slot keys, including keys with zero words.
 The flat form of that state gives the same ordered slim accounts (`FlatState.accountsByHash_ofState`, `Execution/Proofs/Network/SnapServing.lean`).
@@ -4423,7 +4423,7 @@ The flat server gives an answer to every request from every flat state (`account
 A downloaded flat state need only agree with that flat form on the account map and the words of those accounts (`accountRangeOfFlatState_congr`, same file).
 An absent slot reads as zero.
 Storage without an account and the contents of the code map do not affect the reply.
-Equality of roots alone does not supply the agreement on entries that the theorem takes.
+The theorem takes this agreement as a hypothesis: equal roots alone do not give it.
 
 A node answers [GetByteCodes](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getbytecodes-0x04) from its state with `byteCodesOfState` (`Execution/Network/SnapServing.lean`).
 It counts only the code bytes and includes the first code that reaches or exceeds the soft limit, even at a limit of zero.

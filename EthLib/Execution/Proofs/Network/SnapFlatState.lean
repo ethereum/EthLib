@@ -719,7 +719,7 @@ theorem stateRoot_congr {held flat : FlatState}
     simp only [storageRoot_congr (words entry.1 present)]
   rw [stateRoot, stateRoot, entries]
 
-/-- Two flat states with the same accounts and the same words at each list the same accounts. -/
+/-- Flat states with the same accounts and the same words at each account list the same accounts. -/
 theorem accountsByHash_congr {held flat : FlatState}
     -- The account maps agree.
     (accounts : held.accounts = flat.accounts)
@@ -812,7 +812,7 @@ private theorem storageRoot_underHashes {slots : Std.ExtTreeMap Bytes32 U256}
 theorem toList_accounts_ofState_perm
     -- The search checks addresses and the slot keys at each address.
     (search : findFlatCollision state [] = none) :
-    -- Hashing the addresses can change the order of the accounts.
+    -- The flat map lists the accounts of the state under their address hashes, in some order.
     (ofState state).accounts.toList.Perm
       (state.accounts.toList.map fun entry => (keyHash entry.1, entry.2)) := by
   obtain ⟨_, _, apart, -, known, -⟩ :=
@@ -860,7 +860,8 @@ theorem stateRoot_ofState (state : State) :
       refine mapM_eq_ok_map ?_
       rintro ⟨a, v⟩ member
       have inside := mem_of_found (Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mp member)
-      simp only [← storageRoot_getD_ofState search inside, hashed, encoded, bind, Except.bind, Except.mapError]
+      simp only [← storageRoot_getD_ofState search inside, hashed, encoded, bind, Except.bind,
+        Except.mapError]
       rfl
     rw [stateRoot, trieEntries, State.stateRoot_eq keccak256, ordinary]
     rw [mapM_eq_ok_map (g := fun p : Hash32 × Account =>

@@ -8718,6 +8718,7 @@ Not yet released.
   If `findFlatCollision state []` finds no pair, the state and its flat form give identical accounts and proof nodes for every request (`accountRangeOfFlatState_ofState`, new, `Execution/Proofs/Network/SnapServing.lean`).
   The reply depends only on the accounts and the words at those accounts, with missing words read as zero (`accountRangeOfFlatState_congr`, new, same file).
   The node answers every request from every flat state (`accountRangeOfFlatState_ok`, new, same file).
+  Both servers share the byte cut and the proof of `accountRangeOfAccounts` (new, `Execution/Network/SnapServing.lean`).
 
 - In Lean, a Gloas node can assemble a full column from partial messages ([#7599](https://github.com/ethereum/EthLib/pull/7599)).
   `assembleGloasDataColumnSidecar` (new, `Consensus/Gossip/ColumnAssembly.lean`) takes the first cell and proof for each bid position from messages with the requested root, slot and column.
