@@ -1139,7 +1139,7 @@ theorem Store.ReachableAt.payloadDataAvailabilityVote_isSome
     (store.payloadDataAvailabilityVote[root]?).isSome :=
   ((reachable.entries_aux known).2.2 gloas).2.2
 
-/-- Recording committee votes succeeds when the store holds both votes of the block, one per seat.
+/-- Recording committee votes succeeds when the block's two vote arrays have one entry per seat.
 -/
 theorem Store.recordPtcVotes_exists_ok_of_sized (data : PayloadAttestationData)
     (positions : List (Fin (ptcSize preset fork).toNat))

@@ -11,7 +11,7 @@ import EthLib.Consensus.Proofs.Transition.PtcKept
 
 On mainnet at Electra, Fulu or Gloas, a reachable store's block handler finishes each checked block.
 
-At Gloas, its step that records the payload committee votes of the block also succeeds.
+At Gloas, the handler's step that records the block's payload committee votes also succeeds.
 
 From Electra, on any preset, a block its proposer computes on the head passes those checks.
 -/
@@ -155,10 +155,10 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
         ∃ a, s.getAncestor fork { root := r, payloadStatus := .pending } dependent = .ok a)
     -- Computing the pulled-up justification and finalization succeeds on `state`.
     (pulledOk : processJustificationAndFinalization config state = .ok pulled)
-    -- The payload attestation deadline offset is defined.
+    -- Computing when a payload attestation is due in a slot succeeds.
     (ptcDue : ∃ d, getPayloadAttestationDueMs config = .ok d)
     {tv av : Std.TreeMap Root (Array (Option Bool))}
-    -- Recording the block's payload committee votes updates only the PTC vote maps.
+    -- Recording the block's payload committee votes changes only the two committee vote maps.
     (votes : ({ store with
       blocks := store.blocks.insert root ⟨fork, signed.message⟩
       blockStates := store.blockStates.insert root ⟨fork, state⟩ } : Store preset
@@ -307,7 +307,9 @@ private theorem payloadVotes_parent_indexed {checks : SignatureChecks}
   rw [moved]
   exact ⟨_, rfl⟩
 
-/-- The handler takes every payload vote of a block that passed the state transition. -/
+/-- The store takes every payload vote of a block that passed the state transition.
+
+It needs the parent state and both sized vote arrays of the voted root. -/
 private theorem notifyPtcMessages_exists_ok_of_parent {checks : SignatureChecks}
     -- The fork is from Gloas onward.
     {gloas : .glamsterdam ≤ fork}
@@ -318,14 +320,14 @@ private theorem notifyPtcMessages_exists_ok_of_parent {checks : SignatureChecks}
     (step : stateTransitionAcross config checks engine ⟨fork, parent⟩ signed true = .ok state)
     -- Adding the seed lookahead to the post-state epoch fits in 64 bits.
     (fits : (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
-    -- The PTC window size in slots fits in 64 bits.
+    -- The committee window size in slots fits in 64 bits.
     (windowFits :
       (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
     {root : Root} {votes : List (PayloadAttestation preset)}
     -- Each payload vote targets `root` and indexes in `state`.
     (reads : ∀ vote ∈ votes, vote.data.beaconBlockRoot = root ∧
       ∃ indexed, getIndexedPayloadAttestation config state gloas vote = .ok indexed) :
-    -- Notifying all PTC messages succeeds when the store holds `parent` and sized vote arrays.
+    -- Notifying all committee messages succeeds when the store holds `parent` and sized votes.
     ∀ {store : Store preset}, store.blockStates[root]? = some ⟨fork, parent⟩ →
       (∃ timeliness, store.payloadTimelinessVote[root]? = some timeliness ∧
         timeliness.size = (ptcSize preset fork).toNat) →
@@ -366,7 +368,7 @@ private theorem notifyPtcMessages_exists_ok_of_parent {checks : SignatureChecks}
     ⟨availability, availableFound, availableSize⟩⟩
   have heldAtVote : store.blockStates[vote.data.beaconBlockRoot]? = some ⟨fork, parent⟩ :=
     onRoot ▸ held
-  -- A vote for another slot than the parent's changes nothing.
+  -- A vote for a slot other than the parent's changes nothing.
   by_cases slot : vote.data.slot = parent.slot
   swap
   · exact ⟨store, Store.onPayloadAttestationMessage_of_other_slot heldAtVote slot, held,
@@ -502,7 +504,7 @@ theorem Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot
   have held := Store.blockState_ok_iff.mp preFound
   have forked : store.forkedBlockState head.root = .ok ⟨fork, pre⟩ :=
     Store.forkedBlockState_ok_iff.mpr held
-  -- From Gloas the parent is the head, whose payload is verified when the head is full.
+  -- From Gloas the check reads the parent, the head, and a full head has a verified payload.
   have payloadOk : store.validateParentPayload { block with stateRoot } = .ok () := by
     by_cases gloas : .glamsterdam ≤ fork
     · obtain ⟨parent, parentFound⟩ := reached.reachable.known_of_blockState held

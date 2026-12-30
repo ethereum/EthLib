@@ -10,7 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, on mainnet at Gloas, the block handler of a reachable store finishes every checked block within the mainnet bounds ([#7730](https://github.com/ethereum/EthLib/pull/7730)).
-  `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) now covers Electra through Gloas, where `onBlock` also replays the payload committee votes of the block.
+  `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) now covers Electra through Gloas.
+  At Gloas, `onBlock` also replays the payload committee votes of the block.
   It no longer takes an upper fork bound, which the mainnet fork epochs imply.
   At Gloas it takes sized empty-slot states and registered active equivocators, as `Store.ForwardReachableWith.gloas_vote_data_mainnet` does.
   `Store.ForwardReachableWith.validateOnBlock_of_computeNewStateRoot` (changed, same file) now holds from Electra onward.
