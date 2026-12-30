@@ -98,6 +98,12 @@ Not yet released.
   The payload committee votes may differ between the stores.
   `Store.shouldExtendPayload_eq_isPayloadVerified_of_no_boost` (new, `Consensus/Proofs/ForkChoice/PayloadVotes.lean`) shows why: with no boosted block, a successful answer of the rule that extends a payload is its local verification.
 
+- In Lean, the head agreement proof now covers a common nonzero proposer boost in two reachable Gloas stores.
+  `Store.getHead_eq_of_shared_finalized_of_gloas_boost` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) keeps the shared tree, vote, verification and successful read premises above.
+  For a parent one slot before the boosted block, `Store.BoostAgreement` (new, same file) requires agreement on committee equivocators and whether an early rival exists.
+  When payload votes decide a tie, only the joint result of the two majorities must match.
+  The vote vectors may differ.
+
 - In Lean, every reachable QUIC TLS handshake state stays in its role's phases, and each accepted step follows the RFC 9846 Appendix A state machines ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
   A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved.
   `Reachable.invariant`, `clientStep_phase_graph` and `serverStep_phase_graph` (new, `Networking/Proofs/Quic/Tls/Reachable.lean`) state them.

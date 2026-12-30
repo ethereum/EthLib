@@ -8954,6 +8954,28 @@ With no boosted block, it prefers the full node exactly when the payload is veri
 So the store that verified the payload chooses the full node, and the heads differ even though the roots match.
 The theorem does not show that the network brings the stores into agreement.
 
+`Store.getHead_eq_of_shared_finalized_of_gloas_boost` (same file) gives the same equality for a common nonzero boost root.
+It keeps the shared tree, vote, verification and successful read premises above.
+For the boosted block and its parent it requires `Store.BoostAgreement` (same file).
+
+When the parent is one slot before the boosted block, the stores must agree on which members of the parent's beacon committees equivocated.
+The parent is weak if its votes plus the effective balances of those equivocators fall below the reorganization threshold.
+The committees come from the state after the parent and the balances from the justified state.
+For these adjacent slots, both stores must hold an early rival or neither may hold one.
+The search includes blocks outside the shared tree.
+An early rival is another block by the parent's proposer in the same slot that met the payload committee deadline.
+A weak parent with an early rival vetoes the extra weight.
+
+Even after a veto, the boosted block still matters for the payload tie.
+Suppose the parent is a block of the previous slot on the shared tree and both stores verified its payload.
+If the boosted block builds on the empty parent, the stores must agree on whether both payload committee votes have a strict majority in favor.
+The full node wins the tie exactly when more than half the seats report a timely payload and more than half report available data.
+The vote vectors may differ, and the two stores can even lack different majorities.
+
+The [EIP-7732 summary](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes) omits two cases in the fork choice rule it links to.
+EthLib follows that rule for a verified payload of the previous slot.
+With a zero boost root or a boosted block that has a different parent, the full node wins the tie regardless of the votes.
+
 ### Balance-weighted draws
 
 `Consensus/Proofs/Accessors/DrawProbability.lean` samples one digest uniformly from the 32-byte values.
