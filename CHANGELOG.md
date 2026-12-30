@@ -8958,6 +8958,7 @@ Not yet released.
   An empty list of columns gives error 32, even for a bid without blobs.
   Python callers that unpack steps as pairs must check the tag first.
   In Lean, an exhaustive match on `ForkChoiceStep` (`Consensus/Exports/ForkChoiceValues.lean`) needs the new case `executionPayloadWithColumns`.
+
 - In Lean, the queue of pending partial withdrawals stays sorted, with each entry due by the end of the exit queue plus the withdrawability delay, from Electra on, Gloas included ([#7644](https://github.com/ethereum/EthLib/pull/7644)).
   `Run.pendingPartialWithdrawals_sorted` and `Run.pendingPartialWithdrawal_withdrawableEpoch_le` (`Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) no longer require the final state to be before Gloas, so callers drop that argument.
 
