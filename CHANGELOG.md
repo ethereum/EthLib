@@ -14,8 +14,7 @@ Not yet released.
   Each assumes that neither node, after its last step, knows a block under the parent hash of the starting block.
   `BlockCollision` (new) holds for two blocks whose header encodings, or encoded transactions or withdrawals, collide under Keccak-256; the other conclusion of each theorem is a hash that both nodes know as two such blocks.
   `not_blockCollision_self` (new) shows that equal blocks give none.
-  Each assumes neither node knows a block under the anchor parent hash.
-  `BlockCollision` (new) records a Keccak-256 collision between stored header encodings, transaction tries, or withdrawal tries.
+
 - In Lean, gas bounds the Keccak-256 blocks that KECCAK256 instructions absorb ([#7640](https://github.com/ethereum/EthLib/pull/7640)).
   Each instruction pays at least 25.5 gas per block, plus 4.5 gas.
   `Transactions.processMessageWith_keccak_gas_bound` and `Transactions.processCreateMessageWith_keccak_gas_bound` (new, `Execution/Proofs/Transactions/KeccakGasBound.lean`) hold at every fork, under an observer that counts with `Transactions.keccakWorkStep` (new).
