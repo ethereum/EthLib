@@ -129,6 +129,13 @@ Not yet released.
   `attesterDuties_committeeLength_toNat` (new, `Consensus/Proofs/BeaconApi/Duties.lean`) proves that the 64-bit committee length of a returned duty is its committee size, never wrapped.
   `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) also gives the aggregator test that gossip passed, as "Changes that break callers" says.
 
+- In Lean, during the EIP-8560 pause, the proposer slashings on a chain segment name each newly slashed validator exactly once.
+  `Store.Reachable.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) counts the entries after the returned ancestor through the starting node of the walk.
+  It takes a reachable store at one fork from Fulu, both stored states and a successful walk to a slot after which the pause applies.
+  The anchor block must be no later than its state.
+  `NewlySlashed.slashedIn_sdiff` (new, `Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) restricts the result to any set of validators.
+  `NewlySlashed.card_slashedIn_sdiff` (new, same file) gives the sum of the block slashing counts when the set contains all the named proposers.
+
 - In Lean, from Gloas, EIP-7732 payment weight gains at conflicting block roots bound from below the stake of committee members that cast slashable vote pairs ([#7664](https://github.com/ethereum/EthLib/pull/7664)).
   `paymentWeightConflict_slashable_stake` (new, `Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) proves this for two runs in one fork from one state that record different roots at slots of its epoch.
   `paymentWeightConflictPrice` (new, same file) is the least stake on that state of committee members that the two gains force to vote on both sides.

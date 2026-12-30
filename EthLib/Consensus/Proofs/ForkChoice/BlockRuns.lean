@@ -1,8 +1,10 @@
 module
 
+public import EthLib.Consensus.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.Transition.RunKept
+public import EthLib.Consensus.Proofs.Transition.SlashedNames
 public import EthLib.Consensus.Proofs.Transition.Trace
 import EthLib.Consensus.Proofs.Transition.Totality.EpochBounds
 import EthLib.Consensus.Proofs.Transition.ForkBoundary
@@ -844,5 +846,164 @@ theorem Run.registryWithinLimit_of_room {checks : SignatureChecks}
       (Nat.le_refl _)).2
     exact registryWithinLimit_of_anchorRoom size inHorizon (room gloas)
   · exact BeaconState.registryWithinLimit_of_lt (Nat.lt_of_not_le gloas) last
+
+/-! ## Proposer slashings during the attester slashing pause
+
+EIP-8560, §Activation and End, §Blocks and §Other Operations.
+-/
+
+/-- A held block other than the anchor passed the slashing check when it entered the store. -/
+private theorem Store.Reachable.attesterSlashingsAllowed_of_ne_anchor
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    {root : Root} {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some block) (other : block ≠ anchorBlock) :
+    attesterSlashingsAllowed config block = true := by
+  refine (Store.ReachableRules.of_maps (P := fun s : Store preset fork => ∀ {root : Root}
+    {block : BeaconBlock preset fork}, s.blocks[root]? = some block → block ≠ anchorBlock →
+      attesterSlashingsAllowed config block = true) ?_ ?_ ?_).reachable reachable found other
+  · intro _ made root block found other
+    obtain ⟨r, -, blocks, -⟩ := getForkchoiceStore_maps made
+    rw [blocks, getElem?_insert_root] at found
+    split at found
+    · exact absurd (Option.some.inj found).symm other
+    · simp at found
+  · intro _ _ _ _ signed _ _ ih added root block found other
+    -- A known root bypasses validation but leaves every stored block unchanged.
+    rcases Store.onBlock_cases added with rfl | ⟨_, -, -, -, ⟨run⟩⟩
+    · exact ih found other
+    rw [run.blocks, getElem?_insert_root] at found
+    split at found
+    · cases Option.some.inj found
+      exact Store.validateOnBlock_attesterSlashingsAllowed run.validOk
+    · exact ih found other
+  · exact fun ih blocks _ _ _ found => ih (blocks ▸ found)
+
+/-- At the terminal root the walk returns no roots, even with a nonempty accumulator. -/
+private theorem Store.getAncestorRoots_self {root : Root} {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some block) (acc : List Root) :
+    store.getAncestorRoots root root acc = .ok [] := by
+  rw [Store.getAncestorRoots]
+  generalize eq : store.blocks[root]? = o
+  rw [found] at eq
+  subst eq
+  simp [Store.block_ok_iff.mpr found, bind, Except.bind, pure, Except.pure]
+
+/-- The root walk lists the traversed blocks in forward order and omits the ancestor. -/
+private theorem Store.Reachable.newlySlashed_walk
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers built the store from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    {node ancestor : ForkChoiceNode} {slot : Slot} {s t : BeaconState preset fork}
+    -- Each slot strictly above the cutoff lies in the pause.
+    (paused : ∀ k, slot < k →
+      config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ computeEpochAtSlot preset k)
+    -- The walk back to the cutoff reaches this ancestor.
+    (walk : store.getAncestor node slot = .ok ancestor)
+    -- The store holds the state of the node.
+    (tip : store.blockStates[node.root]? = some t)
+    -- The store holds the state of the ancestor.
+    (start : store.blockStates[ancestor.root]? = some s) :
+    -- The root walk carries its accumulator only when it takes a step.
+    ∃ roots blocks, (∀ acc, store.getAncestorRoots node.root ancestor.root acc =
+        .ok (roots ++ if node.root = ancestor.root then [] else acc)) ∧
+      -- Each root reads its stored block.
+      roots.mapM store.block = .ok blocks ∧
+      -- Admission excluded every attester slashing on the walk.
+      (∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true) ∧
+      -- The proposer slashings account for all new flags.
+      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) := by
+  induction walk using Store.getAncestor_ok_induction generalizing t with
+  | stop node block found le =>
+    rw [tip, Option.some.injEq] at start
+    subst t
+    refine ⟨[], [], ?_, rfl, by simp, .refl _⟩
+    intro acc
+    simp [Store.getAncestorRoots_self found]
+  | step node ancestor block parent found above parentFound lower walk ih =>
+    have different : block ≠ anchorBlock := by
+      rintro rfl
+      exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
+    have empty := attesterSlashings_empty_of_attesterSlashingsAllowed
+      (reachable.attesterSlashingsAllowed_of_ne_anchor found different) fulu
+      (paused _ (UInt64.not_le.mp above))
+    obtain ⟨_, stored, -, imported⟩ := reachable.blockStatesFromParents found
+    rw [tip, Option.some.injEq] at stored
+    subst stored
+    obtain ⟨pre, _, _, signed, -, message, held, transition⟩ := imported different
+    obtain ⟨roots, blocks, earlier, reads, none, flags⟩ := ih held start
+    refine ⟨roots ++ [node.root], blocks ++ [block], ?_, ?_, ?_, ?_⟩
+    · obtain ⟨terminal, terminalFound, le⟩ := Store.getAncestor_le walk
+      have high := UInt64.lt_of_le_of_lt le (UInt64.not_le.mp above)
+      have ne : node.root ≠ ancestor.root := by
+        intro same
+        rw [same, terminalFound, Option.some.injEq] at found
+        exact absurd (found ▸ le) above
+      intro acc
+      rw [Store.getAncestorRoots]
+      generalize eq : store.blocks[node.root]? = o
+      rw [found] at eq
+      subst eq
+      simp only [Store.block_ok_iff.mpr terminalFound, UInt64.not_le.mpr high, ne,
+        bind, Except.bind, pure, Except.pure, ↓reduceIte, List.append_assoc, List.cons_append,
+        List.nil_append]
+      dsimp only at earlier
+      by_cases stop : block.parentRoot = ancestor.root
+      · -- At the terminal parent the root walk returns the accumulated children directly.
+        have last := earlier []
+        rw [stop, Store.getAncestorRoots_self terminalFound] at last
+        have nil : roots = [] := by simpa using last.symm
+        simp [stop, nil]
+      · rw [ite_eq_right stop]
+        generalize eq : store.blocks[block.parentRoot]? = o
+        rw [parentFound] at eq
+        subst eq
+        simp [lower, earlier, stop]
+    · simp [List.mapM_append, reads, Store.block_ok_iff.mpr found, bind, Except.bind,
+        pure, Except.pure]
+    · intro b mem
+      rcases List.mem_append.mp mem with old | new
+      · exact none b old
+      · exact List.mem_singleton.mp new ▸ empty
+    · subst block
+      rw [List.flatMap_append, List.flatMap_singleton]
+      exact flags.append (.of_stateTransition transition empty)
+
+/-- During the pause the walk's proposer slashings count the newly slashed indices exactly. -/
+theorem Store.Reachable.newlySlashed_of_getAncestor
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers built the store from the anchor.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    {node ancestor : ForkChoiceNode} {slot : Slot} {s t : BeaconState preset fork}
+    -- The pause covers the slots after the cutoff, even if the walk ends before activation.
+    (paused : ∀ k, slot < k →
+      config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ computeEpochAtSlot preset k)
+    -- The walk back to the cutoff reaches this ancestor.
+    (walk : store.getAncestor node slot = .ok ancestor)
+    -- The store holds the state of the node.
+    (tip : store.blockStates[node.root]? = some t)
+    -- The store holds the state of the ancestor.
+    (start : store.blockStates[ancestor.root]? = some s) :
+    -- The roots run from the child of the ancestor to the node, oldest first.
+    ∃ roots blocks, store.getAncestorRoots node.root ancestor.root = .ok roots ∧
+      -- Reading them gives the blocks in that order.
+      roots.mapM store.block = .ok blocks ∧
+      -- None carries an attester slashing.
+      (∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true) ∧
+      -- Their proposer slashings list exactly the new flags without repetition.
+      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) ∧
+      -- Each entry contributes one distinct index.
+      (blocks.flatMap BeaconBlock.proposerSlashingIndices).toFinset.card =
+        (blocks.map (·.body.proposerSlashings.data.size)).sum := by
+  obtain ⟨roots, blocks, listed, reads, empty, flags⟩ :=
+    reachable.newlySlashed_walk anchorSlot fulu paused walk tip start
+  refine ⟨roots, blocks, by simpa using listed [], reads, empty, flags, ?_⟩
+  rw [List.toFinset_card_of_nodup flags.nodup, List.length_flatMap]
+  simp [BeaconBlock.proposerSlashingIndices]
 
 end EthLib.Consensus

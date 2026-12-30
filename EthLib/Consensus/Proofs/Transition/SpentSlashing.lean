@@ -193,6 +193,50 @@ private theorem spentDone_after_block
       have order := frame.exitsOrdered ordered w (Array.mem_of_getElem? read)
       exact .inr ⟨rfl, UInt64.le_trans order withdrawn, withdrawn⟩
 
+/-- The proposer indices in the order of the proposer slashings, with every occurrence. -/
+def BeaconBlock.proposerSlashingIndices (block : BeaconBlock preset fork) : List ValidatorIndex :=
+  block.body.proposerSlashings.data.toList.map (·.signedHeader1.message.proposerIndex)
+
+/-- A successful fold of proposer slashings takes distinct, previously unslashed proposers. -/
+private theorem proposerSlashingFold_nodup {s t : BeaconState preset fork}
+    {items : List ProposerSlashing}
+    (ok : items.foldlM (processProposerSlashing config checks) s = .ok t) :
+    (items.map (·.signedHeader1.message.proposerIndex)).Nodup ∧
+      ∀ i ∈ items.map (·.signedHeader1.message.proposerIndex), slashedFlag s i ≠ .ok true := by
+  induction items generalizing s with
+  | nil => simp
+  | cons item items ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at ok
+    obtain ⟨mid, first, rest⟩ := ok
+    obtain ⟨distinct, fresh⟩ := ih rest
+    rw [List.map_cons, List.nodup_cons]
+    -- The first proposer is already slashed when the remaining checks begin.
+    refine ⟨⟨fun mem => fresh _ mem (processProposerSlashing_slashed first), distinct⟩, ?_⟩
+    intro i mem marked
+    rcases List.mem_cons.mp mem with rfl | later
+    · obtain ⟨run, -⟩ := processProposerSlashing_steps first
+      exact Bool.noConfusion (run.slashable.symm.trans
+        (spentDone_unslashable (slashedFlag_spentDone marked) run.proposerOk))
+    · exact fresh _ later ((SlashedPersistence.of_frame
+        (frame_processProposerSlashing first).toFrame).slashedFlag_true marked)
+
+/-- The proposer slashings of a valid block name distinct indices with no prior slashed flag. -/
+theorem proposerSlashingIndices_nodup_of_processBlock
+    {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
+    {block : BeaconBlock preset fork}
+    (ok : processBlock config checks engine s block = .ok t) :
+    block.proposerSlashingIndices.Nodup ∧
+      ∀ i ∈ block.proposerSlashingIndices, slashedFlagAt s i.toNat ≠ some true := by
+  obtain ⟨run, rfl⟩ := processBlock_ok ok
+  obtain ⟨_, _, _, proposers, -⟩ := processOperations_folds run.operatedOk
+  obtain ⟨distinct, fresh⟩ := proposerSlashingFold_nodup proposers
+  refine ⟨distinct, fun i mem marked => fresh i mem ?_⟩
+  have kept := SlashedPersistence.of_frame (frame_operationsInput
+    (OperationsInput.of_run run.input)).toFrame
+  obtain ⟨v, read, flag⟩ := Option.map_eq_some_iff.mp (kept.slashedFlagAt_true marked)
+  rw [slashedFlag, getValidator_eq_ok_iff.mpr read]
+  exact congrArg Except.ok flag
+
 /-- **A proposer that a block slashes stays slashed at every later state of a run.** -/
 theorem proposerSlashing_slashed_of_run
     {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}

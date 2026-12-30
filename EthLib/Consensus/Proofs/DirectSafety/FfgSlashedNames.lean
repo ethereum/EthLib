@@ -156,6 +156,32 @@ theorem Run.slashedIn_subset {x y : ForkedBeaconState preset} (run : Run config 
       simp only [Step.attesterNamed, List.mem_flatMap]
       exact ⟨slashing, listed, UInt64.toNat_inj.mp same ▸ held⟩
 
+/-- In any set of validators the new slashed flags are exactly the listed indices in the set. -/
+theorem NewlySlashed.slashedIn_sdiff {fork : Fork} {s t : BeaconState preset fork}
+    {xs : List ValidatorIndex} (h : NewlySlashed s t xs) (S : Finset ValidatorIndex) :
+    slashedIn t S \ slashedIn s S = xs.toFinset ∩ S := by
+  ext i
+  simp only [slashedIn, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_inter,
+    List.mem_toFinset, h.mem_iff, slashedFlagAt]
+  tauto
+
+/-- The block counts give the exact increase if the set includes all the slashed proposers. -/
+theorem NewlySlashed.card_slashedIn_sdiff {fork : Fork} {s t : BeaconState preset fork}
+    {blocks : List (BeaconBlock preset fork)}
+    -- The proposer slashings list exactly the newly slashed validators, once each.
+    (h : NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices))
+    -- The blocks carry no attester slashings.
+    (empty : ∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true)
+    {S : Finset ValidatorIndex}
+    -- The set contains every proposer that these slashings name.
+    (covers : (blocks.flatMap BeaconBlock.proposerSlashingIndices).toFinset ⊆ S) :
+    -- The number of new flags equals the sum of the slashing counts.
+    (slashedIn t S \ slashedIn s S).card = (blocks.map fun b => blockSlashingCount b.body).sum := by
+  rw [h.slashedIn_sdiff, Finset.inter_eq_left.mpr covers, List.toFinset_card_of_nodup h.nodup,
+    List.length_flatMap]
+  refine congrArg List.sum (List.map_congr_left fun b mem => ?_)
+  simp [BeaconBlock.proposerSlashingIndices, blockSlashingCount, Array.isEmpty_iff.mp (empty b mem)]
+
 /-- Keys within a cap weigh at most their count times the cap. -/
 private theorem stake_le_card_mul {weight : ValidatorIndex → ℕ} {ceiling : ℕ}
     (bounded : ∀ index, weight index ≤ ceiling) (keys : Finset ValidatorIndex) :
