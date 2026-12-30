@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps ([#7722](https://github.com/ethereum/EthLib/pull/7722), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
+  `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless two honest stores, or a gossip store and the proposer's store, hold different blocks at one root.
+  Each distinct data value needs one timely honest duty vote with checked committees, a held head and a target on the proposer's chain.
+  The result assumes delivery, gossip acceptance, a parent other than the anchor block, a successful block prefix and room for rewards and pending payments.
+  `CoversPool.exists_getAttestingIndices` (new, `Consensus/Proofs/VotePacking.lean`) shows that the state can read the signers of each input.
+
 - In Lean, direct EIP-4788 and EIP-2935 reads on accepted blocks also cover Glamsterdam and later forks, with the state gas meter of EIP-8037 ([#7720](https://github.com/ethereum/EthLib/pull/7720)).
   `BeaconRoots.opening_of_chainRunTo` applies from Dencun and `HistoryStorage.opening_of_reaches` from Pectra, with no later fork bound.
   From Glamsterdam, a direct query needs execution gas below `2^256`, and it may start with any reservoir.
@@ -9369,6 +9375,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the minimum cover theorem of the attestation list now also gives the voters of each input ([#7722](https://github.com/ethereum/EthLib/pull/7722)).
+  For each input `a`, `Store.ForwardReachableWith.foldlM_processAttestation_of_coversPool` concludes `∃ indices, getAttestingIndices first a = .ok indices ∧ (rooted → ∀ index ∈ indices, …)` instead of `rooted → ∀ indices, getAttestingIndices first a = .ok indices → ∀ index ∈ indices, …`, where `rooted` says that the target root matches.
+  Its hypotheses are unchanged; a caller with its own read of the voters gets the same list, since both reads are one call.
 
 - In Lean, the EIP-4788 and EIP-2935 read proofs no longer stop before Glamsterdam ([#7720](https://github.com/ethereum/EthLib/pull/7720)).
   `BeaconRoots.BeaconBlock`, `BeaconRoots.BlockReads`, `HistoryStorage.HistoryBlock` and `HistoryStorage.Opening` drop the field `counter : fork < .glamsterdam`.
