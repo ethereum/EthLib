@@ -1538,12 +1538,12 @@ They also save the same handshake secret, main secret and handshake traffic secr
 At that point the application traffic secrets may differ, because the server has already derived them from its whole flight.
 After a HelloRetryRequest neither side has negotiated yet, and no theorem covers the second ClientHello.
 Both theorems model each side reading the other's bytes unchanged; they say nothing about an active attacker.
-
-Every reachable QUIC TLS handshake state keeps its role phases and saved handshake fields (`Reachable.invariant`, `Networking/Proofs/Quic/Tls/Reachable.lean`).
-Each accepted step follows the TLS 1.3 phase graph, reporting completion only on the peer Finished message with at most one retry (`clientStep_phase_graph`, `serverStep_phase_graph`).
-A complete listener rejects every further input (`serverStep_error_of_complete`).
-Along any run from the start, the final phase determines the accepted-input count up to one retry (`clientRun_length_of_phase`, `serverRun_length_of_phase`).
 No theorem carries this agreement to the secrets of a completion, so `completion_secrets_eq_of_inputs` still takes all three equalities as hypotheses.
+
+`Reachable.invariant` (`Networking/Proofs/Quic/Tls/Reachable.lean`) proves that every reachable handshake state keeps its role phases and saved handshake fields.
+`clientStep_phase_graph` and `serverStep_phase_graph` (same file) prove that each accepted step, from any state, takes an edge of the state machines of RFC 9846 Appendix A, cut to the libp2p profile.
+That profile has no PSK and no early data, and both sides send a certificate.
+A step out of the wait for the peer's Finished reports a completion, and a saved HelloRetryRequest stays saved, so a run takes at most one.
 
 `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
 Besides the hypotheses of `handshake_agree_of_start`, which include the client accepting the ServerHello, it assumes that the server sends exactly those six messages, so no HelloRetryRequest.

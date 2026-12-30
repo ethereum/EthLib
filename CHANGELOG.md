@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, every reachable QUIC TLS handshake state keeps its role phases and saved fields, and each accepted step takes an edge of the RFC 9846 Appendix A state machines, with at most one HelloRetryRequest ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
+  `Reachable.invariant`, `clientStep_phase_graph` and `serverStep_phase_graph` (new, `Networking/Proofs/Quic/Tls/Reachable.lean`) state them.
+  `emit_eq` and `appendReceived_eq` (new, `Networking/Proofs/Quic/Tls/Handshake.lean`) replace two private copies.
 - In Lean, every reachable QUIC TLS 1.3 handshake state keeps its phase and field invariants, and accepted steps follow the phase graph ([#7639](https://github.com/ethereum/EthLib/pull/7639)).
   `Reachable.invariant`, `clientStep_phase_graph`, `serverStep_phase_graph`, `serverStep_error_of_complete`, `clientRun_length_of_phase`, and `serverRun_length_of_phase` (new) characterize reachable states, transitions, and accepted-input counts.
 - In Lean, two execution nodes from one starting block never disagree on block validity unless Keccak-256 collides ([#7637](https://github.com/ethereum/EthLib/pull/7637)).

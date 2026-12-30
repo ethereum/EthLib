@@ -672,6 +672,22 @@ theorem appendReceived_eq_of_read {state after : State} {level : Level}
     Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at appended
   exact appended.symm
 
+/-- Receiving a message changes only the transcript. -/
+theorem appendReceived_eq {state after : State} {input : FlightMessage}
+    (appended : appendReceived state input = .ok after) :
+    ∃ transcript, after = { state with transcript } := by
+  simp only [appendReceived, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at appended
+  obtain ⟨transcript, _, same⟩ := appended
+  exact ⟨transcript, same.symm⟩
+
+/-- Sending a message changes only the transcript. -/
+theorem emit_eq {state after : State} {level : Level} {message : Message}
+    {output : FlightMessage} (emitted : emit state level message = .ok (after, output)) :
+    ∃ transcript, after = { state with transcript } := by
+  simp only [emit, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at emitted
+  obtain ⟨_, _, transcript, _, same, _⟩ := emitted
+  exact ⟨transcript, same.symm⟩
+
 /-- Sending a message other than a retry extends the transcript and keeps the other fields. -/
 theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Message}
     {output : FlightMessage} (not_retry : message.isRetry = false)

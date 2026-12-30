@@ -172,20 +172,6 @@ theorem sharedSecret_agree_of_localShares
 
 /-! ## The negotiated values of the steps -/
 
-private theorem emit_eq {state after : State} {level : Level} {message : Message}
-    {output : FlightMessage} (emitted : emit state level message = .ok (after, output)) :
-    ∃ transcript, after = { state with transcript } := by
-  simp only [emit, bind_ok_iff, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at emitted
-  obtain ⟨_, _, transcript, _, same, _⟩ := emitted
-  exact ⟨transcript, same.symm⟩
-
-private theorem appendReceived_eq {state after : State} {input : FlightMessage}
-    (appended : appendReceived state input = .ok after) :
-    ∃ transcript, after = { state with transcript } := by
-  simp only [appendReceived, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at appended
-  obtain ⟨transcript, _, same⟩ := appended
-  exact ⟨transcript, same.symm⟩
-
 /-- Sending CertificateVerify keeps the negotiated parameters. -/
 theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
     {offered : List Wire.CodePoint} {state after : State} {output : FlightMessage}
