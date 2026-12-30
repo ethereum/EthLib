@@ -7474,6 +7474,9 @@ For each target epoch, it assumes a group of validators.
 Outside the group, the unslashed active validators hold less than two thirds of the total active balance.
 For target epochs after the anchor epoch, each vote of that group in a block has the target root that the block's state records.
 It also names a chain block at or before its own block, with a slot at or before the vote slot.
+That block is the target, or its state is in the target epoch or later.
+It also assumes that each target flag of the anchor state comes from a vote for the link of its epoch.
+It assumes that the tick does not move the clock backward and that the first epoch is at most 2^40.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.
