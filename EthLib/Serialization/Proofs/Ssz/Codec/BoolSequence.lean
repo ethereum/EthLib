@@ -6,9 +6,15 @@ public import EthLib.Serialization.Proofs.Ssz.Codec.ProgressiveCodec
 /-!
 # Proofs: SSZ boolean sequence deserialization
 
-A sequence of booleans decodes exactly the inputs whose bytes are all 0 or 1, one boolean a byte.
+A boolean vector or list decodes the inputs under `2^32` bytes that match its length or limit.
 
-Each theorem gives the result for every input, the refusal included.
+Each byte must be 0 or 1, and decodes to one boolean.
+
+Each theorem gives the result for every input, refusals included.
+
+[EIP-7916][eip7916] reads the progressive list as a list.
+
+[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#serialization
 -/
 
 @[expose] public section
@@ -103,10 +109,11 @@ private theorem listSlices_bool (data : Bytes) (limit : Nat) :
       throw_error]
   · simp [listSlices, large, empty, over, Desc.fixedSize, Nat.mod_one, pure, Except.pure]
 
-/-- A boolean vector decodes exactly its length in bytes, each 0 or 1, as one boolean a byte. -/
+/-- A boolean vector decodes inputs of exactly its length, each byte 0 or 1, one boolean a byte. -/
 theorem deserialize_vector_bool (data : Bytes) (count : Nat) :
+    -- Decoding a boolean vector of this length gives one of three answers.
     deserialize (.vector .bool count) data =
-      -- An input of `2^32` bytes or more is refused, as for any sequence.
+      -- An input of `2^32` bytes or more is refused, as for every vector and list.
       if data.size ≥ 2 ^ (8 * bytesPerOffset) then .error (.offsetOverflow data.size)
       -- An input of another length than the vector's is refused.
       else if data.size ≠ count then .error (.scope count data.size)
@@ -127,8 +134,9 @@ theorem deserialize_vector_bool (data : Bytes) (count : Nat) :
 
 /-- A boolean list decodes at most its limit in bytes, each 0 or 1, as one boolean a byte. -/
 theorem deserialize_list_bool (data : Bytes) (limit : Nat) :
+    -- Decoding a boolean list of this limit gives one of three answers.
     deserialize (.list .bool limit) data =
-      -- An input of `2^32` bytes or more is refused, as for any sequence.
+      -- An input of `2^32` bytes or more is refused, as for every vector and list.
       if data.size ≥ 2 ^ (8 * bytesPerOffset) then .error (.offsetOverflow data.size)
       -- An input longer than the limit is refused.
       else if limit < data.size then .error (.overLimit limit data.size)
@@ -149,8 +157,9 @@ theorem deserialize_list_bool (data : Bytes) (limit : Nat) :
 
 /-- An unbounded progressive boolean list decodes any input under `2^32` bytes of 0s and 1s. -/
 theorem deserialize_progressiveList_none_bool (data : Bytes) :
+    -- Decoding an unbounded progressive boolean list gives one of two answers.
     deserialize (.progressiveList .bool none) data =
-      -- An input of `2^32` bytes or more is refused, as for any sequence.
+      -- An input of `2^32` bytes or more is refused, as for every vector and list.
       if data.size ≥ 2 ^ (8 * bytesPerOffset) then .error (.offsetOverflow data.size)
       -- Otherwise the first byte that is not 0 or 1 is refused, or every byte decodes in order.
       else (data.data.toList.find? fun byte => decide (byte ≠ 0 ∧ byte ≠ 1)).elim
