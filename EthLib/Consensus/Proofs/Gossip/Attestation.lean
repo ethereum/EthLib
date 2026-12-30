@@ -1394,13 +1394,20 @@ structure AggregateChecksPass (config : Config) (checks : SignatureChecks)
 
 /-- An aggregate that gossip accepts in a committee passes those checks there.
 
-The state is the one that gossip reads for the vote. -/
+The selection proof also passes the aggregator test for the size of the committee. -/
 theorem AggregateChecksPass.of_accept
+    -- Gossip accepts the signed aggregate in the committee `index`.
     (accepted : validateAggregateInCommittee config checks seen store statuses signed index
       currentTimeMs = .ok .accept) :
+    -- Gossip reads the state `state` for the vote.
     ∃ state, store.blockStateAtEpoch config checks signed.message.aggregate.data.beaconBlockRoot
         signed.message.aggregate.data.target.epoch = .ok state ∧
-      AggregateChecksPass config checks state signed.message.aggregate index := by
+      -- The aggregate passes the checks there.
+      AggregateChecksPass config checks state signed.message.aggregate index ∧
+      -- The selection proof selects the aggregator, for the size of the committee.
+      ∀ committee,
+        getBeaconCommittee state signed.message.aggregate.data.slot index = .ok committee →
+        isAggregator committee.size signed.message.selectionProof = true := by
   rw [validateAggregateInCommittee_eq_accessors] at accepted
   -- Each check of the chain accepts, and each value that it reads is computed.
   obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
@@ -1416,7 +1423,7 @@ theorem AggregateChecksPass.of_accept
   obtain ⟨sizedOk, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   obtain ⟨participants, participantsOk, accepted⟩ := bind_ok_iff.mp accepted
   obtain ⟨nonempty, accepted⟩ := andThenM_eq_ok_accept.mp accepted
-  obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
+  obtain ⟨selects, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   obtain ⟨-, accepted⟩ := andThenM_eq_ok_accept.mp accepted
   obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
   obtain ⟨_, -, accepted⟩ := bind_ok_iff.mp accepted
@@ -1427,12 +1434,14 @@ theorem AggregateChecksPass.of_accept
   obtain ⟨valid, validOk, accepted⟩ := bind_ok_iff.mp accepted
   obtain ⟨validTrue, -⟩ := andThenM_eq_ok_accept.mp accepted
   simp only [rejectUnless_eq_accept, decide_eq_true_eq, beq_iff_eq, Bool.not_eq_true',
-    List.isEmpty_eq_false_iff] at epochOk inRange sizedOk nonempty validTrue
-  refine ⟨state, stateOk, epochOk, inRange, ⟨committee, mapError_ok_iff.mp committeeOk, sizedOk⟩,
+    List.isEmpty_eq_false_iff] at epochOk inRange sizedOk nonempty selects validTrue
+  refine ⟨state, stateOk, ⟨epochOk, inRange, ⟨committee, mapError_ok_iff.mp committeeOk, sizedOk⟩,
     ⟨participants, mapError_ok_iff.mp participantsOk, nonempty⟩,
-    ⟨indexed, mapError_ok_iff.mp indexedOk, ?_⟩⟩
-  rw [← validTrue]
-  exact mapError_ok_iff.mp validOk
+    ⟨indexed, mapError_ok_iff.mp indexedOk, ?_⟩⟩, fun other otherOk => ?_⟩
+  · rw [← validTrue]
+    exact mapError_ok_iff.mp validOk
+  · rw [mapError_ok_iff.mp committeeOk, Except.ok.injEq] at otherOk
+    exact otherOk ▸ selects
 
 /-- An aggregate that gossip accepts in a committee passed the last checks of its vote. -/
 theorem voteOutcome_of_validateAggregateInCommittee
@@ -1487,11 +1496,11 @@ theorem slotEpoch_of_validateAggregateAndProof_eq_accept
   · -- From Electra gossip checks the aggregate in the one committee that its bits name.
     obtain ⟨-, index, -, inCommittee⟩ :=
       (validateAggregateAndProof_eq_accept_iff_of_electra electra).mp accepted
-    obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept inCommittee
+    obtain ⟨_, -, pass, -⟩ := AggregateChecksPass.of_accept inCommittee
     exact pass.slotEpoch
   · -- Before Electra it checks the aggregate in the committee of its data index.
     rw [validateAggregateAndProof_of_lt_electra electra] at accepted
-    obtain ⟨_, -, pass⟩ := AggregateChecksPass.of_accept accepted
+    obtain ⟨_, -, pass, -⟩ := AggregateChecksPass.of_accept accepted
     exact pass.slotEpoch
 
 /-- Once its inputs are computed, an aggregate in its committee is ignored in five cases. -/

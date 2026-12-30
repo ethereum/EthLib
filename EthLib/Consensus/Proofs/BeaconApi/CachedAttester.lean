@@ -121,18 +121,13 @@ private theorem duty_position {state : BeaconState preset fork} {epoch : Epoch}
       duty.committeeLength.toNat = committee.size ∧
       -- The validator occupies the reported position.
       committee[duty.validatorCommitteeIndex.toNat]? = some duty.validatorIndex := by
-  obtain ⟨committee, pos, read, size, position, seat⟩ := attesterDuties_committee made listed
-  -- A committee has at most as many members as there are active validators.
-  have small := length_getActiveValidatorIndices_lt_of_getBeaconCommittee read
-  have fits : committee.size < 2 ^ 64 := by
-    refine lt_of_le_of_lt (size_le_of_getBeaconCommittee read ?_) small
-    have count := UInt64.le_iff_toNat_le.mp
-      (one_le_getCommitteeCountPerSlot state (computeEpochAtSlot preset duty.slot))
-    exact Nat.le_mul_of_pos_left _ (Nat.mul_pos count preset.slotsPerEpoch_toNat_pos)
+  obtain ⟨committee, pos, read, -, position, seat⟩ := attesterDuties_committee made listed
+  have length := attesterDuties_committeeLength_toNat made listed read
+  -- The position lies inside the committee, whose size is a 64-bit length.
   have inside := (Array.getElem?_eq_some_iff.mp seat).1
-  refine ⟨committee, read, ?_⟩
-  rw [size, position, Uint64.toNat_toUInt64 fits, Uint64.toNat_toUInt64 (lt_trans inside fits)]
-  exact ⟨rfl, seat⟩
+  refine ⟨committee, read, length, ?_⟩
+  rw [position, Uint64.toNat_toUInt64 (length ▸ inside |>.trans duty.committeeLength.toNat_lt)]
+  exact seat
 
 /-- A matching dependent root preserves the cached attester's position and subscription subnet. -/
 theorem AttesterDuty.committee_and_voteSubnet_of_dependentRoot

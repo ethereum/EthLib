@@ -9453,6 +9453,7 @@ It reads that committee in the state of the voted block, advanced to the start o
 From Electra, `onChainAggregate_checks_of_gossip` (`Consensus/Proofs/OnChainAggregate.lean`) takes that state as the state of the theorem.
 Gossip may accept each network aggregate at its own time, against its own store, and the theorem asks that each of those stores give that state for the vote.
 `AggregateChecksPass.of_accept` (`Consensus/Proofs/Gossip/Attestation.lean`) reads from the acceptance of each the checks that it passes there: the target is the epoch of the slot, the committee index is below the count, the bits have one bit per member, the aggregate has an attester, and its indexed form passes `isValidIndexedAttestation`.
+It also shows that the selection proof passes `isAggregator` for the size of that committee.
 When their committees differ, the on-chain aggregate of them then passes `checkAttestationCommittees` and `isValidIndexedAttestation` with the BLS checks at that state.
 The theorem takes the 64-bit bound of `nodup_flatten_of_distinct_committees` from the shuffle that gossip runs, which has at most `2^40` active validators, when the preset allows fewer than `2^24` committees in an epoch, as the mainnet and minimal presets do.
 From Electra and within one fork, `onChainAggregate_checks_of_gossip_of_runKept` carries both checks to a later state, when that state and the vote state follow one common state by runs.
@@ -13905,10 +13906,13 @@ Otherwise the answer lists the subnet and slot of each aggregator in subscriptio
 `aggregationSubnets_of_attesterDuties` (same file) takes one subscription per returned duty and marks the duties that aggregate.
 It assumes that the duty state and the voted block's state advanced to the target epoch descend from a state that fixes validator activity for the duty epoch, and that the configuration has an attestation subnet.
 The answer then lists the gossip subnet and the slot of each selected duty, in duty order, with repeated pairs kept.
-`attesterDuties_committeeLength_toNat` (same file) shows that the 64-bit committee length of a returned duty equals its committee size without truncation.
-`attesterDuties_committeeLength_eq_size_of_chainSteps` (same file) shows that this length equals the vote state committee size across chains fixing validator activity.
-`mem_aggregatingDuties_iff_of_chainSteps` (same file) shows that aggregation selection then matches the aggregator test on that vote committee size.
-`mem_aggregatingDuties_of_validateAggregateAndProof` (same file) shows that an aggregate accepted by gossip selects the matching attester duty when the first selection carries the same selection proof.
+`attesterDuties_committeeLength_toNat` (`Consensus/Proofs/BeaconApi/Duties.lean`) shows that the 64-bit committee length of a returned duty is its committee size, never wrapped.
+`AttesterDuty.committeeLength_toNat_eq_of_chainSteps` (`Consensus/Proofs/BeaconApi/Preparation.lean`) shows that this length is the committee size in any state that chain steps reach from a state fixing validator activity for the duty epoch, when the duty state is also reached from it.
+`mem_aggregatingDuties_of_validateAggregateAndProof` (same file) shows that an aggregate accepted by gossip in the committee of a duty selects that duty, when the first selection for the duty carries the selection proof of the aggregate.
+It assumes that the duty state and the voted block's state that gossip reads both descend by chain steps from a state fixing validator activity for the duty epoch.
+Such a state exists only when the two states branch at most `MAX_SEED_LOOKAHEAD` epochs before the duty epoch, so the theorems say nothing for branches that split earlier.
+No single theorem derives such chain steps from a store.
+Within one store and fork, `AttesterDuty.committee_and_voteSubnet_of_dependentRoot` (`Consensus/Proofs/BeaconApi/CachedAttester.lean`) gives the same committee length from a matching dependent root instead.
 `syncAggregatingSelections` has no theorem.
 No test checks these definitions against a client, since no vector exists for them.
 
