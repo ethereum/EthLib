@@ -15,6 +15,7 @@ Not yet released.
   `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/BeaconApi/Produce.lean`) proves that `CandidateBid.ofBid` succeeds in the parent state advanced to the bid's slot with that gas limit, and that the candidate passes `bidEligible`.
   The terms may still exclude the bid.
   No existing statement changes.
+
 - In Lean, from Fulu, one snapshot of an honest fork choice store bounds the validators it can later list as equivocators ([#7667](https://github.com/ethereum/EthLib/pull/7667)).
   Both the store epoch and the finalized epoch must have reached the activation epoch of EIP-8560.
   `Execution.exists_slashing_of_new_equivocator` (new, `Consensus/Proofs/ForkChoice/EquivocatorDelivery.lean`) locates an attester slashing in a block the snapshot holds.
