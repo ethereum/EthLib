@@ -13067,7 +13067,7 @@ A call that reads no such hash runs, and its answer is that of the run (`hashKno
 `eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
 A halt that is not a revert has code 801 for an out-of-gas error, 4 for an invalid opcode, and `-32000` otherwise.
-When a direct call reaches a precompile and the precompile fails, even for too little gas, the call answers `-32000`.
+When a direct call reaches a precompile and the precompile fails, even for too little gas, the call answers `-32000`, EthLib's choice.
 The error groups of the source define these codes, but no text assigns them to `eth_call`.
 
 `eth_estimateGas` and `eth_createAccessList` run the same call as `eth_call`, with the same choices (`Execution/Rpc/Estimate.lean`).
@@ -13106,6 +13106,7 @@ The precompile gets the gas left after the intrinsic charge.
 Success at the upper limit establishes that the input succeeds at the precompile price.
 Within the search range, the call completes exactly from `max(calldata floor, intrinsic gas + precompile price)` through the upper limit, inclusive.
 EthLib's search returns that minimum.
+More generally, when the limits that complete up to the upper limit are exactly those from a positive threshold, the search returns that threshold (`estimateGas_eq_of_completes_iff`, `Proofs/Rpc/Estimate.lean`).
 The API does not require minimality.
 
 EthLib lists each address and storage key that the call read or wrote, as the state tracker records them, a revert included.

@@ -491,7 +491,7 @@ private theorem bought_ok {b : Bool} {fork fork' : Fork} {env : BlockEnvironment
     rw [(State.TransactionState.getAccount_incrementNonce h).1]
 
 /-- A transaction with no write yet reads the accounts of the state after the block. -/
-private theorem getAccount_ofBlock {r : BlockRecord} {a : Address} :
+theorem getAccount_ofBlock {r : BlockRecord} {a : Address} :
     (TransactionState.ofBlock { preState := r.postState
                                 accountWrites := ∅
                                 storageWrites := ∅

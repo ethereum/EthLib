@@ -1229,16 +1229,26 @@ def test_estimate_gas_capped_at_osaka() -> None:
     assert int(answers[requests[6]]["result"], 16) > cap
 
 
-# Yellow Paper, Appendices E and G at efc5f9a1, and EIP-7623, Specification.
+_IDENTITY = "0x" + "00" * 19 + "04"
+
+
+# Yellow Paper, Appendices E and G at efc5f9a1, EIP-2930 and EIP-7623, Specification.
 # Empty input costs 21000 + 15 and one nonzero byte costs 21016 + 18 before the floor.
 # Four tokens raise the latter to 21040, so one gas less fails before IDENTITY runs.
+# An access list adds 2400 for the address but no token, so 23416 + 18 is above the floor.
 @pytest.mark.parametrize(
-    ("data", "minimum", "error"),
-    [("0x", 21015, -32000), ("0x01", 21040, 800)],
+    ("data", "access", "minimum", "error"),
+    [
+        ("0x", [], 21015, -32000),
+        ("0x01", [], 21040, 800),
+        ("0x01", [{"address": _IDENTITY, "storageKeys": []}], 23434, -32000),
+    ],
 )
-def test_estimate_gas_identity(data: str, minimum: int, error: int) -> None:
+def test_estimate_gas_identity(
+    data: str, access: list[dict[str, object]], minimum: int, error: int
+) -> None:
     """The Osaka estimate for IDENTITY is the least limit that completes."""
-    tx = {"to": "0x" + "00" * 19 + "04", "input": data}
+    tx = {"to": _IDENTITY, "input": data, "accessList": access}
     osaka = "0x30"
     estimate = request_text("eth_estimateGas", [tx, osaka])
     at = request_text("eth_call", [{**tx, "gas": hex(minimum)}, osaka])

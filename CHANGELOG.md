@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile ([#7683](https://github.com/ethereum/EthLib/pull/7683)).
+  The call must succeed at the capped upper limit.
+  `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
+  It applies from Fusaka up to but excluding Glamsterdam, with the header environment and a recipient that does not delegate.
+  The request sends no value, omits fees, blob hashes and authorizations, and may include an access list.
+  `ChainView.estimateGas_eq_of_completes_iff` (new, `Execution/Proofs/Rpc/Estimate.lean`) gives the estimate of any call whose limits that complete, up to the search limit, are exactly those from a positive threshold: it is that threshold.
+  `ChainView.estimateRequestGas_of_capped` and `ChainView.getAccount_ofBlock` are now public.
 - In Lean, from Gloas, take a store that the handlers build and apply invalid payload removals with no handler between them ([#7685](https://github.com/ethereum/EthLib/pull/7685)).
   Fork choice then computes a head exactly when the justified block survives.
   `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that the removals succeed and keep the justified checkpoint.
@@ -877,12 +884,6 @@ Not yet released.
   `ChainView.feeHistoryBlocks_of_le` and `ChainView.feeHistory_of_le` (both new, `Execution/Proofs/Rpc/Fees.lean`) state the block-range decomposition and column agreement.
   Every valid view lists its canonical and pending block numbers in strictly increasing order (`ChainView.Valid.pairwise_number`, new, same file).
   No existing statement changes.
-
-- In Lean, `eth_estimateGas` returns the least gas limit that completes a direct call to an active precompile.
-  The call must succeed at the capped upper limit.
-  `ChainView.estimateGas_eq_of_precompile` (new, `Execution/Proofs/Rpc/PrecompileEstimate.lean`) proves that this minimum is the larger of the calldata floor and the intrinsic gas plus the precompile price.
-  It applies from Fusaka until Glamsterdam, with the header environment and a recipient that does not delegate.
-  The request sends no value, omits fees, blob hashes and authorizations, and may include an access list.
 
 - In Lean, `ChainView.ethCall_invalidParams_iff` (new, `Execution/Proofs/Rpc/Call.lean`) gives exactly when EthLib answers `eth_call` with `-32602` after reading the request ([#7497](https://github.com/ethereum/EthLib/pull/7497)).
   The block must resolve, both blob checks must pass and the request must fail conversion to a transaction.

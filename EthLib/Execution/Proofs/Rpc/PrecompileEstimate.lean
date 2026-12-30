@@ -5,13 +5,12 @@ import EthLib.Execution.Proofs.Rpc.Call
 import EthLib.Execution.Proofs.Evm.Call.MessageCall
 import EthLib.Execution.Proofs.Evm.Precompiles.Table
 import EthLib.Execution.Proofs.Transactions.Process
-import EthLib.Execution.Proofs.Transactions.Settlement
-import EthLib.Execution.Proofs.Transactions.Validity
 
 /-!
 # Proofs: the least gas limit for a direct call to a precompile
 
-EthLib's search finds the minimum when the call at its upper limit succeeds.
+For a direct call to a precompile, EthLib's search finds the minimum when the call at its upper
+limit succeeds.
 
 The [cap][cap] limits the search and the [calldata floor][floor] sets a lower bound on the answer.
 
@@ -31,8 +30,8 @@ open EthLib.Execution.Transactions
 
 variable {fork : Fork} {a : Address}
 
-/-- The precompile runs before the observer can see any opcode. -/
-private theorem frame_ok_iff
+/-- A frame that runs a precompile ends without error exactly when the table returns data. -/
+private theorem processMessageWith_precompile_ok_iff
     -- The message at frame entry and its initial state and substate.
     {m : Message fork} {st : TransactionState} {sub : Substate} {addr : Nat}
     -- The message moves no ether.
@@ -69,7 +68,7 @@ private theorem frame_ok_iff
         simp [hr, pure, Except.pure, Except.map, Functor.map, rollbackOnError]
 
 /-- A direct call with no value or authorizations runs the precompile on the message gas. -/
-private theorem precompile_run_iff
+private theorem processMessageCallWith_precompile_ok_iff
     -- The message, its initial state and substate, and the accounts with a paid write.
     {m : Message fork} {st : TransactionState} {sub : Substate} {paid : Std.ExtTreeSet Address}
     -- The chain identifier.
@@ -107,8 +106,8 @@ private theorem precompile_run_iff
     have hpre : precompileAddress fork { m with code } = some a.toU256.toNat := haddr
     simp only [hto, FirstFrame.ofMeter, GasMeter.gasHeld, GasMeter.commit, GasMeter.start,
       pure_bind]
-    have he := frame_ok_iff (st := st.recordAccountRead a) (sub := sub) (m := { m with code })
-      hz ha hpre hon
+    have he := processMessageWith_precompile_ok_iff (st := st.recordAccountRead a) (sub := sub)
+      (m := { m with code }) hz ha hpre hon
     dsimp only at he
     rw [← he]
     cases processMessageWith (M := Except EvmError) fork hashGuard { m with code }
@@ -119,7 +118,7 @@ variable {v : ChainView} {tx : GenericTransaction} {p : BlockParam} {c : CallCho
   {r : BlockRecord} {g : Nat}
 
 /-- Raising the sender's nonce preserves the code, even for a call to the sender. -/
-private theorem code_after_nonce {st st' : TransactionState} {sender : Address}
+private theorem getCode_incrementNonce {st st' : TransactionState} {sender : Address}
     (hi : st.incrementNonce fork sender = .ok st') (a : Address) :
     st'.getCode (st'.getAccount a).codeHash = st.getCode (st.getAccount a).codeHash := by
   have ha := TransactionState.getAccount_incrementNonce hi
@@ -130,7 +129,7 @@ private theorem code_after_nonce {st st' : TransactionState} {sender : Address}
   · simp only [TransactionState.getAccount, ha.2 a he]
 
 /-- The state of a call starts with the code of the resolved block. -/
-private theorem initial_code (r : BlockRecord) (a : Address) (code : ByteArray) :
+private theorem getCode_ofBlock_iff (r : BlockRecord) (a : Address) (code : ByteArray) :
     let st := TransactionState.ofBlock
       { preState := r.postState, accountWrites := ∅,
         storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }
@@ -141,7 +140,8 @@ private theorem initial_code (r : BlockRecord) (a : Address) (code : ByteArray) 
   split <;> simp_all
 
 /-- Conversion at the upper limit supplies every check for conversion at a smaller limit. -/
-private theorem convert_le {chain : UInt64} {nonce upper : Nat} {t : Transaction}
+private theorem exists_toTransaction_of_gas_le {chain : UInt64} {nonce upper : Nat}
+    {t : Transaction}
     (ht : tx.toTransaction chain nonce upper 0 = .ok t) (hg : g ≤ upper) :
     ∃ t', tx.toTransaction chain nonce g 0 = .ok t' := by
   obtain ⟨k, hk, h1, h2, h3, h4, h5, hc, hto, hn, hu, rest⟩ :=
@@ -149,8 +149,8 @@ private theorem convert_le {chain : UInt64} {nonce upper : Nat} {t : Transaction
   exact exists_toTransaction_eq_ok_iff.mpr
     ⟨k, hk, h1, h2, h3, h4, h5, hc, hto, hn, Nat.lt_of_le_of_lt hg hu, rest⟩
 
-/-- Lowering the limit can change the gas check and the gas sent to the precompile. -/
-private theorem completes_precompile_iff {t : Transaction}
+/-- A direct precompile call completes exactly when the limit passes preparation and the price. -/
+private theorem completes_iff_of_precompile {t : Transaction}
     -- The block parameter resolves.
     (hr : v.resolve p = .ok (some r))
     -- The call uses the block header.
@@ -190,14 +190,12 @@ private theorem completes_precompile_iff {t : Transaction}
   let st := TransactionState.ofBlock
     { preState := r.postState, accountWrites := ∅, storageWrites := ∅,
       codeWrites := ∅, storageClears := ∅ }
-  have acc : st.getAccount sender = r.account sender := by
-    simp [st, TransactionState.getAccount, TransactionState.getAccountOptional,
-      TransactionState.ofBlock, BlockRecord.account]
+  have acc : st.getAccount sender = r.account sender := getAccount_ofBlock
   obtain ⟨st', hi⟩ := TransactionState.incrementNonce_isOk r.fork st sender
   have hread (code) : st'.getCode (st'.getAccount a).codeHash = .ok code ↔
       r.code a = .ok code := by
-    rw [code_after_nonce hi]
-    exact initial_code r a code
+    rw [getCode_incrementNonce hi]
+    exact getCode_ofBlock_iff r a code
   -- By Fusaka every transaction type that the conversion can produce is active.
   have active : t.type.since ≤ r.fork :=
     (type_since_le_iff_of_toTransaction_eq_ok (tx := tx) ht).mpr
@@ -226,13 +224,13 @@ private theorem completes_precompile_iff {t : Transaction}
       gas_of_toTransaction_eq_ok ht, data_of_toTransaction_eq_ok ht, to, val,
       bind, Except.bind, pure, Except.pure, and_assoc, exists_and_left]
     simp only [CallSetup.run, CallSetup.runWith, withForkMeter, hfork, ↓reduceIte, auth]
-    rw [precompile_run_iff (a := a) rfl rfl ha
+    rw [processMessageCallWith_precompile_ok_iff (a := a) rfl rfl ha
       (precompileAddress_of_precompiles rfl rfl ha) rfl (fun code hc => hd code ((hread _).mp hc))]
     simp only [hread]
   · simp [hg]
 
 /-- A prepared call without fees uses the sender's nonce and a fee cap of zero. -/
-private theorem conversion_of_prepare {s : CallSetup}
+private theorem toTransaction_of_prepareCall {s : CallSetup}
     -- The parameter names the block.
     (hr : v.resolve p = .ok (some r))
     -- The call uses its header.
@@ -258,7 +256,7 @@ private theorem conversion_of_prepare {s : CallSetup}
     exact ht
 
 /-- Once the precompile succeeds, every gas budget that covers the price suffices. -/
-private theorem runs_iff_price_le {addr cost : Nat} {data out : ByteArray}
+private theorem exists_run_ok_iff_price_le {addr cost : Nat} {data out : ByteArray}
     (hp : Precompiles.price fork addr data = some cost)
     (hu : Precompiles.run fork addr data cost = some (.ok out)) (gas : Nat) :
     (∃ result, Precompiles.run fork addr data gas = some (.ok result)) ↔ cost ≤ gas := by
@@ -270,36 +268,6 @@ private theorem runs_iff_price_le {addr cost : Nat} {data out : ByteArray}
   · intro enough
     rw [Precompiles.run_of_price_le hp enough]
     exact ⟨out, hu⟩
-
-/-- The search returns the start of a positive interval that reaches its upper limit. -/
-private theorem estimate_of_interval {upper least : Nat} {out : ByteArray}
-    -- The estimator supplies an explicit upper limit.
-    (hgas : v.estimateRequestGas tx.gas p = .ok (some upper))
-    -- The call at that limit succeeds.
-    (hu : v.ethCall { tx with gas := some upper } p c = .ok out)
-    -- The threshold is positive.
-    (hpos : 0 < least)
-    -- Up to that limit the call completes exactly from the threshold on.
-    (hinterval : ∀ g ≤ upper, v.Completes tx p c g ↔ least ≤ g) :
-    -- The estimate equals the threshold.
-    v.estimateGas tx p c = .ok least := by
-  cases h : v.estimateGas tx p c with
-  | error e =>
-    have he := (estimateGas_eq_error_iff hgas).mp h
-    rw [hu] at he
-    contradiction
-  | ok ans =>
-    obtain ⟨hc, gas, s, hg, hs, hle⟩ := estimateGas_completes h
-    cases hg.symm.trans hgas
-    rw [prepareCall_gas_of_some hs rfl] at hle
-    have lower := (hinterval ans hle).mp hc
-    -- A larger answer would also complete with one gas less.
-    have eq : ans = least := by
-      rcases estimateGas_pred_not_completes h with small | short
-      · omega
-      · have := mt (hinterval (ans - 1) (by omega)).mpr short
-        omega
-    rw [eq]
 
 /-- A direct precompile call that succeeds at the capped limit has an exact gas estimate. -/
 theorem estimateGas_eq_of_precompile {out : ByteArray}
@@ -348,9 +316,9 @@ theorem estimateGas_eq_of_precompile {out : ByteArray}
   let upper := min TX_MAX_GAS_LIMIT (tx.gas.getD r.block.header.gasLimit)
   obtain ⟨s, _, hs, -⟩ := ethCall_eq_ok_iff.mp hu
   have hn := prepareCall_nonce_lt hr hs
-  have ht := conversion_of_prepare (tx := tx) hr henv hfee hs
+  have ht := toTransaction_of_prepareCall (tx := tx) hr henv hfee hs
   have atLimit {g : Nat} {t : Transaction} :=
-    completes_precompile_iff (g := g) (t := t) hr henv hf hto ha hd hz hfee hb hbf hau hn
+    completes_iff_of_precompile (g := g) (t := t) hr henv hf hto ha hd hz hfee hb hbf hau hn
   -- The upper call supplies both a successful code read and a successful table run.
   have hc : v.Completes tx p c upper := completes_iff.mpr ⟨out, hu⟩
   obtain ⟨-, read, result, run⟩ := (atLimit ht).mp hc
@@ -364,8 +332,8 @@ theorem estimateGas_eq_of_precompile {out : ByteArray}
     (intrinsicGas r.fork who s.transaction + cost)
   have interval : ∀ g ≤ upper, v.Completes tx p c g ↔ least ≤ g := by
     intro g hg
-    obtain ⟨t, ht'⟩ := convert_le ht hg
-    rw [atLimit ht', and_iff_right read, runs_iff_price_le hp run]
+    obtain ⟨t, ht'⟩ := exists_toTransaction_of_gas_le ht hg
+    rw [atLimit ht', and_iff_right read, exists_run_ok_iff_price_le hp run]
     -- Changing the limit preserves every field that enters the two gas charges.
     have hpct : r.fork ≥ .pectra := Nat.le_trans (by decide : Fork.pectra ≤ .fusaka) hf.1
     simp only [minimumGas, hpct, ↓reduceIte, least, who, intrinsicGas_eq, calldataFloor,
@@ -375,8 +343,8 @@ theorem estimateGas_eq_of_precompile {out : ByteArray}
       authorizations_of_toTransaction_eq_ok ht', accesses_of_toTransaction_eq_ok ht,
       accesses_of_toTransaction_eq_ok ht']
     omega
-  refine ⟨interval, estimate_of_interval ?_ hu ?_ interval⟩
-  · simp [estimateRequestGas, ofBlock, hr, hf, bind, Except.bind]
+  refine ⟨interval, estimateGas_eq_of_completes_iff ?_ hu ?_ interval⟩
+  · exact estimateRequestGas_of_capped hr hf
   · have h := TX_BASE_le_intrinsicGas hf.2 who s.transaction
     unfold GasCosts.TX_BASE at h
     change 0 < least
