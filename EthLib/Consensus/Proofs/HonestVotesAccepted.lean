@@ -15,11 +15,11 @@ import Batteries.Data.UInt
 /-!
 # Proofs: an honest proposer's attestation steps accept honest votes across nodes
 
-From Electra, honest votes for the proposer's chain pass at its advanced state.
+From Electra, honest votes whose target lies on the proposer's chain pass at its advanced state.
 
-After slashings, a minimum cover of accepted aggregates with those data flags their signers.
+After slashings, a minimum cover of aggregates with those data gives their signers the target flag.
 
-Both results allow for different blocks at one root.
+Each result holds unless two stores hold different blocks at one root.
 -/
 
 @[expose] public section
@@ -688,7 +688,7 @@ theorem Execution.foldlM_processAttestation_of_honest_votes {anchor : Store pres
 
 /-! ## Honest votes in a block
 
-[EIP-7549] lets committees share an entry, and [EIP-7045] allows the next epoch.
+[EIP-7549] lets committees share an entry, and [EIP-7045] allows inclusion through the next epoch.
 
 From Gloas, [EIP-7732] processes the parent payload first and uses index zero for a same-slot vote.
 
@@ -699,7 +699,7 @@ From Gloas, [EIP-7732] processes the parent payload first and uses index zero fo
 
 open Networking.Gossip Networking.Gossip.ValidationResult
 
-/-- A minimum cover of honest vote data passes after slashings, unless blocks collide. -/
+/-- A minimum cover of honest vote data passes after slashings, unless two stores collide. -/
 theorem Execution.foldlM_processAttestation_of_honest_cover
     -- All honest nodes run the handlers with BLS checks.
     {e : Execution (honestForkChoice config .bls sources anchorState anchorBlock assignment
@@ -732,7 +732,7 @@ theorem Execution.foldlM_processAttestation_of_honest_cover
       some parent)
     -- The slots up to the inclusion slot advance that state.
     (slotsOk : processSlots config .bls parent inclusion.slot = .ok advanced)
-    -- The block reaches its operations after the parent payload check from Gloas.
+    -- The steps before the operations succeed, from Gloas starting with the parent payload.
     (started : OperationsInput config .bls engine advanced inclusion input)
     -- Proposer slashings run first.
     (proposers : inclusion.body.proposerSlashings.data.toList.foldlM
@@ -768,12 +768,12 @@ theorem Execution.foldlM_processAttestation_of_honest_cover
     -- From Gloas, if a vote has a nonzero payload index, the anchor keeps the transition invariant.
     (invariant : ∀ data ∈ (signedAggregates.map (·.message.aggregate)).map (·.data),
       .glamsterdam ≤ fork → data.index ≠ 0 → Invariant anchorState)
-    -- Justification runs at the target, and inclusion is within the allowed window.
+    -- The target is past epoch 1, and the block is after the inclusion delay and within one epoch.
     (timely : ∀ data ∈ (signedAggregates.map (·.message.aggregate)).map (·.data),
       GENESIS_EPOCH + 1 < data.target.epoch ∧ data.slot.toNat < inclusion.slot.toNat ∧
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ inclusion.slot.toNat ∧
       (computeEpochAtSlot preset inclusion.slot).toNat ≤ data.target.epoch.toNat + 1)
-    -- The seed mix survives through the following epoch.
+    -- The RANDAO mix ring exceeds the seed lookahead by more than two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The preset allows fewer than 2^24 committees per epoch.
     (small : (max 1 preset.MAX_COMMITTEES_PER_SLOT).toNat * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 24)

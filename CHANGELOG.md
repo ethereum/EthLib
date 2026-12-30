@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, from Electra, a minimum cover of gossip aggregates with honest vote data passes the block's attestation steps ([#7722](https://github.com/ethereum/EthLib/pull/7722), part of [#6516](https://github.com/ethereum/EthLib/issues/6516)).
-  `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless blocks collide.
+  `Execution.foldlM_processAttestation_of_honest_cover` (new, `Consensus/Proofs/HonestVotesAccepted.lean`) proves that the block's attestation list passes after both sets of slashings and gives every covered signer the target flag, unless two honest stores, or a gossip store and the proposer's store, hold different blocks at one root.
   Each distinct data value needs one timely honest duty vote with checked committees, a held head and a target on the proposer's chain.
   The result assumes delivery, gossip acceptance, a successful block prefix and room for rewards and pending payments.
   `CoversPool.exists_getAttestingIndices` (new, `Consensus/Proofs/VotePacking.lean`) shows that the state can read the signers of each input.

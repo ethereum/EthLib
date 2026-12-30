@@ -9836,7 +9836,7 @@ An honest proposer advances the state of a block of its store, other than the an
 The attestation steps then accept, in order, honest duty votes whose target checkpoint lies on the chain of that block, unless two honest stores hold different blocks at one root.
 Each voter then has the timely target flag in the participation list of its target epoch.
 The steps run on the advanced state, not on the state after the earlier operations of a block, and the list may be longer than the 8 entries of a block body ([`MAX_ATTESTATIONS_ELECTRA`](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/electra/beacon-chain.md#max-operations-per-block)).
-So this theorem alone does not show that a block holds the votes.
+So this theorem alone does not show that a block holds the votes; the next theorem joins it to a block's operations through a minimum cover.
 The votes are the one-signer votes that honest validators send, not aggregates, and the theorem stays at one fork, so a vote before an upgrade and an inclusion after it are outside it.
 Each vote must pass the committee check at the state of its target in the voter's store, since a vote of the model fixes only its data and its one signer, not its bits.
 The target epoch must be past the first two, where the epoch step does not run justification.
@@ -9848,20 +9848,22 @@ The proposer must be the proposer of the advanced state and in its registry, and
 The preset bounds of the theorem hold for the [mainnet preset](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/presets/mainnet/phase0.yaml); `Preset.rootsReachPreviousEpoch_mainnet` (`Consensus/Proofs/Transition/Totality/Bound.lean`) proves the bound on the buffer of block roots.
 The theorem says nothing of the source and head flags.
 
-`Execution.foldlM_processAttestation_of_honest_cover` (`Consensus/Proofs/HonestVotesAccepted.lean`) connects those duty votes to the minimum cover after both sets of slashings.
+`Execution.foldlM_processAttestation_of_honest_cover` (`Consensus/Proofs/HonestVotesAccepted.lean`) applies the minimum cover theorem above to aggregates whose data come from those duty votes, after both sets of slashings.
 The honest proposer holds the parent and the head of each vote.
-For each distinct value of the full attestation data, one honest duty vote with those data suffices.
+Each distinct value of the full attestation data, and so each entry of the block, needs one honest duty vote with those data.
 The vote must meet the committee, timing and chain conditions above, including a target past epoch 1.
 The prefix preserves the slot, both justified checkpoints and the history of block roots.
 So the vote supplies the source for its epoch and the matching target root even when the block is in the next epoch.
 From Gloas, a nonzero payload index still requires the transition invariant at the anchor.
-Such a vote names an earlier head, so its slot is after the anchor.
+Such a vote names a head from an earlier slot, so the vote's slot is after the anchor slot.
 
-The BLS checks, common anchor, successful prefix, minimum cover and bounds on rewards and payments of the cover theorem still apply.
+The BLS checks, common anchor, successful prefix, minimum cover and bounds on rewards and payments of the minimum cover theorem still apply.
 The proposer must have received the selected aggregates, and each must have passed gossip.
 `CoversPool.exists_getAttestingIndices` (`Consensus/Proofs/VotePacking.lean`) gives the signers of each input at the state after slashings.
-After the list, every such signer has the target flag for its vote's epoch, unless two honest stores or a gossip store and the proposer's store hold different blocks at one root.
+After the list, every such signer has the target flag for its vote's epoch.
+The exception is two honest stores, or a gossip store and the proposer's store, that hold different blocks at one root.
 The honest voter who supplied the data gets this guarantee only if a selected aggregate includes that voter.
+The theorem stays at one fork and says nothing of the source and head flags.
 The result assumes delivery, and leaves selection of the proposer and the aggregates, the rest of the block and finality open.
 
 The [honest validator guide](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/validator.md#block-proposal) says that a proposer should build on the node that [`get_proposer_head`](https://github.com/ethereum/consensus-specs/blob/2c9db45badf116acf6b96fb256cdeb47c04a9b1a/specs/phase0/fork-choice.md#get_proposer_head) chooses, and allows the head itself when re-orgs are disabled.
