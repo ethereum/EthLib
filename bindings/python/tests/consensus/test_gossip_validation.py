@@ -57,16 +57,15 @@ LAST = {"blob_sidecar": "electra"}
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.3/minimal",
-    "mainnet": "consensus-specs/v1.7.3/mainnet",
+    "minimal": "consensus-specs/v1.7.4/minimal",
+    "mainnet": "consensus-specs/v1.7.4/mainnet",
 }
 
 
 # The topics of the messages that a case of another topic sends, by the prefix of their file.
-# A bid case sends the preferences and the envelopes.
+# A bid case can send proposer preferences before the bid.
 MESSAGE_TOPICS = {
     "proposer_preferences": "proposer_preferences",
-    "execution_payload_envelope": "execution_payload",
 }
 
 # The statuses of a payload, as the specification numbers them.
@@ -128,19 +127,6 @@ class GossipBlock(_GossipBlockFields, total=False):
     late: bool
 
 
-class _FinalizedCheckpointFields(TypedDict):
-    """The field of every finalized checkpoint of a gossip case."""
-
-    epoch: int
-
-
-class FinalizedCheckpoint(_FinalizedCheckpointFields, total=False):
-    """The finalized checkpoint of a gossip case: its root, or the file of the block with it."""
-
-    root: str
-    block: str
-
-
 class PartialHeader(TypedDict):
     """A header of a partial sidecar that the node validated before the case."""
 
@@ -161,7 +147,6 @@ class GossipMeta(_GossipMetaFields, total=False):
     """The meta file of a gossip case."""
 
     bls_setting: int
-    finalized_checkpoint: FinalizedCheckpoint
     seen_partial_data_column_headers: list[PartialHeader]
 
 
@@ -194,16 +179,6 @@ def _gossip_block(value: JsonValue) -> GossipBlock:
     return block
 
 
-def _finalized_checkpoint(value: JsonValue) -> FinalizedCheckpoint:
-    """The finalized checkpoint of a meta file; a field of another type raises TypeError."""
-    fields = as_object(value)
-    checkpoint: FinalizedCheckpoint = {"epoch": as_int(fields, "epoch")}
-    for key in ("root", "block"):
-        if key in fields:
-            checkpoint[key] = as_str(fields, key)
-    return checkpoint
-
-
 def _partial_header(value: JsonValue) -> PartialHeader:
     """A header that a meta file names; a field of another type raises TypeError."""
     return {"block_root": as_str(value, "block_root"), "header": as_str(value, "header")}
@@ -219,8 +194,6 @@ def gossip_meta(case: Path) -> GossipMeta:
     }
     if "bls_setting" in fields:
         meta["bls_setting"] = as_int(fields, "bls_setting")
-    if "finalized_checkpoint" in fields:
-        meta["finalized_checkpoint"] = _finalized_checkpoint(fields["finalized_checkpoint"])
     if "seen_partial_data_column_headers" in fields:
         headers = as_list(fields, "seen_partial_data_column_headers")
         meta["seen_partial_data_column_headers"] = [_partial_header(each) for each in headers]
@@ -260,10 +233,9 @@ class CaseStore(TypedDict):
     verify: bool
     config: dict[str, Any] | None
     blocks: list[tuple[int, int | None, bytes, bytes, bool]]
-    finalized: tuple[int, bytes] | None
 
 
-def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStore:
+def case_store(preset: str, case: Path, meta: GossipMeta) -> CaseStore:
     """The arguments of a case that build its store, its configuration and its signature checks."""
     blocks = [
         (
@@ -281,19 +253,6 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
         blocks.insert(
             0, (3, None, read(case, anchor["block"]), read(case, anchor["payload"]), False)
         )
-    checkpoint = meta.get("finalized_checkpoint")
-    finalized = None
-    if checkpoint is not None:
-        # A checkpoint names its root, or the signed block whose message has the root.
-        # The message of a signed block starts after its 4-byte offset and its signature.
-        root = (
-            bytes.fromhex(checkpoint["root"][2:])
-            if "root" in checkpoint
-            else consensus.ssz_static(
-                preset, FORKS[fork], "BeaconBlock", read(case, checkpoint["block"])[100:]
-            )[0]
-        )
-        finalized = (checkpoint["epoch"], root)
     config_file = case / "config.yaml"
     return {
         "anchor_state": read(case, "state"),
@@ -306,7 +265,6 @@ def case_store(preset: str, fork: str, case: Path, meta: GossipMeta) -> CaseStor
             else None
         ),
         "blocks": blocks,
-        "finalized": finalized,
     }
 
 
@@ -337,7 +295,7 @@ def run_case(preset: str, fork: str, case: Path) -> None:
             )
             for message in meta["messages"]
         ]
-    store = case_store(preset, fork, case, meta)
+    store = case_store(preset, case, meta)
     with gossip_input(
         len(messages),
         lambda: consensus.gossip_validation(
@@ -455,7 +413,7 @@ def test_unknown_topic():
     assert info.value.code == 0
 
 
-# The v1.7.3 minimal fixtures supply the anchor states, blocks and valid gossip messages.
+# The v1.7.4 minimal fixtures supply the anchor states, blocks and valid gossip messages.
 # The expected outcomes follow the rule and tests of consensus-specs#5895, which the pin includes.
 # The two slots are its far-future slots, whose start times do not fit in 64 bits.
 @pytest.mark.parametrize(
@@ -516,7 +474,7 @@ def test_far_future_slot(fork: str, topic: str, kind: str, reason: str) -> None:
         fork=FORKS[fork],
         topic=meta["topic"],
         messages=messages,
-        **case_store("minimal", fork, case, meta),
+        **case_store("minimal", case, meta),
     ) == [("ignore", reason)] * len(messages)
 
 
@@ -554,7 +512,7 @@ def test_committee_checks_after_clock(fork: str, future: str, handler: str, chec
         fork=FORKS[fork],
         topic=meta["topic"],
         messages=[message],
-        **case_store("minimal", fork, case, meta),
+        **case_store("minimal", case, meta),
     ) == [("ignore", future)]
 
 
@@ -586,7 +544,7 @@ def test_future_vote_with_wrong_committee(fork: str, kind: str, future: str) -> 
         fork=FORKS[fork],
         topic=meta["topic"],
         messages=messages,
-        **case_store("minimal", fork, case, meta),
+        **case_store("minimal", case, meta),
     ) == [("ignore", future)] * len(messages)
 
 
@@ -771,7 +729,7 @@ _FULU_SLASHING = (
 
 def _disabled_from(case: Path, epoch: int, verify: bool = True) -> CaseStore:
     """The store of a Fulu case, with `ATTESTER_SLASHINGS_DISABLED_EPOCH` at `epoch`."""
-    store = case_store("minimal", "fulu", case, gossip_meta(case))
+    store = case_store("minimal", case, gossip_meta(case))
     epochs = replacements({"ATTESTER_SLASHINGS_DISABLED_EPOCH": epoch}, "minimal")
     return {**store, "config": {**(store["config"] or {}), **epochs}, "verify": verify}
 
@@ -837,24 +795,25 @@ def test_bid_parent_payload_comes_from_the_store() -> None:
         / "gossip_execution_payload_bid__valid"
     )
     meta = gossip_meta(case)
-    head = meta["blocks"][-1]
-    assert "payload" in head
-    meta["blocks"][-1] = {"block": head["block"]}
+    envelope = meta["blocks"][-1].pop("payload")
+    preferences, bid = meta["messages"]
+    # Send the envelope on gossip alone, between the two messages of the case.
     messages = [
         (
-            message.get("current_time_ms", 0),
-            message.get("subnet_id", 0),
-            read(case, message["message"]),
-            MESSAGE_TOPICS.get(message["message"].rsplit("_0x", 1)[0], ""),
-        )
-        for message in meta["messages"]
+            preferences["current_time_ms"],
+            0,
+            read(case, preferences["message"]),
+            "proposer_preferences",
+        ),
+        (0, 0, read(case, envelope), "execution_payload"),
+        (bid["current_time_ms"], 0, read(case, bid["message"]), meta["topic"]),
     ]
     assert consensus.gossip_validation(
         name="minimal",
         fork=FORKS["gloas"],
         topic=meta["topic"],
         messages=messages,
-        **case_store("minimal", "gloas", case, meta),
+        **case_store("minimal", case, meta),
     ) == [
         ("valid", None),
         ("valid", None),

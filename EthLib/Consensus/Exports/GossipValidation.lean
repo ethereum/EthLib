@@ -158,6 +158,8 @@ A failed or a pending block joins the known blocks only, and a block already hel
 
 Another block also gets its state, by the state transition of the state of its parent.
 
+That block moves the checkpoints of the store as the block handler does.
+
 It is timely unless the case marks it late, for the deadline of the committee too from Gloas.
 
 From Gloas the store also keeps the envelope of its payload, when there is one.
@@ -189,6 +191,10 @@ def importGossipBlock {preset : Preset} {fork : Fork} (config : Config)
     ((stateTransition config checks (.constant true) parentState signed).mapError
       ForkChoiceError.transition)
   let store := { store with blockStates := store.blockStates.insert root state }
+  -- Take each checkpoint of the state whose epoch is later than that of the store.
+  let store := store.updateCheckpoints state.currentJustifiedCheckpoint state.finalizedCheckpoint
+  -- Record the unrealized checkpoints of the block, as the block handler does after a transition.
+  let store ← toResult "fork choice" (store.computePulledUpTip config root)
   if gloas : .glamsterdam ≤ fork then
     let noVotes := Vector.replicate preset.PTC_SIZE.toNat none
     let timeliness := (store.payloadTimelinessVote gloas).insert root noVotes
@@ -333,7 +339,9 @@ def validatePartialInputs {preset : Preset} {fork : Fork} (config : Config)
 
 /-- The store of a case and the statuses of its payloads, from its anchor and its later blocks.
 
-An optional checkpoint replaces the finalized checkpoint, in the store and in each state. -/
+The blocks move the checkpoints of the store.
+
+An optional checkpoint then replaces the finalized checkpoint, in the store and each block state. -/
 def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : SignatureChecks)
     (anchorState anchorBlock : ByteArray) (blocks : List GossipBlockInput)
     (finalized : Option (UInt64 × Root)) : Result (Store preset fork × PayloadStatuses) := do
@@ -343,6 +351,9 @@ def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : 
   let mut statuses : PayloadStatuses := {}
   for input in blocks do
     (store, statuses) ← importGossipBlock config checks store statuses input
+  -- The head weights read the state of the justified checkpoint after the imports.
+  store ← toResult "fork choice"
+    (store.storeTargetCheckpointState config checks store.justifiedCheckpoint)
   if let some (epoch, root) := finalized then
     let checkpoint : Checkpoint := { epoch, root }
     let blockStates := store.blockStates.map fun _ state =>

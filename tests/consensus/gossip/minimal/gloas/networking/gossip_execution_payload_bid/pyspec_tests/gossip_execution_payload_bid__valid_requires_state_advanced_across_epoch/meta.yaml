@@ -118,9 +118,6 @@ messages:
 - {current_time_ms: 330050, message: 
     proposer_preferences_0x7750b87e712c0c4467840901193310a7ddc8ea4e184f5be2f16ee8c1225fb712,
   expected: valid}
-- {message: 
-    execution_payload_envelope_0x1f370ae5d04df69274ff894d8d4928b27fc3945a7e71ba35491549c219e8f721,
-  expected: valid}
 - {current_time_ms: 334500, message: 
     execution_payload_bid_0xc3c77bd048cadb1f40e87ce6314f62cb8bea502498477949a82c76138916a4f3,
   expected: valid}

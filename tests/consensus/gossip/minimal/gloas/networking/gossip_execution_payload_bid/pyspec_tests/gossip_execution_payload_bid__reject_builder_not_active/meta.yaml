@@ -3,46 +3,29 @@ blocks:
 - {block: 
     block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
 - {block: 
-    block_0xe6d21d299e0272c7bac63fdf5b950e1a3a7ee9e8cb752beb8dd226c23688a235}
+    block_0x1aa444c13eddd42c4d51cbe7ea0145ab5e8400255b90a6772f5ea83f4050b9e5}
 - {block: 
-    block_0x6b077142aafb6980d3c49a55f1f4e3829ab7e68ec24b08344bfd239375fe651c}
+    block_0xb929d911b73a83c6468a7e5b1d07b2d9840b212639af8d1090d26e25e8e6027a}
 - {block: 
-    block_0xf67526c2d91c5924eaf4440ecf1d1b753420dad80287ff636e06b989d8fddb5f}
+    block_0x787fb6f068d0780b864d38f1355a918ef53d9f0e3c41139c15f3812839b3b794}
 - {block: 
-    block_0x36a27c78b19d1272b72f51f8401269802c5ba5c10441e4b793e27c3e5198e0b2}
+    block_0x0f2e4f67026b77de8542151de2ced0251d8da54eec4b35bc15ad1be79da47e8a}
 - {block: 
-    block_0xb01ca409fbb4d3716f8ac2bc0f382b5eb35d1a9ee08fdf29d856377929baf4ff}
+    block_0x3293f5e70aeb7a67b6cfa53ac65f234d17e6444cc5895a62c60d714c52eec2d7}
 - {block: 
-    block_0xc57e061bc7e4c0ceb81246d8362066624de5397a844c6c77b80cd37c0c832f15}
+    block_0x2ab770e7e5c16bd49fb6045d770cd3a66287f769b63e27111425a50e66d5b959}
 - {block: 
-    block_0x1f13230c5ba0d68e8272310dc882a543eee4eb892539c99e4c46dd5db3b0751a}
+    block_0x20d1454b1340c4e57475c3d6c390a163e7f3c5e2e6c84f63e4d561bf7042917f}
 - {block: 
-    block_0xf159438549c16fe98edfa913d863bf18fc400292bfd4d945af6de06c4ff73ae1}
+    block_0x9f6c63e4ed44119793debb865858574d7e7b3d0495dc0c54bfd4f49adbf5b6bb}
 - {block: 
-    block_0x8997c55cd8ceaa86c6a44a66e9c4930752531d01f8c72ccb8d0234710e98b3de}
-- {block: 
-    block_0x220b42d6cd8ba4a743c7dc6938ea3c68b18422ab411328a2315a32ed96f4de92}
-- {block: 
-    block_0x7d4979e6f37d87cba3988499f6c0a8e4329f7f584a7bd5a6aeb44e75beb9812c}
-- {block: 
-    block_0xf988cffb34005c6ffe4e5151928a5077d579b04a225879aa4b361fd8b1163b85}
-- {block: 
-    block_0xa1a0fc60b426d54de0ce267d5921a5e474cc3617decd6a74824684ae3c3180d1}
-- {block: 
-    block_0xd1efb1921baa90275f8f73e205a34e05705ad719aa14bb16b16d38b37cd81d92}
-- {block: 
-    block_0xcc3cf5abf76d43ac6498924bdbef40e59aed96724b868e9c4141acfad73057e4}
-- {block: 
-    block_0x2010d8f707c92791a0ed1cd0d3de61881feaa1dc1954652ebb49e254a6f7093f, 
+    block_0x0a8f2e2b1e13566ae96c04799604ab69b959fef441965d7379be44303704ad59, 
     payload: 
-    execution_payload_envelope_0x0cc503ca1349d0d7ad50c8cc8408e2898931e1e87bfc43085759abf730b5ca32}
+    execution_payload_envelope_0xcd064f6cff7a62e152381dc76d17ce39808b2b564bd6d591e98178aec8e3cd6b}
 messages:
-- {current_time_ms: 96050, message: 
-    proposer_preferences_0xb91a420f90dcfa9cc2c1669c38cfe36a20e99f8d35cef0a1f9a371f20c899a7e,
+- {current_time_ms: 192050, message: 
+    proposer_preferences_0x302065b021ac86503bcf340c95502e5c00b6c0a091b03bc7de68981cf10d618a,
   expected: valid}
-- {message: 
-    execution_payload_envelope_0x0cc503ca1349d0d7ad50c8cc8408e2898931e1e87bfc43085759abf730b5ca32,
-  expected: valid}
-- {current_time_ms: 100540, message: 
-    execution_payload_bid_0xdf7ced88a985b9e7a9da2ac45ac55f567ab695ef27e5d52ee67ec5a98a0597d6,
+- {current_time_ms: 196540, message: 
+    execution_payload_bid_0x4eaff777b156258b596a3adb8733c13262182881f551dbacf6b9821a2f5b7b91,
   expected: reject, reason: builder is not active}

@@ -5,7 +5,7 @@ EthLib writes each list in Lean, and a typo in one value would change every rule
 So the Python suite compares the Lean values with the files that consensus-specs publishes.
 
 The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Gloas, and the mainnet and minimal configurations.
-They come from `ethereum/consensus-specs` at commit `f6c5571616b2e22b1975a7da6757a026f909c49b`, the release `v1.7.3`.
+They come from `ethereum/consensus-specs` at commit `6d0669e6a6c7a5b985a95e518f4e991a412422cd`, the release `v1.7.4`.
 Each file keeps its upstream bytes and its upstream path below `parameters/`, and `parameters/SHA256SUMS` records its digest.
 
 `bindings/python/tests/consensus/test_parameters.py` reads them and runs three comparisons:
@@ -23,7 +23,7 @@ A replacement carries the name of its fork as a suffix, such as `INACTIVITY_PENA
 One suffixed value is new rather than a replacement: `MAX_EFFECTIVE_BALANCE_ELECTRA`, the largest effective balance of a compounding validator.
 The suite fails on any other suffixed value, so a replacement that Lean does not hold cannot pass unnoticed.
 
-The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.3` of `ethereum/consensus-specs`, built at the same commit.
+The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.4` of `ethereum/consensus-specs`, built at the same commit.
 They are the cases of the handlers `get_custody_groups` and `compute_columns_for_custody_group`, copied byte for byte under their path in `mainnet.tar.gz` and `minimal.tar.gz`.
 The minimal cases hold the same values as the mainnet ones, because the two presets share every custody parameter.
 They still run the Lean definitions on the minimal preset.
@@ -180,13 +180,17 @@ At Electra and Fulu it keeps the smallest case of each handler, of the optimisti
 Electra adds the handler `deposit_with_reorg`.
 At Fulu its `on_block` case is one whose block lacks the columns that the node samples.
 At Gloas it also keeps the smallest case of each fast confirmation suite.
-It also keeps two fork choice compliance cases of `block_cover_test`, from `comptests.tar.gz` of the same release, one at Altair and one at Gloas.
+It also keeps three fork choice compliance cases of `block_cover_test` from `comptests.tar.gz` of the same release.
 A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
-In the Gloas case the members of the payload committee vote.
-At Fulu and Gloas it also keeps three cases of EIP-8560.
-In each, a block carries an attester slashing, which a store must reject from `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
-The `config.yaml` of each case sets that epoch: 1 for the two cases of the activation epoch, 0 for the Gloas case.
+Two cases run at Gloas.
+In one the store rejects four blocks.
+In the other it rejects three blocks, and it accepts some payload committee votes and rejects others.
+At each of Fulu and Gloas, two cases set `ATTESTER_SLASHINGS_DISABLED_EPOCH` to 1 for EIP-8560.
+In one, the store accepts a block with an attester slashing at slot 7 and rejects one at slot 8, the first slot of epoch 1.
+In the other, the store clock reaches slot 8 before the block from slot 7 arrives.
+The store accepts that block and makes it the head.
+A further Gloas case disables attester slashings from epoch 0.
 `bindings/python/tests/consensus/test_fork_choice.py` runs each case on one store in Lean and compares each step with the case.
 
 The directory `gossip/` holds gossip validation cases from `minimal.tar.gz` in the same way.
@@ -199,7 +203,8 @@ It also keeps the cases of the two sync committee topics, which start at Altair.
 It keeps every case of these two topics at Altair, and the case with one valid message at each later fork.
 It keeps every case of the block topic from Altair to Deneb.
 A block case may import more blocks after the anchor, and mark some as failed or pending.
-It may also give the status of their payloads, and replace the finalized checkpoint.
+It may also give the status of their payloads.
+The store takes the justified and finalized checkpoints from the states of the blocks it imports.
 At Phase 0, Electra and Fulu it keeps the case with one valid block.
 It keeps every case of the attestation and aggregate topics at Altair, Deneb and Electra.
 Deneb changes the window of time of a vote, and Electra moves the committee out of the attestation data.
@@ -215,8 +220,10 @@ From Gloas a partial message has no header, and its group ID also names the slot
 At Gloas it keeps four cases of the topic of proposer preferences.
 It also keeps every Gloas case of the topics of payload envelopes and of payload votes.
 From Gloas a block of a case may come with the envelope of its payload, which the store keeps.
-It keeps nine Gloas cases of the topic of bids.
-A bid case also sends the proposer preferences and the envelopes that its bids rely on.
+It keeps ten Gloas cases of the bid topic.
+A bid case can send proposer preferences before a bid.
+The store takes the verified parent payload from the blocks of the case.
+A separate test sends the parent envelope through gossip alone and checks that the node ignores the bid.
 It keeps 21 Gloas cases of blocks, attestations and aggregates, for the checks that Gloas adds.
 Those checks read the bid of a block, its parent payload, and the payload that a vote sees.
 The anchor block of a case may come with the envelope of its payload too.
@@ -233,12 +240,13 @@ A `validity` case tells whether a candidate state launches the chain.
 The release has genesis cases only at Phase 0 and only for the minimal preset.
 `bindings/python/tests/consensus/test_genesis.py` runs each case through the Lean genesis and compares the result.
 
-The test release publishes its cases in three archives.
+The test release publishes four archives.
 Their SHA-256 digests are:
 
+- `comptests.tar.gz`: `de67ab9c215db0321357b2a598279ce95af0cabed1238901604b4cbc48c47212`, 326,555,031 bytes.
 - `general.tar.gz`: `3bb36a4b261a117ef69367dce45b5f143125e5491b98317d8ce45ca364026f02`, 3,350 bytes.
-- `mainnet.tar.gz`: `b9e54e55b136396bdc756a0f032384a362378903ad970b15cc89893fc2bd4b54`, 1,170,318,396 bytes.
-- `minimal.tar.gz`: `4da82b30acaa225f373b708976fdbb46da23ddc09680fee8217c3ac3aabd764b`, 684,879,965 bytes.
+- `mainnet.tar.gz`: `d817dc00335284c2d9406580b7dccc435be6dc9a9ffc4180c947d8af48e874d5`, 1,224,004,596 bytes.
+- `minimal.tar.gz`: `01380ac3d34a3aa8e89f19ba29111582c2fbd0a89ea5cc0457a5fba011ebd69a`, 699,725,334 bytes.
 
 The directory `builder_api/` holds the examples of the Builder API, from `ethereum/builder-specs` at commit `fdd16ac22577b012460588fef7c9e3e5f816c320`.
 They are SSZ examples and their JSON forms in `examples/<fork>/`, copied byte for byte under their fork.

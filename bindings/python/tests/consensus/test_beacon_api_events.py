@@ -185,7 +185,7 @@ def test_published_block(fork: str) -> None:
             name="minimal",
             fork=FORKS[fork],
             requests=[(time, "blocks", [signed]), (time, "blocks", [signed])],
-            **case_store("minimal", fork, case, meta),
+            **case_store("minimal", case, meta),
         )
     )
     events = block_events(fork, signed, imported=True)
@@ -200,7 +200,7 @@ def test_published_block_before_the_gloas_fork_epoch() -> None:
     case, meta = _case("gloas", "gossip_beacon_block", "gossip_beacon_block__valid_block")
     message = meta["messages"][0]
     signed = read(case, message["message"])
-    store = case_store("minimal", "gloas", case, meta)
+    store = case_store("minimal", case, meta)
     block = consensus.api_json("minimal", FORKS["gloas"], "SignedBeaconBlock", signed)["message"]
     # The fork epoch moves past the epoch of the block.
     epoch = int(block["slot"]) // consensus.preset("minimal")["SLOTS_PER_EPOCH"]
@@ -246,7 +246,7 @@ def test_published_envelope() -> None:
             name="minimal",
             fork=FORKS["gloas"],
             requests=[request, request],
-            **case_store("minimal", "gloas", case, meta),
+            **case_store("minimal", case, meta),
         )
     )
     events = envelope_events("gloas", envelope)
@@ -260,7 +260,7 @@ def test_published_block_already_held() -> None:
     case, meta = _case("capella", "gossip_beacon_block", "gossip_beacon_block__valid_block")
     message = meta["messages"][0]
     signed = read(case, message["message"])
-    store = case_store("minimal", "capella", case, meta)
+    store = case_store("minimal", case, meta)
     store["blocks"] = [*store["blocks"], (0, None, signed, b"", False)]
     answers = parsed(
         consensus.api_post(

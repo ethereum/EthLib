@@ -3,9 +3,9 @@ blocks:
 - {block: 
     block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
 - {block: 
-    block_0x2d975cbebf31e010588c30cb4bd14c2e68cfaa0633a252caaba37d87b6e090a2, 
+    block_0x79dbe54d3ccd5c7a54919dfcb628a8919d61a7c99be793c764829e8ef1d1fb90, 
     failed: true}
 messages:
-- {current_time_ms: 12500, message: 
-    aggregate_0x1902b623cfd5f08a0c58345a84470ec331a32a900a244b64f9b5bbd60632460d,
+- {current_time_ms: 6500, message: 
+    aggregate_0x07ebe792a5c3ef59cb19a7e9d547b900bf963274828245dd2cffc48476a8dea7,
   expected: reject, reason: block being voted for failed validation}

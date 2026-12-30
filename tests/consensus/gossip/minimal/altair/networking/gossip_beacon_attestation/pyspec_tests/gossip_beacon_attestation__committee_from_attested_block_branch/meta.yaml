@@ -1,0 +1,26 @@
+topic: beacon_attestation
+blocks:
+- {block: 
+    block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
+- {block: 
+    block_0xcc32911aa541e9edc858bc9e62dfeb34bff074b4012c79e71efc8b8367228796}
+- {block: 
+    block_0x2d975cbebf31e010588c30cb4bd14c2e68cfaa0633a252caaba37d87b6e090a2}
+- {block: 
+    block_0x6b392d8d707f9159f0d1334c4d93a5b6dbbcaf27b758017e11ffbb5b92f22abd}
+- {block: 
+    block_0x31c67e60ba55a900e0f41180127cfe979f1c6c10fabad6cefdba46c22e94ea2c}
+messages:
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    attestation_0xebfdf4d24fe38c569cae83a5dc0f8dfac91c43671a1ccc7e07255e891e418e63,
+  expected: reject, reason: invalid attestation signature}
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    attestation_0x009058ccb163f1b1aa68486629bd6025f096633ff00bfdcf04af1250d34461c3,
+  expected: reject, reason: invalid attestation signature}
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    attestation_0x1a276524495a084b71a78786bb7a290baa4b4517c1c37b2b2d4feab6d5bb4f26,
+  expected: valid}
+- {subnet_id: 0, current_time_ms: 96500, message: 
+    attestation_0x4ac8b85d1c1b0da2051472a11ace9b0cde5e5506218c33806b09fc7b501739ea,
+  expected: valid}
+bls_setting: 1

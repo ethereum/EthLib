@@ -22,7 +22,7 @@ HANDLERS = {
 }
 
 # The release archive that holds the cases; the mainnet archive has none.
-ARCHIVE = "consensus-specs/v1.7.3/minimal"
+ARCHIVE = "consensus-specs/v1.7.4/minimal"
 
 
 def runs(fork: str, handler: str) -> bool:

@@ -3,9 +3,9 @@ blocks:
 - {block: 
     block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
 - {block: 
-    block_0x2d975cbebf31e010588c30cb4bd14c2e68cfaa0633a252caaba37d87b6e090a2, 
+    block_0x79dbe54d3ccd5c7a54919dfcb628a8919d61a7c99be793c764829e8ef1d1fb90, 
     failed: true}
 messages:
-- {subnet_id: 4, current_time_ms: 12500, message: 
-    attestation_0xcae25a7012b6f15b710f2161af4281fcac5b54275e6e3bb4859d5b4681fde717,
+- {subnet_id: 2, current_time_ms: 6500, message: 
+    attestation_0xcf0281ea9c98aa4824c56c3906b9ecf782df9d19902743b9e871906854923de2,
   expected: reject, reason: block being voted for failed validation}

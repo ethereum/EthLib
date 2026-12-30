@@ -3,12 +3,27 @@ blocks:
 - {block: 
     block_0x918b7ca270ce21670d51e686aeee56e658e58f920b5fdaa4ba38a892059d173b}
 - {block: 
-    block_0x0f2dec481696b73434ac86d408f6515d51d6ffa5520127709f6b17f19916a0a7}
-finalized_checkpoint:
-  epoch: 2
-  root: '0x8cab6219c044c7f95f4640fdcfbe53ef6ba63f2a133541726acc4db876ab8b3f'
+    block_0xf3b655acf71469a1765e287ee68f020538b5c5724f0c0996c72c9aab17bcde0e}
+- {block: 
+    block_0x84b186ca3b306d0f21473b8b83dd274ae016952aa4b6b301b8eb281555386676}
+- {block: 
+    block_0xbe07b24869edcead6cb48c8878d6eb34dddf4bc606e275b24f63a5d229a2e9f8}
+- {block: 
+    block_0x0691780248449b6378f9758b57674ba602a346576629096a5b4c653f19264c54}
+- {block: 
+    block_0x571c0988186948fc6f0cc020df2d36dce1f43999b71668c3e8338dc3ab7b22f7}
+- {block: 
+    block_0x2f17e48b55b2edd88223f6ec90553353636825b373bc07af29d1d694f2c371dc}
+- {block: 
+    block_0x13953177689dd6736e8e642c666becf27a6528c40f408aa3d432b3a166c980a3}
+- {block: 
+    block_0x9df8cfa6f8d03c6d3288b341e69decaf4dfd365805388087aeb35bd13e3f92b0}
+- {block: 
+    block_0xe5abb142a452d7e4c4a0d7a5909f908484841fe5f9a3352ac09119943fe00199}
+- {block: 
+    block_0x6d8819f393a8d98fdf8d16857bd36cabb11cb79c730cab06201f1027069cbba1}
 messages:
 - {message: 
-    execution_payload_envelope_0xf50ab39c5de0dcac7cd01571918c035c4d6316fdc10914ceb398c5fd99b36ab9,
+    execution_payload_envelope_0xaa881c5299caa8305bc2d3207811bc33136b08fd642af53178244089f53bef05,
   expected: ignore, reason: envelope is from a slot before the latest finalized 
     slot}

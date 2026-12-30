@@ -244,6 +244,9 @@ def apiPostOf (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf
     -- The clock of the node reaches the time of each request before the node answers it.
     if store.timeMs < input.currentTimeMs then
       store ← toResult "fork choice" (store.onTick config input.currentTimeMs)
+      -- The tick can move the justified checkpoint, whose state the head weights read.
+      store ← toResult "fork choice"
+        (store.storeTargetCheckpointState config checks store.justifiedCheckpoint)
     let context : SubmitContext preset fork :=
       { config, checks, setup, blockHashOf, store, statuses
         currentTimeMs := input.currentTimeMs }

@@ -2,11 +2,28 @@ topic: data_column_sidecar
 blocks:
 - {block: 
     block_0x7f2b248e1a15c9c4da4508b784f4b8c38b5eeaa0095b6894f9b8144ef743cd21}
-finalized_checkpoint:
-  epoch: 0
-  root: '0xabababababababababababababababababababababababababababababababab'
+- {block: 
+    block_0x1c2fee2c91270ca7564e78aae9daae94ddb2502daab42a6e18f899f9ad413425}
+- {block: 
+    block_0x53151f8a1d75d50655a5fbd100d0bd21b461f89f5e6bfd16cf23001b0f553b1e}
+- {block: 
+    block_0x7e840151ace296fd53ff27a444003877fdddee3e466457b7691fd1f7ac171d2a}
+- {block: 
+    block_0xb328dae61906364af1f44807fb53076a13f7c05117c761606aa9e9e15381a2f4}
+- {block: 
+    block_0x22ad8f159f948b1b6b1aac9778fc95966eeee920b4a6beaf67b7b60fd1e7130b}
+- {block: 
+    block_0x1f86025059ba6cfb2b20efca1566599a3cfcc4202f0c531fc240565074ad5701}
+- {block: 
+    block_0xb1483b8ae980eff6ee0a3a11adac04564d3dff390ca55e388c9cab4d163816ff}
+- {block: 
+    block_0x50e60124bb11c9b85023027c5186ac743e08ddd29bfbc4b8724ec6d8352fa398}
+- {block: 
+    block_0x98acfc6fa7ee7fd514548ff1d4d4ade60b7605e876de19aa348e13141f5420a9}
+- {block: 
+    block_0x713e36d34bda5c4946cd992a47c4aa314aea80b377619e6c700b3cf26d69e9d6}
 messages:
-- {subnet_id: 0, current_time_ms: 6500, message: 
-    data_column_sidecar_0x79d558b9d3fd66f55d0a91cd219d5d2daf59c2c83069f61a596434d06b418478,
+- {subnet_id: 0, current_time_ms: 198500, message: 
+    data_column_sidecar_0x7b2293c4f1ca923759d728c899d6d02701b04be934e0884e3968bb58e3f51ce7,
   expected: reject, reason: finalized checkpoint is not an ancestor of sidecar's
     block}

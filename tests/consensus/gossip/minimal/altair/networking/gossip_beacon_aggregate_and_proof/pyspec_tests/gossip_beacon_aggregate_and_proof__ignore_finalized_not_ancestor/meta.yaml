@@ -2,10 +2,27 @@ topic: beacon_aggregate_and_proof
 blocks:
 - {block: 
     block_0x33570af1c055639caaff25701b98e8468cde61cb8c8d38531f51aa3971a97605}
-finalized_checkpoint:
-  epoch: 0
-  root: '0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef'
+- {block: 
+    block_0x80a6445f776e02dff2fd9676c85c887ddf29eb44f7f0323bda79bc98ece09bc4}
+- {block: 
+    block_0xa06450c27fc6ec6852dcae398785b2de3dc3f6f3a54b04ef1f36e160b4f45cb0}
+- {block: 
+    block_0xaaf16645aafe013c367fffb47fdd810f237b3e46e10f503a78245a821ee639d5}
+- {block: 
+    block_0x68e7823e921ffae8d9c7e800a3c79268de990331a369ec20c3e35603d36d2672}
+- {block: 
+    block_0x132622ce9de427b3af50df79be9cf42791a104703688fdc248927ffb1d4df95e}
+- {block: 
+    block_0xff4a4a9929f46bf7b022b3a5c12766bdfe1664d01e97f1c2caff4142743504f2}
+- {block: 
+    block_0x0cb9c0b6f45af17ac32f9344142cb4d4d5a1ebe9775a286b7920b7481b332b1f}
+- {block: 
+    block_0xd6c08c95656b1539e77b4f6e2b6efdb65ed9f76f355990747427b2080fdc4f35}
+- {block: 
+    block_0xef5718f3e0522377324794b89a76ef23af098a22c066cb15de522cfaf439ea62}
+- {block: 
+    block_0xced33a52ce2659740d7d240e55a4c300745b3125a8cbcb52a8f4dfd5f39db4da}
 messages:
-- {current_time_ms: 6500, message: 
-    aggregate_0x67edb637bc6cf09b5357b803ca539181e484d285713d199d0a4f60c2dc68e784,
+- {current_time_ms: 192500, message: 
+    aggregate_0x5035f7f5a08daa02c6294a52137e8c95a87a5b312d8e084ce5ba417d3391c9d0,
   expected: ignore, reason: finalized checkpoint is not an ancestor of block}
