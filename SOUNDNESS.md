@@ -7420,6 +7420,10 @@ Only mainnet is covered, as the chain bounds that `Store.ForwardReachableWith.he
 The theorem excludes code 500 only: an optimistic head still gets code 503.
 A slot before the head or after the current slot gets code 400.
 
+`Store.ForwardReachableWith.ptc_message_accepted` and `Store.ForwardReachableWith.gloas_attester_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/GloasDutiesVote.lean`) extend validator voting to Gloas.
+For any preset from Gloas before PQ, a payload committee member of a held block of the current slot signs its payload attestation message and its store accepts it.
+On mainnet at Gloas, under the same chain and equivocator-registration bounds as `gloas_vote_data_mainnet` plus anchor header tying and nonzero block state roots, every attester on duty signs and aggregates its vote and its store accepts it after a tick.
+
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.
 Then honest heads descend from the block from the next slot through `final`, a time after every attestation deadline of the epoch.

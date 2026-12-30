@@ -57,6 +57,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.DebugReachable
 public import EthLib.Consensus.Proofs.BeaconApi.BuilderConfig
 public import EthLib.Consensus.Proofs.BeaconApi.Encoding
 public import EthLib.Consensus.Proofs.BeaconApi.Events
+public import EthLib.Consensus.Proofs.BeaconApi.GloasDutiesVote
 public import EthLib.Consensus.Proofs.BeaconApi.GloasVoteData
 public import EthLib.Consensus.Proofs.BeaconApi.Identifiers
 public import EthLib.Consensus.Proofs.BeaconApi.LightClient
