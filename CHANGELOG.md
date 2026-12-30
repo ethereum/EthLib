@@ -169,6 +169,14 @@ Not yet released.
   `sendCertificateVerify_verifies` (new, `ServerFlight.lean`) shows that the CertificateVerify of a validated endpoint verifies under the leaf that its peer authenticates, for either role.
   `serverCertificate_emitted`, `serverCertificateVerify_emitted` and `serverFinished_emitted` (new, `ClientFlight.lean`) are the server's steps on each message of that flight.
 
+- In Lean, a Gloas run processes a due partial withdrawal once the places left by queued builder charges exceed its zero-based position.
+  `pendingPartialWithdrawal_processed_of_capacity` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) takes a run from genesis and a continuation from the state where the entry is due.
+  `Run.partialWithdrawalCapacity` sums the places in the continuation.
+  On mainnet a block on a full parent contributes `min(8, 15 - b)` for `b` queued builder charges after parent settlement.
+  A slot step or a block on an empty parent contributes zero.
+  `Run.ProcessesPartialWithdrawal` identifies the block that reads that occurrence and records a withdrawal if eligible or drops the entry otherwise.
+  `Run.pendingPartialWithdrawals_sorted_of_gloas` proves that the queue stays in order by withdrawable epoch.
+
 - In Lean, EthLib proves a block deadline for queued pending partial withdrawals from Electra to before Gloas ([#7613](https://github.com/ethereum/EthLib/pull/7613)).
   `pendingPartialWithdrawal_processed_by_deadline` (new, `Consensus/Proofs/Transition/PartialWithdrawalDeadline.lean`) holds along any run from genesis.
   Let `c` be the smaller of `MAX_PENDING_PARTIALS_PER_WITHDRAWALS_SWEEP` and `MAX_WITHDRAWALS_PER_PAYLOAD - 1`, which is 8 on mainnet.
