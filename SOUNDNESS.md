@@ -9568,7 +9568,8 @@ From Gloas, gossip already requires index 0 for a vote in the slot of its block,
 
 `Store.ForwardReachableWith.onAttestation_of_gossip` takes a gossip store and a handler's store, both built by the handlers on one protocol fork with BLS checks and a forward clock.
 The handler's store may be the gossip store itself.
-It may also be a later store that keeps every block of the gossip store and, from Gloas, the verified payload of the vote.
+It may also be any store from the same anchor, such as a later store of the same node.
+That store must keep every block of the gossip store and, from Gloas, the verified payload of the vote.
 The anchor block and its state have the same slot, and the preset satisfies `MIN_SEED_LOOKAHEAD + 1 < EPOCHS_PER_HISTORICAL_VECTOR`.
 The handler's store supplies the clock for both checks on time.
 Gossip checks the target on the branch of the voted block, even when the head is on another branch.

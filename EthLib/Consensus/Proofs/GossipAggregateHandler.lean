@@ -89,7 +89,7 @@ theorem onAttestation_notYetDue_of_gossip {gossipChecks handlerChecks : Signatur
       (Store.block_ok_iff.mpr known) index payload) target fits
   simp [Store.onAttestation, valid, bind, Except.bind]
 
-/-- From Electra, a later store's wire handler applies a due gossip aggregate with its signers. -/
+/-- From Electra, a store that keeps the voted block and payload applies a due gossip aggregate. -/
 theorem Store.ForwardReachableWith.onAttestation_of_gossip {after : Store preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
