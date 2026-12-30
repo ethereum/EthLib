@@ -16399,10 +16399,14 @@ The voters are read on the state before each block, not as the committees of the
 The theorem does not state that each voter is a member of a committee of the slot; the withhold theorem below adds it.
 A voter whose vote several blocks carry may count with its balance before any of them.
 
-`paymentWeightConflict_slashable_stake` (`Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) bounds slashable stake from below when two runs from one state record different block roots for slots in the initial epoch.
-Each slot's minimum overlap `paymentWeightConflictPrice` counts initial balances of committee members forced to vote for both roots.
-`sum_paymentWeightConflictPrice_le_iff` (same file) shows that a budget covers the sum of these minima exactly when it covers the overlap of some feasible per-slot committee supports.
-Both theorems assume the mix history exceeds the seed lookahead by more than two epochs, and stay within one fork.
+`paymentWeightConflict_slashable_stake` (`Consensus/Proofs/DirectSafety/PaymentWeightConflict.lean`) bounds from below the stake of committee members that cast slashable vote pairs, when two runs from one state record different block roots at slots of its epoch.
+Each slot's price `paymentWeightConflictPrice` is the least effective balance on that state of committee members that the two payment weight gains force to vote for both roots.
+`paymentWeightGains_le_add_paymentWeightConflictPrice` (same file) bounds the two gains of a slot by the committee stake, the balance rises of its members and the price.
+Both theorems assume that the ring of RANDAO mixes holds more than the seed lookahead plus two epochs, which the mainnet and minimal presets satisfy, and both runs stay in one fork.
+They cover only the slots from the common state to the end of its epoch: earlier roots are shared, and later committees may differ between the runs.
+Before Gloas, and for runs that end two epochs or more after the common state, the payment weights are zero and so is every price.
+The votes are those that blocks of the runs accepted, under the run's signature checks.
+A member that the common state already slashed still counts, though the specification cannot slash it again.
 
 `Execution.slotPaymentWeight_le_of_withheld` (`Consensus/Proofs/ForkChoice/BuilderWithhold.lean`) states the half of builder withhold safety of EIP-7732 about the votes, in the network model.
 A block that no up-to-date honest store of a committee member of its slot holds at the attestation deadline of that slot gets no honest same-slot vote in a run that holds it at that slot.

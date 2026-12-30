@@ -1,17 +1,18 @@
 module
 
-public import EthLib.Consensus.Proofs.DirectSafety.Conflict
 public import EthLib.Consensus.Proofs.PaymentWeight
 public import EthLib.Consensus.Proofs.Transition.EffectiveKept
+public import EthLib.Consensus.Proofs.Transition.FfgFreshVotes
 public import Mathlib.Order.Lattice.Nat
-import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.RootLinks
-import EthLib.Consensus.Proofs.Transition.RunKept
+import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
 # Proofs: slashable stake from EIP-7732 payment weight gains at conflicting roots
 
-Payment weight gains at conflicting initial-epoch roots bound slashable stake from below.
+Two runs from one state that record different roots for slots of its epoch force votes on both sides.
+
+The committee stake of those double voters is bounded from below by the payment weight gains.
 -/
 
 @[expose] public section
@@ -20,174 +21,62 @@ namespace EthLib.Consensus.DirectSafety
 
 open EthLib.Base EthLib.Consensus EthLib.Consensus.Models
 
-variable {p : Preset} {f : Fork} {c : Config} {k : SignatureChecks}
-  {x y : BeaconState p f} {s : Slot} {r : Root} {i : ValidatorIndex}
+variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
+  {common reached : BeaconState preset fork} {slot : Slot} {root : Root}
 
-/-- A validator index cast two slashable votes across the two runs in the given target epoch. -/
-def SlashableAtEpoch {g a b : ForkedBeaconState p} (left : Run c k g a) (right : Run c k g b)
-    (epoch : Epoch) (j : ValidatorIndex) : Prop :=
-  ∃ d₁ d₂, ((j, d₁) ∈ left.votes ∨ (j, d₁) ∈ right.votes) ∧
-    ((j, d₂) ∈ left.votes ∨ (j, d₂) ∈ right.votes) ∧
-    isSlashableAttestationData d₁ d₂ = true ∧
-    d₁.target.epoch = epoch ∧ d₂.target.epoch = epoch
+/-- The least stake on the common state of committee members that two payment gains force to
+vote on both sides.
 
-/-- Minimum initial-balance overlap forced by two payment weight gains on a committee. -/
-noncomputable def paymentWeightConflictPrice (x a b : BeaconState p f)
-    (C : Finset ValidatorIndex) (s : Slot) : Nat :=
-  let w := fun j : ValidatorIndex => effectiveAt ⟨f, x⟩ j.toNat
-  let L := fun j => max (w j) (effectiveAt ⟨f, a⟩ j.toNat)
-  let R := fun j => max (w j) (effectiveAt ⟨f, b⟩ j.toNat)
-  let old := (ForkedBeaconState.mk f x).slotPaymentWeight s
-  let dl := (ForkedBeaconState.mk f a).slotPaymentWeight s - old
-  let dr := (ForkedBeaconState.mk f b).slotPaymentWeight s - old
-  sInf {n : Nat | ∃ U V : Finset ValidatorIndex,
-    U ⊆ C ∧ V ⊆ C ∧ stake L U + dl ≤ stake L C ∧
-    stake R V + dr ≤ stake R C ∧ n = stake w (C \ (U ∪ V))}
+Each side covers its gain with members weighed by their larger balance on the common state and
+at the end of that side.
 
-/-- A chain of steps preserves every block root strictly before the starting slot. -/
-private theorem blockRoot_of_chainSteps {u v : ForkedBeaconState p}
-    -- A chain of steps leads from `u` to `v`.
-    (steps : Relation.ReflTransGen (ChainStep c k) u v)
-    -- The queried slot lies strictly before the starting slot.
-    (before : s < u.state.slot)
-    -- The ending state records root `r` at slot `s`.
-    (read : getBlockRootAtSlot v.state s = .ok r) :
-    -- The starting state already records root `r` at slot `s`.
-    getBlockRootAtSlot u.state s = .ok r := by
-  induction steps with
-  | refl => exact read
-  | tail init step ih =>
-    have midLt : s < _ := UInt64.lt_of_lt_of_le before (slot_le_of_chainSteps init)
-    apply ih
-    cases step with
-    | slot ok =>
-      obtain ⟨mid, adv, upg⟩ := bind_ok_iff.mp ok
-      have readMid : getBlockRootAtSlot mid s = .ok r := by
-        unfold getBlockRootAtSlot at read ⊢
-        rwa [processUpgrades_slot upg, processUpgrades_blockRoots upg] at read
-      rcases getBlockRootAtSlot_advanceSlot_cases adv readMid with ⟨-, old⟩ | ⟨same, -⟩
-      · exact old
-      · exact (UInt64.ne_of_lt midLt same).elim
-    | block _ _ _ ok =>
-      obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
-      unfold getBlockRootAtSlot at read ⊢
-      rwa [processBlock_slot br.processedOk, processBlock_blockRoots br.processedOk] at read
+The value is zero when no members cover the gains; the theorems below rule that out. -/
+noncomputable def paymentWeightConflictPrice (common leftEnd rightEnd : BeaconState preset fork)
+    (committee : Finset ValidatorIndex) (slot : Slot) : Nat :=
+  let initial := fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat
+  let leftWeight := fun member => max (initial member) (effectiveAt ⟨fork, leftEnd⟩ member.toNat)
+  let rightWeight := fun member => max (initial member) (effectiveAt ⟨fork, rightEnd⟩ member.toNat)
+  let before := (ForkedBeaconState.mk fork common).slotPaymentWeight slot
+  let leftGain := (ForkedBeaconState.mk fork leftEnd).slotPaymentWeight slot - before
+  let rightGain := (ForkedBeaconState.mk fork rightEnd).slotPaymentWeight slot - before
+  sInf {price : Nat | ∃ leftVoters rightVoters : Finset ValidatorIndex,
+    leftVoters ⊆ committee ∧ rightVoters ⊆ committee ∧
+    leftGain ≤ stake leftWeight leftVoters ∧ rightGain ≤ stake rightWeight rightVoters ∧
+    price = stake initial (leftVoters ∩ rightVoters)}
 
-/-- Same-fork chain steps preserve the `RunKept` relation. -/
-private theorem runKept_of_sameFork_aux {u v : ForkedBeaconState p}
-    -- A chain of steps leads from `u` to `v`.
-    (steps : Relation.ReflTransGen (ChainStep c k) u v)
-    -- Both endpoints are on fork `f`.
-    (hu : u.fork = f) (hv : v.fork = f) :
-    -- `RunKept` holds between the cast states.
-    RunKept (hu ▸ u.state) (hv ▸ v.state) := by
-  induction steps with
-  | refl =>
-    subst hu
-    exact RunKept.refl _
-  | @tail b d init step ih =>
-    have hb : b.fork = f := Fork.ctorIdx_injective (Nat.le_antisymm
-      (hv ▸ fork_le_of_chainSteps (.single step)) (hu ▸ fork_le_of_chainSteps init))
-    have leftKept := ih hb
-    cases step with
-    | slot ok =>
-      obtain ⟨mid, adv, upg⟩ := bind_ok_iff.mp ok
-      obtain ⟨bf, bs⟩ := b
-      obtain ⟨df, ds⟩ := d
-      dsimp only at hb hv
-      subst hb hv
-      have eq := processUpgrades_eq_of_fork_le upg (Nat.le_refl _)
-      cases eq
-      exact leftKept.trans (runKept_advanceSlot adv)
-    | block _ _ _ ok =>
-      dsimp only at hb hv
-      subst hb
-      obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
-      exact leftKept.trans (runKept_processBlock br.processedOk)
-
-/-- Same-fork chain steps between two states on fork `f` satisfy `RunKept`. -/
-private theorem runKept_of_sameFork {a b : BeaconState p f}
-    -- A chain of steps leads from `a` to `b` on fork `f`.
-    (steps : Relation.ReflTransGen (ChainStep c k) ⟨f, a⟩ ⟨f, b⟩) :
-    -- `RunKept` holds between `a` and `b`.
-    RunKept a b :=
-  runKept_of_sameFork_aux steps rfl rfl
-
-/-- A block cannot be processed at slot zero, so runs advance to the same state first. -/
-private theorem firstSlot {z : ForkedBeaconState p}
-    -- The initial state is at slot zero.
-    (start : ¬ 0 < x.slot)
-    -- A chain of steps reaches `z` from `x`.
-    (steps : Relation.ReflTransGen (ChainStep c k) ⟨f, x⟩ z)
-    -- The final state records root `r` at slot zero.
-    (read : getBlockRootAtSlot z.state 0 = .ok r) :
-    -- The first slot advance succeeds and already records root `r` at slot zero.
-    ∃ t, advanceSlotAcross c k ⟨f, x⟩ = .ok t ∧ getBlockRootAtSlot t.state 0 = .ok r := by
-  rcases steps.cases_head with rfl | ⟨t, step, tail⟩
+/-- A first slot of the common state at slot zero is the same on every run that records a root. -/
+private theorem advanceSlotAcross_getBlockRootAtSlot_zero {last : ForkedBeaconState preset}
+    -- The common state is at slot zero.
+    (start : ¬ 0 < common.slot)
+    -- A chain of steps reaches `last` from the common state.
+    (steps : Relation.ReflTransGen (ChainStep config checks) ⟨fork, common⟩ last)
+    -- The state reached records `root` at slot zero.
+    (read : getBlockRootAtSlot last.state 0 = .ok root) :
+    -- The first slot advance succeeds and already records `root` at slot zero.
+    ∃ advanced, advanceSlotAcross config checks ⟨fork, common⟩ = .ok advanced ∧
+      getBlockRootAtSlot advanced.state 0 = .ok root := by
+  rcases steps.cases_head with rfl | ⟨advanced, step, tail⟩
   · exact (start (getBlockRootAtSlot_read read).1).elim
   cases step with
-  | slot ok =>
-    exact ⟨_, ok, blockRoot_of_chainSteps tail (UInt64.lt_iff_toNat_lt.mpr
-      ((advanceSlotAcross_cases ok).1.symm ▸ Nat.succ_pos _)) read⟩
-  | block _ _ _ ok =>
-    obtain ⟨br, -⟩ := applySignedBlock_steps ok
-    obtain ⟨atSlot, newer, -⟩ := processBlock_parentRoot br.processedOk
+  | slot computed =>
+    exact ⟨_, computed, getBlockRootAtSlot_of_chainSteps tail (UInt64.lt_iff_toNat_lt.mpr
+      ((advanceSlotAcross_cases computed).1.symm ▸ Nat.succ_pos _)) read⟩
+  | block _ _ _ applied =>
+    -- A block cannot be processed at slot zero.
+    obtain ⟨blockRun, -⟩ := applySignedBlock_steps applied
+    obtain ⟨atSlot, newer, -⟩ := processBlock_parentRoot blockRun.processedOk
     rw [atSlot] at newer
     exact (start (UInt64.lt_of_le_of_lt UInt64.zero_le newer)).elim
 
-/-- A member's unique shuffled position fixes the committee index that contains it. -/
-private theorem cutIndex {active : Array ValidatorIndex} {seed : Bytes32} {a b n : UInt64}
-    {A B : Array ValidatorIndex}
-    -- The active list has no duplicate indices.
-    (unique : active.toList.Nodup)
-    -- The active list length fits in 64 bits.
-    (size : active.size < 2 ^ 64)
-    -- The cut at index `a` produces `A`.
-    (left : computeCommittee p active seed a n = .ok A)
-    -- The cut at index `b` produces `B`.
-    (right : computeCommittee p active seed b n = .ok B)
-    -- Validator `i` belongs to `A`.
-    (ma : i ∈ A)
-    -- Validator `i` also belongs to `B`.
-    (mb : i ∈ B) :
-    -- Both committee indices are equal.
-    a.toNat = b.toNat := by
-  let bound := fun j => active.size * j / n.toNat
-  let order := Shuffle.shuffledIndices p active seed
-  have nd := (Shuffle.shuffledIndices_perm p seed size).nodup_iff.mpr unique
-  have locate {j : UInt64} {C : Array ValidatorIndex}
-      (cut : computeCommittee p active seed j n = .ok C) (mem : i ∈ C) :
-      bound j.toNat ≤ order.idxOf i ∧ order.idxOf i < bound (j.toNat + 1) := by
-    have pos := Array.size_pos_of_mem mem
-    rw [computeCommittee_of_le (le_of_computeCommittee cut pos)
-      (shuffleRoundCount_le_of_computeCommittee cut pos)] at cut
-    obtain ⟨-, -, -, -, len, each⟩ := shuffledCommittee_eq_ok_iff.mp cut
-    obtain ⟨u, hu, rfl⟩ := Array.getElem_of_mem mem
-    obtain ⟨_, hit, found⟩ := each u hu
-    have lt := (Array.getElem?_eq_some_iff.mp hit).choose
-    rw [Shuffle.shuffledPositions_size] at lt
-    have atU : order[bound j.toNat + u]? = some C[u] := by
-      simp [order, bound, Shuffle.shuffledIndices, lt,
-        Array.getD_eq_getD_getElem?, hit, found]
-    obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp atU
-    rw [← eq, nd.idxOf_getElem]
-    rw [len, Shuffle.committeeSize] at hu
-    unfold bound
-    omega
-  have mono : Monotone bound := fun _ _ h => Nat.div_le_div_right (Nat.mul_le_mul_left _ h)
-  obtain ⟨la, ha⟩ := locate left ma
-  obtain ⟨lb, hb⟩ := locate right mb
-  exact Nat.le_antisymm (Nat.le_of_not_gt fun h => (hb.trans_le (mono h)).not_ge la)
-    (Nat.le_of_not_gt fun h => (ha.trans_le (mono h)).not_ge lb)
-
 /-- Distinct slots of the current epoch have disjoint committee member sets. -/
-private theorem disjointSeats (S : Finset Slot) (m : Slot → Array ValidatorIndex)
-    -- Every slot in `S` lies in the current epoch of `x`.
-    (epochs : ∀ s ∈ S, computeEpochAtSlot p s = getCurrentEpoch x)
-    -- Each slot in `S` has committee members `m s` on `x`.
-    (reads : ∀ s ∈ S, slotCommitteeMembers x s = .ok (m s)) :
-    -- The member sets across `S` are pairwise disjoint.
-    (S : Set Slot).PairwiseDisjoint (fun s => (m s).toList.toFinset) := by
+private theorem pairwiseDisjoint_slotCommitteeMembers (slots : Finset Slot)
+    (members : Slot → Array ValidatorIndex)
+    -- Every slot lies in the current epoch of the common state.
+    (epochs : ∀ slot ∈ slots, computeEpochAtSlot preset slot = getCurrentEpoch common)
+    -- Each slot has committee members `members slot` on the common state.
+    (reads : ∀ slot ∈ slots, slotCommitteeMembers common slot = .ok (members slot)) :
+    -- The member sets of the slots are pairwise disjoint.
+    (slots : Set Slot).PairwiseDisjoint (fun slot => (members slot).toList.toFinset) := by
   intro s hs t ht ne
   apply Finset.disjoint_left.mpr
   intro j left right
@@ -204,292 +93,300 @@ private theorem disjointSeats (S : Finset Slot) (m : Slot → Array ValidatorInd
   rw [sa, Except.ok.injEq] at sb
   subst sb
   rw [UInt64.toNat_inj.mp (cb.trans ca.symm)] at cutB
-  have eq := cutIndex (by simpa [List.Nodup] using sorted.imp UInt64.ne_of_lt)
-    (by simpa using length_getActiveValidatorIndices_lt_of_getBeaconCommittee ra) cutA cutB ma mb
+  have eq := congrArg UInt64.toNat (index_eq_of_mem_computeCommittee
+    (by simpa [List.Nodup] using sorted.imp UInt64.ne_of_lt)
+    (by simpa using length_getActiveValidatorIndices_lt_of_getBeaconCommittee ra) cutA cutB ma mb)
   have la := UInt64.lt_iff_toNat_lt.mp (Uint64.toUInt64_lt_of_lt ha)
   have lb := UInt64.lt_iff_toNat_lt.mp (Uint64.toUInt64_lt_of_lt hb)
   -- Dividing the committee number by the count per slot recovers the slot within the epoch.
-  have rem := congrArg (· / (getCommitteeCountPerSlot x (computeEpochAtSlot p s)).toNat) eq
+  have rem := congrArg (· / (getCommitteeCountPerSlot common (computeEpochAtSlot preset s)).toNat)
+    eq
   simp only [pa, pb, Nat.mul_comm _ (getCommitteeCountPerSlot _ _).toNat,
     Nat.mul_add_div (Nat.zero_lt_of_lt la), Nat.div_eq_of_lt la, Nat.div_eq_of_lt lb,
     Nat.add_zero, UInt64.toNat_mod] at rem
   have div := congrArg UInt64.toNat epoch
   simp only [computeEpochAtSlot, UInt64.toNat_div] at div
   refine ne (UInt64.toNat_inj.mp ?_)
-  rw [← Nat.div_add_mod s.toNat p.SLOTS_PER_EPOCH.toNat,
-    ← Nat.div_add_mod t.toNat p.SLOTS_PER_EPOCH.toNat, div, rem]
+  rw [← Nat.div_add_mod s.toNat preset.SLOTS_PER_EPOCH.toNat,
+    ← Nat.div_add_mod t.toNat preset.SLOTS_PER_EPOCH.toNat, div, rem]
 
-/-- Committee voters for the recorded root cover the payment weight gain along a run. -/
-private theorem support {m : Array ValidatorIndex}
-    -- The mix history exceeds the seed lookahead by more than two epochs.
-    (gap : p.MIN_SEED_LOOKAHEAD.toNat + 2 < p.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- Follow one branch from the common state.
-    (run : Run c k ⟨f, x⟩ ⟨f, y⟩)
-    -- Exclude the special same-slot rule at slot zero.
-    (nz : s ≠ 0)
-    -- The slot lies in the initial epoch of `x`.
-    (epoch : computeEpochAtSlot p s = getCurrentEpoch x)
-    -- Read the committee members at `x`.
-    (lookup : slotCommitteeMembers x s = .ok m)
-    -- Read the block root at `y`.
-    (read : getBlockRootAtSlot y s = .ok r) :
-    -- Distinct committee members voting for `r` cover the payment weight gain.
-    ∃ V : Finset ValidatorIndex, V ⊆ m.toList.toFinset ∧
-      (ForkedBeaconState.mk f y).slotPaymentWeight s -
-          (ForkedBeaconState.mk f x).slotPaymentWeight s ≤
-        stake (fun j => max (effectiveAt ⟨f, x⟩ j.toNat) (effectiveAt ⟨f, y⟩ j.toNat)) V ∧
-      ∀ j ∈ V, ∃ d, (j, d) ∈ run.votes ∧
-        d.target.epoch = getCurrentEpoch x ∧ d.beaconBlockRoot = r := by
-  -- Before Gloas or after expiry, the empty set covers the gain on this branch.
-  by_cases zero : (ForkedBeaconState.mk f y).slotPaymentWeight s = 0
+/-- Committee members that vote for the recorded root cover the payment weight gain of a run. -/
+private theorem exists_voters_cover_slotPaymentWeight {members : Array ValidatorIndex}
+    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- A run goes from the common state to `reached`.
+    (run : Run config checks ⟨fork, common⟩ ⟨fork, reached⟩)
+    -- The slot is not zero, where every vote is same-slot.
+    (nonzero : slot ≠ 0)
+    -- The slot lies in the current epoch of the common state.
+    (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
+    -- The committee members of the slot on the common state.
+    (lookup : slotCommitteeMembers common slot = .ok members)
+    -- The state reached records `root` at the slot.
+    (recorded : getBlockRootAtSlot reached slot = .ok root) :
+    -- Some committee members, each voting for `root` in that epoch, cover the gain.
+    ∃ voters : Finset ValidatorIndex, voters ⊆ members.toList.toFinset ∧
+      (ForkedBeaconState.mk fork reached).slotPaymentWeight slot -
+          (ForkedBeaconState.mk fork common).slotPaymentWeight slot ≤
+        stake (fun member => max (effectiveAt ⟨fork, common⟩ member.toNat)
+          (effectiveAt ⟨fork, reached⟩ member.toNat)) voters ∧
+      ∀ member ∈ voters, ∃ data, (member, data) ∈ run.votes ∧
+        data.target.epoch = getCurrentEpoch common ∧ data.beaconBlockRoot = root := by
+  -- Before Gloas or after expiry, no voter is needed on this side.
+  by_cases zero : (ForkedBeaconState.mk fork reached).slotPaymentWeight slot = 0
   · exact ⟨∅, Finset.empty_subset _, by simp [zero], by simp⟩
-  obtain ⟨g, next⟩ : .glamsterdam ≤ f ∧
-      (getCurrentEpoch y).toNat ≤ (getCurrentEpoch x).toNat + 1 := by
+  obtain ⟨gloas, next⟩ : .glamsterdam ≤ fork ∧
+      (getCurrentEpoch reached).toNat ≤ (getCurrentEpoch common).toNat + 1 := by
     simp only [ForkedBeaconState.slotPaymentWeight, slotPaymentPosition, epoch] at zero
-    split_ifs at zero with g cur prev
-    · exact ⟨g, cur ▸ Nat.le_succ _⟩
-    · rw [prev, getPreviousEpoch_toNat]
-      exact ⟨g, by omega⟩
+    split_ifs at zero with gloas current previous
+    · exact ⟨gloas, current ▸ Nat.le_succ _⟩
+    · rw [previous, getPreviousEpoch_toNat]
+      exact ⟨gloas, by omega⟩
     · contradiction
     · contradiction
-  obtain ⟨V, w, src, enough⟩ := run.slotPaymentWeight_le s gap
-  have facts (j) (hj : j ∈ V) : j ∈ m ∧
-      w j ≤ max (effectiveAt ⟨f, x⟩ j.toNat) (effectiveAt ⟨f, y⟩ j.toNat) ∧
-      ∃ d, (j, d) ∈ run.votes ∧
-        d.target.epoch = getCurrentEpoch x ∧ d.beaconBlockRoot = r := by
-    obtain ⟨⟨fork, before⟩, v, step, mem, d, z, cast, atS, yes, found, bal⟩ := src j hj
-    obtain ⟨pre, post, -⟩ := run.contains_split step mem
+  obtain ⟨voters, balance, sources, enough⟩ := run.slotPaymentWeight_le slot apart
+  have facts (member) (inVoters : member ∈ voters) : member ∈ members ∧
+      balance member ≤ max (effectiveAt ⟨fork, common⟩ member.toNat)
+        (effectiveAt ⟨fork, reached⟩ member.toNat) ∧
+      ∃ data, (member, data) ∈ run.votes ∧
+        data.target.epoch = getCurrentEpoch common ∧ data.beaconBlockRoot = root := by
+    obtain ⟨⟨stepFork, before⟩, after, step, contained, data, validator, cast, atSlot, sameSlot,
+      found, valued⟩ := sources member inVoters
+    obtain ⟨pre, post, -⟩ := run.contains_split step contained
     have tail := (Run.nil.snoc step).append post
-    have same : fork = f := Fork.ctorIdx_injective
-      (Nat.le_antisymm (fork_le_of_chainSteps tail.chainSteps) (run.fork_le_of_contains mem))
-    subst fork
-    simp only [isAttestationSameSlot, atS, nz, ↓reduceIte, bind_ok_iff] at yes
-    obtain ⟨_, head, _, _, h⟩ := yes
-    simp only [pure, Except.pure, Except.ok.injEq, Bool.and_eq_true, beq_iff_eq] at h
-    have root := blockRoot_of_chainSteps tail.chainSteps (getBlockRootAtSlot_read head).1 read
-    have voted : (j, d) ∈ run.votes := ⟨_, v, step, mem, cast⟩
-    rw [← atS] at epoch lookup
-    have value : w j = effectiveAt ⟨f, before⟩ j.toNat := by simp [bal, effectiveAt, found]
+    have sameFork : stepFork = fork := Fork.ctorIdx_injective
+      (Nat.le_antisymm (fork_le_of_chainSteps tail.chainSteps) (run.fork_le_of_contains contained))
+    subst stepFork
+    simp only [isAttestationSameSlot, atSlot, nonzero, ↓reduceIte, bind_ok_iff] at sameSlot
+    obtain ⟨_, head, _, _, rootCheck⟩ := sameSlot
+    simp only [pure, Except.pure, Except.ok.injEq, Bool.and_eq_true, beq_iff_eq] at rootCheck
+    have rootKept :=
+      getBlockRootAtSlot_of_chainSteps tail.chainSteps (getBlockRootAtSlot_read head).1 recorded
+    have voted : (member, data) ∈ run.votes := ⟨_, after, step, contained, cast⟩
+    rw [← atSlot] at epoch lookup
+    have value : balance member = effectiveAt ⟨fork, before⟩ member.toNat := by
+      simp [valued, effectiveAt, found]
     rw [value]
     have low := currentEpoch_le_of_chainSteps pre.chainSteps
     have lo := UInt64.le_iff_toNat_le.mp low
     have hi := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps tail.chainSteps)
     dsimp only at lo hi
-    obtain ⟨kept, count⟩ := (runKept_of_sameFork pre.chainSteps).committees_count
-      (by omega) (getCurrentEpoch_le_activityFixedEpoch x) (by omega)
+    obtain ⟨kept, count⟩ := (RunKept.of_chainSteps pre.chainSteps).committees_count
+      (by omega) (getCurrentEpoch_le_activityFixedEpoch common) (by omega)
     cases step with
     | slot _ => exact False.elim cast
-    | block _ _ _ ok =>
+    | block _ _ _ applied =>
       -- Recover the checked committee index from the block's attestation loop.
-      obtain ⟨a, included, data, indices, okI, who⟩ := cast
-      change d = a.data at data
-      subst d
-      obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
-      obtain ⟨_, _, _, _, start, prop, slash, fold, _⟩ := processBlock_folds br.processedOk
+      obtain ⟨attestation, included, dataEq, indices, indicesOk, inIndices⟩ := cast
+      change data = attestation.data at dataEq
+      subst data
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps applied
+      obtain ⟨_, _, _, _, start, proposers, slashings, fold, _⟩ :=
+        processBlock_folds blockRun.processedOk
       obtain ⟨_, _, _, _, _, early, done⟩ :=
         foldlM_ok_of_mem (Array.mem_toList_iff.mpr included) fold
-      have active := (kept_attestationsPrefix start prop slash early).2.1
-      rw [processAttestation_of_altair (Nat.le_trans (by simp [Fork.ctorIdx]) g)] at done
-      obtain ⟨ar, -⟩ := processAttestationAltair_steps done
-      obtain ⟨index, group, named, read, sits⟩ :=
-        exists_mem_getBeaconCommittee_of_getAttestingIndices okI who
-      have lt := lt_getCommitteeCountPerSlot_of_checkAttestationCommittees ar.committeesOk named
+      have active := (kept_attestationsPrefix start proposers slashings early).2.1
+      rw [processAttestation_of_altair (Nat.le_trans (by simp [Fork.ctorIdx]) gloas)] at done
+      obtain ⟨attested, -⟩ := processAttestationAltair_steps done
+      obtain ⟨index, group, named, committeeOk, sits⟩ :=
+        exists_mem_getBeaconCommittee_of_getAttestingIndices indicesOk inIndices
+      have lt :=
+        lt_getCommitteeCountPerSlot_of_checkAttestationCommittees attested.committeesOk named
       have fixed := UInt64.le_trans low (getCurrentEpoch_le_activityFixedEpoch before)
-      rw [ar.slotEpochOk, epoch, active.getCommitteeCountPerSlot_eq fixed, count] at lt
-      rw [kept _ _ epoch] at read
-      refine ⟨(mem_slotCommitteeMembers lookup).mpr ?_, ?_, a.data, voted,
-        ar.slotEpochOk.trans epoch, h.1.trans (Except.ok.inj (head.symm.trans root))⟩
+      rw [attested.slotEpochOk, epoch, active.getCommitteeCountPerSlot_eq fixed, count] at lt
+      rw [kept _ _ epoch] at committeeOk
+      refine ⟨(mem_slotCommitteeMembers lookup).mpr ?_, ?_, attestation.data, voted,
+        attested.slotEpochOk.trans epoch,
+        rootCheck.1.trans (Except.ok.inj (head.symm.trans rootKept))⟩
       · exact ⟨index.toNat, by simpa [epoch] using UInt64.lt_iff_toNat_lt.mp lt,
           group, by simpa, sits⟩
       · have inside := lt_size_of_mem_getActiveValidatorIndices
-          (mem_getActiveValidatorIndices_of_getBeaconCommittee read sits)
-        -- Either the prefix or the suffix stays in one epoch and preserves the balance.
-        by_cases h : getCurrentEpoch before = getCurrentEpoch x
-        · exact (pre.effectiveAt_le_of_same_epoch h _ inside).trans (le_max_left _ _)
-        · have diff := mt UInt64.toNat_inj.mp h
-          have h' : getCurrentEpoch y = getCurrentEpoch before := UInt64.toNat_inj.mp (by omega)
-          have eq := tail.effectiveKept_of_same_epoch h' j.toNat
+          (mem_getActiveValidatorIndices_of_getBeaconCommittee committeeOk sits)
+        -- Either the prefix or the suffix stays in one epoch and keeps the balance.
+        by_cases sameEpoch : getCurrentEpoch before = getCurrentEpoch common
+        · exact (pre.effectiveAt_le_of_same_epoch sameEpoch _ inside).trans (le_max_left _ _)
+        · have differ := mt UInt64.toNat_inj.mp sameEpoch
+          have endEpoch : getCurrentEpoch reached = getCurrentEpoch before :=
+            UInt64.toNat_inj.mp (by omega)
+          have eq := tail.effectiveKept_of_same_epoch endEpoch member.toNat
             (Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps pre.chainSteps))
           exact le_trans (le_of_eq eq.symm) (le_max_right _ _)
-  refine ⟨V, fun j hj => List.mem_toFinset.mpr (Array.mem_toList_iff.mpr (facts j hj).1),
-    ?_, fun j hj => (facts j hj).2.2⟩
+  refine ⟨voters, fun member inVoters =>
+    List.mem_toFinset.mpr (Array.mem_toList_iff.mpr (facts member inVoters).1), ?_,
+    fun member inVoters => (facts member inVoters).2.2⟩
   exact le_trans (Nat.sub_le_iff_le_add'.mpr enough)
-    (Finset.sum_le_sum fun j hj => (facts j hj).2.1)
+    (Finset.sum_le_sum fun member inVoters => (facts member inVoters).2.1)
 
-/-- Each conflicting slot has feasible committee supports whose overlap is slashable. -/
-private theorem slotSupports {a b : BeaconState p f}
-    -- The mix history keeps the initial epoch's seed while its payments are in the window.
-    (gap : p.MIN_SEED_LOOKAHEAD.toNat + 2 < p.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The left run starts at `x` and ends at `a`.
-    (left : Run c k ⟨f, x⟩ ⟨f, a⟩)
-    -- The right run starts at `x` and ends at `b`.
-    (right : Run c k ⟨f, x⟩ ⟨f, b⟩)
-    -- The slot lies in the initial epoch of `x`.
-    (epoch : computeEpochAtSlot p s = getCurrentEpoch x)
-    -- The committee members at `x` for slot `s`.
-    {m : Array ValidatorIndex} (read : slotCommitteeMembers x s = .ok m)
-    -- The two endpoints record conflicting roots at slot `s`.
-    (conflict : ∃ u v, getBlockRootAtSlot a s = .ok u ∧ getBlockRootAtSlot b s = .ok v ∧ u ≠ v) :
-    -- Both gains are covered by committee subsets whose overlap is slashable.
-    let C := m.toList.toFinset
-    let w := fun j : ValidatorIndex => effectiveAt ⟨f, x⟩ j.toNat
-    let L := fun j => max (w j) (effectiveAt ⟨f, a⟩ j.toNat)
-    let R := fun j => max (w j) (effectiveAt ⟨f, b⟩ j.toNat)
-    let old := (ForkedBeaconState.mk f x).slotPaymentWeight s
-    ∃ A B : Finset ValidatorIndex,
-      A ⊆ C ∧ B ⊆ C ∧
-      (ForkedBeaconState.mk f a).slotPaymentWeight s - old ≤ stake L A ∧
-      (ForkedBeaconState.mk f b).slotPaymentWeight s - old ≤ stake R B ∧
-      ∀ j ∈ A ∩ B, SlashableAtEpoch left right (getCurrentEpoch x) j := by
-  intro C w L R old
-  obtain ⟨u, v, ru, rv, diff⟩ := conflict
-  have nz : s ≠ 0 := by
+/-- Each conflicting slot has covering committee voters whose common members vote twice. -/
+private theorem exists_slashable_voters {leftEnd rightEnd : BeaconState preset fork}
+    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The left run goes from the common state to `leftEnd`.
+    (left : Run config checks ⟨fork, common⟩ ⟨fork, leftEnd⟩)
+    -- The right run goes from the common state to `rightEnd`.
+    (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
+    -- The slot lies in the current epoch of the common state.
+    (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
+    -- The committee members of the slot on the common state.
+    {members : Array ValidatorIndex} (lookup : slotCommitteeMembers common slot = .ok members)
+    -- The two ends record different roots at the slot.
+    (conflict : ∃ leftRoot rightRoot, getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
+      getBlockRootAtSlot rightEnd slot = .ok rightRoot ∧ leftRoot ≠ rightRoot) :
+    -- Members `leftVoters` and `rightVoters` cover the two gains.
+    ∃ leftVoters rightVoters : Finset ValidatorIndex,
+      leftVoters ⊆ members.toList.toFinset ∧ rightVoters ⊆ members.toList.toFinset ∧
+      (ForkedBeaconState.mk fork leftEnd).slotPaymentWeight slot -
+          (ForkedBeaconState.mk fork common).slotPaymentWeight slot ≤
+        stake (fun member => max (effectiveAt ⟨fork, common⟩ member.toNat)
+          (effectiveAt ⟨fork, leftEnd⟩ member.toNat)) leftVoters ∧
+      (ForkedBeaconState.mk fork rightEnd).slotPaymentWeight slot -
+          (ForkedBeaconState.mk fork common).slotPaymentWeight slot ≤
+        stake (fun member => max (effectiveAt ⟨fork, common⟩ member.toNat)
+          (effectiveAt ⟨fork, rightEnd⟩ member.toNat)) rightVoters ∧
+      -- Each member of both cast a slashable pair of votes.
+      ∀ member ∈ leftVoters ∩ rightVoters, SlashableIn (left.votes ∪ right.votes) member := by
+  obtain ⟨leftRoot, rightRoot, leftRead, rightRead, differ⟩ := conflict
+  -- Both runs keep the roots before the common slot, and agree at slot zero.
+  have nonzero : slot ≠ 0 := by
     rintro rfl
-    apply diff
-    by_cases h : 0 < x.slot
-    · exact Except.ok.inj ((blockRoot_of_chainSteps left.chainSteps h ru).symm.trans
-        (blockRoot_of_chainSteps right.chainSteps h rv))
-    obtain ⟨t, first, hu⟩ := firstSlot h left.chainSteps ru
-    obtain ⟨z, second, hv⟩ := firstSlot h right.chainSteps rv
-    rw [first, Except.ok.injEq] at second
-    subst z
-    exact Except.ok.inj (hu.symm.trans hv)
-  obtain ⟨A, subA, wa, castA⟩ := support gap left nz epoch read ru
-  obtain ⟨B, subB, wb, castB⟩ := support gap right nz epoch read rv
-  refine ⟨A, B, subA, subB, wa, wb, fun j hj => ?_⟩
-  obtain ⟨ma, mb⟩ := Finset.mem_inter.mp hj
-  obtain ⟨d, one, od, rd⟩ := castA j ma
-  obtain ⟨e, two, oe, re⟩ := castB j mb
-  have ne : d ≠ e := fun eq => diff (rd.symm.trans ((congrArg (·.beaconBlockRoot) eq).trans re))
-  exact ⟨d, e, .inl one, .inr two, isSlashableAttestationData_of_double ne (od.trans oe.symm),
-    od, oe⟩
+    apply differ
+    by_cases started : 0 < common.slot
+    · exact Except.ok.inj ((getBlockRootAtSlot_of_chainSteps left.chainSteps started
+        leftRead).symm.trans (getBlockRootAtSlot_of_chainSteps right.chainSteps started rightRead))
+    obtain ⟨leftAdvanced, leftFirst, leftZero⟩ :=
+      advanceSlotAcross_getBlockRootAtSlot_zero started left.chainSteps leftRead
+    obtain ⟨rightAdvanced, rightFirst, rightZero⟩ :=
+      advanceSlotAcross_getBlockRootAtSlot_zero started right.chainSteps rightRead
+    rw [leftFirst, Except.ok.injEq] at rightFirst
+    subst rightAdvanced
+    exact Except.ok.inj (leftZero.symm.trans rightZero)
+  obtain ⟨leftVoters, leftSub, leftCover, leftVotes⟩ :=
+    exists_voters_cover_slotPaymentWeight apart left nonzero epoch lookup leftRead
+  obtain ⟨rightVoters, rightSub, rightCover, rightVotes⟩ :=
+    exists_voters_cover_slotPaymentWeight apart right nonzero epoch lookup rightRead
+  refine ⟨leftVoters, rightVoters, leftSub, rightSub, leftCover, rightCover,
+    fun member inBoth => ?_⟩
+  obtain ⟨inLeft, inRight⟩ := Finset.mem_inter.mp inBoth
+  obtain ⟨leftData, leftVoted, leftEpoch, leftVotedRoot⟩ := leftVotes member inLeft
+  obtain ⟨rightData, rightVoted, rightEpoch, rightVotedRoot⟩ := rightVotes member inRight
+  -- One target epoch and two roots make a double vote.
+  have distinct : leftData ≠ rightData := fun same =>
+    differ (leftVotedRoot.symm.trans ((congrArg (·.beaconBlockRoot) same).trans rightVotedRoot))
+  exact ⟨leftData, rightData, Set.mem_union_left _ leftVoted, Set.mem_union_right _ rightVoted,
+    isSlashableAttestationData_of_double distinct (leftEpoch.trans rightEpoch.symm)⟩
 
-/-- Any pair of feasible supports bounds the slot conflict price from above. -/
-private theorem price_le_of_supports {a b : BeaconState p f} {C A B : Finset ValidatorIndex}
-    -- Both supports lie in `C`.
-    (ha : A ⊆ C) (hb : B ⊆ C)
-    -- `A` covers the left payment weight gain.
-    (la : (ForkedBeaconState.mk f a).slotPaymentWeight s -
-        (ForkedBeaconState.mk f x).slotPaymentWeight s ≤
-      stake (fun j => max (effectiveAt ⟨f, x⟩ j.toNat) (effectiveAt ⟨f, a⟩ j.toNat)) A)
-    -- `B` covers the right payment weight gain.
-    (lb : (ForkedBeaconState.mk f b).slotPaymentWeight s -
-        (ForkedBeaconState.mk f x).slotPaymentWeight s ≤
-      stake (fun j => max (effectiveAt ⟨f, x⟩ j.toNat) (effectiveAt ⟨f, b⟩ j.toNat)) B) :
-    -- The minimum overlap price is at most the initial stake of `A ∩ B`.
-    paymentWeightConflictPrice x a b C s ≤
-      stake (fun j : ValidatorIndex => effectiveAt ⟨f, x⟩ j.toNat) (A ∩ B) := by
-  apply Nat.sInf_le
-  refine ⟨C \ A, C \ B, Finset.sdiff_subset, Finset.sdiff_subset,
-    (Nat.add_le_add_left la _).trans_eq (Finset.sum_sdiff ha),
-    (Nat.add_le_add_left lb _).trans_eq (Finset.sum_sdiff hb), ?_⟩
-  rw [sdiff_sup, Finset.sdiff_sdiff_eq_self ha, Finset.sdiff_sdiff_eq_self hb]
+/-- Two payment weight gains at conflicting roots exceed the committee stake by at most the
+price, up to the balance rises of the committee. -/
+theorem paymentWeightGains_le_add_paymentWeightConflictPrice
+    {leftEnd rightEnd : BeaconState preset fork}
+    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The left run goes from the common state to `leftEnd`.
+    (left : Run config checks ⟨fork, common⟩ ⟨fork, leftEnd⟩)
+    -- The right run goes from the common state to `rightEnd`.
+    (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
+    -- The slot lies in the current epoch of the common state.
+    (epoch : computeEpochAtSlot preset slot = getCurrentEpoch common)
+    -- The committee members of the slot on the common state.
+    {members : Array ValidatorIndex} (lookup : slotCommitteeMembers common slot = .ok members)
+    -- The two ends record different roots at the slot.
+    (conflict : ∃ leftRoot rightRoot, getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
+      getBlockRootAtSlot rightEnd slot = .ok rightRoot ∧ leftRoot ≠ rightRoot) :
+    let committee := members.toList.toFinset
+    let initial := fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat
+    -- Each member's largest balance on the common state and at the two ends.
+    let highest := fun member : ValidatorIndex => max (initial member)
+      (max (effectiveAt ⟨fork, leftEnd⟩ member.toNat) (effectiveAt ⟨fork, rightEnd⟩ member.toNat))
+    let before := (ForkedBeaconState.mk fork common).slotPaymentWeight slot
+    -- The two gains together are at most the committee stake, the balance rises and the price.
+    (ForkedBeaconState.mk fork leftEnd).slotPaymentWeight slot - before +
+        ((ForkedBeaconState.mk fork rightEnd).slotPaymentWeight slot - before) ≤
+      stake highest committee + stake (fun member => highest member - initial member) committee +
+        paymentWeightConflictPrice common leftEnd rightEnd committee slot := by
+  intro committee initial highest before
+  obtain ⟨leftWitness, rightWitness, leftWitnessSub, rightWitnessSub, leftWitnessCover,
+    rightWitnessCover, -⟩ := exists_slashable_voters apart left right epoch lookup conflict
+  -- The runs give covering voters, so the least overlap is reached by some pair of voters.
+  obtain ⟨leftVoters, rightVoters, leftSub, rightSub, leftCover, rightCover, priceEq⟩ :=
+    Nat.sInf_mem (s := {price : Nat | ∃ leftVoters rightVoters : Finset ValidatorIndex,
+      leftVoters ⊆ committee ∧ rightVoters ⊆ committee ∧
+      _ ≤ stake (fun member => max (initial member) (effectiveAt ⟨fork, leftEnd⟩ member.toNat))
+        leftVoters ∧
+      _ ≤ stake (fun member => max (initial member) (effectiveAt ⟨fork, rightEnd⟩ member.toNat))
+        rightVoters ∧
+      price = stake initial (leftVoters ∩ rightVoters)})
+      ⟨_, leftWitness, rightWitness, leftWitnessSub, rightWitnessSub, leftWitnessCover,
+        rightWitnessCover, rfl⟩
+  change paymentWeightConflictPrice common leftEnd rightEnd committee slot = _ at priceEq
+  have leftLe : stake (fun member => max (initial member)
+      (effectiveAt ⟨fork, leftEnd⟩ member.toNat)) leftVoters ≤ stake highest leftVoters :=
+    Finset.sum_le_sum fun _ _ => max_le_max_left _ (le_max_left _ _)
+  have rightLe : stake (fun member => max (initial member)
+      (effectiveAt ⟨fork, rightEnd⟩ member.toNat)) rightVoters ≤ stake highest rightVoters :=
+    Finset.sum_le_sum fun _ _ => max_le_max_left _ (le_max_right _ _)
+  -- Counting the union and the overlap counts each side once.
+  have split : stake highest (leftVoters ∪ rightVoters) + stake highest (leftVoters ∩ rightVoters) =
+      stake highest leftVoters + stake highest rightVoters := Finset.sum_union_inter
+  have union : stake highest (leftVoters ∪ rightVoters) ≤ stake highest committee :=
+    Finset.sum_le_sum_of_subset (Finset.union_subset leftSub rightSub)
+  -- On the overlap, the largest balance is the initial one plus its rise.
+  have overlap : stake highest (leftVoters ∩ rightVoters) =
+      stake initial (leftVoters ∩ rightVoters) +
+        stake (fun member => highest member - initial member) (leftVoters ∩ rightVoters) := by
+    rw [stake, stake, stake, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun _ _ => (Nat.add_sub_cancel' (le_max_left _ _)).symm
+  have rises : stake (fun member => highest member - initial member) (leftVoters ∩ rightVoters) ≤
+      stake (fun member => highest member - initial member) committee :=
+    Finset.sum_le_sum_of_subset (Finset.inter_subset_left.trans leftSub)
+  omega
 
-/-- EIP-7732 payment weight gains at conflicting roots bound slashable stake from below. -/
-theorem paymentWeightConflict_slashable_stake {a b : BeaconState p f}
-    -- The mix history keeps the initial epoch's seed while its payments are in the window.
-    (gap : p.MIN_SEED_LOOKAHEAD.toNat + 2 < p.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The left run starts at `x` and stays on fork `f`.
-    (left : Run c k ⟨f, x⟩ ⟨f, a⟩)
-    -- The right run starts at `x` and stays on fork `f`.
-    (right : Run c k ⟨f, x⟩ ⟨f, b⟩)
-    -- Select slots in the initial epoch and their committee members on `x`.
-    (S : Finset Slot) (m : Slot → Array ValidatorIndex)
-    -- Each slot lies in the initial epoch with known committees and conflicting endpoint roots.
-    (details : ∀ s ∈ S, computeEpochAtSlot p s = getCurrentEpoch x ∧
-      slotCommitteeMembers x s = .ok (m s) ∧
-      ∃ u v, getBlockRootAtSlot a s = .ok u ∧ getBlockRootAtSlot b s = .ok v ∧ u ≠ v) :
-    -- The runs expose at least the sum of slot conflict prices in slashable committee stake.
-    let C := fun s => (m s).toList.toFinset
-    let w := fun j : ValidatorIndex => effectiveAt ⟨f, x⟩ j.toNat
-    ∃ D, (∀ j ∈ D, SlashableAtEpoch left right (getCurrentEpoch x) j) ∧
-      ∑ s ∈ S, paymentWeightConflictPrice x a b (C s) s ≤ stake w (D ∩ S.biUnion C) := by
-  intro C w
-  have apart := disjointSeats S m (fun s hs => (details s hs).1) (fun s hs => (details s hs).2.1)
-  have data (s) (hs : s ∈ S) :=
-    slotSupports gap left right (details s hs).1 (details s hs).2.1 (details s hs).2.2
-  choose! A B h using data
-  let F := fun s => A s ∩ B s
-  have sub : ∀ s ∈ S, F s ⊆ C s := fun s hs => Finset.inter_subset_left.trans (h s hs).1
-  refine ⟨S.biUnion F, ?_, ?_⟩
-  · intro j hj
-    obtain ⟨s, hs, mem⟩ := Finset.mem_biUnion.mp hj
-    exact (h s hs).2.2.2.2 j mem
-  rw [Finset.inter_eq_left.mpr (Finset.biUnion_mono sub)]
-  change ∑ s ∈ S, paymentWeightConflictPrice x a b (C s) s ≤ ∑ j ∈ S.biUnion F, w j
-  rw [Finset.sum_biUnion (fun s hs t ht ne => (apart hs ht ne).mono (sub s hs) (sub t ht))]
-  exact Finset.sum_le_sum fun s hs =>
-    price_le_of_supports (h s hs).1 (h s hs).2.1 (h s hs).2.2.1 (h s hs).2.2.2.1
-
-/-- A budget covers the sum of conflict prices iff it covers some feasible support overlap. -/
-theorem sum_paymentWeightConflictPrice_le_iff {a b : BeaconState p f}
-    -- The mix history keeps the initial epoch's seed while its payments are in the window.
-    (gap : p.MIN_SEED_LOOKAHEAD.toNat + 2 < p.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The left run starts at `x` and stays on fork `f`.
-    (left : Run c k ⟨f, x⟩ ⟨f, a⟩)
-    -- The right run starts at `x` and stays on fork `f`.
-    (right : Run c k ⟨f, x⟩ ⟨f, b⟩)
-    -- Select slots in the initial epoch and their committee members on `x`.
-    (S : Finset Slot) (m : Slot → Array ValidatorIndex)
-    -- Each slot lies in the initial epoch with known committees and conflicting endpoint roots.
-    (details : ∀ s ∈ S, computeEpochAtSlot p s = getCurrentEpoch x ∧
-      slotCommitteeMembers x s = .ok (m s) ∧
-      ∃ u v, getBlockRootAtSlot a s = .ok u ∧ getBlockRootAtSlot b s = .ok v ∧ u ≠ v)
-    -- The candidate slashable-stake budget.
-    (budget : Nat) :
-    -- The budget covers the sum of prices iff it covers the overlap of some feasible supports.
-    let C := fun s => (m s).toList.toFinset
-    let w := fun j : ValidatorIndex => effectiveAt ⟨f, x⟩ j.toNat
-    let L := fun j => max (effectiveAt ⟨f, x⟩ j.toNat) (effectiveAt ⟨f, a⟩ j.toNat)
-    let R := fun j => max (effectiveAt ⟨f, x⟩ j.toNat) (effectiveAt ⟨f, b⟩ j.toNat)
-    let old := (ForkedBeaconState.mk f x).slotPaymentWeight
-    (∑ s ∈ S, paymentWeightConflictPrice x a b (C s) s) ≤ budget ↔
-      ∃ A B : Slot → Finset ValidatorIndex,
-        (∀ s ∈ S, A s ⊆ C s ∧ B s ⊆ C s ∧
-          (ForkedBeaconState.mk f a).slotPaymentWeight s - old s ≤ stake L (A s) ∧
-          (ForkedBeaconState.mk f b).slotPaymentWeight s - old s ≤ stake R (B s)) ∧
-        stake w (S.biUnion fun s => A s ∩ B s) ≤ budget := by
-  intro C w L R old
-  have apart := disjointSeats S m (fun s hs => (details s hs).1) (fun s hs => (details s hs).2.1)
-  have total (F : Slot → Finset ValidatorIndex) (sub : ∀ s ∈ S, F s ⊆ C s) :
-      stake w (S.biUnion F) = ∑ s ∈ S, stake w (F s) := by
-    apply Finset.sum_biUnion
-    exact fun s hs t ht ne => (apart hs ht ne).mono (sub s hs) (sub t ht)
-  constructor
-  · intro le
-    have opt (s) (hs : s ∈ S) :
-        ∃ A B : Finset ValidatorIndex,
-          A ⊆ C s ∧ B ⊆ C s ∧
-          (ForkedBeaconState.mk f a).slotPaymentWeight s - old s ≤ stake L A ∧
-          (ForkedBeaconState.mk f b).slotPaymentWeight s - old s ≤ stake R B ∧
-          paymentWeightConflictPrice x a b (C s) s = stake w (A ∩ B) := by
-      -- The two runs witness feasibility, so the infimum is attained.
-      obtain ⟨A0, B0, ha0, hb0, la0, lb0, -⟩ :=
-        slotSupports gap left right (details s hs).1 (details s hs).2.1 (details s hs).2.2
-      have nonemp : ∃ n, n ∈ {n : Nat | ∃ U V : Finset ValidatorIndex,
-          U ⊆ C s ∧ V ⊆ C s ∧
-          stake L U + ((ForkedBeaconState.mk f a).slotPaymentWeight s - old s) ≤ stake L (C s) ∧
-          stake R V + ((ForkedBeaconState.mk f b).slotPaymentWeight s - old s) ≤ stake R (C s) ∧
-          n = stake w (C s \ (U ∪ V))} := by
-        refine ⟨stake w (A0 ∩ B0), C s \ A0, C s \ B0, Finset.sdiff_subset, Finset.sdiff_subset,
-          (Nat.add_le_add_left la0 _).trans_eq (Finset.sum_sdiff ha0),
-          (Nat.add_le_add_left lb0 _).trans_eq (Finset.sum_sdiff hb0), ?_⟩
-        rw [sdiff_sup, Finset.sdiff_sdiff_eq_self ha0, Finset.sdiff_sdiff_eq_self hb0]
-      obtain ⟨U, V, hu, hv, lu, lv, eq⟩ := Nat.sInf_mem nonemp
-      refine ⟨C s \ U, C s \ V, Finset.sdiff_subset, Finset.sdiff_subset, ?_, ?_, ?_⟩
-      · have e : stake L (C s \ U) + stake L U = stake L (C s) := Finset.sum_sdiff hu
-        omega
-      · have e : stake R (C s \ V) + stake R V = stake R (C s) := Finset.sum_sdiff hv
-        omega
-      · simpa only [paymentWeightConflictPrice, sdiff_sup] using eq
-    choose! A B h using opt
-    refine ⟨A, B, fun s hs => ⟨(h s hs).1, (h s hs).2.1, (h s hs).2.2.1, (h s hs).2.2.2.1⟩, ?_⟩
-    rw [total _ (fun s hs => Finset.inter_subset_left.trans (h s hs).1)]
-    exact le_trans (Finset.sum_le_sum fun s hs => (h s hs).2.2.2.2.symm.le) le
-  · rintro ⟨A, B, h, le⟩
-    rw [total _ (fun s hs => Finset.inter_subset_left.trans (h s hs).1)] at le
-    exact le_trans
-      (Finset.sum_le_sum fun s hs =>
-        price_le_of_supports (h s hs).1 (h s hs).2.1 (h s hs).2.2.1 (h s hs).2.2.2) le
+open Classical in
+/-- EIP-7732 payment weight gains at conflicting roots bound slashable committee stake from
+below. -/
+theorem paymentWeightConflict_slashable_stake {leftEnd rightEnd : BeaconState preset fork}
+    -- The ring of RANDAO mixes holds more than the seed lookahead plus two epochs.
+    (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The left run goes from the common state to `leftEnd` and stays in one fork.
+    (left : Run config checks ⟨fork, common⟩ ⟨fork, leftEnd⟩)
+    -- The right run goes from the common state to `rightEnd` and stays in one fork.
+    (right : Run config checks ⟨fork, common⟩ ⟨fork, rightEnd⟩)
+    -- Slots and their committee members on the common state.
+    (slots : Finset Slot) (members : Slot → Array ValidatorIndex)
+    -- Each slot lies in the current epoch of the common state.
+    (epochs : ∀ slot ∈ slots, computeEpochAtSlot preset slot = getCurrentEpoch common)
+    -- Each slot has committee members `members slot` on the common state.
+    (lookups : ∀ slot ∈ slots, slotCommitteeMembers common slot = .ok (members slot))
+    -- The two ends record different roots at each slot.
+    (conflicts : ∀ slot ∈ slots, ∃ leftRoot rightRoot,
+      getBlockRootAtSlot leftEnd slot = .ok leftRoot ∧
+      getBlockRootAtSlot rightEnd slot = .ok rightRoot ∧ leftRoot ≠ rightRoot) :
+    -- The committee members that cast a slashable pair of votes hold at least the prices.
+    ∑ slot ∈ slots, paymentWeightConflictPrice common leftEnd rightEnd
+        (members slot).toList.toFinset slot ≤
+      stake (fun member : ValidatorIndex => effectiveAt ⟨fork, common⟩ member.toNat)
+        ((slots.biUnion fun slot => (members slot).toList.toFinset).filter
+          (SlashableIn (left.votes ∪ right.votes))) := by
+  have apartSets := pairwiseDisjoint_slotCommitteeMembers slots members epochs lookups
+  have data (slot) (inSlots : slot ∈ slots) :=
+    exists_slashable_voters apart left right (epochs slot inSlots) (lookups slot inSlots)
+      (conflicts slot inSlots)
+  choose! leftVoters rightVoters facts using data
+  let overlap := fun slot => leftVoters slot ∩ rightVoters slot
+  have sub : ∀ slot ∈ slots, overlap slot ⊆ (members slot).toList.toFinset :=
+    fun slot inSlots => Finset.inter_subset_left.trans (facts slot inSlots).1
+  -- The overlaps lie in the slashable committee members.
+  have within : slots.biUnion overlap ⊆
+      (slots.biUnion fun slot => (members slot).toList.toFinset).filter
+        (SlashableIn (left.votes ∪ right.votes)) := by
+    intro member inUnion
+    obtain ⟨slot, inSlots, inOverlap⟩ := Finset.mem_biUnion.mp inUnion
+    exact Finset.mem_filter.mpr ⟨Finset.mem_biUnion.mpr ⟨slot, inSlots, sub slot inSlots inOverlap⟩,
+      (facts slot inSlots).2.2.2.2 member inOverlap⟩
+  refine le_trans ?_ (Finset.sum_le_sum_of_subset within)
+  change _ ≤ ∑ member ∈ slots.biUnion overlap, effectiveAt ⟨fork, common⟩ member.toNat
+  rw [Finset.sum_biUnion fun s hs t ht ne => (apartSets hs ht ne).mono (sub s hs) (sub t ht)]
+  exact Finset.sum_le_sum fun slot inSlots => Nat.sInf_le
+    ⟨leftVoters slot, rightVoters slot, (facts slot inSlots).1, (facts slot inSlots).2.1,
+      (facts slot inSlots).2.2.1, (facts slot inSlots).2.2.2.1, rfl⟩
 
 end EthLib.Consensus.DirectSafety
