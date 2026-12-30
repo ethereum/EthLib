@@ -17,7 +17,7 @@ import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 
 From Electra to Heze, a validator that does its duty loses balance only to its withdrawals.
 
-It votes in time for the source and the target, and its sync committee seats all sign.
+The chain records its timely source and target votes, and the signatures of its sync seats.
 
 It also stays unslashed, does not switch to compounding, and is the source of no consolidation.
 -/
@@ -31,322 +31,11 @@ open EthLib EthLib.Base EthLib.Consensus EthLib.Consensus.BlockLedger
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork}
 
-/-! ## One epoch -/
-
-/-- Checked rewards with no penalty at a position lower nothing there. -/
-private theorem deltas_fold_le {index : Nat} {deltas : List (RewardsAndPenalties)}
-    (free : ∀ delta ∈ deltas, delta.penalties.getD index 0 = 0) {start result : Gwei}
-    (folded : deltas.foldlM (fun balance delta =>
-      Except.map (fun raised => Uint64.saturatingSub raised (delta.penalties.getD index 0))
-        (Uint64.addChecked balance (delta.rewards.getD index 0))) start = .ok result) :
-    start ≤ result := by
-  have run := toNat_foldlM_addChecked_saturatingSub folded
-  have total := unpaidPenalty_balance start.toNat (deltas.map fun delta =>
-    ((delta.rewards.getD index 0).toNat, (delta.penalties.getD index 0).toNat))
-  have none : ((deltas.map fun delta => ((delta.rewards.getD index 0).toNat,
-      (delta.penalties.getD index 0).toNat)).map Prod.snd).sum = 0 :=
-    List.sum_eq_zero fun penalty member => by
-      obtain ⟨delta, inside, rfl⟩ := List.mem_map.mp (List.map_map ▸ member)
-      show (delta.penalties.getD index 0).toNat = 0
-      rw [free delta inside]
-      rfl
-  rw [UInt64.le_iff_toNat_le, run]
-  omega
-
-/-- With the timely source and target flags, the rewards and penalties lower no balance.
-
-This holds in a leak too: a validator with the timely target flag pays no inactivity penalty. -/
-private theorem rewards_not_lowered
-    -- The fork is Altair or later, and the registry is within its limit.
-    (altair : .altair ≤ fork) (within : state.RegistryWithinLimit)
-    -- The rewards and penalties take `state` to `after`.
-    (computed : processRewardsAndPenalties config state = .ok after)
-    -- The registry holds `validator` at `index`.
-    {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
-    -- The validator is not slashed.
-    (unslashed : validator.slashed = false)
-    -- If it is eligible, its flags of the previous epoch have the timely source and target.
-    (voted : isEligibleValidator (getPreviousEpoch state) validator = .ok true →
-      ∃ flags, (state.previousEpochParticipation altair).data[index]? = some flags ∧
-        hasFlag flags TIMELY_SOURCE_FLAG_INDEX = true ∧
-        hasFlag flags TIMELY_TARGET_FLAG_INDEX = true) :
-    -- Its balance does not fall.
-    BalanceNotLowered index state after := by
-  by_cases genesis : getCurrentEpoch state = GENESIS_EPOCH
-  · rw [processRewardsAndPenalties_genesis config genesis] at computed
-    cases computed
-    exact BalanceNotLowered.refl _ _
-  obtain ⟨flagDeltas, inactivityDeltas, flagged, penalized, balances⟩ :=
-    processRewardsAndPenalties_balances_of_altair altair genesis computed
-  have finRange : List.finRange PARTICIPATION_FLAG_WEIGHTS.length =
-      [⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩] := rfl
-  rw [finRange] at flagged
-  simp only [List.mapM_cons, List.mapM_nil, bind_ok_iff, pure, Except.pure,
-    Except.ok.injEq] at flagged
-  obtain ⟨⟨sourceRewards, sourcePenalties⟩, sourceOk, _, ⟨⟨targetRewards, targetPenalties⟩,
-    targetOk, _, ⟨⟨headRewards, headPenalties⟩, headOk, _, rfl, rfl⟩, rfl⟩, rfl⟩ := flagged
-  obtain ⟨inactivityRewards, inactivityPenalties⟩ := inactivityDeltas
-  have inside : index < state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
-  have atIndex : state.validators.data[index] = validator := (Array.getElem?_eq_some_iff.mp found).2
-  obtain ⟨source, _, _, sourceRead, -, -, sourceFacts⟩ :=
-    getFlagIndexDeltas_getD within.indexable sourceOk
-  obtain ⟨target, _, _, targetRead, -, -, targetFacts⟩ :=
-    getFlagIndexDeltas_getD within.indexable targetOk
-  obtain ⟨matching, matchingRead, inactivityFacts⟩ :=
-    getInactivityPenaltyDeltas_getD_of_altair altair within.indexable penalized
-  obtain rfl : target = matching :=
-    (Except.ok.inj (matchingRead.symm.trans (by exact targetRead))).symm
-  obtain ⟨eligible, eligibleOk, sourceNo, sourceYes⟩ := sourceFacts index inside
-  obtain ⟨eligible₂, eligibleOk₂, targetNo, targetYes⟩ := targetFacts index inside
-  obtain ⟨eligible₃, eligibleOk₃, inactivityReward, inactivityExempt, -⟩ :=
-    inactivityFacts index inside
-  obtain rfl : eligible = eligible₂ := Except.ok.inj (eligibleOk.symm.trans eligibleOk₂)
-  obtain rfl : eligible = eligible₃ := Except.ok.inj (eligibleOk.symm.trans eligibleOk₃)
-  have headZero : headPenalties.getD index 0 = 0 := getFlagIndexDeltas_head headOk (by decide) _
-  have zeros : sourcePenalties.getD index 0 = 0 ∧ targetPenalties.getD index 0 = 0 ∧
-      inactivityPenalties.getD index 0 = 0 := by
-    cases eligible with
-    | false => exact ⟨(sourceNo rfl).2, (targetNo rfl).2, inactivityExempt (.inl rfl)⟩
-    | true =>
-      rw [atIndex] at eligibleOk
-      obtain ⟨flags, flaggedAt, sourceSet, targetSet⟩ := voted eligibleOk
-      have active : isActiveValidator validator (getPreviousEpoch state) = true := by
-        cases isActive : isActiveValidator validator (getPreviousEpoch state)
-        · simp [isEligibleValidator, isActive, unslashed, pure, Except.pure] at eligibleOk
-        · rfl
-      have small : index < 2 ^ 64 := by
-        have limit := preset.VALIDATOR_REGISTRY_LIMIT.toNat_lt
-        unfold BeaconState.RegistryWithinLimit at within
-        omega
-      have differ : getPreviousEpoch state ≠ getCurrentEpoch state := by
-        have positive : (getCurrentEpoch state).toNat ≠ 0 := fun zero =>
-          genesis (UInt64.toNat_inj.mp (by simpa [GENESIS_EPOCH] using zero))
-        intro same
-        have := getPreviousEpoch_toNat state
-        rw [same] at this
-        omega
-      have inSource := mem_getUnslashedParticipatingIndices_of_flag sourceRead differ small found
-        active unslashed flaggedAt sourceSet
-      have inTarget := mem_getUnslashedParticipatingIndices_of_flag targetRead differ small found
-        active unslashed flaggedAt targetSet
-      obtain ⟨_, -, paidSource, -⟩ := sourceYes rfl
-      obtain ⟨_, -, paidTarget, -⟩ := targetYes rfl
-      obtain ⟨_, -, -, sourceZero⟩ := paidSource inSource
-      obtain ⟨_, -, -, targetZero⟩ := paidTarget inTarget
-      exact ⟨sourceZero, targetZero, inactivityExempt (.inr inTarget)⟩
-  intro earlier atEarlier
-  have atLater := (balances index).1 inside
-  rw [atEarlier] at atLater
-  refine ⟨_, atLater, deltas_fold_le ?_ ((balances index).2.1 inside earlier atEarlier)⟩
-  intro delta member
-  simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
-    or_false] at member
-  rcases member with rfl | rfl | rfl | rfl
-  · exact zeros.1
-  · exact zeros.2.1
-  · exact headZero
-  · exact zeros.2.2
-
-/-- An epoch lowers no balance of an unslashed validator that voted in time. -/
-private theorem epoch_not_lowered (altair : .altair ≤ fork)
-    -- The epoch transition takes `state` to `after`, and the registry is within its limit.
-    (computed : processEpoch config checks state = .ok after)
-    (within : state.RegistryWithinLimit)
-    -- The registry holds `validator` at `index`.
-    {index : Nat} {validator : Validator} (found : state.validators.data[index]? = some validator)
-    -- The validator is not slashed.
-    (unslashed : validator.slashed = false)
-    -- If it is eligible, its flags of the previous epoch have the timely source and target.
-    (voted : isEligibleValidator (getPreviousEpoch state) validator = .ok true →
-      ∃ flags, (state.previousEpochParticipation altair).data[index]? = some flags ∧
-        hasFlag flags TIMELY_SOURCE_FLAG_INDEX = true ∧
-        hasFlag flags TIMELY_TARGET_FLAG_INDEX = true)
-    -- From Electra, no pending consolidation has it as its source.
-    (unsourced : ∀ electra : .pectra ≤ fork,
-      ∀ consolidation ∈ (state.pendingConsolidations electra).data,
-        consolidation.sourceIndex.toNat ≠ index) :
-    -- Its balance does not fall.
-    BalanceNotLowered index state after := by
-  have altairRun : processEpochAltair config checks state altair = .ok after := by
-    rwa [← processEpoch_of_altair altair]
-  rw [processEpochAltair_eq_run] at altairRun
-  -- From Altair, an epoch lowers a balance in three ways.
-  -- - The rewards and penalties charge a validator that misses the timely source or target flag.
-  -- - The slashings charge a slashed validator.
-  -- - From Electra, a pending consolidation moves the balance of its source.
-  obtain ⟨run⟩ := (EpochTrace.run_ok_iff.mp altairRun).through_payments
-  match run with
-  | { justified, justifiedOk, scored, scoredOk, rewarded, rewardedOk, registered,
-      registeredOk, slashed, slashedOk, reset, resetOk, deposited, depositedOk, consolidated,
-      consolidatedOk, paid, paidOk, settled, settledOk := between, updated, updatedOk,
-      laterOk := trace, .. } => ?_
-  have justifiedEq : processJustificationAndFinalization config state = .ok justified :=
-    EpochStage.action_cases.mp justifiedOk
-  have scoredEq := EpochStage.action_cases.mp scoredOk
-  simp only [EpochStage.Edge, altair, ↓reduceDIte] at scoredEq
-  have rewardedEq : processRewardsAndPenalties config scored = .ok rewarded :=
-    EpochStage.action_cases.mp rewardedOk
-  have registeredEq : processRegistryUpdates config rewarded = .ok registered :=
-    EpochStage.action_cases.mp registeredOk
-  have slashedEq : processSlashings registered = .ok slashed :=
-    EpochStage.action_cases.mp slashedOk
-  have updatedEq : processEffectiveBalanceUpdates settled = .ok updated :=
-    EpochStage.action_cases.mp updatedOk
-  -- Justification keeps the balances, the registry, the consolidations and the flags.
-  have justifiedSame : justified.balances = state.balances ∧
-      justified.validators = state.validators ∧
-      justified.pendingConsolidations = state.pendingConsolidations ∧
-      justified.previousEpochParticipation = state.previousEpochParticipation := by
-    obtain rfl | ⟨_, _, _, weighed⟩ := processJustificationAndFinalization_ok justifiedEq
-    · exact ⟨rfl, rfl, rfl, rfl⟩
-    · have rest := weighJustificationAndFinalization_frame weighed
-      exact ⟨by rw [← rest], by rw [← rest], by rw [← rest], by rw [← rest]⟩
-  have previousEq : getPreviousEpoch justified = getPreviousEpoch state := by
-    unfold getPreviousEpoch getCurrentEpoch
-    rw [processJustificationAndFinalization_slot justifiedEq]
-  have withinJustified : justified.RegistryWithinLimit := by
-    unfold BeaconState.RegistryWithinLimit
-    rw [justifiedSame.2.1]
-    exact within
-  have inside : index < state.validators.data.size := (Array.getElem?_eq_some_iff.mp found).1
-  have insideJustified : index < justified.validators.data.size := by
-    rw [justifiedSame.2.1]
-    exact inside
-  have foundJustified : justified.validators.data[index]? = some validator := by
-    rw [justifiedSame.2.1]
-    exact found
-  have atJustified : justified.validators.data[index] = validator :=
-    (Array.getElem?_eq_some_iff.mp foundJustified).2
-  -- The scores and the rewards keep the registry and the consolidations.
-  have scoredFrame := processInactivityUpdates_frame scoredEq
-  have rewardedFrame := processRewardsAndPenalties_frame rewardedEq
-  have rewardedValidators : rewarded.validators = state.validators :=
-    (congrArg BeaconState.validators rewardedFrame).trans
-      ((congrArg BeaconState.validators scoredFrame).trans justifiedSame.2.1)
-  have rewardedConsolidations : rewarded.pendingConsolidations = state.pendingConsolidations :=
-    (congrArg BeaconState.pendingConsolidations rewardedFrame).trans
-      ((congrArg BeaconState.pendingConsolidations scoredFrame).trans justifiedSame.2.2.1)
-  have scoredSlot : scored.slot = justified.slot :=
-    (congrArg BeaconState.slot scoredFrame).trans rfl
-  have scoredValidators : scored.validators = justified.validators :=
-    (congrArg BeaconState.validators scoredFrame).trans rfl
-  have withinScored : scored.RegistryWithinLimit := by
-    unfold BeaconState.RegistryWithinLimit
-    rw [scoredValidators]
-    exact withinJustified
-  have previousScored : getPreviousEpoch scored = getPreviousEpoch state := by
-    rw [← previousEq]
-    unfold getPreviousEpoch getCurrentEpoch
-    rw [scoredSlot]
-  have paidStep : BalanceNotLowered index scored rewarded := by
-    refine rewards_not_lowered altair withinScored rewardedEq
-      (by rw [scoredValidators]; exact foundJustified) unslashed fun eligible => ?_
-    rw [previousScored] at eligible
-    obtain ⟨flags, flagged, both⟩ := voted eligible
-    refine ⟨flags, ?_, both⟩
-    rw [show scored.previousEpochParticipation = justified.previousEpochParticipation from
-      (congrArg BeaconState.previousEpochParticipation scoredFrame).trans rfl, justifiedSame.2.2.2]
-    exact flagged
-  have toRewarded : BalanceNotLowered index state rewarded :=
-    (BalanceNotLowered.of_balances ((congrArg BeaconState.balances scoredFrame).trans
-      justifiedSame.1) index).trans paidStep
-  -- The registry updates keep the validator unslashed, and keep the balances.
-  obtain ⟨registryKept, registryConsolidations⟩ := processRegistryUpdates_kept registeredEq
-  have foundRewarded : rewarded.validators.data[index]? = some validator := by
-    rw [rewardedValidators]
-    exact found
-  obtain ⟨atRegistered, foundRegistered, sameRegistered⟩ :=
-    registryKept index validator foundRewarded
-  have insideRegistered : index < registered.validators.data.size :=
-    (Array.getElem?_eq_some_iff.mp foundRegistered).1
-  -- The slashings charge only slashed validators.
-  have slashedFrame := processSlashings_frame slashedEq
-  have slashedBalance : slashed.balances.data[index]? = registered.balances.data[index]? := by
-    have notDue : ∀ epoch, ¬ SlashingPenaltyDue preset epoch atRegistered := fun _ due => by
-      have charged := due.1
-      rw [sameRegistered.2.2.2, unslashed] at charged
-      exact Bool.false_ne_true charged
-    by_cases electra : .pectra ≤ fork
-    · have withinRegistered : registered.RegistryWithinLimit := by
-        unfold BeaconState.RegistryWithinLimit
-        rw [(sameSizes_processRegistryUpdates registeredEq).1, rewardedValidators]
-        exact within
-      obtain ⟨_, _, _, _, each⟩ :=
-        processSlashings_balances_of_electra electra withinRegistered.indexable slashedEq
-      obtain ⟨charged, atCharged, balanceEq⟩ := (each index).1 insideRegistered
-      rw [foundRegistered, Option.some.injEq] at atCharged
-      subst atCharged
-      rw [balanceEq]
-      simp [notDue]
-    · obtain ⟨_, _, _, _, each⟩ :=
-        processSlashings_balances_of_lt_electra (Nat.lt_of_not_le electra) slashedEq
-      obtain ⟨charged, atCharged, balanceEq⟩ := (each index).1 insideRegistered
-      rw [foundRegistered, Option.some.injEq] at atCharged
-      subst atCharged
-      rw [balanceEq]
-      simp [notDue]
-  -- The eth1 vote reset keeps the registry, the balances and the consolidations.
-  have resetSame : reset.validators = slashed.validators ∧ reset.balances = slashed.balances ∧
-      reset.pendingConsolidations = slashed.pendingConsolidations := by
-    have edge := EpochStage.action_cases.mp resetOk
-    simp only [EpochStage.Edge] at edge
-    split at edge
-    · have frame := processEth1DataReset_frame edge
-      exact ⟨by rw [frame], by rw [frame], by rw [frame]⟩
-    · subst edge
-      exact ⟨rfl, rfl, rfl⟩
-  -- The deposits only raise balances.
-  have insideReset : index < reset.validators.data.size := by
-    rw [resetSame.1, congrArg BeaconState.validators slashedFrame]
-    exact insideRegistered
-  have depositedStep : ValidatorsKept reset deposited ∧ BalanceNotLowered index reset deposited ∧
-      deposited.pendingConsolidations = reset.pendingConsolidations := by
-    have edge := EpochStage.action_cases.mp depositedOk
-    simp only [EpochStage.Edge] at edge
-    split at edge
-    · exact processPendingDeposits_balanceNotLowered edge insideReset
-    · subst edge
-      exact ⟨ValidatorsKept.refl _, BalanceNotLowered.refl index _, rfl⟩
-  -- The consolidations lower only their sources.
-  have consolidatedStep : consolidated.validators = deposited.validators ∧
-      BalanceNotLowered index deposited consolidated := by
-    have edge := EpochStage.action_cases.mp consolidatedOk
-    simp only [EpochStage.Edge] at edge
-    split at edge
-    · rename_i electra
-      refine ⟨(processPendingConsolidations_kept edge).1,
-        processPendingConsolidations_balanceNotLowered edge ?_⟩
-      rw [depositedStep.2.2, resetSame.2.2, congrArg BeaconState.pendingConsolidations slashedFrame,
-        registryConsolidations, rewardedConsolidations]
-      exact unsourced electra
-    · subst edge
-      exact ⟨rfl, BalanceNotLowered.refl index _⟩
-  -- The builder payments keep the balances and the registry, and so do the later stages.
-  have settledSame : settled.validators = consolidated.validators ∧
-      settled.balances = consolidated.balances := by
-    have edge := EpochStage.action_cases.mp paidOk
-    have later := sameBalancesRegistryScores_between between
-    simp only [EpochStage.Edge] at edge
-    split at edge
-    · have frame := processBuilderPendingPayments_eq edge
-      exact ⟨by rw [later.2.1, frame], by rw [later.1, frame]⟩
-    · subst edge
-      exact ⟨later.2.1, later.1⟩
-  have toSlashed : BalanceNotLowered index registered slashed := fun earlier atEarlier =>
-    ⟨earlier, by rw [slashedBalance]; exact atEarlier, UInt64.le_refl _⟩
-  have notLowered : BalanceNotLowered index state settled :=
-    toRewarded.trans <| (BalanceNotLowered.of_balances
-      (processRegistryUpdates_balances registeredEq) index).trans <| toSlashed.trans <|
-      (BalanceNotLowered.of_balances resetSame.2.1 index).trans <| depositedStep.2.1.trans <|
-      consolidatedStep.2.trans (BalanceNotLowered.of_balances settledSame.2 index)
-  exact notLowered.trans (BalanceNotLowered.of_balances
-    ((sameBalancesRegistryScores_tail altair trace).1.trans
-      (processEffectiveBalanceUpdates_balances updatedEq)) index)
 /-! ## The operations of a block -/
 
-/-- A step keeps a validator's slashing mark and compounding credentials.
+/-- A step keeps one balance for each validator, and a validator's slashing mark and credentials.
 
-If the validator ends unslashed and did not switch to compounding, it holds no less. -/
+If the validator ends unslashed and did not switch to compounding, its balance does not fall. -/
 private def BalanceHeld (i : ValidatorIndex) (s t : BeaconState preset fork) : Prop :=
   BalancesMatch s → BalancesMatch t ∧ ∀ v, s.validators.data[i.toNat]? = some v →
     ∃ w, t.validators.data[i.toNat]? = some w ∧
@@ -375,7 +64,7 @@ private theorem BalanceHeld.trans {i : ValidatorIndex} {s u t : BeaconState pres
   | false => rfl
   | true => rw [slashedW flag] at clean; cases clean
 
-/-- A balance ledger that charges only marked validators and pays no withdrawal holds them. -/
+/-- A ledger with no withdrawal and no sync amount, charging only slashed validators, holds each. -/
 private theorem BalanceHeld.of_ledger {i : ValidatorIndex} {s t : BeaconState preset fork}
     (frame : Frame s t)
     {conv : Finset ValidatorIndex} {other slash : ValidatorIndex → ℕ}
@@ -450,7 +139,9 @@ private theorem held_processAttestation {i : ValidatorIndex} {s t : BeaconState 
 
 /-- The operations of a block hold each validator.
 
-A deposit, an exit, a credential change or a request lowers no balance. -/
+A deposit, an exit or a credential change lowers no balance.
+
+A request lowers only the balance of a validator that switches to compounding. -/
 private theorem held_processOperations {i : ValidatorIndex} {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
     (computed : processOperations config checks s body parentSlot = .ok t) : BalanceHeld i s t := by
@@ -503,9 +194,9 @@ private abbrev withdrawnFor (i : ValidatorIndex) (paid : List Withdrawal) : Nat 
 
 /-- A stretch keeps a validator's key, slashing mark and compounding credentials.
 
-If the validator ends unslashed and did not switch, it loses at most the listed withdrawals.
+If the validator ends unslashed and did not switch to compounding, it loses at most a withdrawal.
 
-It loses only those that name it. -/
+It loses only the listed withdrawals that name it. -/
 private def BalanceOwed (i : ValidatorIndex) (x y : ForkedBeaconState preset)
     (paid : List Withdrawal) : Prop :=
   BalancesMatch x.state → BalancesMatch y.state ∧
@@ -569,7 +260,7 @@ private theorem owed_epoch {i : ValidatorIndex} {s t : BeaconState preset fork}
     (altair : .altair ≤ fork) (computed : processEpoch config checks s = .ok t)
     -- The registry is within its limit.
     (within : s.RegistryWithinLimit)
-    -- If the validator is eligible, it has the timely source and target flags.
+    -- If the validator is eligible, it has the timely source and target flags of the last epoch.
     (voted : ∀ v, s.validators.data[i.toNat]? = some v →
       isEligibleValidator (getPreviousEpoch s) v = .ok true →
       ∃ flags, (s.previousEpochParticipation altair).data[i.toNat]? = some flags ∧
@@ -604,9 +295,9 @@ private theorem owed_epoch {i : ValidatorIndex} {s t : BeaconState preset fork}
         cases flag : v.slashed with
         | false => rfl
         | true => rw [marks flag] at clean; cases clean
-      have lowered := epoch_not_lowered altair computed within found unslashed (voted v found)
-        fun electra c member named => unsourced electra c member (UInt64.toNat_inj.mp named)
-      exact lowered.actualBalanceAt_le
+      exact (processEpoch_balanceNotLowered_of_voted altair computed within found unslashed
+        (voted v found) fun electra c member named =>
+          unsourced electra c member (UInt64.toNat_inj.mp named)).actualBalanceAt_le
 
 /-- From Electra and before PQ, the upgrades of a slot keep the registry and the balances. -/
 private theorem owed_upgrades {i : ValidatorIndex} {s t : ForkedBeaconState preset}
@@ -622,7 +313,7 @@ private theorem owed_upgrades {i : ValidatorIndex} {s t : ForkedBeaconState pres
     ⟨electra, rfl, rfl⟩ ok (.inl early)
   exact .of_data validators balances
 
-/-- A slot, with the epoch and the upgrades at its end, owes nothing to a validator that voted. -/
+/-- A slot, with its epoch and upgrades, owes nothing to a voter that no consolidation drains. -/
 private theorem owed_slot {i : ValidatorIndex} {s t : ForkedBeaconState preset}
     -- The slot takes `s` to `t`.
     (ok : advanceSlotAcross config checks s = .ok t)
@@ -671,13 +362,15 @@ private theorem owed_slot {i : ValidatorIndex} {s t : ForkedBeaconState preset}
 /-! ## One block -/
 
 /-- The withdrawal step takes from a validator at most the charged withdrawals that name it. -/
-private theorem owed_withdrawals {i : ValidatorIndex} (notBuilder : isBuilderIndex i = false)
+private theorem owed_withdrawals {i : ValidatorIndex}
+    -- The index names no builder.
+    (notBuilder : isBuilderIndex i = false)
     -- The fork is Capella or later.
     {s t : BeaconState preset fork} {capella : .shapella ≤ fork}
     {payload : Until .glamsterdam fork (ExecutionPayload preset fork)}
     -- The withdrawal step takes `s` to `t`.
     (computed : processWithdrawals s capella payload = .ok t) {charged : List Withdrawal}
-    -- From Gloas the parent has no payload and nothing is charged, or the expected ones are.
+    -- A parent without its payload, from Gloas, charges none; else the expected ones are charged.
     (chargedEq : ((∃ gloas : .glamsterdam ≤ fork, isParentBlockFull s gloas = false) ∧
         charged = []) ∨
       ∃ expected : ExpectedWithdrawals, getExpectedWithdrawals s capella = .ok expected ∧
@@ -705,13 +398,15 @@ private theorem owed_withdrawals {i : ValidatorIndex} (notBuilder : isBuilderInd
     omega
 
 /-- A block takes from a validator that signs its seats at most the withdrawals it charges. -/
-private theorem owed_block {i : ValidatorIndex} (notBuilder : isBuilderIndex i = false)
+private theorem owed_block {i : ValidatorIndex}
+    -- The index names no builder.
+    (notBuilder : isBuilderIndex i = false)
     -- The fork is from Electra to Heze.
     (electra : .pectra ≤ fork) (early : fork < .pq) {engine : ExecutionEngine preset fork}
     {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
     -- The block takes `s` to `t`.
     (computed : processBlock config checks engine s block = .ok t) {charged : List Withdrawal}
-    -- The block charges nothing on an empty parent, and otherwise what its state expects.
+    -- The block charges none on a parent without its payload, or what it expects after its header.
     (chargedEq : ∀ input : StateBeforeOperationsRun config checks engine s block,
       ((∃ gloas : .glamsterdam ≤ fork, isParentBlockFull input.headed gloas = false) ∧
           charged = []) ∨
@@ -783,7 +478,7 @@ private theorem owed_block {i : ValidatorIndex} (notBuilder : isBuilderIndex i =
 
 /-! ## A whole run -/
 
-/-- From Electra before PQ, a validator doing its duty loses balance only to its own withdrawals.
+/-- From Electra to Heze, a validator doing its duty loses balance only to its own withdrawals.
 
 Those are the withdrawals that the run charges to it. -/
 theorem Run.actualBalanceAt_le_add_withdrawals_of_duty {x y : ForkedBeaconState preset}
@@ -808,7 +503,7 @@ theorem Run.actualBalanceAt_le_add_withdrawals_of_duty {x y : ForkedBeaconState 
     (duty : ∀ {a b : ForkedBeaconState preset} (ok : advanceSlotAcross config checks a = .ok b),
       run.Contains (.slot ok) →
       (a.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
-      -- If it had to vote in the previous epoch, its vote for the source and target was in time.
+      -- If it had to vote in the previous epoch, the chain has its timely source and target flags.
       (∀ (altair : .altair ≤ a.fork) (u : Validator),
         a.state.validators.data[i.toNat]? = some u →
         isEligibleValidator (getPreviousEpoch a.state) u = .ok true →

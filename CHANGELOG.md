@@ -10,9 +10,14 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, from Electra before PQ, a validator doing its duty loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
-  `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it, each paid to the address in its credentials.
+  `Run.actualBalanceAt_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds its balance drop by the withdrawals that the run charges to it, each addressed to the address in its credentials.
+  The chain records the validator's timely source and target votes and its sync committee signatures.
+  The validator stays unslashed, does not switch to compounding and is the source of no consolidation.
+  `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers the balance of no validator whose seats all signed.
+  `processEpoch_balanceNotLowered_of_voted` (new, `Consensus/Proofs/Transition/InactivityLeakVoter.lean`) states that an epoch lowers no balance of an unslashed voter, in a leak or not.
+  It asks that no pending consolidation drains the voter, and the leak voter epoch bound now uses it.
+  `upgradeNext_balances_of_electra` (new, `Consensus/Proofs/Transition/ActiveKept.lean`) replaces a private copy in `DirectSafety/ExitedBalance.lean`, and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) becomes public.
   The validator votes in time, signs its sync committee seats, stays unslashed, does not switch to compounding and is the source of no consolidation.
-  `balanceRises_processSyncAggregate_of_signed` (new, `Consensus/Proofs/Transition/BalanceCappedBlock.lean`) states that the sync aggregate lowers no balance whose seats all signed.
   `upgradeNext_balances_of_electra` (`Consensus/Proofs/Transition/ActiveKept.lean`) and `processWithdrawals_validators` (`Consensus/Proofs/Transition/RegistryLifecycle.lean`) become public.
 - In Lean on the PQ branch, from Electra before PQ, an unslashed validator doing its duties loses balance only to its own withdrawals ([#7701](https://github.com/ethereum/EthLib/pull/7701)).
   `Run.actualBalance_le_add_withdrawals_of_duty` (new, `Consensus/Proofs/Transition/DutyKeepsBalance.lean`) bounds the validator's balance drop by a distinct list of expected withdrawals.

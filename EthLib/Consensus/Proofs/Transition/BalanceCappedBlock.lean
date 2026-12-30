@@ -762,7 +762,7 @@ private theorem syncRewards_ge {reward proposerReward index : Nat} {chosen : Val
   fun members balance => (syncRewards_bounds (reward := reward)
     (proposerReward := proposerReward) (index := index) (chosen := chosen) members balance).2
 
-/-- From Altair to Heze, the sync aggregate lowers no balance whose seats all have their bit set. -/
+/-- From Altair to Heze, a sync aggregate lowers no balance of a validator whose seats signed. -/
 theorem balanceRises_processSyncAggregate_of_signed
     -- The fork is Altair or later, and before PQ.
     {altair : .altair ≤ fork ∧ fork < .pq}
@@ -791,7 +791,7 @@ theorem balanceRises_processSyncAggregate_of_signed
 
 /-- The sync aggregate keeps a balance from falling. -/
 private theorem rise_processSyncAggregate
-    -- The fork is Altair or later.
+    -- The fork is Altair or later, and before PQ.
     {altair : .altair ≤ fork ∧ fork < .pq}
     {aggregate : SyncAggregate preset}
     -- The sync aggregate takes `state` to `after`.

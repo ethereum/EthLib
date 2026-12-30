@@ -7138,7 +7138,7 @@ At each epoch transition it is the source of no pending consolidation.
 Whenever it is eligible there, it has the timely source and target flags of the previous epoch.
 In each block, each seat of the current sync committee that holds its key has its bit set.
 Then its balance falls by at most the withdrawals that the run charges to it (`Step.chargedWithdrawals`).
-Each of them pays the address in the validator's credentials at the block that charges it.
+Each of them goes to the address in the validator's credentials at the block that charges it.
 
 Finality under synchrony starts from the votes of an anchored epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
 `link_of_anchored_duty` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root `C` that covers a stretch (`HonestHeadsCover`): it is an ancestor of every up-to-date honest head there.
