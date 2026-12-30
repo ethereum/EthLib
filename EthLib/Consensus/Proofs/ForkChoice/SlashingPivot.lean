@@ -9,7 +9,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Supporters
 
 After one accepted attester slashing, lost stake and boost explain the two winning margins.
 
-Before Gloas, a vote in just one store adds its stake to at most one winning margin.
+At a split in two pre-Gloas walks, a vote in just one store adds its stake to one margin at most.
 
 A voter whose stores hold votes for different roots can add its stake to both.
 
