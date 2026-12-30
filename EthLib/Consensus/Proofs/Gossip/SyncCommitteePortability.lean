@@ -381,17 +381,19 @@ section Network
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
-  {anchor : Store preset fork} {sources : BlockSources preset fork}
-  {assignment : Assignment preset} {genesisTimeMs : UInt64} {J : Set ValidatorIndex}
-  {g : ForkedBeaconState preset}
+  {anchor : Store preset fork} {g : ForkedBeaconState preset}
+  -- The fork-choice model allows any choice of signed statements and send rule.
+  {ν κ : Type*} [DecidableEq ν] {sources : BlockSources preset fork}
+  {statements : Message preset fork → Set (ν × κ)}
+  {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
+  {J : Set ν}
 
 /-- Two honest stores whose heads share an ancestor agree on the sync committee of a near slot. -/
 private theorem honest_heads_agree
     -- The fork is from Altair onward.
     (altair : .altair ≤ fork)
-    -- An execution of the honest fork-choice network model.
-    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
-      assignment genesisTimeMs) J)
+    -- Any execution of the fork-choice network model.
+    (e : Execution (forkChoice config checks sources statements sends) J)
     -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts at the anchor store.
@@ -403,7 +405,7 @@ private theorem honest_heads_agree
     -- A run leads from that genesis state to the anchor state.
     (chain : Run config checks g ⟨fork, anchorState⟩)
     -- The sender is honest.
-    {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J)
+    {sender receiver : ν} (senderHonest : sender ∈ J)
     -- The receiver is honest.
     (receiverHonest : receiver ∈ J) {n k : ℕ}
     -- No upgrade is due at a state held by the sender.
@@ -470,9 +472,8 @@ The receiver may still ignore the message, or fail with an error. -/
 theorem Execution.validateSyncCommitteeMessage_ne_reject_or_collision
     -- The fork is from Altair onward.
     (altair : .altair ≤ fork)
-    -- An execution of the honest fork-choice network model.
-    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
-      assignment genesisTimeMs) J)
+    -- Any execution of the fork-choice network model.
+    (e : Execution (forkChoice config checks sources statements sends) J)
     -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts at the anchor store.
@@ -484,7 +485,7 @@ theorem Execution.validateSyncCommitteeMessage_ne_reject_or_collision
     -- A run leads from that genesis state to the anchor state.
     (chain : Run config checks g ⟨fork, anchorState⟩)
     -- The sender is honest.
-    {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J)
+    {sender receiver : ν} (senderHonest : sender ∈ J)
     -- The receiver is honest.
     (receiverHonest : receiver ∈ J) {n k : ℕ}
     -- No upgrade is due at a state held by the sender.
@@ -546,9 +547,8 @@ The receiver may still ignore the contribution, or fail with an error. -/
 theorem Execution.validateContributionAndProof_ne_reject_or_collision
     -- The fork is from Altair onward.
     (altair : .altair ≤ fork)
-    -- An execution of the honest fork-choice network model.
-    (e : Execution (honestForkChoice config checks sources anchorState anchorBlock
-      assignment genesisTimeMs) J)
+    -- Any execution of the fork-choice network model.
+    (e : Execution (forkChoice config checks sources statements sends) J)
     -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Every honest node starts at the anchor store.
@@ -560,7 +560,7 @@ theorem Execution.validateContributionAndProof_ne_reject_or_collision
     -- A run leads from that genesis state to the anchor state.
     (chain : Run config checks g ⟨fork, anchorState⟩)
     -- The sender is honest.
-    {sender receiver : ValidatorIndex} (senderHonest : sender ∈ J)
+    {sender receiver : ν} (senderHonest : sender ∈ J)
     -- The receiver is honest.
     (receiverHonest : receiver ∈ J) {n k : ℕ}
     -- No upgrade is due at a state held by the sender.
