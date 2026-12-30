@@ -3480,7 +3480,8 @@ The withdrawal and consolidation calls preserve both builder queues.
 The deposit call preserves the exit queue, and the exit call preserves the remaining deposits.
 
 `getExecutionRequests_of_applyBodyRun` (`Engine/Proofs/BuilderRequests.lean`) assumes that the bytes for types `0x00` to `0x02` decode and that the live builder records encode the supplied inputs of the required sizes.
-EthLib does not prove these three decoding assumptions; they are expected to hold for every block, since the records of each type have one fixed width.
+EthLib does not prove these three decoding assumptions.
+They are expected to hold for every block, since the records of each type have one fixed width.
 Under the mainnet limits the block's rows decode to those three lists, up to 64 builder deposits and up to 16 builder exits, each in queue order.
 An empty list contributes no row.
 The output state holds exactly the two suffixes.

@@ -186,7 +186,8 @@ theorem ApplyBodyRun.builderQueues
   have endRead : four = read := Except.ok.inj last
   subst four
   obtain ⟨wr, keepW, _⟩ := read_queue WITHDRAWAL_REQUEST hw
-    (WithdrawalRequests.systemCall_dequeue (by decide) withdrawalReady.installed withdrawalReady.bounded)
+    (WithdrawalRequests.systemCall_dequeue (by decide) withdrawalReady.installed
+      withdrawalReady.bounded)
   obtain ⟨cs, cr⟩ := keepW CONSOLIDATION_REQUEST (by decide)
   obtain ⟨dr, dk⟩ := keepW Kind.deposit.contract (by decide)
   obtain ⟨er, ek⟩ := keepW Kind.exit.contract (by decide)

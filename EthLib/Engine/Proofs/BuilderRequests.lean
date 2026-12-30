@@ -337,7 +337,8 @@ theorem getExecutionRequests_rows
     -- Each empty list contributes no row and keeps its empty field.
     getExecutionRequests (requestList .deposit depositData ++
         requestList .withdrawal withdrawalData ++ requestList .consolidation consolidationData ++
-        requestList .builderDeposit builderDepositData ++ requestList .builderExit builderExitData) =
+        requestList .builderDeposit builderDepositData ++
+        requestList .builderExit builderExitData) =
       .ok ({
         deposits, withdrawals, consolidations
         builderDeposits := fun _ => builderDeposits
