@@ -31,6 +31,34 @@ A fresh node has seen no bits, and in the minimal preset every selection proof s
 So the checks of the seen bits and of the selection can pass, as the iffs need for an accept.
 -/
 
+/-- The scheduled domain agrees with the duty state's domain when it reads that version. -/
+theorem syncCommitteeDomain_eq_getDomain {dutyFork : Fork} {duty : BeaconState preset dutyFork}
+    {slot : Slot} (domainType : DomainType)
+    -- The duty state reads the scheduled version at the slot.
+    (version : duty.forkVersions.versionAt (computeEpochAtSlot preset slot) =
+      config.computeForkVersion (computeEpochAtSlot preset slot))
+    -- Both states have the same genesis validators root.
+    (chain : state.genesisValidatorsRoot = duty.genesisValidatorsRoot) :
+    -- The receiving state can be on another fork.
+    syncCommitteeDomain config state domainType slot =
+      getDomain config duty domainType (some (computeEpochAtSlot preset slot)) := by
+  simp only [syncCommitteeDomain, getDomain, Option.getD_some, version, chain]
+
+/-- A scheduled signature check agrees with a duty state that reads the scheduled version. -/
+theorem isValidSyncSignature_eq_of_versionAt {α : Type} [Serialization.Ssz.SszType α]
+    {dutyFork : Fork} {duty : BeaconState preset dutyFork} {slot : Slot}
+    -- The duty state reads the scheduled version at the slot.
+    (version : duty.forkVersions.versionAt (computeEpochAtSlot preset slot) =
+      config.computeForkVersion (computeEpochAtSlot preset slot))
+    -- Both states have the same genesis validators root.
+    (chain : state.genesisValidatorsRoot = duty.genesisValidatorsRoot)
+    (domainType : DomainType) (object : α) (pubkey : BLSPubkey) (signature : BLSSignature) :
+    -- The two checks return the same result for any signature.
+    isValidSyncSignature config checks state domainType slot object pubkey signature =
+      isValidSignatureAtSlot config checks duty domainType slot object pubkey signature := by
+  simp only [isValidSyncSignature, isValidSignatureAtSlot, isValidSignatureAtEpoch,
+    syncCommitteeDomain_eq_getDomain domainType version chain]
+
 /-- No earlier bits cover new bits when there are none. -/
 @[simp] theorem isNonStrictSuperset_nil {bits : List Bool} : isNonStrictSuperset [] bits = false :=
   rfl
@@ -294,7 +322,7 @@ theorem validateSyncCommitteeMessage_eq
     -- The sync committee that signs in the slot of the message, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     -- The check of the signature of the block root by `validator`, at the slot, gives `valid`.
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
+    (signature : isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot validator.pubkey message.signature = .ok valid) :
     -- The outcome is the chain of checks below, in order.
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
@@ -325,7 +353,7 @@ theorem validateSyncCommitteeMessage_ignored
     -- The sync committee that signs in the slot of the message, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     -- The check of the signature of the block root by `validator`, at the slot, gives `valid`.
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
+    (signature : isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot validator.pubkey message.signature = .ok valid) :
     -- The message is ignored for some reason exactly when one of the cases below holds.
     (∃ reason, validateSyncCommitteeMessage config checks seen store altair message currentTimeMs
@@ -350,7 +378,7 @@ theorem validateSyncCommitteeMessage_eq_accept
     -- The sync committee that signs in the slot of the message, held by `state`, is `committee`.
     (seats : syncCommitteeAtSlot state altair message.slot = some committee)
     -- The check of the signature of the block root by `validator`, at the slot, gives `valid`.
-    (signature : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
+    (signature : isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE message.slot
       message.beaconBlockRoot validator.pubkey message.signature = .ok valid) :
     -- The message is accepted exactly when all the facts below hold.
     validateSyncCommitteeMessage config checks seen store altair message currentTimeMs subnetId =
@@ -430,13 +458,13 @@ theorem validateContributionAndProof_eq
     (members : getSyncSubcommitteePubkeys committee
       signed.message.contribution.subcommitteeIndex = .ok pubkeys)
     -- The check of the selection proof of `aggregator` for the subcommittee gives `selected`.
-    (selection : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+    (selection : isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
     -- The check of the signature of the message by `aggregator` gives `signedByAggregator`.
-    (bySigner : isValidSignatureAtSlot config checks state DOMAIN_CONTRIBUTION_AND_PROOF
+    (bySigner : isValidSyncSignature config checks state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator)
     -- The check of the aggregate signature of the members whose bit is set gives `aggregate`.
@@ -497,13 +525,13 @@ theorem validateContributionAndProof_ignored
     (members : getSyncSubcommitteePubkeys committee
       signed.message.contribution.subcommitteeIndex = .ok pubkeys)
     -- The check of the selection proof of `aggregator` for the subcommittee gives `selected`.
-    (selection : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+    (selection : isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
     -- The check of the signature of the message by `aggregator` gives `signedByAggregator`.
-    (bySigner : isValidSignatureAtSlot config checks state DOMAIN_CONTRIBUTION_AND_PROOF
+    (bySigner : isValidSyncSignature config checks state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator)
     -- The check of the aggregate signature of the members whose bit is set gives `aggregate`.
@@ -543,13 +571,13 @@ theorem validateContributionAndProof_eq_accept
     (members : getSyncSubcommitteePubkeys committee
       signed.message.contribution.subcommitteeIndex = .ok pubkeys)
     -- The check of the selection proof of `aggregator` for the subcommittee gives `selected`.
-    (selection : isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+    (selection : isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
     -- The check of the signature of the message by `aggregator` gives `signedByAggregator`.
-    (bySigner : isValidSignatureAtSlot config checks state DOMAIN_CONTRIBUTION_AND_PROOF
+    (bySigner : isValidSyncSignature config checks state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator)
     -- The check of the aggregate signature of the members whose bit is set gives `aggregate`.

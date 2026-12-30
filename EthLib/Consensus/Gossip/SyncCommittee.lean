@@ -119,6 +119,23 @@ def Seen.contributionBits (seen : Seen) (key : Slot × Root × UInt64) : List (L
 
 /-! ## Signatures -/
 
+/-- The sync committee domain uses the fork scheduled for the signed slot.
+
+The head can still be on the previous fork when the first block of a fork is late. -/
+def syncCommitteeDomain (config : Config) (state : BeaconState preset fork)
+    (domainType : DomainType) (slot : Slot) : Except AccessorError Domain :=
+  -- The slot fixes the fork version, and the genesis validators root identifies the chain.
+  let version := config.computeForkVersion (computeEpochAtSlot preset slot)
+  (computeDomain config domainType version state.genesisValidatorsRoot).mapError .ssz
+
+/-- Whether a sync committee member or aggregator signed an object for the slot. -/
+def isValidSyncSignature {α : Type} [SszType α] (config : Config) (checks : SignatureChecks)
+    (state : BeaconState preset fork) (domainType : DomainType) (slot : Slot) (object : α)
+    (pubkey : BLSPubkey) (signature : BLSSignature) : Except ForkChoiceError Bool := do
+  let domain ← (syncCommitteeDomain config state domainType slot).mapError .accessor
+  let signingRoot ← (computeSigningRoot object domain).mapError .ssz
+  return checks.verify pubkey (bytesOfVector signingRoot) signature
+
 /-- From Altair: whether the members whose bit is set signed the block root of a contribution.
 
 The keys are those of the subcommittee, in order. -/
@@ -129,8 +146,8 @@ def isValidContributionSignature (config : Config) (checks : SignatureChecks)
   let participants := (pubkeys.zip contribution.aggregationBits.bits.toList).filterMap
     fun (key, bit) => if bit then some key else none
   -- The domain of `DOMAIN_SYNC_COMMITTEE` at the epoch of the slot.
-  let domain ← (getDomain config state DOMAIN_SYNC_COMMITTEE
-    (some (computeEpochAtSlot preset contribution.slot))).mapError .accessor
+  let domain ← (syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE
+    contribution.slot).mapError .accessor
   let signingRoot ← (computeSigningRoot contribution.beaconBlockRoot domain).mapError .ssz
   -- The participants signed the block root, as one aggregate signature.
   return syncAggregateVerify checks participants.toArray (bytesOfVector signingRoot)
@@ -165,7 +182,7 @@ def validateSyncCommitteeMessage (config : Config) (checks : SignatureChecks) (s
   -- REJECT unless the validator signed the block root, under `DOMAIN_SYNC_COMMITTEE`.
   --
   -- The domain is taken at the epoch of the slot.
-  let valid ← isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE message.slot
+  let valid ← isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE message.slot
     message.beaconBlockRoot validator.pubkey message.signature
   return rejectUnless valid "invalid sync committee message signature"
 
@@ -224,12 +241,12 @@ def validateContributionAndProof (config : Config) (checks : SignatureChecks) (s
   -- REJECT unless the selection proof is the aggregator's signature on the slot and subcommittee.
   --
   -- The domain is that of `DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF` at the epoch of the slot.
-  let selected ← isValidSignatureAtSlot config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+  let selected ← isValidSyncSignature config checks state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
     contribution.slot (SyncAggregatorSelectionData.mk contribution.slot
       contribution.subcommitteeIndex) aggregator.pubkey proof.selectionProof
   (rejectUnless selected "invalid selection proof signature").andThenM fun _ => do
   -- REJECT unless the aggregator signed the message, under `DOMAIN_CONTRIBUTION_AND_PROOF`.
-  let signedByAggregator ← isValidSignatureAtSlot config checks state
+  let signedByAggregator ← isValidSyncSignature config checks state
     DOMAIN_CONTRIBUTION_AND_PROOF contribution.slot proof aggregator.pubkey signed.signature
   (rejectUnless signedByAggregator "invalid aggregator signature").andThenM fun _ => do
   -- REJECT unless the members whose bit is set signed the block root.

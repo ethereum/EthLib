@@ -416,10 +416,14 @@ def getSyncCommitteeMessage (config : Config) (state : BeaconState preset fork) 
 /-- From Altair: the selection proof of a subcommittee at a slot, in the epoch of the slot. -/
 def getSyncCommitteeSelectionProof (config : Config) (state : BeaconState preset fork)
     (slot : Slot) (subcommitteeIndex : UInt64) (key : Signatures.SecretKey) :
-    Except ValidatorDutyError BLSSignature :=
-  -- The signature of the slot and the subcommittee index, under the sync selection proof domain.
-  signAtEpoch config state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF (computeEpochAtSlot preset slot)
-    ({ slot, subcommitteeIndex } : SyncAggregatorSelectionData) key
+    Except ValidatorDutyError BLSSignature := do
+  -- The validator can prepare the proof before the fork scheduled for the slot.
+  let domain ← (syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+    slot).mapError .accessor
+  -- Sign the slot and the subcommittee index together.
+  let data : SyncAggregatorSelectionData := { slot, subcommitteeIndex }
+  let signingRoot ← (computeSigningRoot data domain).mapError .ssz
+  (Signatures.sign key (bytesOfVector signingRoot)).mapError .bls
 
 /-- From Altair: a contribution with the index of its aggregator and its selection proof. -/
 def getContributionAndProof (config : Config) (state : BeaconState preset fork)

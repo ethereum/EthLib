@@ -18,7 +18,7 @@ Repeated messages for a key do not add signatures: each seat takes the first mat
 
 The selected secret keys must not sum to zero.
 
-A contribution and proof that its aggregator makes and signs passes both of its signature checks.
+The aggregator signs the contribution and proof under the version its state reads for the slot.
 -/
 
 @[expose] public section
@@ -135,9 +135,8 @@ theorem isValidContributionSignature_constructSyncCommitteeContribution
     -- The contribution is built from the messages, on the block root and the subcommittee.
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
       messages = .ok contribution)
-    -- The domain of sync committees at the epoch of the slot of the state is `domain`.
-    (domained : getDomain config state DOMAIN_SYNC_COMMITTEE
-      (some (computeEpochAtSlot preset state.slot)) = .ok domain)
+    -- The sync committee domain uses the version scheduled for the slot.
+    (domained : syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE state.slot = .ok domain)
     -- The signing root of the block root under that domain is `signingRoot`.
     (rooted : computeSigningRoot blockRoot domain = .ok signingRoot)
     -- Take each message on the block root at the slot of the state, and its validator.
@@ -255,9 +254,8 @@ theorem validateContributionAndProof_eq_accept_of_construct
     -- The contribution is built from the messages, on the block root and the subcommittee.
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
       messages = .ok signed.message.contribution)
-    -- The domain of sync committees at the epoch of the slot of the state is `domain`.
-    (domained : getDomain config state DOMAIN_SYNC_COMMITTEE
-      (some (computeEpochAtSlot preset state.slot)) = .ok domain)
+    -- The sync committee domain uses the version scheduled for the slot.
+    (domained : syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE state.slot = .ok domain)
     -- The signing root of the block root under that domain is `signingRoot`.
     (rooted : computeSigningRoot blockRoot domain = .ok signingRoot)
     -- Take each message on the block root at the slot of the state, and its validator.
@@ -283,13 +281,13 @@ theorem validateContributionAndProof_eq_accept_of_construct
     -- The sync committee at the slot of the contribution is `committee`.
     (seats : syncCommitteeAtSlot state altair signed.message.contribution.slot = some committee)
     -- The check of the selection proof gives `selected`.
-    (selection : isValidSignatureAtSlot config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
+    (selection : isValidSyncSignature config .bls state DOMAIN_SYNC_COMMITTEE_SELECTION_PROOF
       signed.message.contribution.slot
       (SyncAggregatorSelectionData.mk signed.message.contribution.slot
         signed.message.contribution.subcommitteeIndex)
       aggregator.pubkey signed.message.selectionProof = .ok selected)
     -- The check of the signature of the aggregator gives `signedByAggregator`.
-    (bySigner : isValidSignatureAtSlot config .bls state DOMAIN_CONTRIBUTION_AND_PROOF
+    (bySigner : isValidSyncSignature config .bls state DOMAIN_CONTRIBUTION_AND_PROOF
       signed.message.contribution.slot signed.message aggregator.pubkey signed.signature =
         .ok signedByAggregator) :
     -- The subnet and nonempty checks hold, and the topic accepts exactly when those below pass.
@@ -326,6 +324,29 @@ theorem validateContributionAndProof_eq_accept_of_construct
     participants]
   simp only [inside, bitsSet, and_true, true_and]
 
+/-- The outer signature passes at any head with the same genesis validators root. -/
+private theorem isValidSyncSignature_of_getContributionAndProofSignature
+    {config : Config} {dutyFork : Fork}
+    {duty : BeaconState preset dutyFork} {head : BeaconState preset fork}
+    {signed : SignedContributionAndProof preset} {key : Signatures.SecretKey}
+    -- Both states have the same genesis validators root.
+    (chain : head.genesisValidatorsRoot = duty.genesisValidatorsRoot)
+    -- The contribution is for the slot of the duty.
+    (sameSlot : signed.message.contribution.slot = duty.slot)
+    -- The duty state reads the scheduled version.
+    (version : duty.forkVersions.versionAt (getCurrentEpoch duty) =
+      config.computeForkVersion (getCurrentEpoch duty))
+    -- The aggregator signs the outer message under the duty state.
+    (signedBy : getContributionAndProofSignature config duty signed.message key =
+      .ok signed.signature) :
+    -- Gossip verifies it under the scheduled domain.
+    isValidSyncSignature config .bls head DOMAIN_CONTRIBUTION_AND_PROOF
+      signed.message.contribution.slot signed.message (Signatures.skToPk key) signed.signature =
+        .ok true := by
+  rw [isValidSyncSignature_eq_of_versionAt (slot := signed.message.contribution.slot)
+    (by rw [sameSlot]; exact version) chain]
+  exact isValidSignatureAtSlot_getContributionAndProofSignature signedBy
+
 /-- An honest contribution and proof is accepted on its topic exactly when the other checks pass. -/
 theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     {config : Config} {state : BeaconState preset fork} {committee : SyncCommittee preset}
@@ -340,9 +361,8 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     -- The contribution is built from the messages, on the block root and the subcommittee.
     (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
       messages = .ok signed.message.contribution)
-    -- The domain of sync committees at the epoch of the slot of the state is `domain`.
-    (domained : getDomain config state DOMAIN_SYNC_COMMITTEE
-      (some (computeEpochAtSlot preset state.slot)) = .ok domain)
+    -- The sync committee domain uses the version scheduled for the slot.
+    (domained : syncCommitteeDomain config state DOMAIN_SYNC_COMMITTEE state.slot = .ok domain)
     -- The signing root of the block root under that domain is `signingRoot`.
     (rooted : computeSigningRoot blockRoot domain = .ok signingRoot)
     -- Take each message on the block root at the slot of the state, and its validator.
@@ -372,6 +392,9 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
     -- The aggregator makes the contribution and proof from the contribution.
     (made : getContributionAndProof config state signed.message.aggregatorIndex
       signed.message.contribution key = .ok signed.message)
+    -- The state reads the scheduled version when the aggregator signs the outer message.
+    (version : state.forkVersions.versionAt (getCurrentEpoch state) =
+      config.computeForkVersion (getCurrentEpoch state))
     -- The aggregator signs the contribution and proof.
     (signedBy : getContributionAndProofSignature config state signed.message key =
       .ok signed.signature) :
@@ -392,7 +415,9 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
         -- The aggregator holds a seat of the subcommittee.
         aggregator.pubkey ∈ syncSubcommitteePubkeys committee subcommitteeIndex.toNat := by
   have selection := (getContributionAndProof_spec made).2.2
-  have bySigner := isValidSignatureAtSlot_getContributionAndProofSignature signedBy
+  obtain ⟨_, sameSlot, _⟩ := constructSyncCommitteeContribution_spec built
+  have bySigner := isValidSyncSignature_of_getContributionAndProofSignature
+    (head := state) (signed := signed) rfl sameSlot version signedBy
   rw [← owned] at selection bySigner
   rw [validateContributionAndProof_eq_accept_of_construct secret built domained rooted honest
     nonzero clock head found seats selection bySigner]
@@ -401,22 +426,29 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof
 /-- Gossip accepts an honest contribution under another head state iff new, timely and selected. -/
 theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_runs
     {config : Config} {checks : SignatureChecks} {seen : Seen} {store : Store preset fork}
-    -- The fork is Altair or later.
-    {altair : .altair ≤ fork}
-    {common duty head : BeaconState preset fork} {committee : SyncCommittee preset}
+    {commonFork dutyFork : Fork}
+    -- The common state already has sync committees.
+    {commonAltair : .altair ≤ commonFork}
+    -- The duty and the head can be on different forks from Altair on.
+    {dutyAltair : .altair ≤ dutyFork} {altair : .altair ≤ fork}
+    {common : BeaconState preset commonFork} {duty : BeaconState preset dutyFork}
+    {head : BeaconState preset fork} {committee : SyncCommittee preset}
     {blockRoot : Root} {subcommitteeIndex : UInt64} {messages : List SyncCommitteeMessage}
     {signed : SignedContributionAndProof preset} {aggregator : Validator}
     {subnets : List UInt64} {currentTimeMs : UInt64} {current : Bool}
     -- The secret key of the aggregator, and the secret key behind each public key.
     {key : Signatures.SecretKey} (secret : BLSPubkey → Signatures.SecretKey)
-    -- A run within one fork leads from `common` to the state of the duty.
-    (toDuty : Run config checks ⟨fork, common⟩ ⟨fork, duty⟩)
+    -- A run leads from `common` to the state of the duty.
+    (toDuty : Run config checks ⟨commonFork, common⟩ ⟨dutyFork, duty⟩)
     -- Another leads from `common` to the head state.
-    (toHead : Run config checks ⟨fork, common⟩ ⟨fork, head⟩)
+    (toHead : Run config checks ⟨commonFork, common⟩ ⟨fork, head⟩)
+    -- The duty state reads the scheduled fork version for its slot.
+    (version : duty.forkVersions.versionAt (getCurrentEpoch duty) =
+      config.computeForkVersion (getCurrentEpoch duty))
     -- The state `common` holds the committee that signs in the slot of the duty.
-    (known : (syncCommitteeAtSlot common altair duty.slot).isSome)
+    (known : (syncCommitteeAtSlot common commonAltair duty.slot).isSome)
     -- In the state of the duty, that committee is `committee`.
-    (seats : syncCommitteeAtSlot duty altair duty.slot = some committee)
+    (seats : syncCommitteeAtSlot duty dutyAltair duty.slot = some committee)
     -- The contribution is built from the messages, on the block root and the subcommittee.
     (built : constructSyncCommitteeContribution duty committee blockRoot subcommitteeIndex
       messages = .ok signed.message.contribution)
@@ -438,7 +470,7 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     -- Its public key is that of its secret key.
     (keyed : aggregator.pubkey = Signatures.skToPk key)
     -- Under the state of the duty, the aggregator has the subnets `subnets` for the slot.
-    (subnetsRead : computeSubnetsForSyncCommittee duty altair duty.slot
+    (subnetsRead : computeSubnetsForSyncCommittee duty dutyAltair duty.slot
       signed.message.aggregatorIndex = .ok subnets)
     -- The subcommittee is one of them.
     (onSubnet : subcommitteeIndex ∈ subnets)
@@ -474,8 +506,12 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     (some (computeEpochAtSlot preset duty.slot))
   obtain ⟨signingRoot, rooted⟩ :=
     computeSigningRoot_total blockRoot (SszType.AlwaysSized.sized _) domain
+  have scheduled : syncCommitteeDomain config duty DOMAIN_SYNC_COMMITTEE duty.slot =
+      .ok domain :=
+    (syncCommitteeDomain_eq_getDomain (slot := duty.slot) (duty := duty) _ version rfl).trans
+      domained
   have participants := isValidContributionSignature_constructSyncCommitteeContribution
-    secret built domained rooted (fun message member sameSlot sameRoot validator read => by
+    secret built scheduled rooted (fun message member sameSlot sameRoot validator read => by
       obtain ⟨owned, signs⟩ := honest message member sameSlot sameRoot validator read
       obtain ⟨domain', domained', signs⟩ := bind_ok_iff.mp signs
       obtain ⟨root', rooted', signs⟩ := bind_ok_iff.mp signs
@@ -487,11 +523,11 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
   -- Both states hold the committee of the slot with one list of keys.
   obtain ⟨base, held⟩ := Option.isSome_iff_exists.mp known
   obtain ⟨dutyKept, dutyHeld, dutyKeys⟩ := Option.map_eq_some_iff.mp
-    (toDuty.syncCommitteeAtSlot_map_pubkeys (commonAltair := altair) (altair := altair) held
-      (Nat.le_succ _))
+    (toDuty.syncCommitteeAtSlot_map_pubkeys (commonAltair := commonAltair) (altair := dutyAltair)
+      held (Nat.le_succ _))
   obtain ⟨kept, keptHeld, keptKeys⟩ := Option.map_eq_some_iff.mp
-    (toHead.syncCommitteeAtSlot_map_pubkeys (commonAltair := altair) (altair := altair) held
-      atMostOneSlotAfter)
+    (toHead.syncCommitteeAtSlot_map_pubkeys (commonAltair := commonAltair) (altair := altair)
+      held atMostOneSlotAfter)
   rw [seats, Option.some.injEq] at dutyHeld
   subst dutyHeld
   have slice : syncSubcommitteePubkeys kept subcommitteeIndex.toNat =
@@ -513,22 +549,26 @@ theorem validateContributionAndProof_eq_accept_of_getContributionAndProof_of_run
     rw [memberKey]
     exact mem_syncSubcommitteePubkeys_of_subnet inRange (fun empty => nonzero (by simp [empty]))
       onSubnet
-  -- Both states read one domain at each epoch, so every signature check also passes under `head`.
-  have dutyContext := SigningContextKept.of_chainSteps toDuty.chainSteps
-  have headContext := SigningContextKept.of_chainSteps toHead.chainSteps
-  simp only [isValidContributionSignature, ← dutyContext.getDomain_eq headContext] at participants
+  -- Both runs keep the genesis validators root, even through upgrades.
+  have chain : head.genesisValidatorsRoot = duty.genesisValidatorsRoot :=
+    (genesisValidatorsRoot_chainSteps toHead.chainSteps).trans
+      (genesisValidatorsRoot_chainSteps toDuty.chainSteps).symm
+  -- The aggregate and selection checks use only the schedule and that root.
+  have underHead : isValidContributionSignature config .bls head
+      (syncSubcommitteePubkeys committee subcommitteeIndex.toNat) signed.message.contribution =
+        .ok true := by
+    simpa only [isValidContributionSignature, syncCommitteeDomain, chain] using participants
   have madeUnderHead : getContributionAndProof config head signed.message.aggregatorIndex
       signed.message.contribution key = .ok signed.message := by
-    rw [← made]
-    simp only [getContributionAndProof, getSyncCommitteeSelectionProof,
-      dutyContext.signAtEpoch_eq headContext]
+    simpa only [getContributionAndProof, getSyncCommitteeSelectionProof_eq_of_genesisValidatorsRoot
+      chain] using made
   have selection := (getContributionAndProof_spec madeUnderHead).2.2
-  have bySigner := isValidSignatureAtSlot_getContributionAndProofSignature
-    ((dutyContext.signAtEpoch_eq headContext _ _ _ _).trans signedBy)
+  have bySigner := isValidSyncSignature_of_getContributionAndProofSignature
+    (signed := signed) chain sameSlot version signedBy
   rw [← keyed, ← memberKey] at selection bySigner
   rw [← sameSlot] at clock keptHeld
   rw [validateContributionAndProof_eq_accept clock headRead
-    (getValidator_eq_ok_iff.mp memberFound) keptHeld members selection bySigner participants]
+    (getValidator_eq_ok_iff.mp memberFound) keptHeld members selection bySigner underHead]
   simp only [sameSlot, sameRoot, sameIndex, inRange, bitsSet, seated, and_true, true_and]
 
 end EthLib.Consensus
