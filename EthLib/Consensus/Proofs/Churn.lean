@@ -1404,4 +1404,230 @@ theorem epochs_le_div_add_one {epochs churn increment left amount : Nat}
     have := (Nat.le_div_iff_mul_le positive).mpr bounded
     omega
 
+
+/-- When the open epoch is at least the floor, `max` keeps the open epoch. -/
+private theorem max_eq_left_of_le {earliest first : UInt64} (hfirst : first ≤ earliest) :
+    max earliest first = earliest := by
+  rw [UInt64.max_def]
+  split
+  · rename_i hle
+    exact UInt64.le_antisymm hfirst hle
+  · rfl
+
+/-- One successful reservation advances the epoch by at most `(2^64 - 1 - left) / churn`. -/
+private theorem placeInChurnQueue_advance_bound
+    {earliest left first churn amount nextEpoch nextLeft : UInt64}
+    (hfirst : first ≤ earliest) (hchurn : 0 < churn.toNat)
+    (run : placeInChurnQueue { epoch := earliest, churnLeft := left } first churn amount =
+      .ok { epoch := nextEpoch, churnLeft := nextLeft }) :
+    earliest ≤ nextEpoch ∧
+      nextEpoch.toNat - earliest.toNat ≤ (2 ^ 64 - 1 - left.toNat) / churn.toNat := by
+  have pos : churn ≠ 0 := by intro h; subst churn; contradiction
+  have good := placeInChurnQueue_eq_ok (earliest := earliest) (first := first) (left := left)
+    (amount := amount) (churn := churn)
+  have bad := placeInChurnQueue_eq_overflow (earliest := earliest) (first := first) (left := left)
+    (amount := amount) (churn := churn)
+  simp only [max_eq_left_of_le hfirst, UInt64.lt_irrefl, ↓reduceIte] at good bad
+  let k :=
+    if amount.toNat ≤ left.toNat then 0 else (amount.toNat - left.toNat - 1) / churn.toNat + 1
+  have safe : ¬ (2 ^ 64 ≤ earliest.toNat + k ∨ 2 ^ 64 ≤ left.toNat + k * churn.toNat) := by
+    intro h
+    have fail := bad (.inl pos) h
+    rw [run] at fail
+    contradiction
+  obtain ⟨u, v, hu, he, _⟩ := good (.inl pos) (by change earliest.toNat + k < _; omega)
+    (by change left.toNat + k * churn.toNat < _; omega)
+  rw [run] at hu
+  cases hu
+  change nextEpoch.toNat = earliest.toNat + k at he
+  have le : k ≤ (2 ^ 64 - 1 - left.toNat) / churn.toNat :=
+    (Nat.le_div_iff_mul_le hchurn).2 (by omega)
+  exact ⟨UInt64.le_iff_toNat_le.mpr (he.symm ▸ Nat.le_add_right _ _),
+    by rw [he, Nat.add_sub_cancel_left]; exact le⟩
+
+/-- A batch of reservations advances the epoch by at most `xs.length * ((2^64 - 1) / churn)`. -/
+private theorem placeInChurnQueue_batch_advance_bound
+    {earliest left first churn nextEpoch nextLeft : UInt64}
+    (hfirst : first ≤ earliest) (hchurn : 0 < churn.toNat) (xs : List UInt64)
+    (run : xs.foldlM (fun q x => placeInChurnQueue q first churn x)
+      { epoch := earliest, churnLeft := left } =
+        .ok { epoch := nextEpoch, churnLeft := nextLeft }) :
+    nextEpoch.toNat ≤ earliest.toNat + xs.length * ((2 ^ 64 - 1) / churn.toNat) := by
+  induction xs generalizing earliest left with
+  | nil =>
+    change Except.ok _ = _ at run
+    cases run
+    simp
+  | cons x xs ih =>
+    rw [List.foldlM_cons] at run
+    cases h : placeInChurnQueue { epoch := earliest, churnLeft := left } first churn x with
+    | error err => rw [h] at run; contradiction
+    | ok q =>
+      obtain ⟨u, v⟩ := q
+      rw [h] at run
+      obtain ⟨he, hk⟩ := placeInChurnQueue_advance_bound hfirst hchurn h
+      have tail := ih (UInt64.le_trans hfirst he) (left := v) run
+      have mono : (2 ^ 64 - 1 - left.toNat) / churn.toNat ≤ (2 ^ 64 - 1) / churn.toNat :=
+        Nat.div_le_div_right (Nat.sub_le _ _)
+      rw [List.length_cons, Nat.succ_mul]
+      omega
+
+/-- Reserve a single chunk fitting within `k` epochs without 64-bit overflow. -/
+private theorem placeInChurnQueue_take_chunk {earliest left first churn : UInt64}
+    -- The open epoch is at least the floor and churn is positive.
+    (hfirst : first ≤ earliest) (hchurn : 0 < churn.toNat) {k total : Nat}
+    -- Adding `k` epochs and `k` churn steps stays within 64 bits.
+    (limit : earliest.toNat + k < 2 ^ 64) (word : left.toNat + k * churn.toNat < 2 ^ 64)
+    -- The chunk fits in the remaining churn plus `k` full epochs.
+    (fits : total ≤ left.toNat + k * churn.toNat) :
+    -- A single reservation places `total` within `k` epochs and preserves the remaining budget.
+    ∃ x nextEpoch nextLeft : UInt64, x.toNat = total ∧
+      placeInChurnQueue { epoch := earliest, churnLeft := left } first churn x =
+        .ok { epoch := nextEpoch, churnLeft := nextLeft } ∧
+      nextEpoch.toNat ≤ earliest.toNat + k ∧
+      nextLeft.toNat + total ≤ left.toNat + k * churn.toNat := by
+  let x := UInt64.ofNat total
+  have hx : x.toNat = total := UInt64.toNat_ofNat_of_lt' (by change total < 2 ^ 64; omega)
+  let j := if x.toNat ≤ left.toNat then 0 else (x.toNat - left.toNat - 1) / churn.toNat + 1
+  have small : j ≤ k := by
+    unfold j
+    split
+    · exact Nat.zero_le _
+    · exact (Nat.div_lt_iff_lt_mul hchurn).2 (by omega)
+  have cost := Nat.mul_le_mul_right churn.toNat small
+  have good := placeInChurnQueue_eq_ok (earliest := earliest) (first := first) (left := left)
+    (amount := x) (churn := churn)
+  simp only [max_eq_left_of_le hfirst, UInt64.lt_irrefl, ↓reduceIte] at good
+  obtain ⟨r, b, run, he, hb, _⟩ := good (.inl (by intro h; subst churn; contradiction))
+    (by change earliest.toNat + j < _; omega) (by change left.toNat + j * churn.toNat < _; omega)
+  change r.toNat = earliest.toNat + j at he
+  change b.toNat + x.toNat = left.toNat + j * churn.toNat at hb
+  exact ⟨x, r, b, hx, run, by omega, by omega⟩
+
+/-- Partition a feasible total demand into at most `n + 1` reservations finishing by `deadline`. -/
+private theorem placeInChurnQueue_allocate {earliest left first churn deadline : UInt64}
+    -- The open epoch is at least the floor and churn is positive.
+    (hfirst : first ≤ earliest) (hchurn : 0 < churn.toNat) {n total k : Nat}
+    -- Advancing `k` epochs stays within `deadline`.
+    (hdeadline : earliest.toNat + k ≤ deadline.toNat)
+    -- `k` epochs fit within the 64-bit step capacity of `n + 1` reservations.
+    (budget : k ≤ (2 ^ 64 - 1 - left.toNat) / churn.toNat + n * ((2 ^ 64 - 1) / churn.toNat))
+    -- The total fits in the remaining churn plus `k` full epochs.
+    (fits : total ≤ left.toNat + k * churn.toNat) :
+    -- Some batch of at most `n + 1` reservations sums to `total` and finishes by `deadline`.
+    ∃ (xs : List UInt64) (q : ChurnQueue), xs.length ≤ n + 1 ∧
+      (xs.map UInt64.toNat).sum = total ∧
+      xs.foldlM (fun s x => placeInChurnQueue s first churn x)
+        { epoch := earliest, churnLeft := left } = .ok q ∧ q.epoch ≤ deadline := by
+  induction n generalizing earliest left total k with
+  | zero =>
+    let m := (2 ^ 64 - 1 - left.toNat) / churn.toNat
+    have mw : left.toNat + m * churn.toNat < 2 ^ 64 := by
+      have h : m * churn.toNat ≤ 2 ^ 64 - 1 - left.toNat :=
+        (Nat.le_div_iff_mul_le hchurn).1 (Nat.le_refl _)
+      have := left.toNat_lt
+      omega
+    have dl := deadline.toNat_lt
+    have km : k ≤ m := by simpa only [Nat.zero_mul, Nat.add_zero] using budget
+    have small := Nat.mul_le_mul_right churn.toNat km
+    obtain ⟨x, r, b, hx, run, he, _⟩ :=
+      placeInChurnQueue_take_chunk hfirst hchurn (by omega) (by omega) fits
+    refine ⟨[x], { epoch := r, churnLeft := b }, by simp, by simp [hx], ?_,
+      UInt64.le_iff_toNat_le.mpr (by change r.toNat ≤ deadline.toNat; omega)⟩
+    rw [List.foldlM_cons, run]
+    rfl
+  | succ n ih =>
+    let m := (2 ^ 64 - 1 - left.toNat) / churn.toNat
+    have mw : left.toNat + m * churn.toNat < 2 ^ 64 := by
+      have h : m * churn.toNat ≤ 2 ^ 64 - 1 - left.toNat :=
+        (Nat.le_div_iff_mul_le hchurn).1 (Nat.le_refl _)
+      have := left.toNat_lt
+      omega
+    have dl := deadline.toNat_lt
+    by_cases h : total ≤ left.toNat + m * churn.toNat
+    · have small := Nat.mul_le_mul_right churn.toNat (Nat.min_le_left k m)
+      have tiny := Nat.mul_le_mul_right churn.toNat (Nat.min_le_right k m)
+      have covers : total ≤ left.toNat + min k m * churn.toNat := by
+        cases Nat.le_total k m with
+        | inl l => rw [Nat.min_eq_left l]; exact fits
+        | inr l => rw [Nat.min_eq_right l]; exact h
+      obtain ⟨x, r, b, hx, run, he, _⟩ :=
+        placeInChurnQueue_take_chunk hfirst hchurn (by omega) (by omega) covers
+      refine ⟨[x], { epoch := r, churnLeft := b }, by simp, by simp [hx], ?_,
+        UInt64.le_iff_toNat_le.mpr (by change r.toNat ≤ deadline.toNat; omega)⟩
+      rw [List.foldlM_cons, run]
+      rfl
+    have km : m < k := by
+      apply Nat.lt_of_not_le
+      intro l
+      exact h (Nat.le_trans fits (Nat.add_le_add_left (Nat.mul_le_mul_right churn.toNat l) _))
+    let w := left.toNat + m * churn.toNat
+    obtain ⟨x, r, b, hx, run, he, hb⟩ :=
+      placeInChurnQueue_take_chunk hfirst hchurn (by omega) mw (Nat.le_refl w)
+    have hr := (placeInChurnQueue_advance_bound hfirst hchurn run).1
+    have zero : b.toNat = 0 := by omega
+    have tail :
+        k - m ≤ (2 ^ 64 - 1 - b.toNat) / churn.toNat + n * ((2 ^ 64 - 1) / churn.toNat) := by
+      rw [zero, Nat.sub_zero]
+      rw [Nat.succ_mul] at budget
+      omega
+    have rest : total - w ≤ b.toNat + (k - m) * churn.toNat := by
+      rw [Nat.sub_mul]
+      unfold w
+      omega
+    obtain ⟨xs, q, len, hsum, ok, last⟩ := ih (UInt64.le_trans hfirst hr) (by omega) tail rest
+    refine ⟨x :: xs, q, by rw [List.length_cons]; omega, ?_, ?_, last⟩
+    · rw [List.map_cons, List.sum_cons, hsum, hx]
+      unfold w
+      omega
+    · rw [List.foldlM_cons, run]
+      exact ok
+
+/-- Characterize the total demand feasible by a deadline with at most `n + 1` reservations. -/
+theorem placeInChurnQueue_batch_capacity (earliest left first churn deadline : UInt64)
+    (n total : Nat)
+    -- The open epoch is at least the minimum epoch floor.
+    (hfirst : first ≤ earliest)
+    -- The open epoch is at most the deadline.
+    (hdeadline : earliest ≤ deadline)
+    -- The per-epoch churn limit is positive.
+    (hchurn : 0 < churn.toNat) :
+    -- Some batch of at most `n + 1` reservations sums to `total` and finishes by `deadline`,
+    (∃ (xs : List UInt64) (q : ChurnQueue), xs.length ≤ n + 1 ∧
+      (xs.map UInt64.toNat).sum = total ∧
+      xs.foldlM (fun s x => placeInChurnQueue s first churn x)
+        { epoch := earliest, churnLeft := left } = .ok q ∧ q.epoch ≤ deadline) ↔
+    -- exactly when `total` fits in the remaining churn plus the bounded epoch span.
+    total ≤ left.toNat + min (deadline.toNat - earliest.toNat)
+      ((2 ^ 64 - 1 - left.toNat) / churn.toNat + n * ((2 ^ 64 - 1) / churn.toNat)) *
+        churn.toNat := by
+  constructor
+  · rintro ⟨xs, ⟨r, b⟩, len, hsum, run, last⟩
+    change r ≤ deadline at last
+    have spent := placeInChurnQueue_foldlM_spend hfirst run
+    rw [hsum] at spent
+    have bound : r.toNat - earliest.toNat ≤
+        (2 ^ 64 - 1 - left.toNat) / churn.toNat + n * ((2 ^ 64 - 1) / churn.toNat) := by
+      cases xs with
+      | nil => change Except.ok _ = _ at run; cases run; simp
+      | cons x xs =>
+        rw [List.foldlM_cons] at run
+        cases h : placeInChurnQueue { epoch := earliest, churnLeft := left } first churn x with
+        | error err => rw [h] at run; contradiction
+        | ok q =>
+          obtain ⟨u, v⟩ := q
+          rw [h] at run
+          obtain ⟨he, hk⟩ := placeInChurnQueue_advance_bound hfirst hchurn h
+          have tail := placeInChurnQueue_batch_advance_bound (UInt64.le_trans hfirst he) hchurn xs
+            (left := v) (nextEpoch := r) (nextLeft := b) run
+          rw [List.length_cons] at len
+          have le := Nat.mul_le_mul_right ((2 ^ 64 - 1) / churn.toNat) (show xs.length ≤ n by omega)
+          omega
+    have le := Nat.mul_le_mul_right churn.toNat (Nat.le_min.mpr ⟨(Nat.sub_le_sub_right
+      (UInt64.le_iff_toNat_le.mp last) earliest.toNat), bound⟩)
+    omega
+  · intro fits
+    exact placeInChurnQueue_allocate hfirst hchurn
+      (by have := UInt64.le_iff_toNat_le.mp hdeadline; omega) (Nat.min_le_right _ _) fits
+
 end EthLib.Consensus

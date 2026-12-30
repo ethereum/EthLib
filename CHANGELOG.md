@@ -9,6 +9,7 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, `placeInChurnQueue_batch_capacity` (new, `Consensus/Proofs/Churn.lean`) characterizes the exact total Gwei demand feasible by a deadline with at most `n + 1` churn-queue reservations ([#7691](https://github.com/ethereum/EthLib/pull/7691)).
 - In Lean, from Gloas, an up-to-date honest node in the voted slot records a delivered payload vote of an honest member at each seat of that member ([#7673](https://github.com/ethereum/EthLib/pull/7673)).
   `Models.Network.Execution.payloadAttestation_reaches_peer_seats` (new, `Consensus/Proofs/PtcDelivery.lean`) proves this under partial synchrony when the block of the duty and the voted block share one dependent root, unless the two stores hold different blocks at one root.
   `Store.Reachable.onPayloadAttestationMessage_of_dutyStore` (new, `Consensus/Proofs/HonestPtcSeat.lean`) shows that a store takes a member's vote signed under the state of a block in another store from the same anchor, perhaps after empty slots.
