@@ -14485,6 +14485,7 @@ For a bid accepted on gossip, `exists_proposerPreferences_of_validateExecutionPa
 It also gives the gas limit from `Store.verifiedPayloadGasLimit` for the parent hash, and `builderMayExit_of_validateExecutionPayloadBid_eq_accept` gives the builder in the parent state advanced to that slot.
 `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/BeaconApi/Produce.lean`) shows that construction with that state and limit succeeds for any bid terms.
 The candidate fits those preferences even if its terms exclude it.
+EthLib does not prove that these are the preferences that the caller passes to `selectPayload`.
 The selection checks nothing else of a bid but its terms: the caller passes bids that already pass the other checks, such as those of gossip or of a fetched bid.
 `selectPayload` then drops the bids that their terms refuse, keeps the first one of largest weight, and commits to it only when its weight beats 100 times the local value.
 `selectPayload_accepted`, `selectPayload_max` and `selectPayload_beats_local` show that a chosen bid fits the proposer and is accepted, weighs the most among such bids, and beats the local payload.

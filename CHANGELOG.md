@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, from Gloas, a bid accepted on gossip gives a candidate that fits the proposer preferences the node holds for the bid's slot and dependent root ([#7669](https://github.com/ethereum/EthLib/pull/7669)).
   This holds for any bid terms.
-  `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) gives those preferences, the verified parent payload's gas limit, and the checks of the fee recipient and of the gas limit step.
+  `exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/Bid.lean`) gives the dependent root, those preferences, the verified parent payload's gas limit, and the checks of the fee recipient and of the gas limit step.
   `exists_bidEligible_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/BeaconApi/Produce.lean`) proves that `CandidateBid.ofBid` succeeds in the parent state advanced to the bid's slot with that gas limit, and that the candidate passes `bidEligible`.
   The terms may still exclude the bid.
   No existing statement changes.

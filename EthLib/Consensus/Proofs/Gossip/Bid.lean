@@ -334,7 +334,7 @@ private theorem steps_of_validateExecutionPayloadBid
     -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
       .ok accept) :
-    -- There are two states, a builder and a bid limit, then the preferences and parent gas limit.
+    -- There are two states, a builder, a bid limit, then the preferences and what they rest on.
     ∃ state advanced builder limit,
       -- The store keeps the state `state` for the parent block of the bid.
       store.blockStates[signed.message.parentBlockRoot]? = some state ∧
@@ -443,7 +443,7 @@ theorem builderMayExit_of_validateExecutionPayloadBid_eq_accept
     steps_of_validateExecutionPayloadBid valid
   exact ⟨state, advanced, builder, held, slots, found, exit⟩
 
-/-- A valid bid pays the fee recipient of its preferences and steps toward their target gas. -/
+/-- A valid bid names the fee recipient of its preferences and steps toward their gas target. -/
 theorem exists_proposerPreferences_of_validateExecutionPayloadBid_eq_accept
     -- The topic accepts the bid.
     (valid : validateExecutionPayloadBid config checks seen store gloas signed currentTimeMs =
