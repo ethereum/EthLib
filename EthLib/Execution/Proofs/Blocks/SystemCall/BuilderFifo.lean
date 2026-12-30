@@ -360,6 +360,22 @@ theorem Direct.rejected
   rw [err, finish, ← start]
   exact frame.rejected reject
 
+/-- While inhibited, even a fully funded transaction reverts and leaves every slot unchanged. -/
+theorem Direct.inhibited
+    -- The transaction meets the input and gas bounds and returns an output.
+    (call : Direct k env block included tx steps out)
+    -- The stored excess is the inhibitor.
+    (inhibit : storageOf (.ofBlock block) k.contract.entry.address 0 = EXCESS_INHIBITOR) :
+    -- The transaction reports a revert.
+    out.error = some .revert ∧
+    -- The whole storage of the contract is unchanged.
+    storageOf out.state k.contract.entry.address =
+      storageOf (.ofBlock block) k.contract.entry.address := by
+  obtain ⟨_, _, _, _, _, frame, _, _, _, start, err, finish⟩ := call.submission
+  rw [← start] at inhibit
+  rw [err, finish, ← start]
+  exact frame.inhibited inhibit
+
 /-- A paid transaction succeeds and leaves the storage of a single insertion. -/
 theorem Direct.accepted
     -- The transaction meets the input and gas bounds and returns an output.
@@ -369,7 +385,7 @@ theorem Direct.accepted
       tx.data tx.value = true) :
     -- The transaction reports success.
     out.error = none ∧
-    -- Every slot reads as after the single insertion, including the incremented count.
+    -- Every slot reads as after the single insertion, with the count plus one modulo `2 ^ 256`.
     storageOf out.state k.contract.entry.address = afterAdd k.width
       (k.words included.sender tx.data) (storageOf (.ofBlock block) k.contract.entry.address) := by
   obtain ⟨_, _, _, _, _, frame, caller, data, value, start, err, finish⟩ := call.submission

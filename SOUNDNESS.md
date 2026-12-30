@@ -3495,10 +3495,10 @@ The gas bound below applies to the allocated execution gas, and the fee loop bou
 A successful frame leaves its writes in place.
 A failed frame rolls back before gas settlement, so the output has the original storage.
 The recipient already held code, so deletion cannot clear it.
-For the builder contracts, `BuilderQueue.Direct.accepted` gives the exact storage after one insertion, including the new count.
+For the builder contracts, `BuilderQueue.Direct.accepted` gives the exact storage after one insertion, with the count plus one modulo 2^256.
 The deposit amount stays big-endian in storage.
 `BuilderQueue.Direct.queued` gives the new live record, under ordered pointers and room for its slots.
-An inhibited, underpaid or understaked request reverts without changing any slot (`BuilderQueue.Direct.rejected`).
+An inhibited, underpaid or understaked request reverts without changing any slot (`BuilderQueue.Direct.rejected`, `BuilderQueue.Direct.inhibited`).
 Neither the exact storage nor the rejection needs ordered pointers or room for another record, but both assume the execution gas of an insertion.
 
 For a sequence of calls, the caller still supplies the surviving frames in order, the system calls and the storage links between them.
