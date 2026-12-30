@@ -12164,7 +12164,15 @@ They exclude the ancestor itself and blocks on competing branches.
 Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).
 `Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (same file) proves this for every held block other than the anchor.
 The store is one whose handlers enforce that check, as EthLib's do; EIP-8560 (§Configuration) requires an option that turns it off.
-The theorem gives `NewlySlashed` (`Consensus/Proofs/Transition/NewlySlashed.lean`) for the proposer indices of these blocks: no index repeats, and every earlier flag stays set.
+
+Even when the handlers remove invalid payloads between imports, `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (same file) accounts for every new flag on the walk.
+From Gloas, removing a payload drops the descendants of the full node and keeps the branches built on the empty node.
+The walk reads the surviving blocks in the final store, including any later imports on that path.
+For each surviving block other than the anchor, `Store.ReachableWithInvalidPayloads.transition_of_ne_anchor` (`Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) recovers the admission check and the signed transition.
+The transition starts from the parent state still in the store and gives the stored child state.
+
+Both walk theorems give `NewlySlashed` (`Consensus/Proofs/Transition/NewlySlashed.lean`) for the indices named by the proposer slashings in these blocks.
+No index repeats, and every earlier flag stays set.
 The indices are exactly the positions slashed at the end that were unslashed or absent at the start.
 `NewlySlashed.slashedIn_sdiff` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) gives the difference of the slashed sets for any set of validators.
 If the blocks carry no attester slashings and the set contains all these indices, `NewlySlashed.card_slashedIn_sdiff` (same file) counts the difference by the sum of the block slashing counts.

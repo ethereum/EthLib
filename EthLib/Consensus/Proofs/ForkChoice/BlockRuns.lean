@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.ForkChoice.AncestorRoots
 public import EthLib.Consensus.Proofs.ForkChoice.BlockStates
 public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
 public import EthLib.Consensus.Proofs.Transition.RunKept
 public import EthLib.Consensus.Proofs.Transition.NewlySlashed
 public import EthLib.Consensus.Proofs.Transition.Trace
@@ -883,11 +884,11 @@ theorem Store.Reachable.attesterSlashingsAllowed_of_ne_anchor
   · exact fun ih blocks _ _ _ found => ih (blocks ▸ found)
 
 /-- The root walk lists the traversed blocks in forward order and omits the ancestor. -/
-private theorem Store.Reachable.newlySlashed_walk
+private theorem Store.ReachableWithInvalidPayloads.newlySlashed_walk
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The handlers built the store from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     -- The fork is Fulu or later.
     (fulu : .fusaka ≤ fork)
     {node ancestor : ForkChoiceNode} {slot : Slot} {s t : BeaconState preset fork}
@@ -919,14 +920,12 @@ private theorem Store.Reachable.newlySlashed_walk
   | step node ancestor block parent found above parentFound lower walk ih =>
     have different : block ≠ anchorBlock := by
       rintro rfl
-      exact absurd (reachable.anchorSlot_le anchorSlot parentFound) (UInt64.not_le.mpr lower)
-    have empty := attesterSlashings_empty_of_attesterSlashingsAllowed
-      (reachable.attesterSlashingsAllowed_of_ne_anchor found different) fulu
+      have le := (reachable.anchor_of_known anchorSlot parentFound).1
+      exact absurd le (UInt64.not_le.mpr lower)
+    obtain ⟨allowed, pre, _, _, signed, message, held, transition⟩ :=
+      reachable.transition_of_ne_anchor anchorSlot found tip different
+    have empty := attesterSlashings_empty_of_attesterSlashingsAllowed allowed fulu
       (paused _ (UInt64.not_le.mp above))
-    obtain ⟨_, stored, -, imported⟩ := reachable.blockStatesFromParents found
-    rw [tip, Option.some.injEq] at stored
-    subst stored
-    obtain ⟨pre, _, _, signed, -, message, held, transition⟩ := imported different
     obtain ⟨roots, blocks, earlier, reads, none, flags⟩ := ih held start
     refine ⟨roots ++ [node.root], blocks ++ [block], ?_, ?_, ?_, ?_⟩
     · obtain ⟨terminal, terminalFound, le⟩ := Store.getAncestor_le walk
@@ -965,6 +964,36 @@ private theorem Store.Reachable.newlySlashed_walk
       rw [List.flatMap_append, List.flatMap_singleton]
       exact flags.append (.of_stateTransition transition empty)
 
+/-- During the pause, the surviving chain lists each newly slashed proposer once. -/
+theorem Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor
+    -- The anchor block is no later than its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers may remove invalid payloads between imports.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    {node ancestor : ForkChoiceNode} {slot : Slot} {s t : BeaconState preset fork}
+    -- The pause covers the slots after the cutoff, even if the walk ends before activation.
+    (paused : ∀ k, slot < k →
+      config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ computeEpochAtSlot preset k)
+    -- The walk back to the cutoff reaches this ancestor.
+    (walk : store.getAncestor node slot = .ok ancestor)
+    -- The store holds the state of the node.
+    (tip : store.blockStates[node.root]? = some t)
+    -- The store holds the state of the ancestor.
+    (start : store.blockStates[ancestor.root]? = some s) :
+    -- The roots run from the child of the ancestor to the node, oldest first.
+    ∃ roots blocks, store.getAncestorRoots node.root ancestor.root = .ok roots ∧
+      -- Reading them gives the blocks in that order.
+      roots.mapM store.block = .ok blocks ∧
+      -- None carries an attester slashing.
+      (∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true) ∧
+      -- Their proposer slashings list exactly the new flags without repetition.
+      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) := by
+  obtain ⟨roots, blocks, listed, reads, empty, flags⟩ :=
+    reachable.newlySlashed_walk anchorSlot fulu paused walk tip start
+  exact ⟨roots, blocks, by simpa using listed [], reads, empty, flags⟩
+
 /-- During the pause the walk's proposer slashings list the newly slashed indices, once each. -/
 theorem Store.Reachable.newlySlashed_of_getAncestor
     -- The anchor block is no later than its state.
@@ -990,9 +1019,8 @@ theorem Store.Reachable.newlySlashed_of_getAncestor
       -- None carries an attester slashing.
       (∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true) ∧
       -- Their proposer slashings list exactly the new flags without repetition.
-      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) := by
-  obtain ⟨roots, blocks, listed, reads, empty, flags⟩ :=
-    reachable.newlySlashed_walk anchorSlot fulu paused walk tip start
-  exact ⟨roots, blocks, by simpa using listed [], reads, empty, flags⟩
+      NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices) :=
+  reachable.reachableWithInvalidPayloads.newlySlashed_of_getAncestor anchorSlot fulu paused walk
+    tip start
 
 end EthLib.Consensus

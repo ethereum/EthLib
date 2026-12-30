@@ -51,6 +51,12 @@ Not yet released.
   `Store.ForwardReachableWith.finalized_counted` and `Store.ForwardReachableWith.counted_reads` (new, `Consensus/Proofs/ForkChoice/JustifiedVotes.lean`) give the count behind a finalized checkpoint and what that count reads.
   `Models.Network.Execution.counted_stake_large` (`Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalSigners.lean`) is now public.
 
+- In Lean, the proposer slashings on a surviving chain segment name each newly slashed validator once during the EIP-8560 pause.
+  `Store.ReachableWithInvalidPayloads.newlySlashed_of_getAncestor` (new, `Consensus/Proofs/ForkChoice/BlockRuns.lean`) allows invalid payload removals between block imports.
+  It takes a successful ancestor walk and both stored states at one fork from Fulu.
+  The anchor block must be no later than its state, and the pause must cover every slot after the cutoff.
+  `Store.ReachableWithInvalidPayloads.transition_of_ne_anchor` (new, `Consensus/Proofs/ForkChoice/InvalidPayloadRuns.lean`) recovers each surviving non-anchor block's attester slashing check and transition from the stored parent state.
+
 - In Lean, a Glamsterdam body now gives the exact block access list entries for slots 0 to 3 of the withdrawal and consolidation queues ([#7713](https://github.com/ethereum/EthLib/pull/7713)).
   `ApplyBodyRun.queueMetadata` (new, `Execution/Proofs/Blocks/AccessListQueues.lean`) requires the deployed code and bounded counters of all four request queues after withdrawals.
   The post-execution index must fit in 32 bits.
