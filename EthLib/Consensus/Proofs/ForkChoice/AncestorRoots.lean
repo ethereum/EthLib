@@ -201,6 +201,16 @@ private theorem getAncestorRoots_of_append_aux {root terminal mid : Root}
                 simp
           · cases walked
 
+/-- At the terminal root the walk returns no roots, even with a nonempty accumulator. -/
+theorem getAncestorRoots_self {root : Root} {block : BeaconBlock preset fork}
+    (found : store.blocks[root]? = some block) (acc : List Root) :
+    store.getAncestorRoots root root acc = .ok [] := by
+  rw [Store.getAncestorRoots]
+  generalize eq : store.blocks[root]? = o
+  rw [found] at eq
+  subst eq
+  simp [block_ok_iff.mpr found, bind, Except.bind, pure, Except.pure]
+
 /-- The walk from a block back to a root of a longer walk returns the roots after that root.
 
 The longer walk starts at the same block and goes back to an older terminal block.
@@ -215,13 +225,7 @@ theorem getAncestorRoots_of_append {head terminal mid : Root} {older newer : Lis
     rcases getAncestorRoots_eq_nil_or walked with empty | ⟨front, shape⟩
     · simp at empty
     obtain rfl : head = mid := by simpa using (List.append_inj' shape rfl).2.symm
-    rw [getAncestorRoots]
-    split
-    · rename_i missing
-      rw [found] at missing
-      cases missing
-    · rename_i same sameFound
-      simp [block_ok_iff.mpr sameFound, bind, Except.bind, pure, Except.pure]
+    exact getAncestorRoots_self found []
   · simpa using getAncestorRoots_of_append_aux (otherAcc := [])
       (by simpa using walked) (by simp : init.concat final ≠ [])
 

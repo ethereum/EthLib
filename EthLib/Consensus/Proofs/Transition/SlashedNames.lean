@@ -237,5 +237,4 @@ theorem Run.slashed_of_slashed {x y : ForkedBeaconState preset}
       · exact .inr ⟨u, w, earlier, .earlier member step, named⟩
     · exact .inr ⟨_, _, step, .last pre step, named⟩
 
-
 end EthLib.Consensus

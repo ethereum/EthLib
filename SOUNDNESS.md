@@ -11826,6 +11826,25 @@ In that window, accountable safety means that evidence identifying the keys that
 `processAttesterSlashing_single_slashed_or_accepted_at` (`DirectSafety/Includable.lean`) takes a block whose body holds that slashing; from Fulu, no block that the store newly validates in the window meets that premise.
 Proposer slashings are not paused: the block handler and the block topic of Fulu and Gloas check only attester slashings, and their state transition still processes proposer slashings.
 
+On a chain in a reachable store, the proposer slashings during the pause account for every new slashed flag.
+`Store.Reachable.newlySlashed_of_getAncestor` (`Consensus/Proofs/ForkChoice/BlockRuns.lean`) takes a successful walk back to a slot and the states stored at both ends.
+The store has one fork, Fulu or later, and the anchor block is no later than its state.
+Every slot after the cutoff is in the pause.
+If the activation slot is empty, a walk to that slot can end at a block from before activation.
+The blocks run from the child of the returned ancestor to the starting node of the walk, oldest first.
+They exclude the ancestor itself and blocks on competing branches.
+
+Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).
+`Store.Reachable.attesterSlashingsAllowed_of_ne_anchor` (same file) proves this for every held block other than the anchor.
+The store is one whose handlers enforce that check, as EthLib's do; EIP-8560 (§Configuration) requires an option that turns it off.
+The theorem gives `NewlySlashed` (`Consensus/Proofs/Transition/NewlySlashed.lean`) for the proposer indices of these blocks: no index repeats, and every earlier flag stays set.
+The indices are exactly the positions slashed at the end that were unslashed or absent at the start.
+`NewlySlashed.slashedIn_sdiff` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) gives the difference of the slashed sets for any set of validators.
+If the blocks carry no attester slashings and the set contains all these indices, `NewlySlashed.card_slashedIn_sdiff` (same file) counts the difference by the sum of the block slashing counts.
+It holds whatever signature checks admitted each block.
+It counts slashed flags and says nothing about their stake.
+A new flag is not evidence of an offense: EIP-8560 does not stop forged proposer slashings (§Security Considerations).
+
 The pause ends at Izar, which EthLib does not define, and Izar accepts no slashing of messages signed before it (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, Security Considerations, the paragraph "The return of the penalty at Izar does not reach back").
 So no attester slashing punishes an offense committed while the pause applies, nor an earlier offense whose proof no block included before `ATTESTER_SLASHINGS_DISABLED_EPOCH`.
 Such offenses stay attributable, since blocks still include attestations, and penalizing them takes an irregular state change.

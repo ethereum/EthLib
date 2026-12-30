@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.DirectSafety.FfgWeightChange
+public import EthLib.Consensus.Proofs.Transition.NewlySlashed
 public import EthLib.Consensus.Proofs.Transition.SlashedExit
 public import EthLib.Consensus.Proofs.Transition.SlashedNames
 public import EthLib.Consensus.Proofs.Transition.Totality.SlashedBlock
@@ -37,8 +38,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 def Step.proposerNamed {x y : ForkedBeaconState preset} :
     Step config checks x y → List ValidatorIndex
   | .slot _ => []
-  | .block (fork := fork) _ signed _ _ =>
-    signed.message.body.proposerSlashings.data.toList.map (·.signedHeader1.message.proposerIndex)
+  | .block (fork := fork) _ signed _ _ => signed.message.proposerSlashingIndices
 
 /-- The indices that both attestations of an attester slashing of the block of a step hold. -/
 def Step.attesterNamed {x y : ForkedBeaconState preset} :
@@ -64,7 +64,7 @@ theorem Run.card_proposerNamed_le {x y : ForkedBeaconState preset}
   (List.toFinset_card_le _).trans <|
     Run.length_stepList_le (fun step => step.proposerNamed) _ (fun _ => rfl)
       (fun _ signed _ _ => by
-        simpa [Step.proposerNamed] using
+        simpa [Step.proposerNamed, BeaconBlock.proposerSlashingIndices] using
           signed.message.body.proposerSlashings.size_le_limit)
       run
 
@@ -94,8 +94,9 @@ theorem Step.length_named_le_slashingCount {x y : ForkedBeaconState preset}
   cases step with
   | slot _ => simp [Step.proposerNamed, Step.attesterNamed]
   | block engine signed due ok =>
-    simp only [Step.proposerNamed, Step.attesterNamed, Step.slashingCount, blockSlashingCount,
-      List.length_append, List.length_map, Array.length_toList, List.length_flatMap]
+    simp only [Step.proposerNamed, BeaconBlock.proposerSlashingIndices, Step.attesterNamed,
+      Step.slashingCount, blockSlashingCount, List.length_append, List.length_map,
+      List.length_flatMap]
     refine Nat.add_le_add_left (List.sum_le_sum fun slashing _ => ?_) _
     exact (length_sortedSet_le _).trans ((List.length_filter_le _ _).trans (by simp))
 
@@ -149,12 +150,38 @@ theorem Run.slashedIn_subset {x y : ForkedBeaconState preset} (run : Run config 
     rcases named with ⟨slashing, listed, same⟩ | ⟨slashing, listed, other, held, same⟩
     · refine Finset.mem_union_left _ (Finset.mem_inter.mpr ⟨List.mem_toFinset.mpr ?_, inside⟩)
       refine Run.mem_stepList_of_contains (fun step => step.proposerNamed) contained ?_
-      simp only [Step.proposerNamed, List.mem_map]
+      simp only [Step.proposerNamed, BeaconBlock.proposerSlashingIndices, List.mem_map]
       exact ⟨slashing, listed, UInt64.toNat_inj.mp same⟩
     · refine Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨List.mem_toFinset.mpr ?_, inside⟩)
       refine Run.mem_stepList_of_contains (fun step => step.attesterNamed) contained ?_
       simp only [Step.attesterNamed, List.mem_flatMap]
       exact ⟨slashing, listed, UInt64.toNat_inj.mp same ▸ held⟩
+
+/-- In any set of validators the new slashed flags are exactly the listed indices in the set. -/
+theorem NewlySlashed.slashedIn_sdiff {fork : Fork} {s t : BeaconState preset fork}
+    {xs : List ValidatorIndex} (h : NewlySlashed s t xs) (S : Finset ValidatorIndex) :
+    slashedIn t S \ slashedIn s S = xs.toFinset ∩ S := by
+  ext i
+  simp only [slashedIn, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_inter,
+    List.mem_toFinset, h.mem_iff, slashedFlagAt]
+  tauto
+
+/-- Without attester slashings, the block slashing counts number the new flags of a covering set. -/
+theorem NewlySlashed.card_slashedIn_sdiff {fork : Fork} {s t : BeaconState preset fork}
+    {blocks : List (BeaconBlock preset fork)}
+    -- The proposer slashings list exactly the newly slashed validators, once each.
+    (h : NewlySlashed s t (blocks.flatMap BeaconBlock.proposerSlashingIndices))
+    -- The blocks carry no attester slashings.
+    (empty : ∀ b ∈ blocks, b.body.attesterSlashings.data.isEmpty = true)
+    {S : Finset ValidatorIndex}
+    -- The set contains every proposer that these slashings name.
+    (covers : (blocks.flatMap BeaconBlock.proposerSlashingIndices).toFinset ⊆ S) :
+    -- The number of new flags equals the sum of the slashing counts.
+    (slashedIn t S \ slashedIn s S).card = (blocks.map fun b => blockSlashingCount b.body).sum := by
+  rw [h.slashedIn_sdiff, Finset.inter_eq_left.mpr covers, List.toFinset_card_of_nodup h.nodup,
+    List.length_flatMap]
+  refine congrArg List.sum (List.map_congr_left fun b mem => ?_)
+  simp [BeaconBlock.proposerSlashingIndices, blockSlashingCount, Array.isEmpty_iff.mp (empty b mem)]
 
 /-- Keys within a cap weigh at most their count times the cap. -/
 private theorem stake_le_card_mul {weight : ValidatorIndex → ℕ} {ceiling : ℕ}
