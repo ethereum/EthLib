@@ -212,6 +212,37 @@ theorem forkchoiceUpdatedCustodyStep_eq (node : Node) (builder : Builder) (versi
     simp only [adoptCustody_none, Option.none_or]
     rw [← hKept]
 
+/-- The known blocks after the step with the custody set are those of the validation of its head.
+-/
+theorem forkchoiceUpdatedCustodyStep_blocks (node : Node) (builder : Builder) (version : Nat)
+    (params : Lean.Json) :
+    (node.forkchoiceUpdatedCustodyStep builder version params).2.blocks =
+      (node.validateHead version params).blocks := by
+  rw [forkchoiceUpdatedCustodyStep_eq]
+  refine (forkchoiceUpdatedBuildStep_keeps node builder version params).1.trans ?_
+  -- Applying the forkchoice state after the validation leaves the known blocks as they are.
+  simp only [forkchoiceUpdatedStep]
+  split
+  · rfl
+  · simp only [forkchoiceUpdatedOnValidatedHead]
+    split <;> rfl
+
+/-- The step with the custody set keeps the configuration of the chain. -/
+theorem forkchoiceUpdatedCustodyStep_config (node : Node) (builder : Builder) (version : Nat)
+    (params : Lean.Json) :
+    (node.forkchoiceUpdatedCustodyStep builder version params).2.config = node.config := by
+  rw [forkchoiceUpdatedCustodyStep_eq]
+  exact (forkchoiceUpdatedBuildStep_keeps node builder version params).2.1.trans
+    (forkchoiceUpdatedStep_config node version params)
+
+/-- The step with the custody set keeps the configuration of the transition. -/
+theorem forkchoiceUpdatedCustodyStep_transition (node : Node) (builder : Builder) (version : Nat)
+    (params : Lean.Json) :
+    (node.forkchoiceUpdatedCustodyStep builder version params).2.transition = node.transition := by
+  rw [forkchoiceUpdatedCustodyStep_eq]
+  exact (forkchoiceUpdatedBuildStep_transition node builder version params).trans
+    (forkchoiceUpdatedStep_transition node version params)
+
 /-- The answer of the step with the custody set is that of the update. -/
 theorem forkchoiceUpdatedCustodyStep_answer (node : Node) (builder : Builder) (version : Nat)
     (params : Lean.Json) :
