@@ -171,7 +171,7 @@ private theorem source_of_checkpoint_lookahead {store : Store preset fork}
   exact (computeEpochAtSlot_computeStartSlotAtEpoch
     (UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos) start).symm
 
-/-- With no later covered block by the boundary, an honest vote has the link of that block. -/
+/-- An honest vote has the covered block's link if no head has a later ancestor by the boundary. -/
 public theorem HonestVoteData.link_of_checkpoint {anchor : Store preset fork}
     -- The anchor store is the store of the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
@@ -203,7 +203,7 @@ public theorem HonestVoteData.link_of_checkpoint {anchor : Store preset fork}
     -- The voter holds that block at that slot whenever it holds the root.
     (atRoot : ∀ block : BeaconBlock preset fork,
       ((e.world k).state v).blocks[root]? = some block → block.slot = blockSlot)
-    -- No covered head has an intervening block through the first slot.
+    -- No up-to-date honest head has an ancestor after the block through the first slot.
     (gap : HonestHeadsSkip (e := e) blockSlot boundary first T) :
     -- The vote targets the covered root in this epoch.
     data.target = { epoch, root } ∧

@@ -535,7 +535,7 @@ private theorem growth_trans {a b c ea eb ec perEpoch : ℕ} (first : ea ≤ eb)
     omega
   omega
 
-/-- A relation kept by slots and blocks links the boundary state to the advanced head state. -/
+/-- A relation kept by slots and blocks links the boundary state to the advanced block state. -/
 theorem Store.ForwardReachableWith.relation_of_checkpointLookahead {checks : SignatureChecks}
     -- A relation `R` between two beacon states.
     (R : BeaconState preset fork → BeaconState preset fork → Prop)

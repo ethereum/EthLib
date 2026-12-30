@@ -7493,7 +7493,7 @@ An honest vote cast as its duty allows inside that stretch, at a slot of an epoc
 Its source is the current justified checkpoint of the state of `C` in the voter's store.
 The target needs no premise on the target root: the voter's head descends from `C`, so it is not the anchor block, and `HonestVoteData.target_read_of_ne_anchor` (`Consensus/Proofs/ForkChoice/VoteDelivery.lean`) reads its history with no held-root premise.
 No epoch step runs from that block to the vote, so neither the later blocks nor the slots between them change the source.
-The cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
+For a block at the first slot, the cover is the one assumption on the adversary; no theorem derives it for a whole epoch, and attacks that keep honest views split break it ([arXiv 2009.04987](https://arxiv.org/abs/2009.04987), [arXiv 2203.01315](https://arxiv.org/abs/2203.01315)).
 The theorem also assumes that the anchor block is at the slot of the anchor state, that the blocks held up to the vote have nonzero state roots, and that the voter's block at `C` is at the first slot of `e`.
 
 If a chain skips the first slot `s` of epoch `e`, its boundary block can differ from that of another chain ([Gasper, §4.1](https://arxiv.org/pdf/2003.03052v3#page=11)).
@@ -7513,7 +7513,8 @@ The vote must go out at its deadline within the slot and the covered interval.
 An honest store must observe the state of `C`.
 The honest stores start from one anchor with the block and state at the same slot.
 They must hold blocks with nonzero state roots and encounter no collision through the vote and the observation.
-These results assume the cover and the gap on the head chains.
+These results assume the cover and the skip on the head chains.
+The skip is a second assumption: no theorem derives it, and a block at the first slot on top of `C` that an up-to-date honest store sees breaks it.
 The confirmation and inclusion results below still require a block at the first slot.
 So an epoch whose first proposer misses its slot is never anchored.
 
