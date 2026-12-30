@@ -11,8 +11,10 @@ Not yet released.
 
 - In Lean on the PQ branch, on mainnet from Electra before Gloas, a validator on duty can vote ([#7700](https://github.com/ethereum/EthLib/pull/7700)).
   `Store.ForwardReachableWith.validator_can_vote_mainnet` (new, `Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) proves that the head and the attestation data exist.
-  A secret key whose public key the registry holds builds the vote, and after one tick to a later slot of the same or the next epoch, `Store.onAttestation` accepts it.
-  `advanceSlotsAcross_fork_of_before` and `SlotBacklogsBounded.of_before` (now public, `Consensus/Proofs/Transition/Totality/ChainHolds.lean`) keep the fork and the backlogs of slots before the next fork.
+  A secret key whose public key the registry holds builds the vote, if its signature of the data is not the point at infinity.
+  After one tick to a later slot of the same or the next epoch, `Store.onAttestation` accepts it.
+  `advanceSlotsAcross_fork_of_before` and `SlotBacklogsBounded.of_before` (now public, moved to `Consensus/Proofs/Transition/Totality/ChainHolds.lean`) show that slots before the next fork stay at the fork and have their backlogs fit.
+  `HonestVoteData.target_read_of_history`, `validateOnAttestation_of_facts` (`Consensus/Proofs/ForkChoice/VoteDelivery.lean`) and `constructSingleAttestation_exists_ok` (`Consensus/Proofs/HonestAttestations.lean`) are now public.
 
 - In Lean on the PQ branch, from Gloas through PQ, the net stake of a non-exiting builder falls by at most its bids ([#7697](https://github.com/ethereum/EthLib/pull/7697)).
   `Run.builderStake_lowerBound_through_pq` (new, `Consensus/Proofs/Transition/BuilderStakePq.lean`) tracks a builder across a run from a reachable state.

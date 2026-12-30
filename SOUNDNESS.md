@@ -7381,11 +7381,15 @@ The receiver's block handler then validates the delivered block as the voter's d
 `BlocksAdmitted` assumes the rest: that a block that passes validation also passes the remaining steps of the block handler.
 
 `Store.ForwardReachableWith.validator_can_vote_mainnet` (`Consensus/Proofs/BeaconApi/ValidatorCanVote.lean`) gives the voter's side on mainnet from Electra before Gloas.
-For one store that the handlers build from the anchor with the BLS checks, the store has a head, and each validator assigned to the current slot gets its attestation data.
-A secret key whose public key the registry holds then builds the validator's vote, if its signature of the data is not the point at infinity (`Signatures.Apart`).
+It reads one store that the handlers build from the anchor with the BLS checks.
+That store has a head, and each validator assigned to the current slot gets its attestation data.
+A secret key whose public key the registry holds then builds the vote, if its signature of the data is not the point at infinity (`Signatures.Apart`).
 After one tick to a later slot of the same or the next epoch, that store accepts the vote from the wire.
-It assumes a current slot before the next fork and within 6500 epochs of the first epoch of the chain, the facts of a chain at the anchor state with the mainnet budget, and an anchor block at an epoch start whose header its state records.
-It also assumes block limits and the mainnet allowance on the chains to held states, signer balances and ending random draws on their empty slots, a held justified state, a committee that fits an attestation, and no held block with a zero state root.
+It assumes a current slot before the next fork and within 6500 epochs of the first epoch of the chain, which is at most 2^40.
+It assumes the facts of a chain at the anchor state with the mainnet start, step and a budget of `2^57` Gwei.
+The anchor block starts an epoch, is at the slot of its state, has a header that its state records, and has a parent that the store does not hold.
+On the chains to held states it assumes block limits and the mainnet allowance, and on their empty slots signer balances and ending random draws.
+It also assumes a held justified state, a committee that fits an attestation, and no held block with a zero state root.
 It covers only the voter's own store after one tick, not other receivers or later events.
 
 `Execution.isAncestor_getHead_of_historical_anchor` in `Consensus/Proofs/ForkChoice/FastConfirmation/HistoricalAnchor.lean` derives later head ancestry from a guarded historical margin.

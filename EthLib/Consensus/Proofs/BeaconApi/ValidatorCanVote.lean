@@ -23,8 +23,6 @@ This holds within 6500 epochs of the first epoch of the chain, and before the ne
 
 namespace EthLib.Consensus
 
-
-
 section Vote
 
 open EthLib EthLib.Consensus Base Uint64 Serialization.Ssz Cryptography Cryptography.Bls
@@ -225,9 +223,10 @@ private theorem walk_of_read
   · exact reachable.blockState_history_ancestor anchorSlot nonzero stored read later .pending
 
 /-- One member of a committee can sign and build its vote, which passes every check there. -/
-private theorem vote_built {state : BeaconState preset fork} (electra : .pectra ≤ fork)
+private theorem vote_built {state : BeaconState preset fork}
     -- The fork is Electra or later, before PQ.
-    (beforePq : fork < .pq) {data : AttestationData} {index : CommitteeIndex}
+    (electra : .pectra ≤ fork) (beforePq : fork < .pq) {data : AttestationData}
+    {index : CommitteeIndex}
     {committee : Array ValidatorIndex} {v : ValidatorIndex} {key : Signatures.SecretKey}
     {validator : Validator}
     -- The committee `committee` sits at index `index` in the slot of the data.
@@ -327,7 +326,7 @@ private theorem lookaheadState_slot_le {checks : SignatureChecks}
   · exact (processSlots_slot ran).2 ▸ firstLe
   · exact baseLe
 
-/-- With a head, and states that go through the empty slots, a member on duty votes and counts. -/
+/-- Given a head and slot advances, a member on duty builds a vote that its node accepts. -/
 private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
     -- The store is built from the anchor by the handlers, with the BLS checks.
     (reached : store.ForwardReachableWith config .bls anchorState anchorBlock)
@@ -369,7 +368,7 @@ private theorem vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glam
         ∃ after, processSlots config .bls state slot = .ok after)
     -- The store has the head `head`.
     {head : ForkChoiceNode} (headOk : store.getHead config fork = .ok head) :
-    -- The head block, its state and that state at the current slot exist.
+    -- There are a head block, its state, and that state at the current slot.
     ∃ (headBlock : ForkedBeaconBlock preset) (headState state : BeaconState preset fork),
       store.blocks[head.root]? = some headBlock ∧
       -- The store holds the state of the head.
@@ -590,7 +589,7 @@ section Store
 open EthLib EthLib.Consensus EthLib.Base EthLib.Base.Uint64 EthLib.Consensus.Models
 
 /-!
-# The empty slots succeed on the states of a store
+## The empty slots succeed on the states of a store
 
 The states that a store holds are the ends of chains of blocks from its anchor state.
 
@@ -679,19 +678,20 @@ variable {fork : Fork} {anchorState : BeaconState Preset.mainnet fork}
 private theorem slots_and_head
     -- The fork is a consensus fork before Gloas.
     (before : fork < .glamsterdam) (consensus : fork.consensus = fork)
-    -- The handlers build the store from the anchor with real signature checks.
+    -- The handlers build the store from the anchor with the BLS checks.
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
-    -- The anchor block starts an epoch, is not after its state, and its parent is not held.
+    -- The anchor block is not after its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch Preset.mainnet anchorBlock.slot = .ok true)
     -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
+    -- The first epoch of the chain is at most 2^40.
     {startEpoch blocks : Nat} (started : startEpoch ≤ 2 ^ 40)
+    -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
     (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
       startEpoch blocks anchorState)
-    -- The current slot is before the next fork, and within 6500 epochs of the first epoch.
+    -- The current slot of the store is `current`.
     {current : Slot} (currentOk : store.getCurrentSlot Config.mainnet = .ok current)
     -- The current slot is before the next fork.
     (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
@@ -761,7 +761,7 @@ private theorem slots_and_head
           nextOk]
         exact Nat.not_le_of_lt before))
       (fun altair => by
-        -- The first fork ends long before the limit on its epochs.
+        -- Phase 0 ends at the Altair epoch, 74240, below the limit on epochs before Altair.
         have limit := Preset.epochLimitBeforeAltair_mainnet
         obtain rfl := phase0_of_lt_altair fork consensus altair
         have due := notDue _ rfl
@@ -831,25 +831,28 @@ variable {fork : Fork} {store : Store Preset.mainnet}
 
 /-- On mainnet from Electra before Gloas, a validator on duty can vote.
 
-The head and the data of the vote exist, and a key of the registry builds the vote.
+The head and the data of the vote exist, and a secret key of the registry builds the vote.
+
+Its signature of the data must not be the point at infinity.
 
 After one tick to a later slot of the same or the next epoch, the node accepts it. -/
 theorem Store.ForwardReachableWith.validator_can_vote_mainnet
     -- The fork is Electra or Fulu.
     (electra : .pectra ≤ fork) (before : fork < .glamsterdam) (consensus : fork.consensus = fork)
-    -- The handlers build the store from the anchor with real signature checks.
+    -- The handlers build the store from the anchor with the BLS checks.
     (reached : store.ForwardReachableWith Config.mainnet .bls anchorState anchorBlock)
-    -- The anchor block starts an epoch, is at the slot of its state, and its parent is not held.
+    -- The anchor block is at the slot of its state.
     (anchorSlot : anchorBlock.slot = anchorState.slot)
     -- The anchor block starts an epoch.
     (boundary : isStartSlotAtEpoch Preset.mainnet anchorBlock.slot = .ok true)
     -- The store does not hold the parent of the anchor block.
     (unknown : store.blocks[anchorBlock.parentRoot]? = none)
-    -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
+    -- The first epoch of the chain is at most 2^40.
     {startEpoch blocks : Nat} (started : startEpoch ≤ 2 ^ 40)
+    -- The anchor state keeps the facts of a chain, with the mainnet start, step and budget.
     (holds : ChainHolds Config.mainnet (RunStart.mainnet startEpoch) BlockStep.mainnet (2 ^ 57)
       startEpoch blocks anchorState)
-    -- The current slot is before the next fork, and within 6500 epochs of the first epoch.
+    -- The current slot of the store is `current`.
     {current : Slot} (currentOk : store.getCurrentSlot Config.mainnet = .ok current)
     -- The current slot is before the next fork.
     (early : ∀ next ∈ Config.mainnet.nextConsensusFork fork,
@@ -911,7 +914,7 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
               Signatures.Apart [key] (bytesOfVector root)) →
           ∀ (prover : XMSSProver) (xmssKey : Since .pq fork Bytes32)
             (leaf : Since .pq fork UInt64),
-          -- It signs and builds its vote in that state, as the guide says.
+          -- It signs and builds its vote in that state, as the honest validator guide says.
           ∃ single attestation,
             constructSingleAttestation Config.mainnet state prover data index v (fun _ => key)
               xmssKey leaf = .ok single ∧
