@@ -7459,9 +7459,11 @@ After each block, it feeds the block attestations to `onAttestation` and skips r
 It does not feed the attester slashings of the blocks to the store.
 Every block succeeds in turn, leaving the store with every block, the final state, its justified checkpoint state, and a head.
 Otherwise `findBlockRootCollision` names two different blocks of the chain with one root.
-It assumes a fixed clock during replay, mainnet bounds, data availability, the EIP-8560 attester slashing check and the block limits.
+It assumes a fixed clock, the mainnet bounds of a chain run, data availability, the EIP-8560 check and the block limits.
 It assumes a group `J` whose complement holds less than two thirds of the stake, and whose votes in the blocks are on the chain.
-It also assumes that no root of the chain is the parent root of the anchor block, and that no block of the chain has a zero state root.
+It also assumes a total active balance above one and a half increments.
+It assumes that no root of the chain is the parent root of the anchor block.
+It also assumes that no block, the anchor included, has a zero state root.
 
 `Models.Network.Execution.gloas_epoch_agreement` (`Consensus/Proofs/ForkChoice/GloasEpochAgreement.lean`) covers epoch-wide agreement from Gloas.
 Take a block of the first slot of an epoch, and every up-to-date honest head on it at that slot's attestation deadline.

@@ -457,8 +457,9 @@ theorem Store.validateOnBlock_of_checks {preset : Preset} {fork : Fork} {config 
       .ok store.finalizedCheckpoint.root)
     -- The block passes the parent payload check, which reads the parent only from Gloas.
     (payload : store.validateParentPayload signed.message = .ok ())
-    -- The block passes the data availability and attester slashing checks.
+    -- The block passes the data availability check.
     (available : validateDataAvailability config sources signed.message root = .ok ())
+    -- The block passes the attester slashing check.
     (allowed : attesterSlashingsAllowed config signed.message = true)
     -- The state transition accepts the block on the parent state, giving `after`.
     (accepted : stateTransition config .bls sources.engine pre signed true = .ok after) :
