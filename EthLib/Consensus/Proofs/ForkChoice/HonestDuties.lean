@@ -206,7 +206,7 @@ abbrev honestForkChoice : Protocol ValidatorIndex (Message preset fork) (Store p
 
 variable {config checks sources anchorState anchorBlock assignment genesisTimeMs}
 
-/-- From Fulu, an honest sender's block carries no attester slashing during the pause. -/
+/-- From Fulu, an honest sender's block of the disabled epoch or later has no attester slashing. -/
 theorem HonestSends.attesterSlashings_empty {v : ValidatorIndex} {time : ℕ}
     {view : Set (Message preset fork)} {store : Store preset fork}
     {signed : SignedBeaconBlock preset fork}
@@ -219,9 +219,8 @@ theorem HonestSends.attesterSlashings_empty {v : ValidatorIndex} {time : ℕ}
     (disabled : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤
       computeEpochAtSlot preset signed.message.slot) :
     -- The block carries no attester slashing.
-    signed.message.body.attesterSlashings.data.isEmpty = true := by
-  have allowed : attesterSlashingsAllowed config signed.message = true := send.1
-  simpa [attesterSlashingsAllowed, fulu, UInt64.not_lt.mpr disabled] using allowed
+    signed.message.body.attesterSlashings.data.isEmpty = true :=
+  attesterSlashings_isEmpty_of_attesterSlashingsAllowed send.1 fulu disabled
 
 /-- If neither vote names the sender, the honest send rule checks only the pause. -/
 theorem honestSends_attesterSlashing_iff_of_not_mem {v : ValidatorIndex} {time : ℕ}

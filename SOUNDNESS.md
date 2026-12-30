@@ -11611,7 +11611,7 @@ A Byzantine sender can still send a slashing whose honest votes were already sen
 
 For a block, both protocols check the epoch of its slot (EIP-8560, §Blocks).
 From Fulu, an honest validator may send a block of the disabled epoch or later only if its attester slashing list is empty (`HonestSends.attesterSlashings_empty`, `Consensus/Proofs/ForkChoice/HonestDuties.lean`).
-This holds even if the sender's clock lags or neither vote names the sender.
+This holds whatever the sender's clock reads and whoever signed the votes in the slashings.
 The proof needs neither a proposal duty nor successful block validation.
 A block from before activation can still carry a slashing when sent later.
 

@@ -144,6 +144,21 @@ theorem Checkpoint.toNat_epoch_ite (old new : Checkpoint) :
   · have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp ‹_›)
     omega
 
+/-- From Fulu, a block that EIP-8560 allows has no attester slashing from the disabled epoch.
+
+EIP-8560, §Blocks. -/
+theorem attesterSlashings_isEmpty_of_attesterSlashingsAllowed {config : Config}
+    {block : BeaconBlock preset fork}
+    -- The block meets the rule of attester slashings of EIP-8560.
+    (allowed : attesterSlashingsAllowed config block = true)
+    -- The fork is Fulu or later.
+    (fulu : .fusaka ≤ fork)
+    -- The block is of the disabled epoch or later.
+    (disabled : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ computeEpochAtSlot preset block.slot) :
+    -- The block carries no attester slashing.
+    block.body.attesterSlashings.data.isEmpty = true := by
+  simpa [attesterSlashingsAllowed, fulu, UInt64.not_lt.mpr disabled] using allowed
+
 namespace Store
 
 /-- The justified and finalized checkpoints of one store each advance to those of another. -/
@@ -1295,14 +1310,9 @@ theorem validateOnBlock_attesterSlashings_empty {checks : SignatureChecks}
     (disabled : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤
       computeEpochAtSlot preset signed.message.slot) :
     -- The block carries no attester slashing.
-    signed.message.body.attesterSlashings.data.isEmpty = true := by
-  have allowed := validateOnBlock_attesterSlashingsAllowed valid
-  simp only [attesterSlashingsAllowed, Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
-    decide_eq_true_eq] at allowed
-  rcases allowed with (before | early) | empty
-  · exact absurd fulu before
-  · exact absurd early (UInt64.not_lt.mpr disabled)
-  · exact empty
+    signed.message.body.attesterSlashings.data.isEmpty = true :=
+  attesterSlashings_isEmpty_of_attesterSlashingsAllowed
+    (validateOnBlock_attesterSlashingsAllowed valid) fulu disabled
 
 /-- A block that passes the checks is not from the future, and is after the finalized slot. -/
 theorem validateOnBlock_checks {checks : SignatureChecks} {sources : BlockSources preset fork}

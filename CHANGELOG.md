@@ -9030,6 +9030,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Fulu, honest validators running fork choice or fast confirmation cannot broadcast a block with attester slashings if its slot falls in the EIP-8560 pause ([#7659](https://github.com/ethereum/EthLib/pull/7659)).
+  The sender's clock does not affect this check.
+  For `.block signed`, give `HonestSends` a proof of `attesterSlashingsAllowed config signed.message = true` in place of `trivial`.
+  `HonestSends.attesterSlashings_empty` (new, `Consensus/Proofs/ForkChoice/HonestDuties.lean`) gives the empty list from send permission and the fork and epoch bounds.
+  `attesterSlashings_isEmpty_of_attesterSlashingsAllowed` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) gives the same list for any block that the EIP-8560 check allows.
+
 - In Lean and the Python bindings, the store that gossip and the Beacon API build from supplied blocks now advances its justified and finalized checkpoints ([#7647](https://github.com/ethereum/EthLib/pull/7647)).
   After a successful transition, `importGossipBlock` (`Consensus/Exports/GossipValidation.lean`) takes each checkpoint whose epoch increased and records the unrealized checkpoints of the block.
   After the imports, `gossipCaseStore` caches the state of the justified checkpoint, which the weights of the head read, and `apiPostOf` (`Consensus/Exports/BeaconApiPost.lean`) caches it again after each tick.
@@ -9051,15 +9057,10 @@ Not yet released.
 
 - In Lean, from Fulu, honest validators running fork choice or fast confirmation stop broadcasting standalone attester slashings when their store reads an epoch of the EIP-8560 pause or cannot read its epoch ([#7646](https://github.com/ethereum/EthLib/pull/7646)).
   `HonestSends` (`Consensus/Proofs/ForkChoice/HonestDuties.lean`) is now a conjunction.
-  Its first part requires `StandaloneSlashingsOpen` for a standalone slashing, the block check below for a block and `trivial` otherwise.
+  Pair a proof of `StandaloneSlashingsOpen` for a standalone slashing, or `trivial` for any other constructor, with the existing proof about the sender's votes.
   For a message held in a variable, split on its constructor first.
-  Read the unchanged proof about the sender's votes with `.2`.
+  Read that proof with `.2`.
   `honestSends_attesterSlashing_iff_of_not_mem` (new, same file) reduces the send rule to the pause check when neither vote names the sender.
-
-- In Lean, from Fulu, honest validators running fork choice or fast confirmation cannot broadcast a block with attester slashings if its slot falls in the EIP-8560 pause.
-  The sender's clock does not affect this check.
-  For `.block signed`, give `HonestSends` a proof of `attesterSlashingsAllowed config signed.message = true` in place of `trivial`.
-  `HonestSends.attesterSlashings_empty` (new, `Consensus/Proofs/ForkChoice/HonestDuties.lean`) gives the empty list from send permission and the fork and epoch bounds.
 
 - In Lean, the origin of an unrealized justification also tells whether its root is that of the anchor block ([#7634](https://github.com/ethereum/EthLib/pull/7634)).
   `Store.Reachable.unrealizedJustification_origin` (`Consensus/Proofs/ForkChoice/CheckpointBlocks.lean`) states that fact first in each case, so its patterns take one more component.
