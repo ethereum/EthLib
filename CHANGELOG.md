@@ -9,11 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove a mainnet proposer on duty at Fulu before Gloas can always propose a valid block on the head ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
-  `Store.proposer_can_propose_at_fulu` (new, `Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) takes a mainnet store built from an anchor on a genesis chain with no block at the current slot.
-  After any empty slots, the head state advances to the current slot and names a registered proposer.
-  The honest block built for that proposer passes `processBlock`.
-  Once signed, the block passes `stateTransition` and the proposer's own store adds it through `onBlock`.
+- In Lean on the PQ branch, prove a mainnet proposer on duty at Fulu before Gloas can propose on the head ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
+  `Store.ForwardReachableWith.proposer_can_propose_mainnet` (new, `Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) takes a mainnet store built from an anchor on a genesis chain.
+  The head state goes through the empty slots to the current slot and names a registered proposer.
+  An honest block of that proposer with no attestation passes `processBlock`, assuming its execution part passes.
+  Once signed with its state root and with its data available, the proposer's own store adds it through `onBlock`.
+  `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed) now asks the allowance bound only for a chain through the parent state that the block extends.
+  `Store.ForwardReachableWith.heldStates_advance_and_head_mainnet` and `processSyncAggregate_exists_of_empty` (new) are the former private lemmas of `ValidatorCanVote.lean` and `HonestBlock.lean`.
 
 - In Lean on the PQ branch, prove a block debits all the stake of an exited builder once enough blocks build on full parents, from Gloas through PQ ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
   `Run.exitedBuilder_paid_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderExitDeadline.lean`) covers any run from genesis that starts at Gloas or later.

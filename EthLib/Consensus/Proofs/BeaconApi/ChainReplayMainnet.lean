@@ -975,7 +975,7 @@ private theorem Inv.adds {entry : Entry fork} {rest : List (Entry fork)}
     (fun r s h => (runsHeld r s h).2.2) (fun r s h => (runsHeld r s h).1)
     (fun r s h => (runsHeld r s h).2.1) (fun gloas => absurd gloas notGloas) justifiedHeld
     (fun gloas => absurd gloas notGloas) hashed valid (setup.bounded _ member)
-    (setup.runs _ _ _ splitNext chainNext).2.2
+    (fun _ _ _ _ _ next => (setup.runs _ _ _ splitNext chainNext).2.2 _ _ next)
     (fun total totalOk => (setup.stakes _ _ _ splitNext chainNext next total (.inl rfl)
       totalOk).2.1)
   have parentHeld : store.blockStates[entry.2.message.parentRoot]? = some ⟨fork, state⟩ := by

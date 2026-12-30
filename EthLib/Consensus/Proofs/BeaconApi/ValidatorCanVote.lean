@@ -889,8 +889,8 @@ theorem Store.ForwardReachableWith.heldStates_fit_and_advance_mainnet
     rw [slotsOk, Except.ok.injEq] at otherOk
     exact otherOk ▸ fits⟩
 
-/-- Each held state goes through the empty slots, and the store has a head. -/
-private theorem slots_and_head
+/-- On mainnet before Gloas, held states go through the empty slots and the store has a head. -/
+theorem Store.ForwardReachableWith.heldStates_advance_and_head_mainnet
     -- The fork is a consensus fork before Gloas.
     (before : fork < .glamsterdam) (consensus : fork.consensus = fork)
     -- The handlers build the store from the anchor with the BLS checks.
@@ -1072,7 +1072,7 @@ theorem Store.ForwardReachableWith.validator_can_vote_mainnet
               (computeEpochAtSlot Preset.mainnet later).toNat ≤
                 (computeEpochAtSlot Preset.mainnet current).toNat + 1 →
               ∃ after, next.onAttestation Config.mainnet .bls attestation .wire = .ok after) := by
-  obtain ⟨advance, head, headOk⟩ := slots_and_head before consensus reached
+  obtain ⟨advance, head, headOk⟩ := reached.heldStates_advance_and_head_mainnet before consensus
     (UInt64.le_of_eq anchorSlot) boundary unknown started holds currentOk early within bounded
     (fun root state held => (states root state held).1)
     (fun root state held => (states root state held).2.1)

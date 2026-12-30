@@ -667,10 +667,14 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     (valid : store.validateOnBlock Config.mainnet .bls sources signed root = .ok state)
     -- The new block body fits within the mainnet block limits.
     (small : BlockBounded BlockLimits.mainnet signed.message.body)
-    -- Extending the chain to `state` stays within the mainnet allowance.
-    (spends : ∀ count spent,
+    -- A chain to the parent state, extended by the block to `state`, stays within the allowance.
+    (spends : ∀ (pre : BeaconState Preset.mainnet fork) count spent,
+      store.blockStates[signed.message.parentRoot]? = some ⟨fork, pre⟩ →
       ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ count spent
-        ⟨fork, state⟩ → spent ≤ BlockStep.mainnet.allowance)
+        ⟨fork, pre⟩ →
+      ChainReaches Config.mainnet .bls BlockLimits.mainnet ⟨fork, anchorState⟩ (count + 1)
+        (spent + blockSpend signed.message.body) ⟨fork, state⟩ →
+      spent + blockSpend signed.message.body ≤ BlockStep.mainnet.allowance)
     -- The active stake of `state` is more than one and a half increments.
     (large : ∀ total, getTotalActiveBalance state = .ok total →
       3 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat < 2 * total.toNat) :
@@ -752,7 +756,7 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
       have down := (Nat.div_le_div_right (c := Preset.mainnet.SLOTS_PER_EPOCH.toNat)
         slotLe).trans within
       omega
-  have spentLe := spends _ _ reaches
+  have spentLe := spends _ _ _ preFound prior reaches
   have stateWithin : state.slot.toNat / Preset.mainnet.SLOTS_PER_EPOCH.toNat ≤
       startEpoch + 6500 := by
     rw [atSlot]

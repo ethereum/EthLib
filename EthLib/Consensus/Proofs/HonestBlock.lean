@@ -312,7 +312,7 @@ private theorem validatorIndexOfPubkey_exists {state : BeaconState preset fork}
     simp [keyed] at this
 
 /-- From Altair, an empty sync aggregate with the signature of the point at infinity passes. -/
-private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+theorem processSyncAggregate_exists_of_empty [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
     -- The configuration `config` and state `state`, and the fork is Altair or later.
     {config : Config} {checks : SignatureChecks} {state : BeaconState preset fork}
     (altair : .altair ≤ fork ∧ fork < .pq)
@@ -1210,7 +1210,8 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       rw [validatorsA]
       exact List.mem_map.mpr ⟨validator, inside, keyed⟩
     exact List.mem_map.mp (frameD.pubkeysPrefix.subset listed)
-  obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) (checks := checks) during
+  obtain ⟨after, synced⟩ := processSyncAggregate_exists_of_empty (config := config)
+    (checks := checks) during
     (honestBlock.syncBits during) (honestBlock.syncSignature during) rootedD rewardedD keysD
     withinD (frameD.balancesMatch matchedA)
   -- Some state `attested` has the property.
@@ -2322,7 +2323,7 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
       Uint64.ne_zero_of_neZero_toNat (by omega) (by rw [sizeP]; omega)
   have frameA := Frame.foldlM (fun _ _ _ ok => frame_processAttestation ok) attestedOk
   have matched := frameA.balancesMatch (kept.budget _ _ holdsP).matched
-  obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) (checks := checks)
+  obtain ⟨after, synced⟩ := processSyncAggregate_exists_of_empty (config := config) (checks := checks)
     during (honestBlock.syncBits during) (honestBlock.syncSignature during) rooted rewarded keysA
     (by unfold BeaconState.RegistryWithinLimit; rw [validatorsA]; exact holdsP.within) matched
   refine ⟨after, ?_, ?_⟩

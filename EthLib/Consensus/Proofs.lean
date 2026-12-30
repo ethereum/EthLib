@@ -72,6 +72,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Pool
 public import EthLib.Consensus.Proofs.BeaconApi.Preparation
 public import EthLib.Consensus.Proofs.BeaconApi.Preferences
 public import EthLib.Consensus.Proofs.BeaconApi.Produce
+public import EthLib.Consensus.Proofs.BeaconApi.ProposerCanPropose
 public import EthLib.Consensus.Proofs.BeaconApi.Publish
 public import EthLib.Consensus.Proofs.BeaconApi.RandaoKept
 public import EthLib.Consensus.Proofs.BeaconApi.Registries
@@ -265,7 +266,6 @@ public import EthLib.Consensus.Proofs.ForkChoice.Network
 public import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 public import EthLib.Consensus.Proofs.ForkChoice.OptimisticInterleave
 public import EthLib.Consensus.Proofs.ForkChoice.OptimisticSync
-public import EthLib.Consensus.Proofs.BeaconApi.ProposerCanPropose
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadGhost
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadVotes
