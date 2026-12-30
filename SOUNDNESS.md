@@ -12122,6 +12122,15 @@ Step 4 concerns the answers of `engine_newPayload`: an update answers `INVALID` 
 A C export runs a script of requests on a node that starts from one block.
 The Python tests run scripts of payloads, updates and reorganizations of empty blocks through it.
 
+Two execution nodes from one starting block never disagree on block validity unless Keccak-256 collides (`Engine/Proofs/Node/Agreement.lean`).
+Every block valid in the first node and judged, valid or invalid, in the second is the same block in both (`Reachable.valid_eq_or_collision`).
+A request answered `VALID` by one node is never answered `INVALID` or `INVALID_BLOCK_HASH` by the other for the same request (`Reachable.newPayloadStep_not_invalid_or_collision`).
+The other node may still answer `SYNCING` or `ACCEPTED`, for instance when it lacks the parent, or fail with an error.
+A forkchoice update of the second node to a block that it knows and that the first node holds as valid leaves it with the first node's post-state for that block (`Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision`).
+Each theorem assumes that neither node, after its last step, knows a block under the parent hash of the starting block, as the theorems above do.
+The other conclusion of each theorem is a hash that both nodes know as two blocks whose header encodings, or encoded transactions or withdrawals, collide under Keccak-256 (`BlockCollision`).
+Two equal blocks give no such collision (`not_blockCollision_self`).
+
 From version 4, an update may carry custody columns: 16 bytes, with one bit for each column, which [EIP-8070](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions) adds.
 At the pinned text of the EIP its status is Last Call.
 Steps 3.2 and 3.4 of [`engine_forkchoiceUpdatedV4`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4) ask the node to adopt that set as a sampler of blob transactions, apart from the forkchoice update.
