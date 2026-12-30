@@ -2,7 +2,6 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.Replay
-public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCall.ConsolidationRequests
 import EthLib.Execution.Proofs.Evm.Logic.NatCode
@@ -23,15 +22,14 @@ open EthLib.Execution.Evm
 open EthLib.Execution.State
 open EthLib.Execution.Transactions
 open EthLib.Execution.Evm.Logic (NatCode.natByte NatCode.ofNat NatCode.size_ofNat
-  NatCode.byteAtOrZero_ofNat NatCode.nextOpcode_ofNat NatCode.nextPc Holds holds_memoryWrite)
-open EthLib.Execution.Blocks (Log)
+  NatCode.byteAtOrZero_ofNat)
 open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage)
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## What an instruction does to the counter and the stack -/
-omit [GasMeter Meter] in
 
+omit [GasMeter Meter] in
 private theorem pop_ {a b : Evm fork Meter} {x : U256} (h : popWord a = .ok (x, b)) :
     a.stack.val = x :: b.stack.val ∧ b.pc = a.pc := by
   refine ⟨(popWord_eq_ok h).1, ?_⟩
@@ -79,12 +77,6 @@ private theorem idle_chargeGasAndMemory {a b : Evm fork Meter} {cost : Nat}
   cases h
   have same := idle_chargeGas h1
   exact same
-
-omit [GasMeter Meter] in
-private theorem idle_accessAddress (evm : Evm fork Meter) (address : Address) :
-    Idle evm (accessAddress evm address).2 := by
-  unfold accessAddress
-  split <;> exact ⟨rfl, rfl⟩
 
 omit [GasMeter Meter] in
 private theorem idle_accessStorageKey (evm : Evm fork Meter) (address : Address) (key : Bytes32) :
@@ -143,20 +135,6 @@ private theorem moves_of_binary {cost : Nat} {f : U256 → U256 → U256} {a b :
   obtain ⟨pc, x, y, rest, s, t⟩ := moves_binary h
   exact ⟨_, pc, [x, y], rest, rfl, s, t⟩
 
-private theorem moves_exp {a b : Evm fork Meter} (h : expStep fork a = .ok b) :
-    ∃ x, Moves 2 [x] a b := by
-  obtain ⟨⟨x, _⟩, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨y, _⟩, h2, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, h4, h⟩ := bind_ok_iff.mp h
-  cases h
-  have p := pop_ h1
-  have p' := pop_ h2
-  have q := idle_chargeGas h3
-  have r := push_ h4
-  exact ⟨_, congrArg (· + 1) (r.2.trans (q.2.trans (p'.2.trans p.2))), [x, y], _, rfl,
-    p.1.trans (by rw [p'.1]; rfl), r.1.trans (by rw [q.1]; rfl)⟩
-
 private theorem moves_pop {a b : Evm fork Meter} (h : popStep a = .ok b) : Moves 1 [] a b := by
   obtain ⟨⟨x, _⟩, h1, h⟩ := bind_ok_iff.mp h
   obtain ⟨_, h2, h⟩ := bind_ok_iff.mp h
@@ -164,18 +142,6 @@ private theorem moves_pop {a b : Evm fork Meter} (h : popStep a = .ok b) : Moves
   have p := pop_ h1
   have q := idle_chargeGas h2
   exact ⟨congrArg (· + 1) (q.2.trans p.2), [x], _, rfl, p.1, q.1⟩
-
-private theorem moves_mload {a b : Evm fork Meter} (h : mloadStep a = .ok b) :
-    ∃ x, Moves 1 [x] a b := by
-  obtain ⟨⟨x, _⟩, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, h2, h⟩ := bind_ok_iff.mp h
-  obtain ⟨_, h3, h⟩ := bind_ok_iff.mp h
-  cases h
-  have p := pop_ h1
-  have q := idle_chargeGasAndMemory h2
-  have r := push_ h3
-  exact ⟨_, congrArg (· + 1) (r.2.trans (q.2.trans p.2)), [x], _, rfl, p.1,
-    r.1.trans (by rw [q.1]; rfl)⟩
 
 private theorem moves_jumpdest {a b : Evm fork Meter} (h : jumpdestStep a = .ok b) :
     Moves 0 [] a b := by
@@ -372,8 +338,6 @@ private theorem readFrame_step {cost : Nat} {value : Evm fork Meter → U256} {a
     q.1.trans (by rw [p.1])⟩
 
 section
-
-variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 /-! ## The queue of a request contract -/
 
@@ -596,8 +560,6 @@ private def next (D : Nat) (op : Op) (arg : Nat) (s : Spot) : Option (List Spot)
 end
 
 section
-
-variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 variable {D : Nat} {who address : Address} {old : Old} {C : ByteArray}
 
@@ -1162,8 +1124,6 @@ end
 
 section
 
-variable {fork : Fork} {Meter : Type} [GasMeter Meter]
-
 variable {D : Nat} {C : ByteArray}
 
 private def dataAt (n size pc k : Nat) : Nat := n >>> (8 * (size - 1 - (pc + k))) % 256 ^ k
@@ -1212,12 +1172,12 @@ private def walk (D n size : Nat) (marks : Marks) : Nat → Spot → Bool
           match next D op (argOf n size pc op) ⟨pc, s.stack⟩ with
           | none => false
           | some l => l.all fun t =>
-            (Nat.beq (Logic.NatCode.natByte n size t.pc).toNat 0x5b && covered marks t) ||
-              walk D n size marks fuel t) (Logic.NatCode.natByte n size pc).toNat) true) s.pc
+            (Nat.beq (NatCode.natByte n size t.pc).toNat 0x5b && covered marks t) ||
+              walk D n size marks fuel t) (NatCode.natByte n size pc).toNat) true) s.pc
 
 private theorem walk_step {n size fuel : Nat} {marks : Marks} {s : Spot} {op : Op}
     (h : walk D n size marks (fuel + 1) s = true) (inside : s.pc < size)
-    (decoded : Op.decode (Logic.NatCode.natByte n size s.pc) = some op) :
+    (decoded : Op.decode (NatCode.natByte n size s.pc) = some op) :
     fitsOf size s.pc op = true ∧ ∃ l, next D op (argOf n size s.pc op) s = some l ∧
       ∀ t ∈ l, covered marks t = true ∨ walk D n size marks fuel t = true := by
   rw [walk, once_eq] at h
@@ -1296,7 +1256,7 @@ private theorem read_next {n size : Nat} {marks : Marks}
     (all : ∀ m ∈ marks.toList, Read D n size marks m)
     {s t : Spot} {op : Op} {l : List Spot} {evm : Evm fork Meter}
     (read : Read D n size marks s) (inside : s.pc < size)
-    (decoded : Op.decode (Logic.NatCode.natByte n size s.pc) = some op)
+    (decoded : Op.decode (NatCode.natByte n size s.pc) = some op)
     (known : next D op (argOf n size s.pc op) s = some l) (mem : t ∈ l) (here : At D evm t) :
     ∃ m, Read D n size marks m ∧ At D evm m := by
   obtain ⟨fuel, read⟩ := read
@@ -1314,7 +1274,7 @@ private theorem read_next {n size : Nat} {marks : Marks}
 /-- A spot that the reader read has a next step. -/
 private theorem read_known {n size : Nat} {marks : Marks} {s : Spot} {op : Op}
     (read : Read D n size marks s) (inside : s.pc < size)
-    (decoded : Op.decode (Logic.NatCode.natByte n size s.pc) = some op) :
+    (decoded : Op.decode (NatCode.natByte n size s.pc) = some op) :
     (∀ k, op = .push k → s.pc + k.val < size) ∧
       ∃ l, next D op (argOf n size s.pc op) s = some l := by
   obtain ⟨fuel, read⟩ := read
@@ -1332,14 +1292,12 @@ end
 /-! ## Every call that runs the code of the contract -/
 
 /-- A frame at the address has a caller other than the system address, and a tail below `2^250`. -/
-public def OrdinaryQueueFrame {fork : Fork} {Meter : Type} (address : Address)
+@[expose] public def OrdinaryQueueFrame {fork : Fork} {Meter : Type} (address : Address)
     (frame : Evm fork Meter) : Prop :=
   frame.message.currentTarget = address → frame.message.caller ≠ SYSTEM_ADDRESS ∧
     (frame.state.getStorage address (U256.toBeBytes 3)).toNat < 2 ^ 250
 
 section
-
-variable {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 variable {address : Address} {D : Nat} {old : Old} {C : ByteArray} {n size : Nat}
   {marks : Marks}
@@ -1468,7 +1426,7 @@ private def Front (record : (U256 → U256) → U256 → ByteArray) (L : List By
 
 section
 
-variable {fork : Fork} {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+variable [LawfulGasMeter Meter]
   {address : Address} {D : Nat} {C : ByteArray} {n size : Nat} {marks : Marks}
   {record : (U256 → U256) → U256 → ByteArray}
 
@@ -1499,7 +1457,7 @@ end
 /-! ## A block takes the records at the front -/
 
 /-- What a system call of a block must meet, for the request contract `c`. -/
-public def QueueCallChecks (c : QueueContract) {fork : Fork} (env : BlockEnvironment fork)
+@[expose] public def QueueCallChecks (c : QueueContract) {fork : Fork} (env : BlockEnvironment fork)
     (b : BlockState) (target : Address) (data : ByteArray) : Prop :=
   -- A call to another contract reaches only ordinary frames at `c`.
   (target ≠ c.entry.address →
@@ -1558,7 +1516,7 @@ private structure QueueFacts (c : QueueContract) (D size n long : Nat) (marks : 
 
 section
 
-variable {c : QueueContract} {D size n long : Nat} {marks : Marks} {fork : Fork}
+variable {c : QueueContract} {D size n long : Nat} {marks : Marks}
   {env : BlockEnvironment fork}
 
 /-- Calls with ordinary frames keep the records at the front. -/
