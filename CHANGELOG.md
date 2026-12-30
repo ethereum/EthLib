@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Electra, a node can defer a gossip aggregate and process it after other fork choice events ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
+  `Models.Network.Execution.onAttestation_of_gossip_of_le` (new, `Consensus/Proofs/GossipAggregateHandler.lean`) gives the original indexed attestation and the exact update to the later store.
+  It takes the anchor, preset, BLS and voted block conditions of `Store.ForwardReachableWith.onAttestation_of_gossip` at the gossip store.
+  The vote's slot must have passed and its target epoch must still be current or previous at the later store.
+  The node stays on one protocol fork, and its head may switch branches in between.
+  From Gloas, `Models.Network.Execution.isPayloadVerified_of_le` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) proves that a verified payload stays verified along an execution.
+  Only an envelope writes to the payload map.
+  The execution model leaves out the invalid payload rule of optimistic sync, the one handler that removes an entry.
+
 - In Lean, before Gloas, callers can bound the winning margins of two different heads even when the stores hold different latest messages ([#7706](https://github.com/ethereum/EthLib/pull/7706)).
   Both head reads must succeed, and the stores must share the blocks, viable tree, justified root and state, and proposer boost root.
   `Store.exists_pivot_with_vote_bound_of_getHead_ne` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) gives a parent where the walks split, the two chosen children and all four weights.
@@ -9288,6 +9297,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `Store.ForwardReachableWith.onAttestation_of_gossip` (`Consensus/Proofs/GossipAggregateHandler.lean`) runs the wire handler in a second store `after` ([#7708](https://github.com/ethereum/EthLib/pull/7708)).
+  It takes `laterReached`, that `after` is built from the same anchor with BLS checks and a forward clock.
+  It takes `blocks`, that `after` keeps every block of the gossip store, and `payloads`, that from Gloas it keeps the voted payload verified.
+  The clock, the checkpoint state and the handler now read `after`; for the former statement, pass `reached` again as `laterReached`, then `fun h => h` and `fun _ h => h`.
 
 - In Lean, each Casper FFG bound on two validated branches has one form ([#7688](https://github.com/ethereum/EthLib/pull/7688)).
   It counts only the votes of the blocks that each run applied, and its error has the slashed correction of [#7687](https://github.com/ethereum/EthLib/pull/7687).
