@@ -149,7 +149,7 @@ private theorem addBlock_of_head {checks : SignatureChecks} {sources : BlockSour
     -- Every held block after inserting `root` walks back to `dependent`.
     (walks : ∀ s : Store preset, s.blocks = store.blocks.insert root ⟨fork, signed.message⟩ →
       ∀ (r : Root) b, s.blocks[r]? = some b →
-        ∃ a, s.getAncestor fork ⟨r, .pending⟩ dependent = .ok a)
+        ∃ a, s.getAncestor fork { root := r, payloadStatus := .pending } dependent = .ok a)
     -- Computing the pulled-up justification and finalization succeeds on `state`.
     (pulledOk : processJustificationAndFinalization config state = .ok pulled) :
     -- Adding the block to the store succeeds.
@@ -542,14 +542,14 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
     kept.shaped.participationMatches voted large
   obtain ⟨anchorRoot, -, anchorFound⟩ := reachable.anchor_known
   have walksOld : ∀ (r : Root) b, store.blocks[r]? = some b →
-      ∃ a, store.getAncestor preFork ⟨r, .pending⟩ dependent = .ok a := fun r b found =>
-    Store.getAncestor_ok_of_orphans_le (reachable.parentsBelow anchorSlot unknown)
+      ∃ a, store.getAncestor preFork { root := r, payloadStatus := .pending } dependent = .ok a :=
+    fun r b found => Store.getAncestor_ok_of_orphans_le (reachable.parentsBelow anchorSlot unknown)
       (fun _ _ found orphan => UInt64.le_trans
         (reachable.orphans_le anchorSlot found orphan anchorFound) anchorLe) found
   have walks : ∀ s : Store Preset.mainnet,
       s.blocks = store.blocks.insert root ⟨preFork, signed.message⟩ →
       ∀ (r : Root) b, s.blocks[r]? = some b →
-        ∃ a, s.getAncestor preFork ⟨r, .pending⟩ dependent = .ok a := by
+        ∃ a, s.getAncestor preFork { root := r, payloadStatus := .pending } dependent = .ok a := by
     intro s blocks r b found
     have keeps : ∀ {c : Root} {x : ForkedBeaconBlock Preset.mainnet},
         store.blocks[c]? = some x → s.blocks[c]? = some x := by
@@ -572,8 +572,8 @@ theorem Store.ForwardReachableWith.onBlock_exists_mainnet
         have lower : parent.slot < signed.message.slot :=
           UInt64.lt_of_le_of_lt
             (reachable.slot_le_of_blockState anchorSlot parentFound preFound) later
-        refine ⟨a, (Store.getAncestor_step (node := ⟨root, .pending⟩) self le
-          (keeps parentFound) lower).trans ?_⟩
+        refine ⟨a, (Store.getAncestor_step (node := { root := root, payloadStatus := .pending })
+          self le (keeps parentFound) lower).trans ?_⟩
         rw [Store.parentPayloadStatus_of_lt before]
         exact Store.getAncestor_of_blocks keeps walk
     · rw [blocks, getElem?_insert_root, ite_eq_right own] at found
