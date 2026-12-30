@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, the JSON-RPC exact-fields check passes exactly when the field names of the object are the expected names in some order ([#7648](https://github.com/ethereum/EthLib/pull/7648)).
+  This holds when the expected names are distinct.
+  `hasExactly_iff_perm` (new, `Serialization/Proofs/JsonRpc.lean`) proves it without assuming that the field names of the object are distinct.
 - In Lean, for distinct expected names, the JSON-RPC exact-fields check passes exactly when the field names of the object are the expected names in some order ([#7648](https://github.com/ethereum/EthLib/pull/7648)).
-  `hasExactly_iff_perm` (new, `Serialization/Proofs/JsonRpc.lean`) proves it without assuming distinct field names on the object, so a passing object has no other field.
 - In Lean, the JSON-RPC exact-fields check implies the allowed-fields check assuming only that the expected names are distinct ([#7648](https://github.com/ethereum/EthLib/pull/7648)).
   `hasOnly_of_hasExactly` (new, `Serialization/Proofs/JsonRpc.lean`) proves this without assuming distinct field names on the object itself.
 - In Lean, the returns of the two Glamsterdam builder contracts decode to the requests waiting at the start and then the surviving submissions, in order ([#7643](https://github.com/ethereum/EthLib/pull/7643)).

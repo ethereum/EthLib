@@ -1572,6 +1572,25 @@ theorem hasExactly_of_perm {fs pairs : List (String × Lean.Json)} (h : fs.Perm 
   rintro name ⟨p, hp, rfl⟩
   exact ⟨p, h.mem_iff.mpr hp, by simp⟩
 
+/-- For distinct expected names, the exact-fields check passes iff the field names reorder them. -/
+theorem hasExactly_iff_perm {fs : List (String × Lean.Json)} {names : List String}
+    -- The expected field names are distinct.
+    (distinct : names.Nodup) :
+    -- The check passes iff the field names are the expected names in some order.
+    hasExactly fs names = true ↔ (fs.map Prod.fst).Perm names := by
+  simp only [hasExactly, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.any_eq_true]
+  constructor
+  · rintro ⟨counts, present⟩
+    -- Each expected name is the name of a field, so the expected names fit in the field names.
+    have sub := List.subperm_of_subset distinct fun name mem => by
+      obtain ⟨pair, inFs, rfl⟩ := present name mem
+      exact List.mem_map_of_mem inFs
+    -- The same count leaves no room for a field with another name.
+    exact (sub.perm_of_length_le (by simp [counts])).symm
+  · intro perm
+    refine ⟨by simpa using perm.length_eq, fun name mem => ?_⟩
+    simpa using perm.mem_iff.mpr mem
+
 /-- Fields that are pairs with distinct names, in another order, read each pair by its name. -/
 theorem field_of_perm {what k : String} {v : Lean.Json} {fs pairs : List (String × Lean.Json)}
     (h : fs.Perm pairs) (distinct : pairs.Pairwise fun a b => a.1 ≠ b.1) (hm : (k, v) ∈ pairs) :
@@ -1692,25 +1711,6 @@ theorem hasOnly_of_perm {fs pairs : List (String × Lean.Json)} {names : List St
   simp only [hasOnly, outsideField, Option.isNone_iff_eq_none, List.find?_eq_none]
   intro p hp
   simpa using hn p (h.mem_iff.mp hp)
-
-/-- For distinct expected names, the exact-fields check holds iff the names are a reordering. -/
-theorem hasExactly_iff_perm {fs : List (String × Lean.Json)} {names : List String}
-    -- The expected field names are distinct.
-    (distinct : names.Nodup) :
-    -- The check passes iff the names of the fields are the expected names in some order.
-    hasExactly fs names = true ↔ (fs.map Prod.fst).Perm names := by
-  simp only [hasExactly, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.any_eq_true]
-  constructor
-  · rintro ⟨counts, present⟩
-    -- Each expected name is the name of a field, so the expected names fit in the field names.
-    have sub := List.subperm_of_subset distinct fun name mem => by
-      obtain ⟨pair, inFs, rfl⟩ := present name mem
-      exact List.mem_map_of_mem inFs
-    -- The same count leaves no room for a field with another name.
-    exact (sub.perm_of_length_le (by simp [counts])).symm
-  · intro perm
-    refine ⟨by simpa using perm.length_eq, fun name mem => ?_⟩
-    simpa using perm.mem_iff.mpr mem
 
 /-! ## The error object -/
 
