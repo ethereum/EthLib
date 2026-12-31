@@ -18,6 +18,7 @@ Not yet released.
   `stepRules_payer_kept` (new, `Execution/Proofs/Evm/Call/Escrow.lean`) keeps a set payer through every step rule but APPROVE.
   `RunBurns.payer_kept` (new, same file) shows that no run of a message replaces a payer that is already set.
   `validateFrameTransaction_value` (new, `Execution/Proofs/Transactions/FrameValidity.lean`) shows that only a SENDER frame of a valid frame transaction carries value.
+
 - In Lean on the PQ branch, a proposer can read both EIP-8483 registration lists from one successful Hegotá block body ([#7746](https://github.com/ethereum/EthLib/pull/7746)).
   `ApplyBodyRun.pqRegistrationQueues` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) gives the nonempty rows in order and the storage each registration call leaves.
   It requires all six request contracts to hold their code after withdrawals, bounded counters in the first four queues, and each registration queue head at or before its tail.
