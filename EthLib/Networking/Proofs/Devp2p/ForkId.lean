@@ -13,7 +13,9 @@ A node accepts its own identifier.
 
 It accepts the identifier of a peer at an earlier or a later head of its chain.
 
-It refuses a peer at its fork that announces a fork it has passed, and a hash it never had.
+It refuses a peer at its fork that announces a fork it has passed.
+
+It refuses a syncing peer that announces another next fork, and a hash it never had.
 -/
 
 @[expose] public section
@@ -261,39 +263,91 @@ theorem validatePeerForkId_behind (hnd : s.checksums.Nodup)
     UInt64.toNat_ofNat', Nat.mod_eq_of_lt hv, ↓reduceIte]
   rfl
 
-/-- Rule 3: a node accepts a peer of its chain whose head is ahead of its own.
+/--
+Rule 2 for any peer: a peer whose hash comes after `j` forks, fewer than the node's, is syncing.
 
-The hashes of the chain must differ. -/
-theorem validatePeerForkId_ahead (hnd : s.checksums.Nodup) {number' timestamp' : Nat}
-    (hlt : (s.passed number timestamp).length < (s.passed number' timestamp').length) :
-    s.validatePeerForkId number timestamp (s.forkId number' timestamp') = .ok () := by
+The node accepts it exactly when the peer's next fork is the fork that follows those `j` forks.
+
+Otherwise the peer is stale, and the node refuses it.
+
+The hashes of the chain must differ.
+-/
+theorem validatePeerForkId_past
+    -- The hashes of the chain after each number of forks are distinct.
+    (hnd : s.checksums.Nodup) {remote : ForkId} {j : Nat}
+    -- The peer has passed fewer forks than the node.
+    (hj : j < (s.passed number timestamp).length)
+    -- The peer's hash is the hash of the chain after `j` forks.
+    (hhash : s.checksums[j]? = some remote.hash) :
+    -- Accept exactly when the peer's next fork is the fork after those `j`; else it is stale.
+    s.validatePeerForkId number timestamp remote =
+      if s.forks[j]?.map activationValue = some remote.next.toNat then .ok ()
+      else .error .remoteStale := by
   obtain ⟨hi', hci⟩ := List.getElem?_eq_some_iff.mp (checksums_passed s number timestamp)
-  obtain ⟨hj', hcj⟩ := List.getElem?_eq_some_iff.mp (checksums_passed s number' timestamp')
-  have hne : (s.forkId number timestamp).hash ≠ (s.forkId number' timestamp').hash := by
+  obtain ⟨hj', hcj⟩ := List.getElem?_eq_some_iff.mp hhash
+  have hne : (s.forkId number timestamp).hash ≠ remote.hash := by
     rw [← hci, ← hcj]
     intro h
     have := hnd.eq_of_getElem_eq (by omega) (by omega) h
     omega
   have hfind : (s.checksums.take (s.passed number timestamp).length).findIdx?
-      (· = (s.forkId number' timestamp').hash) = none := by
-    rw [List.findIdx?_eq_none_iff]
-    intro x hx
-    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hx
-    simp only [List.getElem_take, decide_eq_false_iff_not, ← hcj]
-    have hk' := List.length_take_le (s.passed number timestamp).length s.checksums
+      (· = remote.hash) = some j := by
+    have hjt : j < (s.checksums.take (s.passed number timestamp).length).length := by
+      simp; omega
+    have := List.findIdx?_eq_of_nodup (hnd.sublist (List.take_sublist _ _)) hjt
+    rwa [List.getElem_take, hcj] at this
+  simp only [validatePeerForkId, hne, hfind, ↓reduceIte]
+  split <;> rfl
+
+/--
+Rule 3 for any peer: a hash after more forks than the node has passed is accepted.
+
+The peer's next fork may be anything: rule 3 does not check it.
+
+The hashes of the chain must differ.
+-/
+theorem validatePeerForkId_future
+    -- The hashes of the chain after each number of forks are distinct.
+    (hnd : s.checksums.Nodup) {remote : ForkId} {k : Nat}
+    -- The peer has passed more forks than the node.
+    (hk : (s.passed number timestamp).length < k)
+    -- The peer's hash is the hash of the chain after `k` forks.
+    (hhash : s.checksums[k]? = some remote.hash) :
+    -- Accept: the local node is the one syncing.
+    s.validatePeerForkId number timestamp remote = .ok () := by
+  obtain ⟨hi', hci⟩ := List.getElem?_eq_some_iff.mp (checksums_passed s number timestamp)
+  obtain ⟨hk', hck⟩ := List.getElem?_eq_some_iff.mp hhash
+  have hne : (s.forkId number timestamp).hash ≠ remote.hash := by
+    rw [← hci, ← hck]
     intro h
     have := hnd.eq_of_getElem_eq (by omega) (by omega) h
     omega
-  have hmem : (s.forkId number' timestamp').hash
-      ∈ s.checksums.drop ((s.passed number timestamp).length + 1) := by
+  have hfind : (s.checksums.take (s.passed number timestamp).length).findIdx?
+      (· = remote.hash) = none := by
+    rw [List.findIdx?_eq_none_iff]
+    intro x hx
+    obtain ⟨m, hm, rfl⟩ := List.mem_iff_getElem.mp hx
+    simp only [List.getElem_take, decide_eq_false_iff_not, ← hck]
+    have hm' := List.length_take_le (s.passed number timestamp).length s.checksums
+    intro h
+    have := hnd.eq_of_getElem_eq (by omega) (by omega) h
+    omega
+  have hmem : remote.hash ∈ s.checksums.drop ((s.passed number timestamp).length + 1) := by
     rw [List.mem_iff_getElem]
-    refine ⟨(s.passed number' timestamp').length - ((s.passed number timestamp).length + 1),
-      by simp; omega, ?_⟩
-    rw [List.getElem_drop, ← hcj]
+    refine ⟨k - ((s.passed number timestamp).length + 1), by simp; omega, ?_⟩
+    rw [List.getElem_drop, ← hck]
     congr 1
     omega
   simp [validatePeerForkId, hne, hfind, hmem]
   rfl
+
+/-- Rule 3: a node accepts a peer of its chain whose head is ahead of its own.
+
+The hashes of the chain must differ. -/
+theorem validatePeerForkId_ahead (hnd : s.checksums.Nodup) {number' timestamp' : Nat}
+    (hlt : (s.passed number timestamp).length < (s.passed number' timestamp').length) :
+    s.validatePeerForkId number timestamp (s.forkId number' timestamp') = .ok () :=
+  validatePeerForkId_future s number timestamp hnd hlt (checksums_passed s number' timestamp')
 
 /-- Rule 4: a node refuses a hash that it never had. -/
 theorem validatePeerForkId_unknown {remote : ForkId} (h : remote.hash ∉ s.checksums) :
