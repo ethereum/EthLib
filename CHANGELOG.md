@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a named-failure EVM triple holds exactly when the assumption triple holds
+  and every reachable child request lies in the named set ([#7760](https://github.com/ethereum/EthLib/pull/7760)).
+  `SpecOn.iff_specUnder_and_child` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) characterizes
+  `SpecOn` by `SpecUnder` and the outgoing child calls of reachable running frames.
 - In Lean, prove that from Gloas, repeated PTC positions of one validator hold equal votes in every store that the handlers build ([#7763](https://github.com/ethereum/EthLib/pull/7763)).
   `Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator` and `Store.ReachableWithInvalidPayloads.payloadDataAvailabilityVote_eq_of_same_validator` (new, `Consensus/Proofs/ForkChoice/PtcSeats.lean`) take a block state that the store holds and two positions of one validator in the committee of that state's slot.
   Both positions hold the same timeliness vote and the same availability vote for the block.

@@ -3315,6 +3315,7 @@ The rules of `HoareUnder` hold for `HoareOn` with the same set: `of_hoare`, `of_
 `HoareOn.mono` and `SpecOn.mono` prove that a larger set of messages keeps a triple.
 `SpecOn.seq`, `SpecOn.consequence` and `SpecOn.of_spec` prove the rules of sequence, consequence and no message for a triple to a stopped frame.
 `SpecOn.runFrame` proves that `runFrame` returns a stopped frame of `Q`, or fails.
+`SpecOn.iff_specUnder_and_child` proves that `SpecOn` holds exactly when `SpecUnder` holds and every reachable child request lies in `S`.
 When it fails, a frame that the steps reach sends a message of `S`, and the runner fails on it.
 Then `runFrame` fails with the same error.
 `HoareOn.runFrame_of_ok` proves that a run that succeeds through such a triple goes on from a frame of `Q`, for a runner that meets the assumption.

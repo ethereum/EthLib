@@ -412,6 +412,115 @@ theorem runFrame [LawfulGasMeter Meter] {bound : Nat} {runChild : MessageRunner 
     exact .inr ⟨after, caller, message, resume, lt, e, hreach, running, sent, hS, ran,
       runFrame_of_runChild_eq_error running sent lt ran⟩
 
+/-- A frame whose runner fails on a named message cannot take a step. -/
+private theorem stepBy_false_of_failsOn {S : Evm fork Meter → Message fork → Prop}
+    {bound : Nat} {runChild : MessageRunner fork Meter bound} {a b : Evm fork Meter}
+    (bad : FailsOn S bound runChild a) (move : StepBy fork bound runChild a b) : False := by
+  obtain ⟨_, c, m, k, sent, _, lt, e, failed⟩ := bad
+  cases move with
+  | step h => exact h.not_child sent
+  | child _ other _ ran _ =>
+    rw [sent] at other
+    cases other
+    rw [failed] at ran
+    cases ran
+  | childHalt _ other _ ran _ _ =>
+    rw [sent] at other
+    cases other
+    rw [failed] at ran
+    cases ran
+
+/-- A named-failure triple holds exactly when it holds under the same assumption and bounds calls.
+
+The runner only needs to meet the callee condition on the named set. -/
+theorem iff_specUnder_and_child {callee : Evm fork Meter → Message fork → Evm fork Meter → Prop}
+    {S : Evm fork Meter → Message fork → Prop} {P Q : Evm fork Meter → Prop} :
+    -- A specification that may fail on messages of `S`.
+    SpecOn fork callee S P Q ↔
+    -- Holds under the same callee assumption,
+    SpecUnder fork callee P Q ∧
+    -- and every reachable running frame that sends a child message sends one in `S`,
+    ∀ bound (runChild : MessageRunner fork Meter bound),
+      -- whenever the runner meets the callee assumption on `S`.
+      MeetsOk (fun caller message result => S caller message → callee caller message result)
+        runChild →
+      -- Starting from any frame in the precondition within the gas bound.
+      ∀ start, P start → GasMeter.gasHeld start.gas ≤ bound →
+      -- At any reachable running frame that issues a child message,
+      ∀ reached, Reaches (StepBy fork bound runChild) start reached → reached.running = true →
+      ∀ caller message resume, step fork reached = .ok (.child caller message resume) →
+      -- that outgoing request lies in `S`.
+      S caller message := by
+  constructor
+  · intro spec
+    refine ⟨spec.toUnder, ?_⟩
+    intro bound runChild localOk start hp within reached path active caller message resume sent
+    classical
+    let cut : MessageRunner fork Meter bound := fun x y lt =>
+      if S x y then runChild x y lt else .error (.outOfGas)
+    have allowed : ∀ x y lt v, cut x y lt = .ok v → S x y ∧ runChild x y lt = .ok v := by
+      intro x y lt v ok
+      unfold cut at ok
+      split at ok
+      · exact ⟨by assumption, ok⟩
+      · cases ok
+    have meets : MeetsOk callee cut := by
+      intro x y lt v ok
+      obtain ⟨inside, ran⟩ := allowed x y lt v ok
+      exact localOk x y lt v ran inside
+    have lift : ∀ {u v}, StepBy fork bound cut u v → StepBy fork bound runChild u v := by
+      intro u v move
+      cases move with
+      | step h => exact .step h
+      | child live call lt ran back =>
+        exact .child live call lt (allowed _ _ lt _ ran).2 back
+      | childHalt live call lt ran err halt =>
+        exact .childHalt live call lt (allowed _ _ lt _ ran).2 err halt
+    obtain ⟨last, trail, done⟩ := spec bound cut meets start hp within
+    have follow : Reaches (StepBy fork bound cut) reached last := by
+      clear hp within
+      induction path with
+      | refl => exact trail
+      | step move _ ih =>
+        cases trail with
+        | refl =>
+          rcases done with ⟨stop, _⟩ | bad
+          · rw [move.running] at stop
+            cases stop
+          · obtain ⟨live, x, y, f, call, inside, lt, e, failure⟩ := bad
+            have err : runChild x y lt = .error e := by simpa [cut, inside] using failure
+            exact (stepBy_false_of_failsOn (S := S)
+              ⟨live, x, y, f, call, inside, lt, e, err⟩ move).elim
+        | step first rest =>
+          cases move.deterministic (lift first)
+          exact ih active sent rest
+    cases follow with
+    | refl =>
+      rcases done with ⟨stop, _⟩ | ⟨_, x, y, f, call, inside, _⟩
+      · rw [active] at stop
+        cases stop
+      · rw [sent] at call
+        cases call
+        exact inside
+    | step first _ =>
+      cases first with
+      | step h => exact (h.not_child sent).elim
+      | child _ call lt ran _ =>
+        rw [sent] at call
+        cases call
+        exact (allowed _ _ lt _ ran).1
+      | childHalt _ call lt ran _ _ =>
+        rw [sent] at call
+        cases call
+        exact (allowed _ _ lt _ ran).1
+  · rintro ⟨under, all⟩ bound runChild meets start hp within
+    obtain ⟨reached, path, stop | bad⟩ := HoareUnder.toOn under bound runChild meets start hp within
+    · exact ⟨reached, path, .inl stop⟩
+    obtain ⟨live, caller, message, resume, call, _, failed⟩ := bad
+    have inside := all bound runChild (fun x y lt v ok _ => meets x y lt v ok)
+      start hp within reached path live caller message resume call
+    exact ⟨reached, path, .inr ⟨live, caller, message, resume, call, inside, failed⟩⟩
+
 end SpecOn
 
 end EthLib.Execution.Evm.Logic
