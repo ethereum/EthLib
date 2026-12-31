@@ -1099,7 +1099,7 @@ private theorem overflows_false_of_prefix {i j : UInt64} {x y : ByteArray}
       exact ⟨x, left, width⟩
     apply joinEncodings_cons_size_le (fun c h => ⟨c, h, Nat.le_refl _⟩)
     exact joinEncodings_cons_size_le
-      (encode_list_size_le_of_joinEncodings (joinEncodings_prefix_size_le (sub.map _)))
+      (encode_list_size_le_of_joinEncodings (joinEncodings_sublist_size_le (sub.sublist.map _)))
       (fun c h => ⟨c, h, Nat.le_refl _⟩)
   unfold overflows Message.encode at large fits
   cases h : Serialization.Rlp.encode (receipts j (some false) ys).toItem with
@@ -1109,7 +1109,7 @@ private theorem overflows_false_of_prefix {i j : UInt64} {x y : ByteArray}
     simp only [ha, h, Except.mapError, decide_eq_true_eq, decide_eq_false_iff_not] at large fits
     omega
 
-/-- From eth/70, a fitting reply with a no-shorter ID holds no complete block from the cut on. -/
+/-- From eth/70, an accepted fitting reply with a no-shorter ID has no whole block from a cut on. -/
 theorem receiptsResponse_complete_prefix_of_cut {v : EthVersion}
     -- The protocol version is eth/70 or later.
     (hv : .eth70 ≤ v)
@@ -1122,7 +1122,7 @@ theorem receiptsResponse_complete_prefix_of_cut {v : EthVersion}
     (left : Serialization.Rlp.encode (Codec.toItem i) = .ok x)
     -- The encoded request ID of the competing reply.
     (right : Serialization.Rlp.encode (Codec.toItem j) = .ok y)
-    -- The competing ID encodes to at least as many bytes, which holds when `i ≤ j`.
+    -- The competing ID encodes to at least as many bytes, since the size test counts it.
     (width : x.size ≤ y.size)
     -- The flagged reply is accepted, so it cuts the block after `before`.
     (first : receiptsResponse v stored (getReceipts i (some n) hs)

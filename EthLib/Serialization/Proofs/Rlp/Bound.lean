@@ -465,14 +465,17 @@ theorem encode_list_size_le_of_joinEncodings {xs ys : List Item}
     (Nat.lt_of_le_of_lt le (Base.ByteOrder.lt_byteLength large.size))
   split <;> split <;> omega
 
-/-- A prefix of a list of items joins to no more bytes than the list. -/
-theorem joinEncodings_prefix_size_le {xs ys : List Item} (sub : xs <+: ys)
+/-- A sublist of a list of items joins to no more bytes than the list. -/
+theorem joinEncodings_sublist_size_le {xs ys : List Item} (sub : xs.Sublist ys)
     (b : ByteArray) (ok : joinEncodings ys = .ok b) :
     ∃ a, joinEncodings xs = .ok a ∧ a.size ≤ b.size := by
-  obtain ⟨zs, rfl⟩ := sub
-  induction xs generalizing b with
-  | nil => exact ⟨ByteArray.empty, rfl, Nat.zero_le _⟩
-  | cons x xs ih => exact joinEncodings_cons_size_le (fun c h => ⟨c, h, Nat.le_refl _⟩) ih b ok
+  induction sub generalizing b with
+  | slnil => exact ⟨b, ok, Nat.le_refl _⟩
+  | cons y _ ih =>
+    obtain ⟨c, d, hc, hd, rfl⟩ := joinEncodings_cons_ok _ _ _ ok
+    obtain ⟨a, ha, le⟩ := ih d hd
+    exact ⟨a, ha, by simp only [ByteArray.size_append]; omega⟩
+  | cons_cons y _ ih => exact joinEncodings_cons_size_le (fun c h => ⟨c, h, Nat.le_refl _⟩) ih b ok
 
 /-! ## The size of the encoding of a whole tree -/
 
