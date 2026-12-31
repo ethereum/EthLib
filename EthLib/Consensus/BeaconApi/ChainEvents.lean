@@ -18,7 +18,7 @@ Each run of the fast confirmation rule sends the confirmed block, whether it cha
 
 The [event stream] gives the topics and the fields of each event.
 
-[event stream]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/eventstream/index.yaml
+[event stream]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/eventstream/index.yaml
 -/
 
 @[expose] public section

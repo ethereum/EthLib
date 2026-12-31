@@ -14,8 +14,8 @@ A validator client submits [builder preferences], which the node sends on to eac
 
 A builder reads the [proposer preferences] that the node knows, if it missed their event.
 
-[builder preferences]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/builder_preferences.yaml
-[proposer preferences]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/proposer_preferences.yaml
+[builder preferences]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/builder_preferences.yaml
+[proposer preferences]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/proposer_preferences.yaml
 -/
 
 @[expose] public section
@@ -105,9 +105,7 @@ def proposerPreferencesResponse (fork : Fork) (known : List (SignedProposerPrefe
     --
     -- EthLib's choice: the version of the fork of the node.
     --
-    -- The source names no version after Gloas, so from Hegotá the version is absent.
-    --
-    -- The schema requires a version, so from Hegotá the answer does not meet it yet.
+    -- At PQ the version is absent because the schema requires a name but gives none.
     --
     -- The source also gives an SSZ body and the Eth-Consensus-Version header, not modelled here.
     return { version := fork.consensusVersion?,

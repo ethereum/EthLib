@@ -473,8 +473,8 @@ theorem StatusName.parse_group_name (group : CoarseStatus) :
 
 The [validators endpoint] allows 64 identifiers, and [answers 414] for too many.
 
-[validators endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validators.yaml?plain=1#L23
-[answers 414]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validators.yaml?plain=1#L76
+[validators endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/states/validators.yaml?plain=1#L23
+[answers 414]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/states/validators.yaml?plain=1#L76
 -/
 theorem readValidatorIds_too_many {texts : List String} (long : texts.length > MAX_QUERY_IDS) :
     readValidatorIds fork true texts =

@@ -17,7 +17,7 @@ How often a node sends the event may depend on its configuration, so only its co
 
 The [event stream] gives the fields of the event, and a step comment names the field it follows.
 
-[event stream]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/eventstream/index.yaml#L143
+[event stream]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/eventstream/index.yaml#L143
 -/
 
 @[expose] public section

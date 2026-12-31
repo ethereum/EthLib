@@ -23,9 +23,9 @@ From PQ a validator is also named by its leanXMSS key, as [the PQ validator ID t
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[`params/index.yaml`]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/params/index.yaml
-[`validator.yaml`]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/validator.yaml
-[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/primitive.yaml
+[`params/index.yaml`]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/params/index.yaml
+[`validator.yaml`]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/states/validator.yaml
+[`types/primitive.yaml`]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/primitive.yaml
 [the PQ validator ID text]: https://github.com/barnabasbusa/beacon-APIs/blob/e20171e840de95fe00df0964ade75c6da017d209/apis/beacon/states/validator.yaml
 -/
 

@@ -21,12 +21,12 @@ Nor do the endpoints of [voluntary exits] and [credential changes], so each list
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/attestations.v2.yaml#L1-L56
-[payload attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/payload_attestations.yaml#L1-L47
-[attester slashings]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/attester_slashings.v2.yaml#L1-L36
-[proposer slashings]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/proposer_slashings.yaml#L1-L22
-[voluntary exits]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/voluntary_exits.yaml#L1-L22
-[credential changes]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/bls_to_execution_changes.yaml#L1-L22
+[attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/attestations.v2.yaml#L1-L56
+[payload attestations endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/payload_attestations.yaml#L1-L47
+[attester slashings]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/attester_slashings.v2.yaml#L1-L36
+[proposer slashings]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/proposer_slashings.yaml#L1-L22
+[voluntary exits]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/voluntary_exits.yaml#L1-L22
+[credential changes]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/bls_to_execution_changes.yaml#L1-L22
 -/
 
 @[expose] public section
@@ -99,7 +99,7 @@ def poolPayloadAttestationsResponse (pool : List (PayloadAttestation preset))
     -- The source also gives an SSZ body, which EthLib does not model.
     return { version := fork.consensusVersion?,
              data := ← poolJson (selectPoolPayloadAttestations pool slot) }
-  -- The source names only the version gloas, and no error for an earlier fork.
+  -- The source lists gloas and heze and gives no error for an earlier fork.
   --
   -- EthLib's choice: code 400.
   else .error (beforeForkError "payload attestations" .glamsterdam)

@@ -32,10 +32,10 @@ EthLib gives the genesis version of the configuration.
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[spec endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/config/spec.yaml
-[fork schedule endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/config/fork_schedule.yaml
-[deposit contract endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/config/deposit_contract.yaml
-[genesis endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/genesis.yaml
+[spec endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/config/spec.yaml
+[fork schedule endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/config/fork_schedule.yaml
+[deposit contract endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/config/deposit_contract.yaml
+[genesis endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/genesis.yaml
 -/
 
 @[expose] public section

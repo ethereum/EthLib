@@ -10,11 +10,11 @@ A fork has a version of the Builder API exactly from Bellatrix up to, but not in
 
 Forks with the same version give a bid and a blinded body the same top-level field names.
 
-The Builder API names exactly the consensus versions from Bellatrix on.
+The Builder API names exactly the consensus versions from Bellatrix through Gloas.
 
 The version header passes exactly when it is the exact name of a version of the Builder API.
 
-The version of every fork from Bellatrix up to Hegotá passes.
+The version of every fork from Bellatrix through Glamsterdam passes.
 -/
 
 @[expose] public section
@@ -34,9 +34,9 @@ theorem isBuilderVersion_of_builderVersion? {fork : Fork} {version : ConsensusVe
     (h : builderVersion? fork = some version) : isBuilderVersion version := by
   cases fork <;> cases version <;> first | decide | exact absurd h (by decide)
 
-/-- The Builder API names a consensus version exactly when it comes at or after Bellatrix. -/
+/-- The Builder API names exactly the versions from Bellatrix through Gloas. -/
 theorem isBuilderVersion_iff (version : ConsensusVersion) :
-    isBuilderVersion version ↔ .bellatrix ≤ version := by
+    isBuilderVersion version ↔ .bellatrix ≤ version ∧ version ≤ .gloas := by
   cases version <;> decide
 
 /-- A fork gives a bid the field names of the first fork of its version. -/

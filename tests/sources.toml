@@ -51,8 +51,7 @@ commit = "4aa9b2e5dcb4062f6314ec48a780c80ff5673287"
 directories = ["tests/consensus/pq", "tests/cryptography/leanvm_aggregate"]
 
 [repositories."ethereum/beacon-APIs"]
-commit = "0145e001d497de23313ea9263469f43077067afd"
-release = "v5.0.0"
+commit = "21bc2c853978ec286b85a98e0eaf07546048d4d5"
 directories = ["tests/consensus/beacon_api"]
 
 [repositories."ethereum/builder-specs"]

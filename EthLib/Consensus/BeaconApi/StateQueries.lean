@@ -14,7 +14,7 @@ The flags `execution_optimistic` and `finalized` come from the store, not from t
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[states endpoints]: https://github.com/ethereum/beacon-APIs/tree/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states
+[states endpoints]: https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/states
 -/
 
 @[expose] public section
@@ -197,7 +197,7 @@ def randaoOutOfRange : ErrorMessage :=
 
 [beacon-APIs, `getStateRandao`][randao] gives the error with code 400 for an epoch out of range.
 
-[randao]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/states/randao.yaml
+[randao]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/states/randao.yaml
 -/
 def stateRandao (state : BeaconState preset fork) (epoch : Option Epoch) :
     Except ErrorMessage Bytes32 := do

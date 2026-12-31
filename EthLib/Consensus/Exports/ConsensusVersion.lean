@@ -6,7 +6,7 @@ public import EthLib.Consensus.ConsensusVersion
 /-!
 # `Exports.ConsensusVersion`
 
-C-ABI exports for the consensus version of a fork, as the Beacon and Builder APIs name it.
+C-ABI exports for the consensus version of a fork, as the Beacon API names it.
 
 A caller names a fork as its case is written, such as `dencun`.
 
@@ -24,7 +24,7 @@ open EthLib.Exports (Result PyValue pyExport forkOfName rejectArgument)
 def consensusVersionOf (fork : String) : Result (Option String) := do
   return (← forkOfName fork.toUTF8).consensusVersion?.map (·.name)
 
-/-- The name of the consensus version of a fork, or none before Phase 0 and at Hegotá. -/
+/-- The name of the consensus version of a fork, or none before Phase 0 and at PQ. -/
 @[export eth_consensus_consensus_version]
 def consensusVersionExport (args : PyValue) : Result PyValue :=
   pyExport consensusVersionOf args

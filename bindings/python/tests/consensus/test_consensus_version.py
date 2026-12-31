@@ -1,13 +1,21 @@
 """The consensus version of each fork against the ConsensusVersion schema of the Beacon API."""
 
+from pathlib import Path
+
 import pytest
 
+import yaml_values
 from ethlib import consensus
 from ethlib.errors import ConsensusError
+from json_values import as_list, as_str
 from raising import raises
 
-# The enum ConsensusVersion of beacon-node-oapi.yaml, ethereum/beacon-APIs at 0145e00.
-SCHEMA = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
+# The version names and their order come from the pinned Beacon API schema.
+API = Path(__file__).resolve().parents[4] / "tests/consensus/beacon_api/beacon-node-oapi.yaml"
+SCHEMA = [
+    as_str(name)
+    for name in as_list(yaml_values.load(API), "components", "schemas", "ConsensusVersion", "enum")
+]
 # Every fork of the timeline, in the order of the Lean type, with its consensus version.
 TIMELINE = [
     *(
@@ -43,7 +51,7 @@ TIMELINE = [
     ("bpo4", "fulu"),
     ("bpo5", "fulu"),
     ("glamsterdam", "gloas"),
-    ("hegota", None),
+    ("hegota", "heze"),
     ("pq", None),
 ]
 
@@ -68,7 +76,9 @@ def test_first_fork(version: str):
     assert all(consensus.consensus_version(name) != version for name in earlier)
 
 
-@pytest.mark.parametrize("name", ["Deneb", "DENEB", " deneb", "deneb ", "heze", "", "dencun"])
+@pytest.mark.parametrize(
+    "name", ["Deneb", "DENEB", " deneb", "deneb ", "Heze", "hegota", "pq", "", "dencun"]
+)
 def test_unknown_version(name: str):
     with raises(ConsensusError, f"no consensus version {name}"):
         consensus.consensus_version_fork(name)

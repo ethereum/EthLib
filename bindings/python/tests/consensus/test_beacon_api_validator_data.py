@@ -121,6 +121,23 @@ def test_payload_attestation_data_names_the_block_of_the_slot(slot: int, root: s
     }
 
 
+def test_heze_payload_attestation_data() -> None:
+    # The last head check in the Heze ex ante case names this block at slot 3.
+    root = "0x5c35f544607ff730536ed5f3bd50744fa5668d3cab5ad04734ee082f823a8c58"
+    answer = consensus.api_payload_attestation_data(
+        *_fork_case("heze"), 3, payload_present=False, blob_data_available=True
+    )
+    assert answer == {
+        "version": "heze",
+        "data": {
+            "beacon_block_root": root,
+            "slot": "3",
+            "payload_present": False,
+            "blob_data_available": True,
+        },
+    }
+
+
 def test_payload_attestation_data_of_an_empty_slot_is_none() -> None:
     # No block of the chain of the head is at slot 5: the answer has code 204.
     answer = consensus.api_payload_attestation_data(

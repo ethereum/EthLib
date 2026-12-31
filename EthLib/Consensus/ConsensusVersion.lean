@@ -15,11 +15,11 @@ The consensus version of a fork is that of the latest consensus fork at or befor
 
 So a fork of only the execution layer or the blob schedule keeps the version before it.
 
-The [`ConsensusVersion` schema] of the Beacon API lists the names up to Gloas.
+The [`ConsensusVersion` schema] of the Beacon API lists the names through Heze.
 
-The Builder API takes the names from Bellatrix on, since it starts at the Merge.
+The Builder API uses the names from Bellatrix through Gloas.
 
-[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/beacon-node-oapi.yaml#L378-L381
+[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/beacon-node-oapi.yaml#L378-L381
 -/
 
 @[expose] public section
@@ -32,7 +32,7 @@ open Base
 
 The cases follow the order of the [`ConsensusVersion` schema].
 
-[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/beacon-node-oapi.yaml#L378-L381
+[`ConsensusVersion` schema]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/beacon-node-oapi.yaml#L378-L381
 -/
 inductive ConsensusVersion where
   /-- Phase 0, the launch of the beacon chain. -/
@@ -51,6 +51,8 @@ inductive ConsensusVersion where
   | fulu
   /-- Gloas, the consensus half of Glamsterdam. -/
   | gloas
+  /-- Heze, the consensus fork at Hegotá. -/
+  | heze
   deriving DecidableEq, Repr
 
 namespace ConsensusVersion
@@ -67,7 +69,7 @@ instance (a b : ConsensusVersion) : Decidable (a ≤ b) := Nat.decLe _ _
 
 /-- Every version, in order. -/
 def all : List ConsensusVersion :=
-  [phase0, altair, bellatrix, capella, deneb, electra, fulu, gloas]
+  [phase0, altair, bellatrix, capella, deneb, electra, fulu, gloas, heze]
 
 /-- The name of a version, exactly as the schema writes it. -/
 def name : ConsensusVersion → String
@@ -79,6 +81,7 @@ def name : ConsensusVersion → String
   | electra => "electra"
   | fulu => "fulu"
   | gloas => "gloas"
+  | heze => "heze"
 
 /-- The version with a name, if one has it.
 
@@ -96,6 +99,7 @@ def fork : ConsensusVersion → Fork
   | electra => .pectra
   | fulu => .fusaka
   | gloas => .glamsterdam
+  | heze => .hegota
 
 /-- The fork version that a configuration gives to a version. -/
 def forkVersion (config : Config) : ConsensusVersion → Version
@@ -107,6 +111,7 @@ def forkVersion (config : Config) : ConsensusVersion → Version
   | electra => config.ELECTRA_FORK_VERSION
   | fulu => config.FULU_FORK_VERSION
   | gloas => config.GLOAS_FORK_VERSION
+  | heze => config.HEZE_FORK_VERSION
 
 end ConsensusVersion
 
@@ -133,7 +138,8 @@ def consensusVersion? (fork : Fork) : Option ConsensusVersion :=
     | .pectra => some .electra
     | .fusaka => some .fulu
     | .glamsterdam => some .gloas
-    -- The schema names no version for Heze or PQ yet, so Hegotá and PQ have none.
+    | .hegota => some .heze
+    -- The schema names no version for PQ.
     | _ => none
 
 end EthLib.Base.Fork

@@ -18,8 +18,8 @@ The [Beacon API] defines these containers, which never reach a builder.
 
 It also holds the [builder preferences entry], which a validator client submits for one builder.
 
-[Beacon API]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml
-[builder preferences entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_preferences_entry.yaml
+[Beacon API]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_entry.yaml
+[builder preferences entry]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_preferences_entry.yaml
 -/
 
 @[expose] public section
@@ -32,21 +32,21 @@ open Base Cryptography.Bls Serialization.Ssz
 
 The [builder entry type][entry] of the Beacon API sets it.
 
-[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml#L17 -/
+[entry]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_entry.yaml#L17 -/
 def MAX_BUILDER_ENTRIES : Nat := 64
 
 /-- The longest URL of a builder entry, in bytes.
 
 The [builder entry type][entry] of the Beacon API sets it.
 
-[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml#L18 -/
+[entry]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_entry.yaml#L18 -/
 def MAX_BUILDER_URL_SIZE : Nat := 2048
 
 /-- The most builder keys that one builder entry accepts.
 
 The [builder entry type][entry] of the Beacon API sets it.
 
-[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml#L19 -/
+[entry]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_entry.yaml#L19 -/
 def MAX_BUILDER_PUBKEYS : Nat := 64
 
 /-- From Gloas: one builder that the node asks for a bid, and the terms of that bid. -/
@@ -91,7 +91,7 @@ instance : SszType BuilderConfig :=
 
 The [Beacon API][entry] defines this container, which never reaches a builder.
 
-[entry]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_preferences_entry.yaml
+[entry]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_preferences_entry.yaml
 -/
 structure BuilderPreferencesEntry where
   /-- The proposer that the preferences belong to. -/
@@ -119,7 +119,7 @@ def maxBuilderPreferencesEntries (preset : Preset) : Nat :=
 
 Its URL and its [authentication data] must not be empty, and its authentication must name the slot.
 
-[authentication data]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/request_auth.yaml
+[authentication data]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/request_auth.yaml
 -/
 def BuilderEntry.serves (entry : BuilderEntry) (slot : Slot) : Bool :=
   !entry.url.text.isEmpty && !entry.auth.message.data.data.isEmpty &&

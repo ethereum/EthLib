@@ -8776,6 +8776,15 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and Python on the PQ branch, versioned Beacon API responses at Hegotá carry `"version": "heze"`, including payload attestations and state fields.
+  The Beacon API follows [commit `21bc2c8`](https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5).
+  In Python, `consensus.consensus_version("hegota")` gives `"heze"` and `consensus.consensus_version_fork("heze")` gives `"hegota"`.
+  In Lean, add the `.heze` case to matches on `ConsensusVersion`.
+  The upper bound in `Fork.consensusVersion?_isSome_iff` becomes `fork < .pq`.
+  The Builder API still stops at Gloas, so `BuilderApi.isBuilderVersion_iff` adds the bound `version ≤ .gloas`.
+  For remote signing, pass a `RemoteSigningApi.SigningVersion` to versioned requests and their proofs.
+  It pairs a consensus version with a proof that it is at most Gloas.
+  A block header also needs the proof that the version is at least Bellatrix.
 - In Lean on the PQ branch, the frame view lemmas of EVM execution also change the recorded reads ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
   `ViewReadMap` (new, `Execution/Proofs/Evm/ViewMap.lean`) pairs a change of frame view with a `ReadMap`, and `ViewMap.toViewReadMap` (new) keeps the reads.
   `ViewMap.popWord_evm`, `pushWord_evm`, `chargeGas_evm`, `chargeStateGas_evm`, `chargeGasAndMemory_evm`, `accessAddress_evm`, `recordAccountRead_evm`, `instruction_evm` and `step_related` (removed) now live under `ViewReadMap` with the same names; apply them to `v.toViewReadMap`.

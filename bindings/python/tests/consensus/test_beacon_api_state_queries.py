@@ -167,9 +167,7 @@ def test_randao_refuses_an_overwritten_epoch(fork: str) -> None:
 def test_field_of_a_later_fork(query: str, fork: str) -> None:
     field = _json(fork)[query]
     assert len(field) > 0
-    # The schema names no consensus version for Heze, so its answers carry none.
-    version = {} if fork == "heze" else {"version": fork}
-    assert _query(fork, query) == {**version, "data": field}
+    assert _query(fork, query) == {"version": fork, "data": field}
 
 
 @pytest.mark.parametrize(("query", "fork"), BEFORE)
