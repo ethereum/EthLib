@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove a mass slashing on mainnet Electra or Fulu halts new checkpoint justification for a week ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
+  `DirectSafety.massSlashing_halts_justification` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint fixed for 1,575 epochs from attack start.
+  `DirectSafety.massSlashing_halts_finalization` (new, same file) keeps the finalized epoch at or below that justified epoch.
+  Both assume `DirectSafety.unslashedVotingStake` stays below 54 ETH per unseated, unexited offender.
+  `DirectSafety.massSlashing_halts_justification_mainnet` (new, same file) covers at least 450,000 offenders (`DirectSafety.MassSlashingOffender`) against at most 23.3 million ETH voting.
+  The theorems assume a mainnet genesis run through Electra and Fulu with at least 1,000,000 ETH active.
+  Each offender is active, unslashed, and non-compounding with no prior exit, at least 31 ETH balance, 32 ETH effective balance, and score at most 100.
 - In Lean, prove that from Dencun, independent transactions give the same results in any order ([#7744](https://github.com/ethereum/EthLib/pull/7744)).
   `processTransaction_perm` (new, `Execution/Proofs/Blocks/TransactionOrder.lean`) takes a chain of transactions where no transaction writes what another one reads or writes, the beneficiary apart, and none reads the beneficiary before its fee.
   Each transaction must pass its inclusion check in the first order.

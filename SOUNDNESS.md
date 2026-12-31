@@ -11189,6 +11189,18 @@ The weights are effective balances on entry to the first slashing block, while t
 So the theorem bounds the stake of payers at entry, and gives no estimate of the amount lost.
 A window that starts before Gloas and ends in it is outside the departure bound, and a window that ends before Gloas with a suffix that reaches it is outside both pairs of theorems.
 
+On mainnet Electra and Fulu, `massSlashing_halts_justification` (`Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) shows that mass slashing halts new checkpoint justification for one week.
+The week covers 1,575 epochs from the start of the attack.
+Slashed validators stay in the active balance until exit while exit churn caps at 256 ETH per epoch.
+At most 4,096 offenders hold sync-committee seats during the week.
+The proof assumes a genesis run with at least 1,000,000 ETH active throughout.
+Each offender (`MassSlashingOffender`) is active, unslashed, non-compounding, and has no prior exit before slashing.
+Each offender also starts with at least 31 ETH actual balance, 32 ETH effective balance, and inactivity score at most 100.
+When `unslashedVotingStake` stays below 54 ETH per unseated, unexited offender, the justified checkpoint stays fixed at attack end.
+Previous-epoch-only voters count three times in `unslashedVotingStake` because they vote outside the active total.
+`massSlashing_halts_finalization` shows that no later epoch is finalized under the same hypotheses.
+`massSlashing_halts_justification_mainnet` gives the concrete case with at least 450,000 offenders and at most 23.3 million ETH voting.
+
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
 A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.
 It rests on `Run.slashed_of_slashed` (`Consensus/Proofs/Transition/SlashedNames.lean`): a block sets a slashed flag only where one of its slashings names the validator, and a slot sets none.
