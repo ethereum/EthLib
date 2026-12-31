@@ -78,13 +78,19 @@ theorem frameStep_of_gasMonoOp {Meter : Type} [GasMeter Meter] {op : Op}
 /-- No opcode position of the code holds an instruction of an EIP-8141 frame transaction.
 
 Unlike the gas monotonicity check, it admits GAS and calls. -/
-def NoFrameOps (fork : Fork) (Meter : Type) [GasMeter Meter] (code : ByteArray) : Bool :=
+def NoFrameOps (fork : Fork) (code : ByteArray) : Bool :=
   (opcodePositions code).all fun pc =>
-    (Op.decode (byteAtOrZero code pc)).all fun op => (frameStep (Meter := Meter) fork op).isNone
+    (Op.decode (byteAtOrZero code pc)).all fun op => (frameStep (Meter := Nat) fork op).isNone
+
+/-- Whether an opcode has a frame instruction does not depend on the meter. -/
+theorem frameStep_isNone_meter {Meter : Type} [GasMeter Meter] {op : Op} :
+    (frameStep (Meter := Meter) fork op).isNone = (frameStep (Meter := Nat) fork op).isNone := by
+  unfold frameStep
+  split <;> cases op <;> rfl
 
 /-- Before Hegotá every code has no frame instruction, and from Hegotá the gas check implies it. -/
-theorem NoFrameOps.of_gasMonoCode {Meter : Type} [GasMeter Meter] {code : ByteArray}
-    (checked : .hegota ≤ fork → GasMonoCode code = true) : NoFrameOps fork Meter code = true := by
+theorem NoFrameOps.of_gasMonoCode {code : ByteArray}
+    (checked : .hegota ≤ fork → GasMonoCode code = true) : NoFrameOps fork code = true := by
   refine List.all_eq_true.mpr fun pc pos => ?_
   by_cases late : .hegota ≤ fork
   · have mono := List.all_eq_true.mp (checked late) pc pos

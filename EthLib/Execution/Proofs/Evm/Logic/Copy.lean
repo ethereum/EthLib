@@ -135,7 +135,7 @@ theorem mcopy
   rw [hcost, hword, charge_nat hgas]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, hs, hss, hrd⟩
 
-/-- Copying a buffer fixed by the code and message is monotone in gas. -/
+/-- A copy of a buffer to memory, at the program counter of an opcode, by a rule monotone in gas. -/
 theorem copyWithG {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → ByteArray}
     -- The buffer, the offset in memory, the offset in the buffer, the size, and the stack below.
     {buffer : ByteArray} {start offset size : U256} {rest : List U256}

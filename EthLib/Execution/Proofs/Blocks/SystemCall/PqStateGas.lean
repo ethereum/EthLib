@@ -131,13 +131,13 @@ private theorem ledgerCode (kind : r = validator ∨ r = builder) : LedgerCode r
     decide +kernel
 
 private theorem noFrameOps (kind : r = validator ∨ r = builder) :
-    NoFrameOps .hegota StateGasMeter r.code = true := by
+    NoFrameOps .hegota r.code = true := by
   rcases kind with rfl | rfl
-  · change NoFrameOps .hegota StateGasMeter VALIDATOR_CODE = true
+  · change NoFrameOps .hegota VALIDATOR_CODE = true
     simp only [validatorCode_eq_ofNat, NoFrameOps, opcodePositions, NatCode.size_ofNat,
       NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
     decide +kernel
-  · change NoFrameOps .hegota StateGasMeter BUILDER_CODE = true
+  · change NoFrameOps .hegota BUILDER_CODE = true
     simp only [builderCode_eq_ofNat, NoFrameOps, opcodePositions, NatCode.size_ofNat,
       NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
     decide +kernel
@@ -319,7 +319,7 @@ private theorem result_of_resume
     -- The prefix ends at the actual resume, so the remaining run succeeds with its own meter.
     have suffix := (runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq path
       e.held).symm.trans frame
-    have checked : NoFrameOps .hegota StateGasMeter last.code = true := by
+    have checked : NoFrameOps .hegota last.code = true := by
       rw [show last.code = r.code from start.1]
       exact noFrameOps kind
     -- Arbitrarily large counters describe the writes of every successful run of this suffix.

@@ -1065,7 +1065,7 @@ private theorem ordinaryUp {s : Evm fork M} {op : Op}
   exact asStep sim
 
 private theorem stepUp {s : Evm fork M}
-    (checked : NoFrameOps fork M s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork s.code = true) (running : s.running = true)
     {g : Nat} (ready : MeterReady (asCounter s g))
     (large : 3 ≤ g) (mono : GasMono (asCounter s g)) :
     SimUp StepHit (step fork s) (fun n => step fork (asCounter s n)) := by
@@ -1092,7 +1092,8 @@ private theorem stepUp {s : Evm fork M}
       have since := since_le_of_ofByte_eq_some dec
       have noFrame : frameStep (Meter := M) fork op = none := by
         have h := List.all_eq_true.mp checked _ pos
-        rw [(Option.filter_eq_some_iff.mp atPc).1, Option.all_some] at h
+        rw [(Option.filter_eq_some_iff.mp atPc).1, Option.all_some,
+          ← frameStep_isNone_meter (Meter := M)] at h
         exact Option.isNone_iff_eq_none.mp h
       rcases meterSupported_of_supportedCode ready.1 pos atPc with ok | rfl | ⟨rfl, _⟩
       · cases call : callKindOf op with
@@ -1156,7 +1157,7 @@ private theorem traceMono {s : Evm fork M} (running : s.running = true) (tr : Tr
     · exact (free hit).elim
 
 private theorem noChild {s : Evm fork M}
-    (checked : NoFrameOps fork M s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork s.code = true) (running : s.running = true)
     (tr : Traces Q R s) (clear : Clear R s) {a m k}
     (child : step fork s = .ok (.child a m k)) : False := by
   obtain ⟨g, hg, ready, mono⟩ := traceMono running tr clear
@@ -1179,7 +1180,7 @@ private theorem noChild {s : Evm fork M}
 --
 -- The counter step is deterministic, so the rest of the counter run follows it.
 private theorem traceNext {s t : Evm fork M}
-    (checked : NoFrameOps fork M s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork s.code = true) (running : s.running = true)
     (tr : Traces Q R s) (clear : Clear R s) (next : step fork s = .ok (.next t))
     (live : Live t) : Traces Q R t := by
   intro b
@@ -1211,7 +1212,7 @@ variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound
 -- Only a step to a next frame calls for the induction hypothesis.
 private theorem runUntil {s after : Evm fork M}
     -- The code holds no instruction of a frame transaction.
-    (checked : NoFrameOps fork M s.code = true)
+    (checked : NoFrameOps fork s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- The frame has counter traces for arbitrarily large budgets.
@@ -1291,7 +1292,7 @@ theorem runFrame_of_hoareG_stops {P : Evm fork Nat → Prop} {s after : Evm fork
     -- The code holds no frame instruction, but it can run GAS or calls outside the triple.
     --
     -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
-    (checked : NoFrameOps fork M s.code = true)
+    (checked : NoFrameOps fork s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
@@ -1325,7 +1326,7 @@ theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork
     -- The code holds no frame instruction, but it can run GAS or calls outside the triple.
     --
     -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
-    (checked : NoFrameOps fork M s.code = true)
+    (checked : NoFrameOps fork s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
@@ -1368,7 +1369,7 @@ theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → 
     -- The code holds no frame instruction, but it can run GAS or calls outside the triple.
     --
     -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
-    (checked : NoFrameOps fork M code = true)
+    (checked : NoFrameOps fork code = true)
     -- The gas held by the frame fits the run bound.
     (within : GasMeter.gasHeld meter ≤ bound)
     -- The code passes the meter-support scan.

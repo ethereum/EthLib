@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, prove that a successful paid validator or builder registration appends one record under the state gas meter ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
-  `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the paid call, the verifier lookup, the assumption that the verifier code is no delegation indicator, and a run that ends with no error.
+  `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the contract kind, the paid call, the verifier lookup, the assumption that the verifier code is no delegation indicator, and a run that ends with no error.
   It gives the tail increment, the record and its anonymous log, and a change in state gas used of 97,920 times the net change in fresh slots, with no gas bound after verification.
   `sload_thenG` and `sstore_thenG` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`), `Logic.calldatacopyG` (new, `Execution/Proofs/Evm/Logic/Copy.lean`) and `PqRegistrations.validator_responseG` and `PqRegistrations.builder_responseG` (new, `Execution/Proofs/Blocks/SystemCall/PqResponse.lean`) give the gas-monotone rules that the proof uses.
   It gives the exact tail increment, record, anonymous log and net charge of 97,920 gas per fresh slot without a separate gas bound after verification.
@@ -8757,7 +8757,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, the run of a frame under any meter needs only that its code holds no frame instruction, and the registration proofs are gas-monotone ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
+- In Lean on the PQ branch, the run of a frame under any meter no longer needs the gas monotonicity check, only that its code holds no frame instruction, and the registration proofs are gas-monotone ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
   `runFrame_of_hoareG`, `runFrame_of_hoareG_stops` and `runFrame_of_hoareG_until` (changed, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) take `Logic.NoFrameOps` (new, `Execution/Proofs/Evm/Logic/GasMonoCode.lean`), which admits GAS and calls; `Logic.NoFrameOps.of_gasMonoCode` turns the old hypothesis into the new one.
   `PqRegistrations.spec_append_validator`, `PqRegistrations.spec_append_builder` and `PqRegistrations.spec_enqueue_validator` (changed, `Execution/Proofs/Blocks/SystemCall/PqAppend.lean`) now state `SpecG`; callers that need `Spec` add `.toSpec`.
   `PqRegistrations.Metered.Result` (changed, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) has a new field: on acceptance, a run that ends with no error appended the record.
