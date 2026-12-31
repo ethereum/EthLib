@@ -515,12 +515,13 @@ theorem clientFlight_accepted_of_start
       clientCertificate_negotiated crFields.1 certRead certAccepted
     have cvFields := clientCertificateVerify_negotiated certPhase cvAccepted
     -- The server's flight passes the client's checks, so the client's transcript matches.
-    obtain ⟨afterEe', afterCr', afterCert', afterCv', _, eeAccepted', crAccepted',
-      certAccepted', cvAccepted', cvPhase, cvPeerChain, clientTranscript, finRead, _⟩ :=
+    obtain ⟨clientAnswer', afterEe', afterCr', afterCert', afterCv', _, clientAccepted',
+      eeAccepted', crAccepted', certAccepted', cvAccepted', cvPhase, cvPeerChain,
+      clientTranscript, finRead, _⟩ :=
       serverFlight_accepted_of_start clientStarted_ok clientSent serverStarted serverAccepted
         serverOutput serverOutput_small
         (by simpa [certificateMessage, Function.comp_def] using clientAuthenticated)
-        clientAccepted
+    cases Except.ok.inj (clientAccepted'.symm.trans clientAccepted)
     cases Except.ok.inj (eeAccepted'.symm.trans eeAccepted)
     cases Except.ok.inj (crAccepted'.symm.trans crAccepted)
     cases Except.ok.inj (certAccepted'.symm.trans certAccepted)

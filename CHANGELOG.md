@@ -10,6 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove that a fresh libp2p QUIC TLS client accepts the ServerHello of a server that answers with its whole flight ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
+  `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts and a server that accepts the ClientHello and sends exactly the six messages of its flight.
+  It fills the hypothesis of `clientFlight_accepted_of_start` that the client accepts the ServerHello.
+  `serverHello_encodes` (now public, moved to the same file) also gives the size of the ServerHello: 58 bytes more than the server's key share.
+  `encodeExtensions_ok_of_payloads` (now public, moved to the same file) encodes a block of extensions from payloads of known length.
   `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts and a server that accepts the ClientHello.
   The server sends exactly the six messages of its flight, and its ServerHello fits the handshake message bound.
   It fills the hypothesis of `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` that the client accepts the ServerHello.
@@ -9566,6 +9570,10 @@ Not yet released.
 - In Lean, the condition of `SystemCallAll`, `TransactionAllAtFork`, `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` may read the gas meter ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
   It now has the type `(Meter : Type) → [GasMeter Meter] → Evm fork Meter → Prop`, so a condition can name the next step of a frame.
   Migration: a condition written `fun Meter frame => …` becomes `fun Meter _ frame => …`; one written `fun _ => P` is unchanged.
+
+- In Lean, `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) no longer assumes that the client accepts the ServerHello ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
+  It drops the hypothesis `clientAccepted`, and its conclusion first gives the client's step on the ServerHello, as a new witness and conjunct.
+  Migration: drop the last argument, and in the destructured conclusion add one pattern first and one after the Finished value.
 
 - In Lean, the induction over messages of `Execution/Proofs/Evm/Call/Unmarked.lean` also keeps the nonce of a plain account ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
   `unmarked_processMessage_induction` is removed, and a private lemma that also keeps the nonce replaces it.

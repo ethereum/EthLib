@@ -1580,19 +1580,20 @@ The signature scheme and ALPN need none either, since validation allows only the
 The theorem covers neither a HelloRetryRequest nor a ClientHello changed in transit.
 
 `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
-Besides the hypotheses of `handshake_agree_of_start`, which include the client accepting the ServerHello, it assumes that the server sends exactly those six messages, so no HelloRetryRequest.
+It assumes fresh starts, a server that accepts the ClientHello, and that the server sends exactly those six messages, so no HelloRetryRequest.
 It also assumes that each message fits the handshake message bound, 64 KiB by EthLib's choice, and that the client's policy authenticates the server's chain.
-It proves that the client accepts the next four messages, and that the server's Finished passes the client's check.
+It proves that the client accepts the ServerHello and the next four messages, and that the server's Finished passes the client's check.
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
 It does not prove the client's full step on Finished, nor the client's own flight, and it models each side reading the other's bytes unchanged.
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 The bound of 64 KiB on each of these messages remains a hypothesis here.
 
-`serverHello_accepted_of_start` (same file) fills the hypothesis of the theorems above and below that the client accepts the ServerHello.
-It assumes fresh starts and a server that accepts the ClientHello.
-The server sends exactly the six messages of its flight, and its ServerHello fits the handshake message bound.
+`serverHello_accepted_of_start` (same file) proves the client's step on the ServerHello alone, without the bound or the authentication.
+It assumes fresh starts, a server that accepts the ClientHello, and that the server sends exactly the six messages of its flight.
+By `serverHello_encodes`, the ServerHello has 58 bytes more than the server's key share of 32 or 65 bytes, so it fits the bound.
 The client's ECDHE takes its own key and the server's share, and gives the secret that the server computed from the client's share.
 It does not cover a HelloRetryRequest round.
+`clientFlight_accepted_of_start` (below) still takes that step as a hypothesis, which this theorem fills.
 
 `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
 It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
