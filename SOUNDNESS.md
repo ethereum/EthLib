@@ -3989,6 +3989,7 @@ From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block acce
 A frame transaction that passes inclusion and runs leaves the sender's nonce strictly above the transaction nonce (`processFrameTransaction_nonce_lt`, `Execution/Proofs/Transactions/FrameNonceLe.lean`).
 [Payment approval](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#approve-instruction-0xaa) checks the bound before it increments the sender's nonce, even when a sponsor pays.
 A failed call cannot pass a new payer to its caller, and a failed batch restores the payer and nonce at its checkpoint.
+EIP-8141 also forbids APPROVE within a batch, but the proof does not use that rule.
 The transaction must end with a payer, so a payment survives rollback.
 The fee credits preserve the nonce, and from Hegotá [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) leaves no account to delete.
 
@@ -3998,6 +3999,7 @@ For frame transactions it reads the explicit sender and nonce, since `Transactio
 Other operations can also raise the nonce, so the sequence can have gaps.
 By `ChainRun.eq_of_nonce_eq`, a given sender and nonce occur at most once.
 By `ChainRun.eq_of_transactionAt`, any two occurrences of one transaction have the same block and transaction indices.
+Two frame transactions that differ only in their proof bytes are different values, and `ChainRun.eq_of_nonce_eq` still rules out both in one run.
 Neither needs a run without frame transactions.
 
 For a block at position `i` of a run to a final chain, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.

@@ -17,7 +17,7 @@ The nonces of transactions from one sender rise strictly, including frame transa
 
 Replay across chains is out of scope.
 
-EIP-155 binds an ordinary transaction to its chain, and a frame transaction names its chain.
+EIP-155 binds a protected ordinary transaction to its chain; a frame transaction names its chain.
 
 See [Yellow Paper, section 6][yp] and [EIP-8141, Behavior][frames].
 
