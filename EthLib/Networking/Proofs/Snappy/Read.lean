@@ -10,7 +10,7 @@ Properties of the reader that stops a framed stream once it holds a given number
 
 The chunks it reads form a stream on their own, and that stream decodes to its output.
 
-A longer stream keeps the output of a read that succeeded, and the reader reads on if it needs more.
+On a longer stream, a read for at least as many bytes keeps a successful read's output or reads on.
 
 The encoders write a stream that the reader reads whole, with no bytes left after it.
 
@@ -320,7 +320,7 @@ private theorem readChunks_resume {f g n m : Nat} {bs rest : List UInt8} {out : 
 
 The first output is kept when it holds the bytes needed.
 
-Otherwise the reader reads the rest after that output. -/
+Otherwise the reader reads the bytes still needed from the unread bytes and the bytes after them. -/
 theorem readFrames_resume {n m : Nat} {bs rest : List UInt8} {out : ByteArray}
     -- A read for `n` bytes from `bs` succeeds with `out`, possibly shorter, and leaves `rest`.
     (h : readFrames n bs = .ok (out, rest))
