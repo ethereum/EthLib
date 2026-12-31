@@ -772,4 +772,184 @@ theorem choose_sixtyThree_div_lt (k : Nat) (positive : 0 < k) :
     (Or.inr (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)) (Or.inl (ENNReal.natCast_ne_top _))]
   exact_mod_cast bound
 
+private theorem falling_pair_le {N s k i : ℕ} (hsN : s ≤ N) (hk : k ≤ s) (hi : i < k) :
+    (s - i) * (s - (k - 1 - i)) * (2 * N - k + 1) ^ 2 ≤
+      (N - i) * (N - (k - 1 - i)) * (2 * s - k + 1) ^ 2 := by
+  set Δ := N - s
+  set u := s - i
+  set v := s - (k - 1 - i)
+  have huv : u + v = 2 * s - k + 1 := by omega
+  have hc : N - i = u + Δ := by omega
+  have hd : N - (k - 1 - i) = v + Δ := by omega
+  have h2N : 2 * N - k + 1 = (u + v) + 2 * Δ := by omega
+  rw [hc, hd, h2N, ← huv]
+  have hdiff : ((u + v) ^ 2 * ((u + Δ) * (v + Δ)) : ℤ) -
+      (u * v * ((u + v) + 2 * Δ) ^ 2 : ℤ) =
+      (((u : ℤ) - v) ^ 2) * (((u : ℤ) + v) * Δ + Δ ^ 2) := by ring
+  have hnonneg : (0 : ℤ) ≤ (((u : ℤ) - v) ^ 2) * (((u : ℤ) + v) * Δ + Δ ^ 2) := by
+    positivity
+  have hineq : (u * v * ((u + v) + 2 * Δ) ^ 2 : ℤ) ≤ (u + v) ^ 2 * ((u + Δ) * (v + Δ)) := by
+    linarith
+  have hcomm : (u + Δ) * (v + Δ) * (u + v) ^ 2 = (u + v) ^ 2 * ((u + Δ) * (v + Δ)) := by ring
+  rw [hcomm]
+  exact_mod_cast hineq
+
+private theorem descFactorial_sq_mul_pow_le {N s k : ℕ} (hsN : s ≤ N) (hk : k ≤ s) :
+    (Nat.descFactorial s k) ^ 2 * (2 * N - k + 1) ^ (2 * k) ≤
+      (Nat.descFactorial N k) ^ 2 * (2 * s - k + 1) ^ (2 * k) := by
+  have hprod_eq : ∀ n m : ℕ, ∏ i ∈ Finset.range m, (n - i) = Nat.descFactorial n m := by
+    intro n m
+    induction m with
+    | zero => simp
+    | succ m ih => rw [Finset.prod_range_succ, Nat.descFactorial_succ, mul_comm, ih]
+  have hrev_eq : ∀ n : ℕ,
+      ∏ i ∈ Finset.range k, (n - (k - 1 - i)) = ∏ i ∈ Finset.range k, (n - i) := by
+    intro n
+    refine Finset.prod_bij (fun i _ => k - 1 - i) ?_ ?_ ?_ ?_
+    · intro i hi; rw [Finset.mem_range] at hi ⊢; omega
+    · intro i₁ hi₁ i₂ hi₂ heq; rw [Finset.mem_range] at hi₁ hi₂; omega
+    · intro b hb
+      rw [Finset.mem_range] at hb
+      exact ⟨k - 1 - b, Finset.mem_range.mpr (by omega), by omega⟩
+    · intro i _; rfl
+  have hlhs : ∏ i ∈ Finset.range k, ((s - i) * (s - (k - 1 - i)) * (2 * N - k + 1) ^ 2) =
+      (Nat.descFactorial s k) ^ 2 * (2 * N - k + 1) ^ (2 * k) := by
+    simp only [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_range,
+      hrev_eq s, hprod_eq s k, ← pow_mul, ← sq]
+  have hrhs : ∏ i ∈ Finset.range k, ((N - i) * (N - (k - 1 - i)) * (2 * s - k + 1) ^ 2) =
+      (Nat.descFactorial N k) ^ 2 * (2 * s - k + 1) ^ (2 * k) := by
+    simp only [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_range,
+      hrev_eq N, hprod_eq N k, ← pow_mul, ← sq]
+  rw [← hlhs, ← hrhs]
+  exact Finset.prod_le_prod fun i hi =>
+    falling_pair_le hsN hk (Finset.mem_range.mp hi)
+
+private theorem choose_mul_midpoint_pow_le {N s k : ℕ} (hsN : s ≤ N) (hk : k ≤ s) :
+    Nat.choose s k * (2 * N - k + 1) ^ k ≤ Nat.choose N k * (2 * s - k + 1) ^ k := by
+  have hsq : (Nat.choose s k * (2 * N - k + 1) ^ k) ^ 2 ≤
+      (Nat.choose N k * (2 * s - k + 1) ^ k) ^ 2 := by
+    have hs : Nat.descFactorial s k = Nat.factorial k * Nat.choose s k :=
+      Nat.descFactorial_eq_factorial_mul_choose s k
+    have hN : Nat.descFactorial N k = Nat.factorial k * Nat.choose N k :=
+      Nat.descFactorial_eq_factorial_mul_choose N k
+    have hfact_pos : 0 < (Nat.factorial k) ^ 2 := pow_pos (Nat.factorial_pos k) 2
+    have hmain := descFactorial_sq_mul_pow_le hsN hk
+    rw [hs, hN] at hmain
+    have hl : (Nat.factorial k * Nat.choose s k) ^ 2 * (2 * N - k + 1) ^ (2 * k) =
+        (Nat.factorial k) ^ 2 * (Nat.choose s k * (2 * N - k + 1) ^ k) ^ 2 := by
+      rw [mul_pow, mul_pow, ← pow_mul, mul_comm k 2]; ring
+    have hr : (Nat.factorial k * Nat.choose N k) ^ 2 * (2 * s - k + 1) ^ (2 * k) =
+        (Nat.factorial k) ^ 2 * (Nat.choose N k * (2 * s - k + 1) ^ k) ^ 2 := by
+      rw [mul_pow, mul_pow, ← pow_mul, mul_comm k 2]; ring
+    rw [hl, hr] at hmain
+    exact Nat.le_of_mul_le_mul_left hmain hfact_pos
+  exact (Nat.pow_le_pow_iff_left (by omega : 2 ≠ 0)).mp hsq
+
+private theorem ennreal_div_pow (a b : ℝ≥0∞) (hb0 : b ≠ 0) (hbtop : b ≠ ⊤) (k : ℕ) :
+    (a / b) ^ k = a ^ k / b ^ k := by
+  have hinv : b⁻¹ ^ k = (b ^ k)⁻¹ := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [pow_succ, ih, pow_succ, ENNReal.mul_inv (Or.inr hbtop) (Or.inr hb0)]
+  rw [div_eq_mul_inv, mul_pow, hinv, ← div_eq_mul_inv]
+
+private theorem ennreal_div_le_div_iff {a b c d : ℝ≥0∞}
+    (hb0 : b ≠ 0) (hbtop : b ≠ ⊤) (hd0 : d ≠ 0) (hdtop : d ≠ ⊤) :
+    a / b ≤ c / d ↔ a * d ≤ c * b := by
+  rw [ENNReal.div_le_iff_le_mul (Or.inl hb0) (Or.inl hbtop),
+    div_eq_mul_inv, mul_assoc, mul_comm d⁻¹ b, ← mul_assoc, ← div_eq_mul_inv,
+    ENNReal.le_div_iff_mul_le (Or.inl hd0) (Or.inl hdtop)]
+
+private theorem ennreal_div_lt_div_iff {a b c d : ℝ≥0∞}
+    (hb0 : b ≠ 0) (hbtop : b ≠ ⊤) (hd0 : d ≠ 0) (hdtop : d ≠ ⊤) :
+    a / b < c / d ↔ a * d < c * b := by
+  rw [ENNReal.div_lt_iff (Or.inl hb0) (Or.inl hbtop),
+    div_eq_mul_inv, mul_assoc, mul_comm d⁻¹ b, ← mul_assoc, ← div_eq_mul_inv,
+    ENNReal.lt_div_iff_mul_lt (Or.inl hd0) (Or.inl hdtop)]
+
+/-- The hypergeometric ratio is at most the `k`-th power of the midpoint ratio. -/
+theorem choose_div_midpoint_le {N s k : ℕ}
+    -- The served count does not exceed the total count.
+    (hsN : s ≤ N)
+    -- The sample count does not exceed the served count.
+    (hk : k ≤ s) :
+    -- The hypergeometric ratio is bounded by the `k`-th power of the midpoint ratio.
+    ((Nat.choose s k : ℕ) : ℝ≥0∞) / (Nat.choose N k : ℕ) ≤
+      (((2 * s - k + 1 : ℕ) : ℝ≥0∞) / ((2 * N - k + 1 : ℕ) : ℝ≥0∞)) ^ k := by
+  have hden_pos : 0 < Nat.choose N k := Nat.choose_pos (hk.trans hsN)
+  have hmid_pos : 0 < 2 * N - k + 1 := by omega
+  have hm0 : ((2 * N - k + 1 : ℕ) : ℝ≥0∞) ≠ 0 := by exact_mod_cast hmid_pos.ne'
+  have hmtop : ((2 * N - k + 1 : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  rw [ennreal_div_pow _ _ hm0 hmtop, ennreal_div_le_div_iff
+    (by exact_mod_cast hden_pos.ne') (ENNReal.natCast_ne_top _)
+    (pow_ne_zero k hm0) (ENNReal.pow_ne_top hmtop)]
+  conv_rhs => rw [mul_comm]
+  exact_mod_cast choose_mul_midpoint_pow_le hsN hk
+
+/-- The probability that every queried custody group is served is bounded by the midpoint power. -/
+theorem prEvent_queryCustodyGroups_served_le_midpoint (config : Config) (preset : Preset)
+    (nodeId : NodeID) (count : UInt64) (fuel : Nat)
+    -- The number of custody groups divides `2^64`.
+    (divides : config.NUMBER_OF_CUSTODY_GROUPS.toNat ∣ 2 ^ 64)
+    (served : ColumnIndex → Bool)
+    -- The queried count does not exceed the number of served custody groups.
+    (leServed : count.toNat ≤ servedGroupCount config preset served) :
+    -- The probability that all queried groups are served is at most the midpoint power.
+    Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
+        (queryCustodyGroups config nodeId count fuel)).run' ∅}[
+      ∃ groups, z = .ok groups ∧
+        ∀ group ∈ groups, groupServed config preset served group] ≤
+      (((2 * servedGroupCount config preset served - count.toNat + 1 : ℕ) : ℝ≥0∞) /
+        ((2 * config.NUMBER_OF_CUSTODY_GROUPS.toNat - count.toNat + 1 : ℕ) : ℝ≥0∞)) ^
+          count.toNat := by
+  have hsN : servedGroupCount config preset served ≤ config.NUMBER_OF_CUSTODY_GROUPS.toNat := by
+    unfold servedGroupCount
+    exact (List.length_filter_le _ _).trans_eq List.length_range
+  exact (prEvent_queryCustodyGroups_served_le config preset nodeId count fuel divides served).trans
+    (choose_div_midpoint_le hsN leServed)
+
+/-- On mainnet with at most 63 columns served, the midpoint power bounds sampling success. -/
+theorem prEvent_queryCustodyGroups_served_le_mainnet_midpoint (nodeId : NodeID) (count : UInt64)
+    (fuel : Nat) (served : ColumnIndex → Bool)
+    -- At most 63 of the 128 mainnet columns are served.
+    (withheld : ((List.range 128).filter fun column => served (UInt64.ofNat column)).length ≤ 63)
+    -- The queried count is at most 63.
+    (le63 : count.toNat ≤ 63) :
+    -- The probability that all queried groups are served is at most `((127 - k) / (257 - k))^k`.
+    Pr{let z ← (simulateQ (ByteArray →ₒ Bytes32).randomOracle
+        (queryCustodyGroups Config.mainnet nodeId count fuel)).run' ∅}[
+      ∃ groups, z = .ok groups ∧
+        ∀ group ∈ groups, groupServed Config.mainnet Preset.mainnet served group] ≤
+      (((127 - count.toNat : ℕ) : ℝ≥0∞) / ((257 - count.toNat : ℕ) : ℝ≥0∞)) ^ count.toNat := by
+  have h1 := prEvent_queryCustodyGroups_served_le_mainnet nodeId count fuel served withheld
+  have h2 := choose_div_midpoint_le (N := 128) (s := 63) (k := count.toNat) (by omega) le63
+  have h2' : ((Nat.choose 63 count.toNat : ℕ) : ℝ≥0∞) / (Nat.choose 128 count.toNat : ℕ) ≤
+      (((127 - count.toNat : ℕ) : ℝ≥0∞) / ((257 - count.toNat : ℕ) : ℝ≥0∞)) ^ count.toNat := by
+    simpa only [show 2 * 63 - count.toNat + 1 = 127 - count.toNat by omega,
+      show 2 * 128 - count.toNat + 1 = 257 - count.toNat by omega] using h2
+  exact h1.trans h2'
+
+/-- For `2 ≤ k ≤ 63`, the mainnet midpoint bound `((127 - k) / (257 - k))^k` is below `2^-k`. -/
+theorem mainnet_midpoint_lt_two_pow_inv {k : ℕ}
+    -- At least two custody groups are sampled.
+    (ge2 : 2 ≤ k)
+    -- At most 63 custody groups are sampled.
+    (le63 : k ≤ 63) :
+    -- The midpoint power is strictly smaller than `2^-k`.
+    (((127 - k : ℕ) : ℝ≥0∞) / ((257 - k : ℕ) : ℝ≥0∞)) ^ k < (2 ^ k)⁻¹ := by
+  have hden_pos : 0 < 257 - k := by omega
+  have hpow_lt : (2 * (127 - k)) ^ k < (257 - k) ^ k :=
+    Nat.pow_lt_pow_left (by omega) (by omega)
+  rw [mul_pow] at hpow_lt
+  have hd0 : ((257 - k : ℕ) : ℝ≥0∞) ≠ 0 := by exact_mod_cast hden_pos.ne'
+  have hdtop : ((257 - k : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+  rw [ennreal_div_pow _ _ hd0 hdtop,
+    show ((2 : ℝ≥0∞) ^ k)⁻¹ = 1 / (2 : ℝ≥0∞) ^ k by rw [one_div],
+    ennreal_div_lt_div_iff (pow_ne_zero k hd0) (ENNReal.pow_ne_top hdtop)
+      (pow_ne_zero k (by norm_num)) (ENNReal.pow_ne_top ENNReal.ofNat_ne_top)]
+  simpa only [one_mul, Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat] using
+    (show (((127 - k : ℕ) : ℝ≥0∞) ^ k) * (2 : ℝ≥0∞) ^ k < ((257 - k : ℕ) : ℝ≥0∞) ^ k by
+      rw [mul_comm]; exact_mod_cast hpow_lt)
+
 end EthLib.Consensus.DataAvailability

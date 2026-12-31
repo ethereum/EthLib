@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove a midpoint hypergeometric upper bound for PeerDAS custody group sampling ([#7773](https://github.com/ethereum/EthLib/pull/7773)).
+  `choose_div_midpoint_le`, `prEvent_queryCustodyGroups_served_le_midpoint`, `prEvent_queryCustodyGroups_served_le_mainnet_midpoint`, and `mainnet_midpoint_lt_two_pow_inv` (new, `Consensus/Proofs/DataAvailability/SamplingRandomOracle.lean`) bound sampling success by `((2s - k + 1) / (2N - k + 1))^k` and beat `2^-k` on mainnet for `2 <= k <= 63`.
+
 - In Lean, prove that a compact `eth_simulateV1` reply is recovered from the full transaction reply by reading each transaction hash ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
   `simulate_returnFullTransactions` (new, `Execution/Proofs/Rpc/SimulateViews.lean`) pairs both runs of `ChainView.simulate`: either both return the same `RpcError`, or both return block arrays of the same length.
   Paired blocks read the same value for every field other than `"transactions"`, and the compact transactions are the `"hash"` fields of the full ones, in order.
