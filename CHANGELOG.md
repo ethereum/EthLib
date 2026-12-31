@@ -21,6 +21,7 @@ Not yet released.
   `ReadMap.processMessage_state` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that such a change before a message call has the same effect as the change afterwards.
   `executeFrame_readMap` (new, `Execution/Proofs/Transactions/FrameReads.lean`) proves the same for every frame, proof frames included.
   `Base.map_mapError` (new, `Base/Proofs/Except.lean`) moves a relabelling of the error through a map.
+
 - In Lean on the PQ branch, prove a validator that has not started to exit keeps its exact Heze registration along a run without an owner request ([#7750](https://github.com/ethereum/EthLib/pull/7750)).
   An owner request is a parent PQ request with the validator's BLS key from its withdrawal address; `Validator.NoOwnerPqRequest` and `Run.NoOwnerPqRequest` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) exclude it.
   `Run.mem_validatorPqRegistrations` (new, same file) assumes a positive withdrawability delay and a registration that names a position of the registry.
@@ -8781,6 +8782,7 @@ Not yet released.
   Their statements mention `v.toViewReadMap.evm`, which equals `v.evm` by definition.
   `ViewMap.Step` and `ViewMap.Steps` (removed) become `ViewReadMap.Step` and `ViewReadMap.Steps`.
   `ViewMap.processMessage_message` keeps its statement, and `ViewReadMap.processMessage_map` (new) is its general form.
+
 - In Lean on the PQ branch, the run of a frame under any meter needs no frame instruction in its code instead of the gas monotonicity check ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
   `runFrame_of_hoareG`, `runFrame_of_hoareG_stops` and `runFrame_of_hoareG_until` (changed, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) take `Logic.NoFrameOps` (new, `Execution/Proofs/Evm/Logic/GasMonoCode.lean`), which admits GAS and calls; `Logic.NoFrameOps.of_gasMonoCode` turns the old hypothesis into the new one, and `Logic.frameStep_isNone_meter` shows that the scan does not depend on the meter.
   `PqRegistrations.spec_append_validator`, `PqRegistrations.spec_append_builder` and `PqRegistrations.spec_enqueue_validator` (changed, `Execution/Proofs/Blocks/SystemCall/PqAppend.lean`) now state `SpecG`; callers that need `Spec` add `.toSpec`.
