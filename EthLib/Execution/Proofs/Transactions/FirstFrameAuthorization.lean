@@ -8,13 +8,9 @@ import EthLib.Base.Proofs.List
 /-!
 # Proofs: first-frame code and entry gas from EIP-7702 authorizations
 
-From Glamsterdam, the accepted authorizations of a call fix the code of its first frame.
+From Glamsterdam, the authorizations of a call fix its first-frame code, gas and gas threshold.
 
-They also fix the gas and reservoir left at entry, and the gas below which the frame cannot start.
-
-The closed form also covers the case where the preparation runs out of gas.
-
-A collision of Keccak-256 with a delegation code is the only exception.
+The only other outcome, on a code store keyed by hash, is a Keccak-256 collision.
 
 Sources: [EIP-7702][eip7702], the charges of [EIP-2780][eip2780], and [EIP-8037][eip8037].
 
@@ -583,7 +579,9 @@ private theorem entryView_prepareFirstFrame {msg : Message f} (sub : Substate)
 
 /-- A delegation code of the authorizations that shares its Keccak-256 hash with other bytes.
 
-The other bytes are the code stored under that hash, or another delegation code of the list. -/
+The other bytes are the code stored under that hash, or another delegation code of the list.
+
+It ranges over every authorization of the list, installed or not, for simplicity. -/
 def DelegationCodeCollision (state : TransactionState) (auths : List Authorization) : Prop :=
   ∃ auth ∈ auths, ∃ other,
     -- The other bytes are stored under the hash, or set by another authorization of the list.
@@ -592,11 +590,13 @@ def DelegationCodeCollision (state : TransactionState) (auths : List Authorizati
     -- They differ from the delegation code and have the same hash.
     IsCollision keccak256 (delegationCode auth, other)
 
-/-- From Glamsterdam, accepted authorizations fix the first-frame code and gas of a call.
+/-- From Glamsterdam, the authorizations fix the first-frame code and gas of a call.
 
 They give the code, the gas and reservoir left, and the out-of-gas threshold.
 
-The only exception is a delegation code that collides under Keccak-256. -/
+It assumes readable code and a code store keyed by hash.
+
+Otherwise, a delegation code collides under Keccak-256. -/
 theorem prepareFirstFrame_call_code_gas_eq {fork : Fork} (chainId : Nat) (msg : Message fork)
     (target : Address) (st : TransactionState) (sub : Substate) (xs : List Authorization)
     -- The addresses whose account write is already paid, such as the sender.
@@ -622,7 +622,7 @@ theorem prepareFirstFrame_call_code_gas_eq {fork : Fork} (chainId : Nat) (msg : 
       else []
     -- The code of an account once its accepted authorizations apply.
     let installed := fun a => (chosen a).foldl (fun _ x => delegationCode x) (code a)
-    -- Each authority pays for at most one write, one account and one new indicator.
+    -- Each authority pays one first write, unless it was already paid.
     let writes := (recovered.map fun a =>
       bif (chosen a).isEmpty || paid.contains a then 0 else ACCOUNT_WRITE).sum
     -- The state gas of each authority: a new account and a new delegation indicator.
