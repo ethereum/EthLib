@@ -13,6 +13,7 @@ Not yet released.
   `ForkSchedule.validatePeerForkId_past` (new, `Networking/Proofs/Devp2p/ForkId.lean`) accepts a hash of fewer passed forks exactly when its next fork is the following local fork, and otherwise refuses it as `remoteStale`.
   `ForkSchedule.validatePeerForkId_future` (new, same file) accepts a hash of more passed forks, whatever its next fork.
   `ForkSchedule.validatePeerForkId_ahead` keeps its statement and now follows from it.
+
 - In Lean, a complete slashing protection record may drop its older messages and keep every refusal ([#7738](https://github.com/ethereum/EthLib/pull/7738)).
   `checkBlockSigning_of_prune` (new, `Consensus/Proofs/SlashingProtection.lean`) shows that a block that passes the kept records of a key passes all its records.
   It needs kept records that come from the full record, one or more kept records, and each dropped record at a slot below every kept one.
