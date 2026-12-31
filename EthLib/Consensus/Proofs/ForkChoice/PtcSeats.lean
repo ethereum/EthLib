@@ -1,16 +1,20 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
-import EthLib.Base.Proofs.MapM
+public import EthLib.Consensus.Proofs.ForkChoice.Reachable
+import EthLib.Consensus.Proofs.ForkChoice.StoreReads
 
 /-!
 # Proofs: equal PTC votes at repeated seats
 
-A validator can appear at more than one position in a payload timeliness committee.
+The committee samples its members by balance, so one validator can hold several positions.
 
-Every PTC vote handler writes to every position of that validator at once.
+A vote of the committee sets both votes of its validator at every position it holds.
 
-In any reachable store from Gloas, repeated seats of one validator hold equal votes.
+So in a reachable store from Gloas, repeated positions of one validator hold equal votes.
+
+The handler is that of [EIP-7732, Fork-Choice changes][epbs].
+
+[epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
 -/
 
 @[expose] public section
@@ -34,7 +38,7 @@ private def PtcSeatsUniform (config : Config) (gloas : .glamsterdam ≤ fork)
       ((a.payloadDataAvailabilityVote gloas)[root]?.map (·[i])) =
         ((a.payloadDataAvailabilityVote gloas)[root]?.map (·[j]))
 
-/-- Preserve seat uniformity when block states and both PTC vote maps are unchanged. -/
+/-- Seat uniformity holds when block states and both PTC vote maps are unchanged. -/
 private theorem PtcSeatsUniform.of_eq {gloas : .glamsterdam ≤ fork}
     (held : PtcSeatsUniform config gloas a)
     (states : after.blockStates = a.blockStates)
@@ -62,44 +66,33 @@ private theorem PtcSeatsUniform.of_recordPtcVotes {gloas : .glamsterdam ≤ fork
     -- The updated store keeps equal votes at repeated seats.
     PtcSeatsUniform config gloas after := by
   unfold recordPtcVotes at ok
-  simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
-  obtain ⟨t, ht, d, hd, rfl⟩ := ok
+  simp only [bind_ok_iff, ptcVotes_eq_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+  obtain ⟨tv, htm, dv, hdm, rfl⟩ := ok
   intro r s c found got i j eq
   have old := held r s c found got i j eq
   dsimp only [Store.payloadTimelinessVote, Store.payloadDataAvailabilityVote]
   simp only [getElem?_insert_root]
   by_cases hit : data.beaconBlockRoot = r
   · subst hit
-    rw [stateFound] at found
-    cases found
-    rw [ptcOk] at got
-    cases got
-    unfold ptcVotes at ht hd
-    cases htm : (a.payloadTimelinessVote gloas)[data.beaconBlockRoot]? with
-    | none => simp [htm, throw, throwThe, MonadExceptOf.throw] at ht
-    | some tv =>
-      cases hdm : (a.payloadDataAvailabilityVote gloas)[data.beaconBlockRoot]? with
-      | none => simp [hdm, throw, throwThe, MonadExceptOf.throw] at hd
-      | some dv =>
-        simp only [htm, hdm, pure, Except.pure, Except.ok.injEq] at ht hd
-        subst ht hd
-        rw [htm, hdm] at old
-        simp only [Option.map_some, Option.some.injEq] at old
-        simp only [↓reduceIte, Option.map_some, Option.some.injEq]
-        by_cases mem : i ∈ ptcPositions ptc validator
-        · have mem' : j ∈ ptcPositions ptc validator := by
-            rw [mem_ptcPositions] at mem ⊢
-            exact eq.symm.trans mem
-          rw [setPtcVotes_get_of_mem mem, setPtcVotes_get_of_mem mem',
-            setPtcVotes_get_of_mem mem, setPtcVotes_get_of_mem mem']
-          exact ⟨rfl, rfl⟩
-        · have mem' : j ∉ ptcPositions ptc validator := by
-            intro h
-            rw [mem_ptcPositions] at mem h
-            exact mem (eq.trans h)
-          rw [setPtcVotes_get_of_not_mem mem, setPtcVotes_get_of_not_mem mem',
-            setPtcVotes_get_of_not_mem mem, setPtcVotes_get_of_not_mem mem']
-          exact old
+    cases stateFound.symm.trans found
+    cases ptcOk.symm.trans got
+    rw [htm, hdm] at old
+    simp only [Option.map_some, Option.some.injEq] at old
+    simp only [↓reduceIte, Option.map_some, Option.some.injEq]
+    by_cases mem : i ∈ ptcPositions ptc validator
+    · have mem' : j ∈ ptcPositions ptc validator := by
+        rw [mem_ptcPositions] at mem ⊢
+        exact eq.symm.trans mem
+      rw [setPtcVotes_get_of_mem mem, setPtcVotes_get_of_mem mem',
+        setPtcVotes_get_of_mem mem, setPtcVotes_get_of_mem mem']
+      exact ⟨rfl, rfl⟩
+    · have mem' : j ∉ ptcPositions ptc validator := by
+        intro h
+        rw [mem_ptcPositions] at mem h
+        exact mem (eq.trans h)
+      rw [setPtcVotes_get_of_not_mem mem, setPtcVotes_get_of_not_mem mem',
+        setPtcVotes_get_of_not_mem mem, setPtcVotes_get_of_not_mem mem']
+      exact old
   · simpa only [hit, ↓reduceIte] using old
 
 /-- Processing one payload attestation message preserves seat uniformity. -/
@@ -126,8 +119,8 @@ private theorem PtcSeatsUniform.of_notifyPtcMessages {checks : SignatureChecks}
   exact foldlM_ok_invariant (PtcSeatsUniform config gloas)
     (fun _ _ _ ih h => ih.of_onPayloadAttestationMessage h) start step
 
-/-- Processing a single tick per slot preserves both PTC vote maps. -/
-private theorem onTickPerSlot_samePtcVotes {timeMs : UInt64} {gloas : .glamsterdam ≤ fork}
+/-- Advancing the store by one slot tick preserves both PTC vote maps. -/
+private theorem onTickPerSlot_keeps_ptcVotes {timeMs : UInt64} {gloas : .glamsterdam ≤ fork}
     (ticked : a.onTickPerSlot config timeMs = .ok after) :
     after.payloadTimelinessVote gloas = a.payloadTimelinessVote gloas ∧
     after.payloadDataAvailabilityVote gloas = a.payloadDataAvailabilityVote gloas := by
@@ -141,29 +134,8 @@ private theorem onTickPerSlot_samePtcVotes {timeMs : UInt64} {gloas : .glamsterd
           subst ticked
           simp [updateCheckpoints_eq]
 
-/-- Recording block timeliness preserves both PTC vote maps. -/
-private theorem recordBlockTimeliness_samePtcVotes {root : Root} {gloas : .glamsterdam ≤ fork}
-    (recorded : a.recordBlockTimeliness config root = .ok after) :
-    after.payloadTimelinessVote gloas = a.payloadTimelinessVote gloas ∧
-    after.payloadDataAvailabilityVote gloas = a.payloadDataAvailabilityVote gloas := by
-  unfold recordBlockTimeliness at recorded
-  simp only [bind_ok_iff] at recorded
-  obtain ⟨_, -, _, -, _, -, _, -, recorded⟩ := recorded
-  simp only [gloas, ↓reduceDIte, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at recorded
-  obtain ⟨_, -, rfl⟩ := recorded
-  exact ⟨rfl, rfl⟩
-
-/-- Updating the proposer boost root preserves both PTC vote maps. -/
-private theorem updateProposerBoostRoot_samePtcVotes {head root : Root}
-    {gloas : .glamsterdam ≤ fork}
-    (updated : a.updateProposerBoostRoot config head root = .ok after) :
-    after.payloadTimelinessVote gloas = a.payloadTimelinessVote gloas ∧
-    after.payloadDataAvailabilityVote gloas = a.payloadDataAvailabilityVote gloas := by
-  obtain ⟨_, _, _, _, -, -, -, -, rfl⟩ := updateProposerBoostRoot_eq_ok_iff.mp updated
-  split <;> exact ⟨rfl, rfl⟩
-
 /-- Pulling up the tip preserves both PTC vote maps. -/
-private theorem computePulledUpTip_samePtcVotes {root : Root} {gloas : .glamsterdam ≤ fork}
+private theorem computePulledUpTip_keeps_ptcVotes {root : Root} {gloas : .glamsterdam ≤ fork}
     (pulled : a.computePulledUpTip config root = .ok after) :
     after.payloadTimelinessVote gloas = a.payloadTimelinessVote gloas ∧
     after.payloadDataAvailabilityVote gloas = a.payloadDataAvailabilityVote gloas := by
@@ -196,13 +168,17 @@ private theorem PtcSeatsUniform.of_onBlock {checks : SignatureChecks}
       simp
     · simp only [getElem?_insert_root, h, ↓reduceIte] at found ⊢
       exact held r s c found got i j eq
-  obtain ⟨t1, d1⟩ := recordBlockTimeliness_samePtcVotes (gloas := gloas) run.recordedOk
-  obtain ⟨t2, d2⟩ := updateProposerBoostRoot_samePtcVotes (gloas := gloas) run.boostedOk
-  obtain ⟨t3, d3⟩ := computePulledUpTip_samePtcVotes (gloas := gloas) run.pulledOk
+  -- Block timeliness and the proposer boost change no vote.
+  obtain ⟨_, _, _, _, -, -, -, -, _, -, recorded⟩ :=
+    recordBlockTimeliness_eq_ok_iff.mp run.recordedOk
+  obtain ⟨_, _, _, _, -, -, -, -, boosted⟩ := updateProposerBoostRoot_eq_ok_iff.mp run.boostedOk
+  obtain ⟨t3, d3⟩ := computePulledUpTip_keeps_ptcVotes (gloas := gloas) run.pulledOk
   apply votes.of_eq
   · rw [run.blockStates, run.votedEq]
-  · exact t3.trans (by simpa [updateCheckpoints_eq] using t2.trans t1)
-  · exact d3.trans (by simpa [updateCheckpoints_eq] using d2.trans d1)
+  · rw [t3, boosted, recorded]
+    split <;> simp [updateCheckpoints_eq]
+  · rw [d3, boosted, recorded]
+    split <;> simp [updateCheckpoints_eq]
 
 /-- Every reachable store from Gloas keeps equal votes at repeated PTC seats. -/
 private theorem Reachable.ptcSeatsUniform {anchorState : BeaconState preset fork}
@@ -212,8 +188,8 @@ private theorem Reachable.ptcSeatsUniform {anchorState : BeaconState preset fork
     PtcSeatsUniform config gloas store := by
   induction reachable with
   | anchor made =>
-    have extra := (getForkchoiceStore_fields made).choose_spec.2.2.2
-    obtain ⟨_, _, ht, hd⟩ := extra gloas
+    obtain ⟨_, -, -, -, fromGloas⟩ := getForkchoiceStore_fields made
+    obtain ⟨-, -, ht, hd⟩ := fromGloas gloas
     intro r s c found got i j eq
     rw [ht, hd]
     simp only [getElem?_insert_root, Std.TreeMap.getElem?_emptyc]
@@ -222,29 +198,21 @@ private theorem Reachable.ptcSeatsUniform {anchorState : BeaconState preset fork
     obtain ⟨_, _, -, caughtUp, last⟩ := onTick_ok ticked
     have one : ∀ {x y : Store preset fork} {t}, PtcSeatsUniform config gloas x →
         x.onTickPerSlot config t = .ok y → PtcSeatsUniform config gloas y := fun held h =>
-      let ⟨ht, hd⟩ := onTickPerSlot_samePtcVotes (gloas := gloas) h
-      held.of_eq (onTickPerSlot_frame h).2.2.2.2.1 ht hd
+      let ⟨ht, hd⟩ := onTickPerSlot_keeps_ptcVotes (gloas := gloas) h
+      let ⟨_, _, _, _, states, _⟩ := onTickPerSlot_frame h
+      held.of_eq states ht hd
     exact one (tickToSlot_preserves (P := PtcSeatsUniform config gloas)
       (fun held h => one held h) ih caughtUp) last
   | block _ h ih => exact ih.of_onBlock h
   | attestation _ h ih =>
     unfold onAttestation at h
     simp only [bind_ok_iff] at h
-    obtain ⟨_, _, stored, storing, _, _, _, _, _, _, _, _, h⟩ := h
+    obtain ⟨_, -, _, storing, _, -, _, -, _, -, _, -, h⟩ := h
     split at h
-    · simp only [pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      have kept : PtcSeatsUniform config gloas stored := by
-        unfold storeTargetCheckpointState at storing
-        split at storing
-        · simp only [pure, Except.pure, Except.ok.injEq] at storing
-          subst storing
-          exact ih
-        · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at storing
-          obtain ⟨_, _, rfl⟩ := storing
-          exact ih
-      exact kept.of_eq rfl rfl rfl
-    · simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+    · cases h
+      rcases storeTargetCheckpointState_eq_ok_iff.mp storing with
+        ⟨-, rfl⟩ | ⟨_, -, -, rfl⟩ <;> exact ih
+    · cases h
   | attesterSlashing _ h ih =>
     unfold onAttesterSlashing at h
     simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at h
@@ -257,7 +225,7 @@ private theorem Reachable.ptcSeatsUniform {anchorState : BeaconState preset fork
     exact ih
 
 /-- Repeated PTC positions of one validator hold equal payload timeliness votes. -/
-theorem Store.Reachable.payloadTimelinessVote_eq_of_ptc_eq
+theorem Store.Reachable.payloadTimelinessVote_eq_of_same_validator
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- The fork is Gloas or later.
@@ -266,19 +234,22 @@ theorem Store.Reachable.payloadTimelinessVote_eq_of_ptc_eq
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {root : Root} {state : BeaconState preset fork}
     {ptc : PayloadTimelinessCommittee preset}
+    {votes : Vector (Option Bool) preset.PTC_SIZE.toNat}
     -- The store holds `state` for `root`.
     (found : store.blockStates[root]? = some state)
     -- `ptc` is the payload timeliness committee of `state` at its slot.
     (got : getPtc config state gloas state.slot = .ok ptc)
+    -- The store holds `votes` as the payload timeliness votes for `root`.
+    (voted : (store.payloadTimelinessVote gloas)[root]? = some votes)
     -- Two positions assigned to the same validator.
     {i j : Fin preset.PTC_SIZE.toNat} (same : ptc[i] = ptc[j]) :
-    -- Their payload timeliness vote entries agree.
-    ((store.payloadTimelinessVote gloas)[root]?.map (·[i])) =
-      ((store.payloadTimelinessVote gloas)[root]?.map (·[j])) :=
-  (Reachable.ptcSeatsUniform gloas reachable root state ptc found got i j same).1
+    -- Their payload timeliness votes agree.
+    votes[i] = votes[j] := by
+  have seats := (Reachable.ptcSeatsUniform gloas reachable root state ptc found got i j same).1
+  simpa only [voted, Option.map_some, Option.some.injEq] using seats
 
 /-- Repeated PTC positions of one validator hold equal payload data availability votes. -/
-theorem Store.Reachable.payloadDataAvailabilityVote_eq_of_ptc_eq
+theorem Store.Reachable.payloadDataAvailabilityVote_eq_of_same_validator
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- The fork is Gloas or later.
@@ -287,15 +258,18 @@ theorem Store.Reachable.payloadDataAvailabilityVote_eq_of_ptc_eq
     (reachable : Store.Reachable config anchorState anchorBlock store)
     {root : Root} {state : BeaconState preset fork}
     {ptc : PayloadTimelinessCommittee preset}
+    {votes : Vector (Option Bool) preset.PTC_SIZE.toNat}
     -- The store holds `state` for `root`.
     (found : store.blockStates[root]? = some state)
     -- `ptc` is the payload timeliness committee of `state` at its slot.
     (got : getPtc config state gloas state.slot = .ok ptc)
+    -- The store holds `votes` as the payload data availability votes for `root`.
+    (voted : (store.payloadDataAvailabilityVote gloas)[root]? = some votes)
     -- Two positions assigned to the same validator.
     {i j : Fin preset.PTC_SIZE.toNat} (same : ptc[i] = ptc[j]) :
-    -- Their payload data availability vote entries agree.
-    ((store.payloadDataAvailabilityVote gloas)[root]?.map (·[i])) =
-      ((store.payloadDataAvailabilityVote gloas)[root]?.map (·[j])) :=
-  (Reachable.ptcSeatsUniform gloas reachable root state ptc found got i j same).2
+    -- Their payload data availability votes agree.
+    votes[i] = votes[j] := by
+  have seats := (Reachable.ptcSeatsUniform gloas reachable root state ptc found got i j same).2
+  simpa only [voted, Option.map_some, Option.some.injEq] using seats
 
 end EthLib.Consensus

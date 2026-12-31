@@ -9518,7 +9518,6 @@ The message is for the current slot, and the state of its block is at that slot.
 That state holds the public key of the signer as the key of the validator.
 The call of the handler then succeeds and records the votes.
 From Gloas a store that the handlers build holds votes for each of its blocks (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
-In any such store, repeated positions of one validator in a slot committee hold equal timeliness and availability votes (`Store.Reachable.payloadTimelinessVote_eq_of_ptc_eq`, `Store.Reachable.payloadDataAvailabilityVote_eq_of_ptc_eq`, `Consensus/Proofs/ForkChoice/PtcSeats.lean`).
 By inspection, a store finds no such root when the dependent slot is before the slot of the anchor block.
 `Execution.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes the two blocks from the stores of two honest nodes with one anchor.
 Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
@@ -9531,6 +9530,11 @@ A call of the fast confirmation rule can help: `CallInvariant` says that every u
 If the block at that root is at or after the dependent slot, each such head in one store has the dependent root of that block (`Store.getShufflingDependentRoot_eq_of_isAncestor`, `Consensus/Proofs/ForkChoice/HonestProposal.lean`).
 No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
+
+A validator can hold several positions in the payload timeliness committee of a slot.
+From Gloas, in a store that the handlers build, the votes for a block at two such positions are equal, for timeliness and for availability (`Store.Reachable.payloadTimelinessVote_eq_of_same_validator`, `Store.Reachable.payloadDataAvailabilityVote_eq_of_same_validator`, `Consensus/Proofs/ForkChoice/PtcSeats.lean`).
+The committee is the one that the state stored for the block gives its slot.
+These theorems do not cover runs that remove blocks with an invalid payload.
 
 `Execution.payloadAttestation_reaches_peer_seats` (`Consensus/Proofs/PtcDelivery.lean`) carries a payload vote from one honest node to another.
 The sender signs the vote under the state of its duty and sends it.

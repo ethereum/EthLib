@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that from Gloas, repeated PTC seats of one validator hold equal votes in every reachable store ([#7763](https://github.com/ethereum/EthLib/pull/7763)).
+  `Store.Reachable.payloadTimelinessVote_eq_of_same_validator` and `Store.Reachable.payloadDataAvailabilityVote_eq_of_same_validator` (new, `Consensus/Proofs/ForkChoice/PtcSeats.lean`) take a block state that the store holds and two positions of one validator in the committee of that state's slot.
+  Both positions hold the same timeliness vote and the same availability vote for the block.
 - In Lean, prove that repeated PTC seats of one validator hold equal votes across reachable stores ([#7763](https://github.com/ethereum/EthLib/pull/7763)).
   `Store.Reachable.payloadTimelinessVote_eq_of_ptc_eq` and
   `Store.Reachable.payloadDataAvailabilityVote_eq_of_ptc_eq` (new,
