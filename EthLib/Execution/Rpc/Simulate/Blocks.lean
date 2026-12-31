@@ -567,24 +567,27 @@ def SimulatedBlock.size (b : SimulatedBlock) : Except RpcError Nat := do
     | item => item
   ((·.size) <$> Serialization.Rlp.encode item).mapError fun _ => BlockRecord.encodingError "block"
 
-/-- A simulated block as a block object, with the objects of its transactions when asked for.
+/-- The objects of the transactions of a simulated block, in order, with their given senders.
 
-Without validation, a call with a fee cap of 0 reports a gas price of 0, which it paid.
+Without validation, a call with a fee cap of 0 reports a gas price of 0, which it paid. -/
+def SimulatedBlock.transactionInfos (b : SimulatedBlock) (validation : Bool) :
+    Except RpcError (List TransactionInfo) :=
+  let r := b.record
+  (r.block.transactions.zip b.senders).zipIdx.mapM fun ((tx, sender), index) => do
+    let hash ← (transactionHash tx).mapError fun _ => BlockRecord.encodingError "transaction hash"
+    return { blockHash := r.hash, blockNumber := r.block.header.number
+             blockTimestamp := r.block.header.timestamp.toNat, index, sender, hash
+             gasPrice := effectiveGasPrice
+               (if !validation && tx.maxFeePerGas == 0 then 0 else r.baseFee) tx, tx }
+
+/-- A simulated block as a block object, with the objects of its transactions when asked for.
 
 It also holds the results of its calls, with traced transfers when asked for. -/
 def SimulatedBlock.json (b : SimulatedBlock) (full validation : Bool) (trace : Bool := false) :
     Except RpcError Json := do
   let r := b.record
   let size ← b.size
-  let transactions ← if full then
-      listJson transactionInfoJson <$> (r.block.transactions.zip b.senders).zipIdx.mapM
-        fun ((tx, sender), index) => do
-          let hash ← (transactionHash tx).mapError fun _ =>
-            BlockRecord.encodingError "transaction hash"
-          return { blockHash := r.hash, blockNumber := r.block.header.number
-                   blockTimestamp := r.block.header.timestamp.toNat, index, sender, hash
-                   gasPrice := effectiveGasPrice
-                     (if !validation && tx.maxFeePerGas == 0 then 0 else r.baseFee) tx, tx }
+  let transactions ← if full then listJson transactionInfoJson <$> b.transactionInfos validation
     else listJson hash32Json <$> r.transactionHashes
   let calls ← b.callsJson trace
   -- A block without a slot omits the field, by the schema.

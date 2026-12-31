@@ -6,7 +6,7 @@ import EthLib.Base.Proofs.Json.Object
 import EthLib.Execution.Proofs.Rpc.SimulateBlocks
 
 /-!
-# Switching transaction views in `eth_simulateV1`
+# Proofs: full and compact transactions in `eth_simulateV1`
 
 A client can get the compact reply from the full one by reading one hash per transaction.
 
@@ -27,22 +27,19 @@ namespace EthLib.Execution.Rpc
 
 /-! ## Each simulated transaction has a sender -/
 
--- Equal lengths keep the zip of the full reply from dropping a transaction.
-private def Aligned (b : SimulatedBlock) : Prop :=
-  b.record.block.transactions.length = b.senders.length
-
+-- Each simulated block has one sender per transaction, so the full reply drops no transaction.
 private theorem aligned_of_simulateBlock {chain chain' : BlockChain} {base : RecentBlock}
     {fork : Fork} {number time budget budget' : Nat} {request : BlockStateCall}
     {validation precompileCode : Bool} {b : SimulatedBlock}
     (h : simulateBlock chain base fork number time request validation precompileCode budget =
-      .ok (chain', budget', b)) : Aligned b := by
+      .ok (chain', budget', b)) : b.record.block.transactions.length = b.senders.length := by
   simp only [simulateBlock] at h
   split at h
   · simp only [bind_ok_iff, mapError_ok_iff] at h
     obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, _, -, hEq⟩ := h
     simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hEq
     obtain ⟨-, -, rfl⟩ := hEq
-    simp [Aligned]
+    simp
   · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-! ## Reading the same hashes from the two transaction arrays -/
@@ -61,7 +58,7 @@ private theorem hash_field (info : TransactionInfo) :
     absent, Option.none_or]
   rfl
 
--- The fields of a simulated block object, as both writers build them.
+-- The fields of a simulated block object, as the full and compact replies build them.
 private def members (r : BlockRecord) (header : List (String × Json)) (size : Nat)
     (calls txs : Json) : List (String × Json) :=
   header ++ blockFields size [] txs r.block.withdrawals ++ [("calls", calls)]
@@ -109,25 +106,18 @@ private theorem object_pair (r : BlockRecord) (header : List (String × Json))
 
 /-! ## One block and one list of blocks -/
 
-private def hashTx (tx : Transaction) : Except RpcError Hash32 :=
-  (transactionHash tx).mapError fun _ => BlockRecord.encodingError "transaction hash"
-
--- The step of the full writer, which reads one transaction with its sender and index.
-private def makeInfo (r : BlockRecord) (validation : Bool)
-    (input : (Transaction × Address) × Nat) : Except RpcError TransactionInfo := do
-  let ((tx, sender), index) := input
-  let hash ← hashTx tx
-  return { blockHash := r.hash, blockNumber := r.block.header.number
-           blockTimestamp := r.block.header.timestamp.toNat, index, sender, hash
-           gasPrice := effectiveGasPrice
-             (if !validation && tx.maxFeePerGas == 0 then 0 else r.baseFee) tx, tx }
-
-private theorem hashes_project (r : BlockRecord) (validation : Bool)
+private theorem hashes_project
+    {step : (Transaction × Address) × Nat → Except RpcError TransactionInfo}
+    -- Each step keeps the hash of its transaction.
+    (keeps : ∀ x, TransactionInfo.hash <$> step x =
+      (transactionHash x.1.1).mapError fun _ => BlockRecord.encodingError "transaction hash")
     (txs : List Transaction) (senders : List Address) (start : Nat)
+    -- Each transaction has one sender.
     (paired : txs.length = senders.length) :
-    txs.mapM hashTx =
-      List.map TransactionInfo.hash <$>
-        ((txs.zip senders).zipIdx start).mapM (makeInfo r validation) := by
+    -- Then the hashes of the transactions are the hashes of the steps, in order.
+    txs.mapM (fun tx => (transactionHash tx).mapError fun _ =>
+        BlockRecord.encodingError "transaction hash") =
+      List.map TransactionInfo.hash <$> ((txs.zip senders).zipIdx start).mapM step := by
   induction txs generalizing senders start with
   | nil => rfl
   | cons tx txs ih =>
@@ -135,54 +125,36 @@ private theorem hashes_project (r : BlockRecord) (validation : Bool)
     | nil => simp at paired
     | cons sender senders =>
       simp only [List.zip_cons_cons, List.zipIdx_cons, List.mapM_cons]
-      rw [ih senders (start + 1) (Nat.succ.inj paired)]
-      cases hh : hashTx tx <;>
-        cases ((txs.zip senders).zipIdx (start + 1)).mapM (makeInfo r validation) <;>
-        simp only [makeInfo, hh, bind, Except.bind, Functor.map, Except.map, pure,
-          Except.pure, List.map_cons]
+      rw [ih senders (start + 1) (Nat.succ.inj paired), ← keeps ((tx, sender), start)]
+      cases step ((tx, sender), start) <;>
+        cases ((txs.zip senders).zipIdx (start + 1)).mapM step <;> rfl
 
 -- Both runs fail with the same error, or both succeed with related values.
 private def Paired {α : Type} (rel : α → α → Prop) (full compact : Except RpcError α) : Prop :=
   (∃ e, full = .error e ∧ compact = .error e) ∨
     ∃ a b, full = .ok a ∧ compact = .ok b ∧ rel a b
 
-private def infosOf (b : SimulatedBlock) (validation : Bool) :
-    Except RpcError (List TransactionInfo) :=
-  (b.record.block.transactions.zip b.senders).zipIdx.mapM (makeInfo b.record validation)
-
--- The writer of a block, with its header fields and its size left abstract.
-private def emitBlock (b : SimulatedBlock) (header : List (String × Json))
-    (measure : Except RpcError Nat) (full validation trace : Bool) : Except RpcError Json := do
-  let size ← measure
-  let txs ← if full then listJson transactionInfoJson <$> infosOf b validation
-    else listJson hash32Json <$> b.record.transactionHashes
-  let calls ← b.callsJson trace
-  return Json.mkObj (members b.record header size calls txs)
-
-private theorem pair_emit (b : SimulatedBlock) (validation trace : Bool) (h : Aligned b)
-    {header : List (String × Json)} {measure : Except RpcError Nat} :
-    Paired Projection (emitBlock b header measure true validation trace)
-      (emitBlock b header measure false validation trace) := by
-  have hh : b.record.transactionHashes = List.map TransactionInfo.hash <$> infosOf b validation :=
-    hashes_project _ _ _ _ 0 h
-  unfold emitBlock
-  rw [hh]
-  cases measure with
+private theorem pair_block (b : SimulatedBlock) (validation trace : Bool)
+    (h : b.record.block.transactions.length = b.senders.length) :
+    Paired Projection (b.json true validation trace) (b.json false validation trace) := by
+  have hashes : b.record.transactionHashes =
+      List.map TransactionInfo.hash <$> b.transactionInfos validation := by
+    refine hashes_project (fun ⟨⟨tx, _⟩, _⟩ => ?_) _ _ 0 h
+    dsimp only
+    cases transactionHash tx <;> rfl
+  simp only [SimulatedBlock.json, ite_true, Bool.false_eq_true, ite_false, hashes]
+  cases b.size with
   | error e => exact .inl ⟨e, rfl, rfl⟩
   | ok size =>
-    cases infosOf b validation with
+    cases b.transactionInfos validation with
     | error e => exact .inl ⟨e, rfl, rfl⟩
     | ok infos =>
       cases b.callsJson trace with
       | error e => exact .inl ⟨e, rfl, rfl⟩
-      | ok calls => exact .inr ⟨_, _, rfl, rfl, object_pair b.record header size calls infos⟩
-
-private theorem pair_block (b : SimulatedBlock) (validation trace : Bool) (h : Aligned b) :
-    Paired Projection (b.json true validation trace) (b.json false validation trace) :=
-  pair_emit b validation trace h
+      | ok calls => exact .inr ⟨_, _, rfl, rfl, object_pair b.record _ size calls infos⟩
 
 private theorem pair_blocks (blocks : List SimulatedBlock) (validation trace : Bool)
-    (ready : ∀ b ∈ blocks, Aligned b) :
+    (ready : ∀ b ∈ blocks, b.record.block.transactions.length = b.senders.length) :
     Paired (List.Forall₂ Projection)
       (blocks.mapM (·.json true validation trace))
       (blocks.mapM (·.json false validation trace)) := by
@@ -201,42 +173,43 @@ private theorem pair_blocks (blocks : List SimulatedBlock) (validation trace : B
     rw [hxs, hys]
     exact .inr ⟨x :: xs, y :: ys, rfl, rfl, .cons xy ps⟩
 
-/-- Recover each compact simulation reply by reading the transaction hashes in order. -/
+/-- The compact simulation reply is the full one with each transaction cut to its hash. -/
 theorem simulate_returnFullTransactions (v : ChainView) (payload : SimulatePayload)
     (p : BlockParam) (choices : SimulateChoices) :
-    -- Use the same view, payload and choices with either transaction format.
-    let run := fun flag => v.simulate { payload with returnFullTransactions := flag } p choices
-    -- Both calls report the same error,
-    (∃ e, run true = .error e ∧ run false = .error e) ∨
+    -- With the same view, payload and choices, full and compact replies report the same error,
+    (∃ e, v.simulate { payload with returnFullTransactions := true } p choices = .error e ∧
+      v.simulate { payload with returnFullTransactions := false } p choices = .error e) ∨
     -- or they return arrays of corresponding blocks.
     ∃ xs ys : List Json,
-      run true = .ok (.arr xs.toArray) ∧ run false = .ok (.arr ys.toArray) ∧
-      -- Pair the blocks in response order.
+      v.simulate { payload with returnFullTransactions := true } p choices =
+        .ok (.arr xs.toArray) ∧
+      v.simulate { payload with returnFullTransactions := false } p choices =
+        .ok (.arr ys.toArray) ∧
+      -- The blocks pair up in response order.
       List.Forall₂ (fun full compact =>
         -- All other fields, including the call results, agree.
         (∀ k, k ≠ "transactions" → full.getObjVal? k = compact.getObjVal? k) ∧
-        -- Each full transaction supplies exactly one hash in the compact reply.
+        -- The compact transactions are the hashes of the full ones, in order.
         ∃ objs hashes : List Json,
           full.getObjVal? "transactions" = .ok (.arr objs.toArray) ∧
           compact.getObjVal? "transactions" = .ok (.arr hashes.toArray) ∧
           objs.mapM (fun tx => tx.getObjVal? "hash") = .ok hashes) xs ys := by
-  intro run
   have same (flag : Bool) :
       v.simulateBlocks { payload with returnFullTransactions := flag } p choices =
         v.simulateBlocks payload p choices := rfl
   cases h : v.simulateBlocks payload p choices with
   | error e =>
-    exact .inl ⟨e, by simp only [run, ChainView.simulate, same, h, bind, Except.bind],
-      by simp only [run, ChainView.simulate, same, h, bind, Except.bind]⟩
+    exact .inl ⟨e, by simp only [ChainView.simulate, same, h, bind, Except.bind, and_self]⟩
   | ok blocks =>
-    have ready : ∀ b ∈ blocks, Aligned b := fun b hb => by
-      obtain ⟨_, _, _, _, _, _, _, _, _, hBlk⟩ := simulateBlocks_mem_exists h b hb
-      exact aligned_of_simulateBlock hBlk
-    have reply (flag : Bool) : run flag =
-        (do
+    have ready : ∀ b ∈ blocks, b.record.block.transactions.length = b.senders.length :=
+      fun b hb => by
+        obtain ⟨_, _, _, _, _, _, _, _, _, hBlk⟩ := simulateBlocks_mem_exists h b hb
+        exact aligned_of_simulateBlock hBlk
+    have reply (flag : Bool) :
+        v.simulate { payload with returnFullTransactions := flag } p choices = do
           let items ← blocks.mapM (·.json flag payload.validation payload.traceTransfers)
-          return Json.arr items.toArray) := by
-      simp only [run, ChainView.simulate, same, h, ok_bind]
+          return Json.arr items.toArray := by
+      simp only [ChainView.simulate, same, h, ok_bind]
     rw [reply true, reply false]
     rcases pair_blocks blocks payload.validation payload.traceTransfers ready with
       ⟨e, he, he'⟩ | ⟨xs, ys, hxs, hys, pairs⟩

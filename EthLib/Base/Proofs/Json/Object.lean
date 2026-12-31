@@ -43,12 +43,12 @@ theorem getObjVal?_mkObj_of_not_mem {pairs : List (String × Json)} {name : Stri
   simp only [Toolchain.Json.mkObj_eq, Toolchain.Json.getObjVal?_eq,
     Std.TreeMap.Raw.get?_eq_getElem?, none]
 
-/-- A name is read from the last pair that holds it, when names may repeat. -/
+/-- A name is read from the last pair that holds it, even when names repeat. -/
 theorem getObjVal?_mkObj_eq_lookup (pairs : List (String × Json)) (name : String) :
     (Json.mkObj pairs).getObjVal? name =
       ((pairs.reverse.lookup name).map Except.ok).getD
         (.error s!"property not found: {name}") := by
-  -- The order an object is built with compares names as the lookup does.
+  -- The name order of the object compares names as the lookup does.
   have same : (fun p : String × Json => if compare p.1 name = .eq then some p.2 else none) =
       fun p => if name == p.1 then some p.2 else none := by
     funext p
