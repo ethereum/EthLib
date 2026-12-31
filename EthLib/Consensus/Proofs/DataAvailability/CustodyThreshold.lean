@@ -14,7 +14,11 @@ The upper bound needs `0 < t`.
 
 When `0 < t ≤ k` and each node holds `c` groups, some assignment reaches each count between them.
 
+Summed over all pairs of nodes, the groups that both hold are at least those of an even spread.
+
 A node whose groups come from a successful selection holds the number of groups it asked for.
+
+So when the nodes ask for more groups than exist, two of them share the columns of a group.
 -/
 
 @[expose] public section
@@ -236,416 +240,241 @@ theorem exists_custodyGroupThresholdCount_eq {G k t c m : Nat} (ht : 0 < t) (htk
   · intro g hg
     exact decide_eq_true ((pass g).mpr (List.mem_range.mp hg))
 
+/-! ## Pairs of nodes that share a group -/
+
+-- The number `n * (n - 1)` is even, so halving it loses nothing.
+private theorem two_mul_pairCount (n : Nat) : 2 * (n * (n - 1) / 2) = n * (n - 1) := by
+  obtain ⟨m, rfl | rfl⟩ : ∃ m, n = 2 * m ∨ n = 2 * m + 1 := ⟨n / 2, by omega⟩ <;> grind
+
+-- One more item adds `n` pairs to the `n * (n - 1) / 2` pairs of `n` items.
+private theorem pairCount_succ (n : Nat) : (n + 1) * n / 2 = n + n * (n - 1) / 2 := by
+  obtain ⟨m, rfl | rfl⟩ : ∃ m, n = 2 * m ∨ n = 2 * m + 1 := ⟨n / 2, by omega⟩
+  · rcases m with _ | m <;> grind
+  · grind
+
+-- No integer lies strictly between `q` and `q + 1`, so `(d - q) * (d - q - 1)` is never negative.
+private theorem two_mul_le_pairCount_add (d q : Nat) :
+    2 * q * d ≤ d * (d - 1) + q * (q + 1) := by
+  rcases Nat.lt_or_ge d (q + 1) with below | above
+  · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ below)
+    rcases d with _ | d <;> grind
+  · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le above
+    grind
+
+-- The pairs of indices below `k` that both pass a test, counted pair by pair.
+private theorem pairCount_countP (k : Nat) (test : Nat → Bool) :
+    (List.range k).countP test * ((List.range k).countP test - 1) / 2 =
+      ((List.range k).map fun i =>
+        ((List.range i).map fun j => if test i && test j then 1 else 0).sum).sum := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.countP_append, List.countP_singleton, List.map_append,
+      List.sum_append, List.map_singleton, List.sum_singleton, ← ih]
+    cases test k with
+    | false => simp [List.map_const']
+    | true =>
+      simp only [Bool.true_and, sum_map_ite_one_zero_eq_countP, ite_true, Nat.add_sub_cancel,
+        pairCount_succ]
+      omega
+
+/-- Summed over all pairs of the first `k` nodes, the groups below `G` that both nodes hold.
+
+The sum counts, for each group, the pairs of its holders. -/
+theorem sum_pairwise_shared_custodyGroups_eq (G k : Nat) (assigned : Nat → Nat → Bool) :
+    -- For each node `i < k` and each node `j < i`, the groups below `G` that both hold.
+    ((List.range k).map fun i =>
+        ((List.range i).map fun j =>
+          (List.range G).countP fun g => assigned i g && assigned j g).sum).sum =
+      -- For each group below `G`, held by `d` of the first `k` nodes, the `d * (d - 1) / 2` pairs.
+      ((List.range G).map fun g =>
+        custodyDegree k assigned g * (custodyDegree k assigned g - 1) / 2).sum := by
+  simp only [← sum_map_ite_one_zero_eq_countP]
+  rw [List.map_congr_left fun i _ => sum_map_sum_comm _ _ _, sum_map_sum_comm]
+  exact congrArg List.sum (List.map_congr_left fun g _ =>
+    (by simpa only [custodyDegree, ← sum_map_ite_one_zero_eq_countP] using
+      (pairCount_countP k fun i => assigned i g).symm))
+
+/-- Let the first `k` nodes hold `S` slots, a slot being a node and a group below `G` it holds.
+
+Let `S = q * G + r` with `r < G`.
+
+Over all pairs of nodes, the shared groups number at least `G * (q * (q - 1) / 2) + r * q`.
+
+This is the count when `r` groups have `q + 1` holders and the others `q`. -/
+theorem balanced_residue_le_sum_pairwise_shared_custodyGroups (G k : Nat)
+    (assigned : Nat → Nat → Bool) :
+    -- The pairs that an even spread of the `S` slots over the `G` groups gives.
+    G * (custodySlotCount G k assigned / G * (custodySlotCount G k assigned / G - 1) / 2) +
+        custodySlotCount G k assigned % G * (custodySlotCount G k assigned / G) ≤
+      -- For each node `i < k` and each node `j < i`, the groups below `G` that both hold.
+      ((List.range k).map fun i =>
+        ((List.range i).map fun j =>
+          (List.range G).countP fun g => assigned i g && assigned j g).sum).sum := by
+  rw [sum_pairwise_shared_custodyGroups_eq, ← sum_custodyDegree]
+  generalize custodyDegree k assigned = degree
+  generalize total : ((List.range G).map degree).sum = S
+  have tangent := sum_map_le_sum_map (xs := List.range G)
+    fun g _ => two_mul_le_pairCount_add (degree g) (S / G)
+  rw [sum_map_mul_left, sum_map_add, total, List.map_const', List.sum_replicate_nat,
+    List.length_range, List.map_congr_left fun g _ => (two_mul_pairCount (degree g)).symm,
+    sum_map_mul_left] at tangent
+  have balanced : G * (S / G * (S / G - 1)) + G * (S / G * (S / G + 1)) + 2 * (S % G * (S / G)) =
+      2 * (S / G) * S := by
+    have split := Nat.div_add_mod S G
+    generalize S / G = q at split ⊢
+    generalize S % G = r at split ⊢
+    subst split
+    rcases q with _ | q <;> grind
+  have halved : 2 * (G * (S / G * (S / G - 1) / 2)) = G * (S / G * (S / G - 1)) := by
+    rw [Nat.mul_left_comm, two_mul_pairCount]
+  omega
+
 /-! ## Nodes that use the custody selection -/
+
+-- The groups of a successful selection, as numbers, are distinct and below the group count.
+private theorem getCustodyGroups_toNat {id : NodeID} {count : UInt64} {fuel : Nat}
+    {groups : List CustodyIndex} (chosen : getCustodyGroups config id count fuel = .ok groups) :
+    (groups.map UInt64.toNat).Nodup ∧
+      ∀ g ∈ groups.map UInt64.toNat, g < config.NUMBER_OF_CUSTODY_GROUPS.toNat := by
+  obtain ⟨_, sorted, inRange⟩ := getCustodyGroups_ok chosen
+  refine ⟨?_, fun g member => ?_⟩
+  · rw [List.Nodup, List.pairwise_map]
+    exact sorted.imp fun h same => UInt64.ne_of_lt h (UInt64.toNat_inj.mp same)
+  · obtain ⟨group, hg, rfl⟩ := List.mem_map.mp member
+    exact UInt64.lt_iff_toNat_lt.mp (inRange group hg)
+
+-- Distinct numbers below `G` that pass a test are the numbers below `G` among them that pass it.
+private theorem countP_range_contains_and {G : Nat} {held : List Nat} (distinct : held.Nodup)
+    (inRange : ∀ g ∈ held, g < G) (test : Nat → Bool) :
+    (List.range G).countP (fun g => held.contains g && test g) = held.countP test := by
+  rw [List.countP_eq_length_filter, List.countP_eq_length_filter]
+  apply List.Perm.length_eq
+  apply (List.perm_ext_iff_of_nodup (List.nodup_range.sublist List.filter_sublist)
+    (distinct.sublist List.filter_sublist)).mpr
+  intro g
+  simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, List.contains_iff_mem]
+  exact ⟨fun ⟨_, member, passes⟩ => ⟨member, passes⟩,
+    fun ⟨member, passes⟩ => ⟨inRange g member, member, passes⟩⟩
 
 /-- A node whose groups come from a successful selection holds the number of groups it asked for. -/
 theorem heldGroupCount_of_getCustodyGroups_eq_ok {id : NodeID} {count : UInt64} {fuel : Nat}
     {groups : List CustodyIndex} (chosen : getCustodyGroups config id count fuel = .ok groups) :
     heldGroupCount config.NUMBER_OF_CUSTODY_GROUPS.toNat
       (fun g => (groups.map UInt64.toNat).contains g) = count.toNat := by
-  obtain ⟨len, sorted, inRange⟩ := getCustodyGroups_ok chosen
-  have distinct : (groups.map UInt64.toNat).Nodup := by
-    rw [List.Nodup, List.pairwise_map]
-    exact sorted.imp fun h same => UInt64.ne_of_lt h (UInt64.toNat_inj.mp same)
-  have filtered : ((List.range config.NUMBER_OF_CUSTODY_GROUPS.toNat).filter
-      (fun g => (groups.map UInt64.toNat).contains g)).Perm (groups.map UInt64.toNat) := by
-    apply (List.perm_ext_iff_of_nodup
-      (List.Nodup.sublist List.filter_sublist List.nodup_range) distinct).mpr
-    intro g
-    simp only [List.mem_filter, List.mem_range, List.contains_iff_mem]
-    refine ⟨And.right, fun member => ⟨?_, member⟩⟩
-    obtain ⟨group, hg, rfl⟩ := List.mem_map.mp member
-    exact UInt64.lt_iff_toNat_lt.mp (inRange group hg)
-  rw [heldGroupCount, List.countP_eq_length_filter, filtered.length_eq, List.length_map, len]
+  obtain ⟨distinct, inRange⟩ := getCustodyGroups_toNat chosen
+  have counted := countP_range_contains_and distinct inRange fun _ => true
+  simp only [Bool.and_true, List.countP_true, List.length_map] at counted
+  rw [heldGroupCount, counted, (getCustodyGroups_ok chosen).1]
 
-/-! ## Pairwise custody overlap and balanced-residue bounds -/
+/-- Let the first `k` nodes select their custody groups, asking for `S` groups in all.
 
-/-- Twice `n * (n - 1) / 2` equals `n * (n - 1)`. -/
-private theorem two_mul_half_mul_pred (n : Nat) : 2 * (n * (n - 1) / 2) = n * (n - 1) := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    cases n with
-    | zero => simp
-    | succ m =>
-      have heq : (m + 1 + 1) * (m + 1) = (m + 1) * m + 2 * (m + 1) := by
-        simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul]
-        omega
-      simp only [Nat.add_sub_cancel] at ih ⊢
-      rw [heq, Nat.add_mul_div_left _ _ (by omega : 0 < 2), Nat.mul_add, ih]
+Let `S = q * G + r` with `r < G`, for `G` custody groups.
 
-/-- Adding one to `n` adds `n` to the triangular number `n * (n - 1) / 2`. -/
-private theorem half_succ_mul_eq (n : Nat) : (n + 1) * n / 2 = n + n * (n - 1) / 2 := by
-  have h1 := two_mul_half_mul_pred (n + 1)
-  have h2 := two_mul_half_mul_pred n
-  simp only [Nat.add_sub_cancel] at h1
-  cases n with
-  | zero => simp
-  | succ m =>
-    have heq : (m + 1 + 1) * (m + 1) = (m + 1) * m + 2 * (m + 1) := by
-      simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul]
-      omega
-    simp only [Nat.add_sub_cancel] at h2 ⊢
-    omega
-
-/-- Step identity for `n * (n - 1)`. -/
-private theorem mul_succ_pred_step (n : Nat) :
-    (n + 1) * n = n * (n - 1) + 2 * n := by
-  cases n with
-  | zero => simp
-  | succ m =>
-    have h1 : m + 1 - 1 = m := by omega
-    rw [h1, Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_one]
-    omega
-
-/-- Discrete tangent inequality for `d ↦ d * (d - 1)` at integer point `q`. -/
-private theorem choose_two_balance_le (d q : Nat) :
-    2 * q * d ≤ d * (d - 1) + q * (q + 1) := by
-  by_cases h : q ≤ d
-  · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le h
-    induction t with
-    | zero =>
-      simp only [Nat.add_zero]
-      cases q with
-      | zero => simp
-      | succ s =>
-        have hsum : (s + 1 - 1) + (s + 1 + 1) = 2 * (s + 1) := by omega
-        rw [Nat.mul_assoc, ← Nat.mul_add, hsum, Nat.mul_left_comm]
-        exact Nat.le_refl _
-    | succ t ih =>
-      have hstepR := mul_succ_pred_step (q + t)
-      have hsub : q + (t + 1) - 1 = q + t := by omega
-      have hbase := ih (by omega)
-      rw [hsub, show q + (t + 1) = (q + t) + 1 by omega, hstepR, Nat.mul_add, Nat.mul_one]
-      omega
-  · have hlt : d < q := Nat.lt_of_not_le h
-    obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_lt hlt
-    induction t with
-    | zero =>
-      have hstepD := mul_succ_pred_step d
-      have hl : 2 * (d + 1) * d = 2 * ((d + 1) * d) := Nat.mul_assoc 2 (d + 1) d
-      have hr : (d + 1) * (d + 1 + 1) = (d + 1) * d + 2 * (d + 1) := by
-        rw [Nat.mul_add, Nat.mul_add, Nat.mul_one]
-        omega
-      simp only [Nat.add_zero]
-      rw [hl, hr, hstepD]
-      omega
-    | succ t ih =>
-      have hq : d + (t + 1) + 1 = (d + t + 1) + 1 := by omega
-      have hstepL : 2 * ((d + t + 1) + 1) * d = 2 * (d + t + 1) * d + 2 * d := by
-        rw [Nat.mul_add, Nat.add_mul, Nat.mul_one]
-      have hstepR : ((d + t + 1) + 1) * (((d + t + 1) + 1) + 1) =
-          (d + t + 1) * ((d + t + 1) + 1) + 2 * ((d + t + 1) + 1) := by
-        rw [Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_one]
-        omega
-      have hbase := ih (by omega) (by omega)
-      rw [hq, hstepL, hstepR]
-      omega
-
-/-- Pointwise addition distributes across mapping and summing natural numbers. -/
-private theorem sum_map_add_nat {α : Type} (l : List α) (f g : α → Nat) :
-    (l.map fun x => f x + g x).sum = (l.map f).sum + (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih => simp only [List.map_cons, List.sum_cons, ih]; omega
-
-/-- Constant multiplication factors out of a mapped natural-number sum. -/
-private theorem sum_map_mul_left_nat {α : Type} (l : List α) (c : Nat) (f : α → Nat) :
-    (l.map fun x => c * f x).sum = c * (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih => simp only [List.map_cons, List.sum_cons, ih, Nat.mul_add]
-
-/-- Pointwise inequalities lift to mapped natural-number sums. -/
-private theorem sum_map_le_sum_map_nat {α : Type} (l : List α) (f g : α → Nat)
-    (h : ∀ x ∈ l, f x ≤ g x) :
-    (l.map f).sum ≤ (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (h a List.mem_cons_self)
-      (ih fun x hx => h x (List.mem_cons_of_mem _ hx))
-
-/-- Summing a constant over a list multiplies the constant by the list length. -/
-private theorem sum_map_const_nat {α : Type} (l : List α) (c : Nat) :
-    (l.map fun _ => c).sum = l.length * c := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, ih, Nat.succ_mul]
-    omega
-
-/-- Balanced-residue discrete convexity lower bound on `sum_{g < G} d(g) * (d(g) - 1) / 2`. -/
-private theorem pairs_sum_ge_balanced {G : Nat} (hG : 0 < G) (d : Nat → Nat) :
-    let S := ((List.range G).map d).sum
-    let q := S / G
-    let r := S % G
-    r * ((q + 1) * q / 2) + (G - r) * (q * (q - 1) / 2) ≤
-      ((List.range G).map fun g => d g * (d g - 1) / 2).sum := by
-  intro S q r
-  have hdiv : G * q + r = S := Nat.div_add_mod S G
-  have hrlt : r < G := Nat.mod_lt S hG
-  have hsumLe : ((List.range G).map fun g => 2 * q * d g).sum ≤
-      ((List.range G).map fun g => d g * (d g - 1) + q * (q + 1)).sum :=
-    sum_map_le_sum_map_nat _ _ _ fun g _ => choose_two_balance_le (d g) q
-  rw [sum_map_mul_left_nat, sum_map_add_nat, sum_map_const_nat, List.length_range] at hsumLe
-  have hrhsEq : ((List.range G).map fun g => d g * (d g - 1)).sum =
-      2 * ((List.range G).map fun g => d g * (d g - 1) / 2).sum := by
-    rw [← sum_map_mul_left_nat]
-    congr 1
-    exact List.map_congr_left fun g _ => (two_mul_half_mul_pred (d g)).symm
-  rw [hrhsEq] at hsumLe
-  have hbalEq : 2 * (r * ((q + 1) * q / 2) + (G - r) * (q * (q - 1) / 2)) + G * (q * (q + 1)) =
-      2 * q * S := by
-    have h1 : 2 * ((q + 1) * q / 2) = (q + 1) * q := by
-      simpa only [Nat.add_sub_cancel] using two_mul_half_mul_pred (q + 1)
-    have h2 : 2 * (q * (q - 1) / 2) = q * (q - 1) := two_mul_half_mul_pred q
-    have hlhs : 2 * (r * ((q + 1) * q / 2) + (G - r) * (q * (q - 1) / 2)) =
-        r * ((q + 1) * q) + (G - r) * (q * (q - 1)) := by
-      calc 2 * (r * ((q + 1) * q / 2) + (G - r) * (q * (q - 1) / 2))
-          = r * (2 * ((q + 1) * q / 2)) + (G - r) * (2 * (q * (q - 1) / 2)) := by
-            simp only [Nat.mul_add, Nat.mul_left_comm]
-        _ = r * ((q + 1) * q) + (G - r) * (q * (q - 1)) := by rw [h1, h2]
-    rw [hlhs, ← hdiv]
-    cases q with
-    | zero => simp
-    | succ m =>
-      simp only [Nat.add_sub_cancel]
-      have hGr : (G - r) + r = G := Nat.sub_add_cancel (Nat.le_of_lt hrlt)
-      have hmul : (G - r) * ((m + 1) * m) + r * ((m + 1) * m) = G * ((m + 1) * m) := by
-        rw [← Nat.add_mul, hGr]
-      have hrterm : r * ((m + 1 + 1) * (m + 1)) =
-          r * ((m + 1) * m) + 2 * (m + 1) * r := by
-        rw [mul_succ_pred_step (m + 1), Nat.add_sub_cancel, Nat.mul_add,
-          Nat.mul_comm r (2 * (m + 1))]
-      have hdist : 2 * (m + 1) * (G * (m + 1) + r) =
-          G * ((m + 1) * m) + G * ((m + 1) * (m + 1 + 1)) + 2 * (m + 1) * r := by
-        have hsum : (m + 1) * m + (m + 1) * (m + 1 + 1) = 2 * (m + 1) * (m + 1) := by
-          rw [← Nat.mul_add, show m + (m + 1 + 1) = 2 * (m + 1) by omega,
-            Nat.mul_comm (m + 1) (2 * (m + 1))]
-        rw [Nat.mul_add, ← Nat.mul_add G, hsum,
-          ← Nat.mul_assoc (2 * (m + 1)) G (m + 1), Nat.mul_comm (2 * (m + 1)) G, Nat.mul_assoc]
-      omega
-  change 2 * q * S ≤
-    2 * ((List.range G).map fun g => d g * (d g - 1) / 2).sum + G * (q * (q + 1)) at hsumLe
-  omega
-
-/-- Summing custody degrees over all groups equals the total number of custody slots. -/
-private theorem sum_custodyDegree_eq_slotCount (G k : Nat) (assigned : Nat → Nat → Bool) :
-    ((List.range G).map (custodyDegree k assigned)).sum = custodySlotCount G k assigned := by
-  calc ((List.range G).map (custodyDegree k assigned)).sum
-      = ((List.range G).map fun g =>
-          ((List.range k).map fun i => if assigned i g then 1 else 0).sum).sum := by
-        simp only [sum_map_ite_one_zero_eq_countP]
-        rfl
-    _ = ((List.range k).map fun i =>
-          ((List.range G).map fun g => if assigned i g then 1 else 0).sum).sum :=
-        sum_map_sum_comm _ _ _
-    _ = custodySlotCount G k assigned := by
-        simp only [sum_map_ite_one_zero_eq_countP]
-        rfl
-
-/-- Number of unordered pairs of matching indices below `k` equals `c * (c - 1) / 2`. -/
-private theorem pairs_countP_eq_pair_sum (k : Nat) (p : Nat → Bool) :
-    (List.range k).countP p * ((List.range k).countP p - 1) / 2 =
-      ((List.range k).map fun i =>
-        ((List.range i).map fun j => if p i && p j then 1 else 0).sum).sum := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.range_succ, List.countP_append, List.countP_singleton,
-      List.map_append, List.sum_append, List.map_singleton, List.sum_singleton, ← ih]
-    cases hpk : p k with
-    | false => simp [sum_map_const_nat]
-    | true =>
-      rw [show (if true = true then 1 else 0) = 1 from rfl, Nat.add_sub_cancel, half_succ_mul_eq]
-      simp only [Bool.true_and, sum_map_ite_one_zero_eq_countP]
-      omega
-
-/-- Whenever total slots exceed the group count, the balanced-residue lower bound is positive. -/
-private theorem balanced_lb_pos {G S : Nat} (hG : 0 < G) (hgt : G < S) :
-    0 < (S % G) * ((S / G + 1) * (S / G) / 2) + (G - S % G) * ((S / G) * (S / G - 1) / 2) := by
-  have hqpos : 1 ≤ S / G := (Nat.le_div_iff_mul_le hG).mpr (by omega)
-  have hdiv : G * (S / G) + S % G = S := Nat.div_add_mod S G
-  by_cases hq2 : 2 ≤ S / G
-  · have hrlt : S % G < G := Nat.mod_lt S hG
-    have hmul := two_mul_half_mul_pred (S / G)
-    have hposPair : 0 < (S / G) * (S / G - 1) / 2 := by
-      have hp : 0 < (S / G) * (S / G - 1) := Nat.mul_pos (by omega) (by omega)
-      omega
-    exact Nat.add_pos_right _ (Nat.mul_pos (by omega) hposPair)
-  · have hq1 : S / G = 1 := by omega
-    have hmod : 0 < S % G := by
-      rw [hq1, Nat.mul_one] at hdiv
-      omega
-    rw [hq1]
-    simp only [Nat.sub_self, Nat.mul_zero, Nat.zero_div, Nat.add_zero]
-    omega
-
-/-- A positive mapped sum over a list witnesses an element with value at least one. -/
-private theorem exists_pos_in_list_sum {α : Type} {l : List α} {f : α → Nat}
-    (hpos : 0 < (l.map f).sum) : ∃ x ∈ l, 1 ≤ f x := by
-  induction l with
-  | nil => simp at hpos
-  | cons a t ih =>
-    simp only [List.map_cons, List.sum_cons] at hpos
-    by_cases ha : 1 ≤ f a
-    · exact ⟨a, List.mem_cons_self, ha⟩
-    · obtain ⟨x, hx, hfx⟩ := ih (by omega)
-      exact ⟨x, List.mem_cons_of_mem _ hx, hfx⟩
-
-/-- Total pairwise shared custody groups across `k` nodes equals the sum of degree pairs. -/
-theorem sum_pairwise_shared_custodyGroups_eq (G k : Nat) (assigned : Nat → Nat → Bool) :
-    -- Pairwise shared custody groups summed over all unordered node pairs `j < i < k`.
-    ((List.range k).map fun i =>
-        ((List.range i).map fun j =>
-          (List.range G).countP fun g => assigned i g && assigned j g).sum).sum =
-      -- Equals the sum of `d * (d - 1) / 2` over all custody groups `g < G`.
-      ((List.range G).map fun g =>
-        custodyDegree k assigned g * (custodyDegree k assigned g - 1) / 2).sum := by
-  calc ((List.range k).map fun i =>
-          ((List.range i).map fun j =>
-            (List.range G).countP fun g => assigned i g && assigned j g).sum).sum
-      = ((List.range k).map fun i =>
-          ((List.range i).map fun j =>
-            ((List.range G).map fun g =>
-              if assigned i g && assigned j g then 1 else 0).sum).sum).sum := by
-        simp only [sum_map_ite_one_zero_eq_countP]
-    _ = ((List.range k).map fun i =>
-          ((List.range G).map fun g =>
-            ((List.range i).map fun j =>
-              if assigned i g && assigned j g then 1 else 0).sum).sum).sum := by
-        congr 1
-        exact List.map_congr_left fun i _ => sum_map_sum_comm _ _ _
-    _ = ((List.range G).map fun g =>
-          ((List.range k).map fun i =>
-            ((List.range i).map fun j =>
-              if assigned i g && assigned j g then 1 else 0).sum).sum).sum :=
-        sum_map_sum_comm _ _ _
-    _ = ((List.range G).map fun g =>
-          custodyDegree k assigned g * (custodyDegree k assigned g - 1) / 2).sum := by
-        congr 1
-        exact List.map_congr_left fun g _ =>
-          (pairs_countP_eq_pair_sum k fun i => assigned i g).symm
-
-/-- Pairwise shared custody groups satisfy the sharp balanced-residue convexity lower bound. -/
-theorem balanced_residue_le_sum_pairwise_shared_custodyGroups {G : Nat} (k : Nat)
-    (assigned : Nat → Nat → Bool)
-    -- There is at least one custody group.
-    (hG : 0 < G) :
-    -- Total pairwise shared groups is at least the balanced-residue lower bound.
-    (custodySlotCount G k assigned % G) *
-        ((custodySlotCount G k assigned / G + 1) * (custodySlotCount G k assigned / G) / 2) +
-      (G - custodySlotCount G k assigned % G) *
-        ((custodySlotCount G k assigned / G) * (custodySlotCount G k assigned / G - 1) / 2) ≤
-      ((List.range k).map fun i =>
-        ((List.range i).map fun j =>
-          (List.range G).countP fun g => assigned i g && assigned j g).sum).sum := by
-  rw [sum_pairwise_shared_custodyGroups_eq]
-  have hbal := pairs_sum_ge_balanced hG (custodyDegree k assigned)
-  dsimp only at hbal
-  rwa [sum_custodyDegree_eq_slotCount] at hbal
-
-/-- Pairwise shared custody groups from `getCustodyGroups` satisfy the balanced-residue bound. -/
+Over all pairs of nodes, the shared groups number at least `G * (q * (q - 1) / 2) + r * q`. -/
 theorem balanced_residue_le_sum_pairwise_shared_getCustodyGroups {k : Nat}
+    -- The identity, the group count and the bound on the steps of each node.
     {nodeIds : Nat → NodeID} {counts : Nat → UInt64} {fuels : Nat → Nat}
+    -- The custody groups of each node.
     {groups : Nat → List CustodyIndex}
-    -- The configuration has at least one custody group.
-    (hG : 0 < config.NUMBER_OF_CUSTODY_GROUPS.toNat)
-    -- Every node below `k` succeeds in selecting its custody groups.
-    (hgroups : ∀ i < k, getCustodyGroups config (nodeIds i) (counts i) (fuels i) = .ok (groups i)) :
-    -- Total requested groups across all `k` nodes.
+    -- Each node `i < k` selects the groups `groups i`.
+    (chosen : ∀ i < k,
+      getCustodyGroups config (nodeIds i) (counts i) (fuels i) = .ok (groups i)) :
+    -- The number of custody groups and the number of groups that the nodes ask for.
     let G := config.NUMBER_OF_CUSTODY_GROUPS.toNat
     let S := ((List.range k).map fun i => (counts i).toNat).sum
-    -- The sharp balanced-residue lower bound holds on total pairwise shared groups.
-    (S % G) * ((S / G + 1) * (S / G) / 2) + (G - S % G) * ((S / G) * (S / G - 1) / 2) ≤
+    -- The pairs that an even spread of the `S` slots over the `G` groups gives.
+    G * (S / G * (S / G - 1) / 2) + S % G * (S / G) ≤
+      -- For each node `i < k` and each node `j < i`, the groups of `i` that `j` also selects.
       ((List.range k).map fun i =>
         ((List.range i).map fun j =>
           ((groups i).filter fun g => (groups j).contains g).length).sum).sum := by
-  let G := config.NUMBER_OF_CUSTODY_GROUPS.toNat
+  intro G S
   let assigned : Nat → Nat → Bool := fun i g => ((groups i).map UInt64.toNat).contains g
-  have hS : custodySlotCount G k assigned =
-      ((List.range k).map fun i => (counts i).toNat).sum := by
-    unfold custodySlotCount
-    congr 1
-    exact List.map_congr_left fun i hi =>
-      heldGroupCount_of_getCustodyGroups_eq_ok (hgroups i (List.mem_range.mp hi))
-  have hsharedEq : ∀ i j, i < k → j < k →
+  have slots : custodySlotCount G k assigned = S :=
+    congrArg List.sum (List.map_congr_left fun i hi =>
+      heldGroupCount_of_getCustodyGroups_eq_ok (chosen i (List.mem_range.mp hi)))
+  have shared {i j : Nat} (hi : i < k) :
       ((List.range G).countP fun g => assigned i g && assigned j g) =
         ((groups i).filter fun g => (groups j).contains g).length := by
-    intro i j hi hj
-    obtain ⟨_, sortedI, inRangeI⟩ := getCustodyGroups_ok (hgroups i hi)
-    have ndI : ((groups i).map UInt64.toNat).Nodup := by
-      rw [List.Nodup, List.pairwise_map]
-      exact sortedI.imp fun h same => UInt64.ne_of_lt h (UInt64.toNat_inj.mp same)
-    have hperm :
-        ((List.range G).filter fun g => assigned i g && assigned j g).Perm
-          (((groups i).filter fun g => (groups j).contains g).map UInt64.toNat) := by
-      apply (List.perm_ext_iff_of_nodup
-        (List.Nodup.sublist List.filter_sublist List.nodup_range)
-        (List.Nodup.sublist (List.Sublist.map _ List.filter_sublist) ndI)).mpr
-      intro g
-      simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, List.contains_iff_mem,
-        List.mem_map, assigned]
-      constructor
-      · rintro ⟨_, ⟨gi, hgi, rfl⟩, ⟨gj, hgj, hjeq⟩⟩
-        exact ⟨gi, ⟨hgi, by rwa [UInt64.toNat_inj.mp hjeq] at hgj⟩, rfl⟩
-      · rintro ⟨gi, ⟨hgi, hgj⟩, rfl⟩
-        exact ⟨UInt64.lt_iff_toNat_lt.mp (inRangeI gi hgi), ⟨gi, hgi, rfl⟩, ⟨gi, hgj, rfl⟩⟩
-    rw [List.countP_eq_length_filter, hperm.length_eq, List.length_map]
-  have hbal := balanced_residue_le_sum_pairwise_shared_custodyGroups k assigned hG
-  rw [hS] at hbal
-  have hsumEq :
-      ((List.range k).map fun i =>
-          ((List.range i).map fun j =>
-            (List.range G).countP fun g => assigned i g && assigned j g).sum).sum =
-        ((List.range k).map fun i =>
-          ((List.range i).map fun j =>
-            ((groups i).filter fun g => (groups j).contains g).length).sum).sum := by
-    congr 1
-    refine List.map_congr_left fun i hi => ?_
-    congr 1
-    refine List.map_congr_left fun j hj => ?_
-    have hik : i < k := List.mem_range.mp hi
-    exact hsharedEq i j hik (Nat.lt_trans (List.mem_range.mp hj) hik)
-  rwa [hsumEq] at hbal
+    obtain ⟨distinct, inRange⟩ := getCustodyGroups_toNat (chosen i hi)
+    rw [countP_range_contains_and distinct inRange, List.countP_map,
+      List.countP_eq_length_filter]
+    congr 2
+    funext g
+    rw [Function.comp_apply, Bool.eq_iff_iff]
+    simp only [assigned, List.contains_iff_mem, List.mem_map, UInt64.toNat_inj, exists_eq_right]
+  have bound := balanced_residue_le_sum_pairwise_shared_custodyGroups G k assigned
+  rw [slots] at bound
+  exact Nat.le_trans bound (Nat.le_of_eq (congrArg List.sum (List.map_congr_left fun i hi =>
+    congrArg List.sum (List.map_congr_left fun _ _ => shared (List.mem_range.mp hi)))))
 
-/-- When total requested custody groups exceed the group count, two nodes share columns. -/
+/-- Let the first `k` nodes compute their custody columns, asking for more groups than exist.
+
+Then two of them share at least the columns of one group. -/
 theorem exists_shared_getCustodyColumns_ge {preset : Preset} {k : Nat}
+    -- The identity, the group count and the bound on the steps of each node.
     {nodeIds : Nat → NodeID} {counts : Nat → UInt64} {fuels : Nat → Nat}
-    {groups : Nat → List CustodyIndex} {cols : Nat → List ColumnIndex}
-    -- The configuration has at least one custody group.
-    (hG : 0 < config.NUMBER_OF_CUSTODY_GROUPS.toNat)
-    -- Every node below `k` succeeds in selecting its custody groups.
-    (hgroups : ∀ i < k, getCustodyGroups config (nodeIds i) (counts i) (fuels i) = .ok (groups i))
-    -- Every node below `k` succeeds in computing its custody columns.
-    (hcols : ∀ i < k,
-      getCustodyColumns config preset (nodeIds i) (counts i) (fuels i) = .ok (cols i))
-    -- The total requested custody groups strictly exceeds the number of custody groups.
-    (hgt : config.NUMBER_OF_CUSTODY_GROUPS.toNat <
+    -- The custody columns of each node.
+    {columns : Nat → List ColumnIndex}
+    -- Each node `i < k` computes the columns `columns i`.
+    (computed : ∀ i < k,
+      getCustodyColumns config preset (nodeIds i) (counts i) (fuels i) = .ok (columns i))
+    -- The nodes ask for more groups in all than there are custody groups.
+    (excess : config.NUMBER_OF_CUSTODY_GROUPS.toNat <
       ((List.range k).map fun i => (counts i).toNat).sum) :
-    -- Some pair of distinct nodes shares at least one group's worth of columns.
+    -- Two distinct nodes `j < i < k`.
     ∃ i j, j < i ∧ i < k ∧
+      -- The columns of `i` that `j` also custodies number at least those of one group.
       (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat ≤
-        ((cols i).filter fun c => (cols j).contains c).length := by
-  have hbal := balanced_residue_le_sum_pairwise_shared_getCustodyGroups hG hgroups
-  dsimp only at hbal
-  have hlb := balanced_lb_pos hG hgt
-  have hpos : 0 < ((List.range k).map fun i =>
-      ((List.range i).map fun j =>
-        ((groups i).filter fun g => (groups j).contains g).length).sum).sum :=
-    Nat.lt_of_lt_of_le hlb hbal
-  obtain ⟨i, hi, hinner⟩ := exists_pos_in_list_sum hpos
-  obtain ⟨j, hj, hshare1⟩ := exists_pos_in_list_sum hinner
-  have hik : i < k := List.mem_range.mp hi
-  have hji : j < i := List.mem_range.mp hj
-  have hjk : j < k := Nat.lt_trans hji hik
+        ((columns i).filter fun c => (columns j).contains c).length := by
+  let groups (i : Nat) : List CustodyIndex :=
+    match getCustodyGroups config (nodeIds i) (counts i) (fuels i) with
+    | .ok selected => selected
+    | .error _ => []
+  have chosen (i : Nat) (hi : i < k) :
+      getCustodyGroups config (nodeIds i) (counts i) (fuels i) = .ok (groups i) := by
+    obtain ⟨selected, hs⟩ := getCustodyColumns_groups (computed i hi)
+    simp only [groups, hs]
+  generalize hS : ((List.range k).map fun i => (counts i).toNat).sum = S at excess
+  generalize hG : config.NUMBER_OF_CUSTODY_GROUPS.toNat = G at excess
+  -- With no custody group, every node asks for none.
+  have positive : 0 < G := by
+    refine Nat.pos_of_ne_zero fun noGroup => ?_
+    have askedNone := Base.sum_map_le (high := 0) (xs := List.range k)
+      (f := fun i => (counts i).toNat) fun i hi => by
+        rw [← heldGroupCount_of_getCustodyGroups_eq_ok (chosen i (List.mem_range.mp hi)), hG,
+          noGroup, heldGroupCount, List.range_zero, List.countP_nil]
+        exact Nat.le_refl 0
+    omega
+  have bound := balanced_residue_le_sum_pairwise_shared_getCustodyGroups chosen
+  simp only [hS, hG] at bound
+  have filled := Nat.div_add_mod S G
+  have under := Nat.mod_lt S positive
+  -- More slots than groups leave at least one pair of holders of one group.
+  have some_pair : 0 < G * (S / G * (S / G - 1) / 2) + S % G * (S / G) := by
+    rcases h : S / G with _ | _ | q
+    · grind
+    · grind
+    · have pair : 1 ≤ (q + 2) * (q + 2 - 1) / 2 := by grind
+      have := Nat.mul_le_mul_left G pair
+      grind
+  obtain ⟨i, hi, inner⟩ : ∃ i ∈ List.range k, 0 < ((List.range i).map fun j =>
+      ((groups i).filter fun g => (groups j).contains g).length).sum := by
+    refine Classical.byContradiction fun noPair => ?_
+    have := Base.sum_map_le (high := 0) fun i hi => Nat.le_of_not_lt fun pos => noPair ⟨i, hi, pos⟩
+    omega
+  obtain ⟨j, hj, sharing⟩ : ∃ j ∈ List.range i,
+      0 < ((groups i).filter fun g => (groups j).contains g).length := by
+    refine Classical.byContradiction fun noPair => ?_
+    have := Base.sum_map_le (high := 0) fun j hj => Nat.le_of_not_lt fun pos => noPair ⟨j, hj, pos⟩
+    omega
+  have hik := List.mem_range.mp hi
+  have hji := List.mem_range.mp hj
   refine ⟨i, j, hji, hik, ?_⟩
-  have hlen := getCustodyColumns_filter_shared_length
-    (hcols i hik) (hgroups i hik) (hcols j hjk) (hgroups j hjk)
-  rw [hlen]
-  simpa only [Nat.one_mul] using
-    Nat.mul_le_mul_right (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat hshare1
+  rw [getCustodyColumns_filter_shared_length (computed i hik) (chosen i hik)
+    (computed j (Nat.lt_trans hji hik)) (chosen j (Nat.lt_trans hji hik))]
+  exact Nat.le_mul_of_pos_left _ sharing
+
 
 end EthLib.Consensus.DataAvailability

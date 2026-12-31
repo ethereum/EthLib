@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that PeerDAS custody nodes share at least the groups of an even spread ([#7778](https://github.com/ethereum/EthLib/pull/7778)).
+  `sum_pairwise_shared_custodyGroups_eq` (new, `Consensus/Proofs/DataAvailability/CustodyThreshold.lean`) counts the groups shared by each pair of nodes as the pairs of holders of each group.
+  `balanced_residue_le_sum_pairwise_shared_custodyGroups` and `balanced_residue_le_sum_pairwise_shared_getCustodyGroups` (new) bound that sum below by `G * (q * (q - 1) / 2) + r * q`, for `S = q * G + r` requested slots over `G` groups.
+  `exists_shared_getCustodyColumns_ge` (new) gives two nodes that share the columns of a whole group when the nodes ask for more groups than exist.
 - In Lean, prove sharp balanced-residue lower bounds on pairwise PeerDAS custody group and column overlaps ([#7778](https://github.com/ethereum/EthLib/pull/7778)).
   `sum_pairwise_shared_custodyGroups_eq`, `balanced_residue_le_sum_pairwise_shared_custodyGroups`, `balanced_residue_le_sum_pairwise_shared_getCustodyGroups` and `exists_shared_getCustodyColumns_ge` (new, `Consensus/Proofs/DataAvailability/CustodyThreshold.lean`) double-count pairwise shared groups, establish the discrete convexity lower bound and lift it to column overlap when total requested groups exceed `NUMBER_OF_CUSTODY_GROUPS`.
 - In Lean, prove that the opcode trace with every optional field determines the trace under any choice of fields ([#7775](https://github.com/ethereum/EthLib/pull/7775)).
