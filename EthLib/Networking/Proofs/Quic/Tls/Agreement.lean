@@ -422,7 +422,7 @@ private theorem clientServerHello_retry_negotiated {config : Config} {state : St
     obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
     rw [hemittedState]
 
-/-- A first ClientHello gets the server flight of an offered share, or a HelloRetryRequest. -/
+/-- A first ClientHello gets the flight of an offered suite and share, or a HelloRetryRequest. -/
 theorem serverClientHello_cases {config : Config} {state : State} {hello : ClientHello}
     {input : FlightMessage} {step : Step}
     -- The server sent no HelloRetryRequest before.

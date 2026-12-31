@@ -990,9 +990,9 @@ theorem serverFlight_accepted_of_start
 
 /-! ## The client's step on ServerHello -/
 
-/-- ECDHE of an honest key share succeeds for one side once it succeeds for the other.
+/-- If one side's ECDHE on the other's honest key share succeeds, so does the other side's.
 
-The result is the same secret on both sides. -/
+Both give the same secret. -/
 private theorem sharedSecret_of_peer {group : CodePoint} {a b shared : Vector UInt8 32}
     {shareA shareB : ByteArray}
     -- The key share of `a` is `shareA`.
@@ -1020,7 +1020,7 @@ private theorem sharedSecret_of_peer {group : CodePoint} {a b shared : Vector UI
 
 /-- A fresh client accepts the ServerHello of a server that answers with its whole flight.
 
-So the client's step on ServerHello, a hypothesis of the flight theorems, always succeeds. -/
+So the flight theorems' hypothesis on that step holds on a fresh handshake without a retry. -/
 theorem serverHello_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer : Step} {serverState : State}
@@ -1035,7 +1035,7 @@ theorem serverHello_accepted_of_start
     (serverAccepted : serverStep serverConfig serverState clientHello = .ok serverAnswer)
     -- The server sends exactly ServerHello through Finished.
     (serverOutput : serverAnswer.output = [serverHello, ee, cr, cert, cv, fin])
-    -- ServerHello fits the receiver's input bound.
+    -- ServerHello fits the handshake message bound.
     (serverHello_small : serverHello.data.size ≤ maxMessageSize) :
     -- The client accepts ServerHello in the state that its start left.
     ∃ clientAnswer,

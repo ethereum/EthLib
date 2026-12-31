@@ -1588,8 +1588,9 @@ It does not prove the client's full step on Finished, nor the client's own fligh
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 The bound of 64 KiB on each of these messages remains a hypothesis here.
 
-`serverHello_accepted_of_start` (same file) discharges the hypothesis that the client accepts the ServerHello.
-It assumes fresh starts, a server that accepts the ClientHello and sends exactly the six messages of its flight, and a ServerHello within the handshake message bound.
+`serverHello_accepted_of_start` (same file) fills the hypothesis of the theorems above and below that the client accepts the ServerHello.
+It assumes fresh starts and a server that accepts the ClientHello.
+The server sends exactly the six messages of its flight, and its ServerHello fits the handshake message bound.
 The client's ECDHE takes its own key and the server's share, and gives the secret that the server computed from the client's share.
 It does not cover a HelloRetryRequest round.
 
