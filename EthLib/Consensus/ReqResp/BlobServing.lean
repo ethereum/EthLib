@@ -87,7 +87,7 @@ def serveBlobsByRange (config : Config) (fork : Base.Fork) (history : BlobHistor
     -- The blocks of the range, with no limit on blocks beyond the count of the request.
     let blocks := itemsInRange Prod.fst request.startSlot request.count request.count.toNat
       history.blocks
-    -- The source caps a response at `compute_max_request_blob_sidecars()` sidecars.
+    -- The source caps a response at the most blob sidecars of one request, for the fork.
     --
     -- It also asks for every sidecar of each served block, so the cap never cuts a block.
     --
