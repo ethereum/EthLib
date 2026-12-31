@@ -17,7 +17,7 @@ An entry holds storage only at an SLOAD or SSTORE that runs, and a failed step c
 
 Each entry has a depth from 1 to 1025, since no frame is deeper than the limit.
 
-A step limit keeps the first entries, and tracing with every field on projects to every mask.
+A step limit keeps the first entries of the trace with no limit.
 -/
 
 @[expose] public section
@@ -273,6 +273,95 @@ theorem traceBlock_ok (config : TraceConfig) {chain : BlockChain} {fork : Fork}
     (h : applyTransactions env body block.transactions = .ok output) :
     ∃ traces, traceBlock config chain block = .ok traces :=
   traceBlockWith_ok (traceTransaction_ok config env) start h
+
+/-- A map of each transaction trace commutes with the fold of the block trace. -/
+private theorem foldlM_traceBlockWith_map {fork : Fork} {α β : Type} (f : α → β)
+    (env : BlockEnvironment fork) (trace₁ : TransactionTracer fork α)
+    (trace₂ : TransactionTracer fork β)
+    -- The map turns each transaction trace of the first tracer into that of the second.
+    (same : ∀ index before tx, f <$> trace₁ env index before tx = trace₂ env index before tx)
+    (pairs : List (Transaction × Nat)) (before : BodyOutput fork) (traces : List α) :
+    -- Mapping the traces after the fold is folding from the mapped traces with the second tracer.
+    Prod.map id (List.map f) <$>
+        pairs.foldlM (init := (before, traces)) (fun (before, traces) (tx, index) => do
+          let t ← trace₁ env index before tx
+          let after ← applyTransaction env index before tx
+          return (after, traces ++ [t])) =
+      pairs.foldlM (init := (before, traces.map f)) (fun (before, traces) (tx, index) => do
+        let t ← trace₂ env index before tx
+        let after ← applyTransaction env index before tx
+        return (after, traces ++ [t])) := by
+  induction pairs generalizing before traces with
+  | nil => rfl
+  | cons head tail ih =>
+    obtain ⟨tx, index⟩ := head
+    rw [List.foldlM_cons, List.foldlM_cons]
+    dsimp only
+    rw [← same index before tx]
+    cases trace₁ env index before tx with
+    | error => rfl
+    | ok t =>
+      cases applyTransaction env index before tx with
+      | error => rfl
+      | ok after =>
+        have next := ih after (traces ++ [t])
+        rw [List.map_append] at next
+        exact next
+
+/-- A map of each transaction trace from one tracer to another maps the block trace.
+
+When one block trace fails, the other fails with the same error. -/
+theorem traceBlockWith_map {chain : BlockChain} {fork : Fork} {α β : Type}
+    (block : Block fork Transaction) (f : α → β)
+    (trace₁ : TransactionTracer fork α) (trace₂ : TransactionTracer fork β)
+    -- The map turns each transaction trace of the first tracer into that of the second.
+    (same : ∀ env index before tx, f <$> trace₁ env index before tx = trace₂ env index before tx) :
+    List.map f <$> traceBlockWith chain block trace₁ = traceBlockWith chain block trace₂ := by
+  unfold traceBlockWith
+  cases bodyStart chain block with
+  | error => rfl
+  | ok started =>
+    obtain ⟨env, body⟩ := started
+    have fold := foldlM_traceBlockWith_map f env trace₁ trace₂ (same env)
+      block.transactions.zipIdx
+      { body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [],
+        transactionResults := [] } []
+    rw [List.map_nil] at fold
+    rw [ok_bind, ok_bind]
+    dsimp only
+    rw [← fold]
+    cases block.transactions.zipIdx.foldlM (m := Except BlockError) _ _ with
+    | error => rfl
+    | ok => rfl
+
+/-- A map of each transaction trace from one tracer to another maps the trace at an index.
+
+When one trace fails, the other fails with the same error. -/
+theorem traceTransactionAtWith_map {chain : BlockChain} {fork : Fork} {α β : Type}
+    (block : Block fork Transaction) (index : Nat) (f : α → β)
+    (trace₁ : TransactionTracer fork α) (trace₂ : TransactionTracer fork β)
+    -- The map turns each transaction trace of the first tracer into that of the second.
+    (same : ∀ env index before tx, f <$> trace₁ env index before tx = trace₂ env index before tx) :
+    Option.map f <$> traceTransactionAtWith chain block index trace₁ =
+      traceTransactionAtWith chain block index trace₂ := by
+  unfold traceTransactionAtWith
+  cases block.transactions[index]? with
+  | none => rfl
+  | some tx =>
+    dsimp only
+    cases bodyStart chain block with
+    | error => rfl
+    | ok started =>
+      obtain ⟨env, body⟩ := started
+      rw [ok_bind, ok_bind]
+      dsimp only
+      cases applyTransactions env body (block.transactions.take index) with
+      | error => rfl
+      | ok before =>
+        rw [ok_bind, ok_bind, ← same env index before tx]
+        cases trace₁ env index before tx with
+        | error => rfl
+        | ok => rfl
 
 /-- A block that passes its transition has a trace, with one entry per receipt of its body. -/
 theorem stateTransition_traceBlock (config : TraceConfig) {chain : BlockChain} {fork : Fork}
@@ -594,70 +683,81 @@ theorem depth_mem_traceRun {fork : Fork} {config : TraceConfig} {env : BlockEnvi
     (fun _ _ kept => kept)
     (fun _ mem => by simp at mem) run
 
+/-! ## The choice of fields -/
 
-/-! ## Field projection -/
+/-- The configuration that records every field it can leave out, with the same step limit. -/
+def TraceConfig.withAllFields (config : TraceConfig) : TraceConfig :=
+  { config with
+    disableStack := false
+    enableMemory := true
+    enableReturnData := true
+    disableStorage := false }
 
-/-- Configuration with every optional trace field enabled at the same step limit. -/
-private def allFieldsConfig (config : TraceConfig) : TraceConfig :=
-  { enableMemory := true, enableReturnData := true, limit := config.limit }
+/-- An entry with only the optional fields that the configuration records.
 
-/-- Restrict a log entry to the optional fields selected by the target configuration. -/
-private def projectStructLog (config : TraceConfig) (log : StructLog) : StructLog :=
+The [opcode tracer schema][src] gives one option for each of the four fields, to keep or omit it.
+
+[src]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L61-L92 -/
+def StructLog.keepFields (config : TraceConfig) (log : StructLog) : StructLog :=
   { log with
     stack := if config.disableStack then none else log.stack
     storage := if config.disableStorage then none else log.storage
     memory := if config.enableMemory then log.memory else none
     returnData := if config.enableReturnData then log.returnData else none }
 
-/-- Restrict an opcode tracer state to the optional fields selected by the target configuration. -/
-private def projectTracer (config : TraceConfig) (tracer : Tracer) : Tracer :=
+/-- A transaction trace whose entries keep only the optional fields that the configuration records.
+-/
+def TransactionTrace.keepFields (config : TraceConfig) (trace : TransactionTrace) :
+    TransactionTrace :=
+  { trace with structLogs := trace.structLogs.map (StructLog.keepFields config) }
+
+/-- The logger with the chosen fields in each entry, and no seen slot without the storage. -/
+private def Tracer.keepFields (config : TraceConfig) (tracer : Tracer) : Tracer :=
   { tracer with
-    logs := tracer.logs.map (projectStructLog config)
+    logs := tracer.logs.map (StructLog.keepFields config)
     slots := if config.disableStorage then [] else tracer.slots }
 
-/-- Restrict a transaction trace to the optional fields selected by the target configuration. -/
-private def projectTransactionTrace (config : TraceConfig) (trace : TransactionTrace) :
-    TransactionTrace :=
-  { trace with structLogs := trace.structLogs.map (projectStructLog config) }
-
-/-- Projecting a full-field log step equals recording directly under the target configuration. -/
-private theorem projectTracer_record (config : TraceConfig) {fork : Fork} {Meter : Type}
+/-- A step with every field, then the choice of fields, gives the step under the configuration. -/
+private theorem Tracer.keepFields_record (config : TraceConfig) {fork : Fork} {Meter : Type}
     [GasMeter Meter] (evm : Evm fork Meter) (result : Except EvmError (StepResult fork Meter))
     (tracer : Tracer) :
-    projectTracer config (Tracer.record (allFieldsConfig config) evm result tracer) =
-      Tracer.record config evm result (projectTracer config tracer) := by
+    Tracer.keepFields config (Tracer.record config.withAllFields evm result tracer) =
+      Tracer.record config evm result (Tracer.keepFields config tracer) := by
   by_cases stop : evm.code.size = 0 ∨ (config.limit ≠ 0 ∧ config.limit ≤ tracer.logs.size)
-  · simp -iota only [Tracer.record, allFieldsConfig, projectTracer, Array.size_map, stop,
-      ↓reduceIte]
+  · simp -iota only [Tracer.record, TraceConfig.withAllFields, Tracer.keepFields,
+      Array.size_map, stop, ↓reduceIte]
   · cases h : config.disableStorage <;>
-      simp -iota only [Tracer.record, allFieldsConfig, projectTracer, Array.size_map, stop,
-        ↓reduceIte, Array.map_push, projectStructLog, h, Bool.true_eq_false, Bool.false_eq_true,
-        false_or, true_or, false_and, true_and]
+      simp -iota only [Tracer.record, TraceConfig.withAllFields, Tracer.keepFields,
+        Array.size_map, stop, ↓reduceIte, Array.map_push, StructLog.keepFields, h,
+        Bool.true_eq_false, Bool.false_eq_true, false_or, true_or, false_and, true_and]
 
-/-- Projecting a full-field transaction run equals running the tracer under the target fields. -/
-private theorem traceRun_eq_map_allFields (config : TraceConfig) {fork : Fork}
-    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction) :
-    Prod.map id (projectTracer config) <$>
-        traceRun (allFieldsConfig config) env block included tx =
-      traceRun config env block included tx := by
-  have h := processTransactionWith_map (projectTracer config)
-    (fun event => Tracer.observe (allFieldsConfig config) event)
+/-- A run with every field, then the choice of fields, gives the run under the configuration. -/
+private theorem traceRun_keepFields (config : TraceConfig) {fork : Fork}
+    (env : BlockEnvironment fork) (block : BlockState) (included : Included) (tx : Transaction)
+    (precompiles : Address → Option Address) (lifted : LiftedRules) :
+    Prod.map id (Tracer.keepFields config) <$>
+        traceRun config.withAllFields env block included tx precompiles lifted =
+      traceRun config env block included tx precompiles lifted := by
+  have h := processTransactionWith_map (Tracer.keepFields config)
+    (fun event => Tracer.observe config.withAllFields event)
     (fun event => Tracer.observe config event)
-    (by
-      intro M inst event tracer
+    (fun event tracer => by
       cases event with
       | ended _ => rfl
-      | step evm result => exact projectTracer_record config evm result tracer)
-    Tracer.authorize Tracer.authorize (by intros; rfl)
-    env block included tx some {} {}
-  rw [show projectTracer config {} = {} by simp [projectTracer]] at h
+      | step evm result => exact Tracer.keepFields_record config evm result tracer)
+    Tracer.authorize Tracer.authorize (fun _ _ => rfl) env block included tx precompiles lifted {}
+  rw [show Tracer.keepFields config {} = {} by simp [Tracer.keepFields]] at h
   exact h
 
-/-- Projecting a full-field transaction trace equals tracing under the target field selection. -/
-private theorem traceTransaction_eq_map_allFields (config : TraceConfig) {fork : Fork}
+/-- The trace of a transaction with every field gives its trace under any choice of fields
+
+Both traces have the same step limit. -/
+theorem traceTransaction_keepFields (config : TraceConfig) {fork : Fork}
     (env : BlockEnvironment fork) (index : Nat) (before : BodyOutput fork) (tx : Transaction) :
-    projectTransactionTrace config <$>
-        traceTransaction (allFieldsConfig config) env index before tx =
+    -- Keeping the chosen fields of the trace with every field, at the same step limit,
+    TransactionTrace.keepFields config <$>
+        traceTransaction config.withAllFields env index before tx =
+      -- gives the trace under the configuration, with the same error when it fails.
       traceTransaction config env index before tx := by
   unfold traceTransaction
   cases (checkInclusion env.chainId env before.gas (.ofBlock before.block) tx).mapError
@@ -665,95 +765,33 @@ private theorem traceTransaction_eq_map_allFields (config : TraceConfig) {fork :
   | error => rfl
   | ok included =>
     dsimp only [bind, Except.bind]
-    rw [← traceRun_eq_map_allFields config]
-    cases traceRun (allFieldsConfig config) env before.block included tx with
+    rw [← traceRun_keepFields config env before.block included tx some {}]
+    cases traceRun config.withAllFields env before.block included tx with
     | error => rfl
-    | ok pair => cases pair; rfl
+    | ok => rfl
 
-/-- Mapping a trace projection commutes with folding transaction traces across a block. -/
-private theorem foldlM_traceBlockWith_map {fork : Fork} {α β : Type} (f : α → β)
-    (env : BlockEnvironment fork) (trace₁ : TransactionTracer fork α)
-    (trace₂ : TransactionTracer fork β)
-    -- The map turns each transaction trace of the first tracer into that of the second.
-    (same : ∀ index before tx, f <$> trace₁ env index before tx = trace₂ env index before tx)
-    (xs : List (Transaction × Nat)) (before : BodyOutput fork) (acc : List α) :
-    -- Mapping the accumulated traces commutes with folding across the remaining transactions.
-    Prod.map id (List.map f) <$>
-        xs.foldlM (init := (before, acc)) (fun (cur, traces) (tx, index) => do
-          let t ← trace₁ env index cur tx
-          let after ← applyTransaction env index cur tx
-          return (after, traces ++ [t])) =
-      xs.foldlM (init := (before, acc.map f)) (fun (cur, traces) (tx, index) => do
-        let t ← trace₂ env index cur tx
-        let after ← applyTransaction env index cur tx
-        return (after, traces ++ [t])) := by
-  induction xs generalizing before acc with
-  | nil => rfl
-  | cons head tail ih =>
-    rcases head with ⟨tx, index⟩
-    rw [List.foldlM_cons, List.foldlM_cons]
-    dsimp only
-    rw [← same index before tx]
-    cases trace₁ env index before tx with
-    | error => rfl
-    | ok t =>
-      cases applyTransaction env index before tx with
-      | error => rfl
-      | ok after =>
-        have next := ih after (acc ++ [t])
-        rw [List.map_append] at next
-        exact next
+/-- The trace of a block with every field gives its trace under any choice of fields
 
-/-- One full-field block trace determines every field selection at the same step limit.
-
-Each optional field of every log entry is either kept or dropped according to the target options. -/
-theorem traceBlock_eq_map_allFields (config : TraceConfig) (chain : BlockChain) {fork : Fork}
+Both traces have the same step limit. -/
+theorem traceBlock_keepFields (config : TraceConfig) (chain : BlockChain) {fork : Fork}
     (block : Block fork Transaction) :
-    -- Keep or drop stack, storage, memory and return data on every entry of every transaction.
-    (List.map (fun trace : TransactionTrace =>
-      { trace with structLogs := trace.structLogs.map (fun log =>
-        { log with
-          stack := if config.disableStack then none else log.stack
-          storage := if config.disableStorage then none else log.storage
-          memory := if config.enableMemory then log.memory else none
-          returnData := if config.enableReturnData then log.returnData else none }) })) <$>
-        traceBlock { enableMemory := true, enableReturnData := true, limit := config.limit }
-          chain block =
-      traceBlock config chain block := by
-  change List.map (projectTransactionTrace config) <$>
-    traceBlock (allFieldsConfig config) chain block = _
-  unfold traceBlock traceBlockWith
-  cases bodyStart chain block with
-  | error => rfl
-  | ok started =>
-    rcases started with ⟨env, body⟩
-    let initOut : BodyOutput fork :=
-      { body := body, gas := .zero, cumulativeGasUsed := 0, receipts := [], logs := [],
-        transactionResults := [] }
-    let step (tr : TransactionTracer fork TransactionTrace)
-        (acc : BodyOutput fork × List TransactionTrace) (entry : Transaction × Nat) := do
-      let t ← tr env entry.2 acc.1 entry.1
-      let after ← applyTransaction env entry.2 acc.1 entry.1
-      return (after, acc.2 ++ [t])
-    change List.map (projectTransactionTrace config) <$>
-      (do let (_, ts) ← block.transactions.zipIdx.foldlM
-            (step (traceTransaction (allFieldsConfig config))) (initOut, [])
-          pure ts) =
-      (do let (_, ts) ← block.transactions.zipIdx.foldlM
-            (step (traceTransaction config)) (initOut, [])
-          pure ts)
-    have h := foldlM_traceBlockWith_map (projectTransactionTrace config) env
-      (traceTransaction (allFieldsConfig config)) (traceTransaction config)
-      (traceTransaction_eq_map_allFields config env) block.transactions.zipIdx initOut []
-    rw [List.map_nil] at h
-    change Prod.map id (List.map (projectTransactionTrace config)) <$>
-      block.transactions.zipIdx.foldlM (step (traceTransaction (allFieldsConfig config)))
-        (initOut, []) =
-      block.transactions.zipIdx.foldlM (step (traceTransaction config)) (initOut, []) at h
-    rw [← h]
-    cases block.transactions.zipIdx.foldlM (step (traceTransaction (allFieldsConfig config)))
-      (initOut, []) with
-    | error _ => rfl
-    | ok pair => cases pair; rfl
+    -- Keeping the chosen fields of each transaction trace, at the same step limit,
+    List.map (TransactionTrace.keepFields config) <$>
+        traceBlock config.withAllFields chain block =
+      -- gives the block trace under the configuration, with the same error when it fails.
+      traceBlock config chain block :=
+  traceBlockWith_map block _ _ _ (traceTransaction_keepFields config)
+
+/-- The trace at an index with every field gives its trace under any choice of fields
+
+Both traces have the same step limit. -/
+theorem traceTransactionAt_keepFields (config : TraceConfig) (chain : BlockChain) {fork : Fork}
+    (block : Block fork Transaction) (index : Nat) :
+    -- Keeping the chosen fields of the trace with every field, at the same step limit,
+    Option.map (TransactionTrace.keepFields config) <$>
+        traceTransactionAt config.withAllFields chain block index =
+      -- gives the trace under the configuration, with the same error when it fails.
+      traceTransactionAt config chain block index :=
+  traceTransactionAtWith_map block index _ _ _ (traceTransaction_keepFields config)
 
 end EthLib.Execution.Rpc
