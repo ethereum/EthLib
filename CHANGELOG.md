@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when every order of the sync reward steps succeeds with the same balances ([#7776](https://github.com/ethereum/EthLib/pull/7776)).
+  `foldlM_applySyncReward_perm_iff` (new, `Consensus/Proofs/Transition/BlockRewards.lean`) shows that each balance then loses all its debits, stopping at zero, then gains all its credits.
+  With the indices in range, this holds exactly when each balance fits all its credits in 64 bits and, if it has a credit, covers all its debits.
+
 - In Lean, bound from below the number of PeerDAS custody groups that pairs of nodes share ([#7778](https://github.com/ethereum/EthLib/pull/7778)).
   `sum_pairwise_shared_custodyGroups_eq` (new, `Consensus/Proofs/DataAvailability/CustodyThreshold.lean`) counts the groups shared by each pair of nodes as the pairs of holders of each group.
   `balanced_residue_le_sum_pairwise_shared_custodyGroups` and `balanced_residue_le_sum_pairwise_shared_getCustodyGroups` (new) bound that sum below by `G * (q * (q - 1) / 2) + r * q`, with `q = S / G` and `r = S % G` for `S` slots over `G` groups.
