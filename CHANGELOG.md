@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a triple whose runner may fail on a named set of messages is exactly a triple under the same assumption whose frames send only messages of that set ([#7760](https://github.com/ethereum/EthLib/pull/7760)).
+  `specOn_iff_specUnder_and_reaches_child_mem` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) asks this of each running frame that the steps reach, under each runner whose frames meet the assumption, which may fail with any error.
+  `StepBy.of_runner` and `AbortsBy.not_stepBy` (new, `Execution/Proofs/Evm/Logic/Message.lean`) lift a step to any runner that succeeds wherever the first one does, with the same frame, and prove that a frame whose runner fails on its message takes no step.
+  `Reaches.of_final` (new, `Execution/Proofs/Evm/Logic/Reach.lean`) proves that a frame with no step of a deterministic relation, which the steps of a smaller relation reach, is reached by them from each frame on the way to it.
 - In Lean, prove that a named-failure EVM triple holds exactly when the assumption triple holds
   and every reachable child request lies in the named set ([#7760](https://github.com/ethereum/EthLib/pull/7760)).
   `SpecOn.iff_specUnder_and_child` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) characterizes
