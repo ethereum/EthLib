@@ -288,6 +288,289 @@ theorem processSyncAggregate_replay_ne {checks : SignatureChecks}
   have : 0 < run.reward.toNat := positive
   omega
 
+
+/-- Credits paid to validator `j` by one sync committee seat entry. -/
+private def syncSeatGain (reward proposerReward : Gwei) (proposer : ValidatorIndex)
+    (j : Nat) (seat : ValidatorIndex × Bool) : Nat :=
+  if seat.2 then
+    (if seat.1.toNat = j then reward.toNat else 0) +
+      (if proposer.toNat = j then proposerReward.toNat else 0)
+  else 0
+
+/-- Penalty debited from validator `j` by one sync committee seat entry. -/
+private def syncSeatLoss (reward : Gwei) (j : Nat) (seat : ValidatorIndex × Bool) : Nat :=
+  if seat.2 then 0 else if seat.1.toNat = j then reward.toNat else 0
+
+/-- Every initial balance has room for all credits and covers all debits whenever credited. -/
+private def syncSettlementSafe {preset : Preset} {fork : Fork}
+    (reward proposerReward : Gwei) (proposer : ValidatorIndex)
+    (seats : List (ValidatorIndex × Bool)) (before : BeaconState preset fork) : Prop :=
+  ∀ j b, before.balances.data[j]? = some b →
+    let gain := (seats.map (syncSeatGain reward proposerReward proposer j)).sum
+    let loss := (seats.map (syncSeatLoss reward j)).sum
+    b.toNat + gain < 2 ^ 64 ∧ (gain = 0 ∨ loss ≤ b.toNat)
+
+/-- Each validator ends at its initial balance minus all debits, then plus all credits. -/
+private def syncSettlementResult {preset : Preset} {fork : Fork}
+    (reward proposerReward : Gwei) (proposer : ValidatorIndex)
+    (seats : List (ValidatorIndex × Bool)) (before after : BeaconState preset fork) : Prop :=
+  ∀ j b, before.balances.data[j]? = some b →
+    ∃ z, after.balances.data[j]? = some z ∧
+      z.toNat =
+        b.toNat - (seats.map (syncSeatLoss reward j)).sum +
+          (seats.map (syncSeatGain reward proposerReward proposer j)).sum
+
+/-- Increasing a balance succeeds when the index is in range and the sum fits in 64 bits. -/
+private theorem increaseBalance_ok_of_headroom {preset : Preset} {fork : Fork}
+    {state : BeaconState preset fork} (index : ValidatorIndex) (amount : Gwei)
+    (inRange : index.toNat < state.balances.data.size)
+    (fits : ∀ b, state.balances.data[index.toNat]? = some b → b.toNat + amount.toNat < 2 ^ 64) :
+    ∃ next, increaseBalance state index amount = .ok next :=
+  ⟨_, increaseBalance_eq_ok_iff.mpr ⟨inRange, fits _ (Array.getElem?_eq_getElem inRange), rfl⟩⟩
+
+/-- One sync reward step succeeds when indices are in range and every balance has room. -/
+private theorem applySyncReward_ok_of_headroom {preset : Preset} {fork : Fork}
+    {state : BeaconState preset fork} (reward proposerReward : Gwei) (proposer : ValidatorIndex)
+    {seat : ValidatorIndex × Bool}
+    -- The proposer index is within the balance table.
+    (proposerInRange : proposer.toNat < state.balances.data.size)
+    -- The seat index is within the balance table.
+    (seatInRange : seat.1.toNat < state.balances.data.size)
+    -- Every balance fits the credit added by this seat.
+    (fits : ∀ j b, state.balances.data[j]? = some b →
+      b.toNat + syncSeatGain reward proposerReward proposer j seat < 2 ^ 64) :
+    -- The single reward step succeeds.
+    ∃ next, applySyncReward reward proposerReward (.ok proposer) state seat = .ok next := by
+  cases sign : seat.2 with
+  | false =>
+    exact ⟨_, (applySyncReward_ok_iff_of_unsigned sign).mpr
+      (decreaseBalance_eq_ok_iff.mpr ⟨seatInRange, rfl⟩)⟩
+  | true =>
+    have head := fits seat.1.toNat
+    simp only [syncSeatGain, sign, ↓reduceIte] at head
+    obtain ⟨mid, raised⟩ :=
+      increaseBalance_ok_of_headroom seat.1 reward seatInRange (fun b read => by
+        have := head b read; omega)
+    have sameSize := (sameSizes_increaseBalance raised).2
+    have idx : proposer.toNat < mid.balances.data.size := by omega
+    obtain ⟨after, paid⟩ := increaseBalance_ok_of_headroom proposer proposerReward idx (by
+      intro b found
+      obtain ⟨val, seen, amount⟩ := balance_increaseBalance raised
+        (Array.getElem?_eq_getElem proposerInRange)
+      rw [found] at seen
+      cases seen
+      have room := fits proposer.toNat _ (Array.getElem?_eq_getElem proposerInRange)
+      simp only [syncSeatGain, sign, ↓reduceIte] at room
+      omega)
+    exact ⟨after,
+      applySyncReward_eq_result_of_signed sign ⟨mid, proposer, after, raised, rfl, paid⟩⟩
+
+/-- One successful sync reward step changes each balance by its seat gain minus its seat loss. -/
+private theorem applySyncReward_balance_step {preset : Preset} {fork : Fork}
+    {before after : BeaconState preset fork}
+    (reward proposerReward : Gwei) (proposer : ValidatorIndex) {seat : ValidatorIndex × Bool}
+    -- The single sync reward step succeeds.
+    (step : applySyncReward reward proposerReward (.ok proposer) before seat = .ok after)
+    -- Validator `j` has initial balance `b`.
+    {j : Nat} {b : Gwei} (found : before.balances.data[j]? = some b) :
+    -- Its post-step balance adds the seat gain and subtracts the seat loss.
+    ∃ z, after.balances.data[j]? = some z ∧
+      z.toNat =
+        b.toNat + syncSeatGain reward proposerReward proposer j seat -
+          syncSeatLoss reward j seat := by
+  have single : [seat].foldlM (applySyncReward reward proposerReward (.ok proposer)) before =
+      .ok after := by
+    rw [List.foldlM_cons, step, ok_bind]
+    rfl
+  obtain ⟨z, seen, eq⟩ := (foldlM_applySyncReward_balance (chosen := proposer)
+    (fun _ h => (Except.ok.inj h).symm) single).2 j b found
+  refine ⟨z, seen, ?_⟩
+  by_cases own : seat.1.toNat = j <;> cases sign : seat.2 <;>
+    simp [sign, syncSeatGain, syncSeatLoss, own, Nat.add_assoc] at eq ⊢ <;> exact eq
+
+/-- Under headroom and debit-coverage, folding succeeds with the debit-first balance table. -/
+private theorem foldlM_applySyncReward_of_safe {preset : Preset} {fork : Fork}
+    {state : BeaconState preset fork} (reward proposerReward : Gwei) (proposer : ValidatorIndex)
+    (seats : List (ValidatorIndex × Bool))
+    -- The proposer index is within the balance table.
+    (proposerInRange : proposer.toNat < state.balances.data.size)
+    -- Every seat index is within the balance table.
+    (seatsInRange : ∀ m ∈ seats, m.1.toNat < state.balances.data.size)
+    -- Every initial balance satisfies the headroom and debit-coverage condition.
+    (safe : syncSettlementSafe reward proposerReward proposer seats state) :
+    -- Folding all seats succeeds and produces the debit-first balance table.
+    ∃ after, seats.foldlM (applySyncReward reward proposerReward (.ok proposer)) state = .ok after ∧
+      syncSettlementResult reward proposerReward proposer seats state after := by
+  induction seats generalizing state with
+  | nil => exact ⟨state, rfl, fun _ b h => ⟨b, h, by simp⟩⟩
+  | cons seat rest ih =>
+    obtain ⟨mid, step⟩ := applySyncReward_ok_of_headroom reward proposerReward proposer
+      proposerInRange (seatsInRange seat (by simp)) (by
+        intro j b found
+        have room := (safe j b found).1
+        simp only [List.map_cons, List.sum_cons] at room
+        omega)
+    have size := (sameSizes_applySyncReward step).2
+    have tailSafe : syncSettlementSafe reward proposerReward proposer rest mid := by
+      intro j z seen
+      have bound := (Array.getElem?_eq_some_iff.mp seen).1
+      rw [size] at bound
+      have found := Array.getElem?_eq_getElem bound
+      obtain ⟨v, hv, amount⟩ :=
+        applySyncReward_balance_step reward proposerReward proposer step found
+      rw [seen] at hv
+      cases hv
+      have room := safe j _ found
+      simp only [List.map_cons, List.sum_cons] at room
+      dsimp only
+      omega
+    obtain ⟨after, tailRun, rows⟩ := ih (by omega) (fun i hi => by
+      rw [size]
+      exact seatsInRange i (List.mem_cons_of_mem _ hi)) tailSafe
+    refine ⟨after, by rw [List.foldlM_cons, step, ok_bind]; exact tailRun, ?_⟩
+    intro j b found
+    obtain ⟨z, seen, n⟩ := applySyncReward_balance_step reward proposerReward proposer step found
+    obtain ⟨v, hv, amount⟩ := rows j _ seen
+    have room := safe j b found
+    refine ⟨v, hv, ?_⟩
+    simp only [List.map_cons, List.sum_cons] at room ⊢
+    omega
+
+/-- Folding only the signed seats adds the total seat gain to each balance. -/
+private theorem foldlM_applySyncReward_signed {preset : Preset} {fork : Fork}
+    {before after : BeaconState preset fork} (reward proposerReward : Gwei)
+    (proposer : ValidatorIndex) (seats : List (ValidatorIndex × Bool))
+    -- Folding all signed seats succeeds.
+    (ok : (seats.filter Prod.snd).foldlM
+      (applySyncReward reward proposerReward (.ok proposer)) before = .ok after)
+    -- Validator `j` has initial balance `b`.
+    {j : Nat} {b : Gwei} (seen : before.balances.data[j]? = some b) :
+    -- Its resulting balance equals `b` plus all credits from signed seats.
+    ∃ z, after.balances.data[j]? = some z ∧
+      z.toNat = b.toNat + (seats.map (syncSeatGain reward proposerReward proposer j)).sum := by
+  induction seats generalizing before b with
+  | nil =>
+    cases ok
+    exact ⟨b, seen, by simp⟩
+  | cons seat rest ih =>
+    cases h : seat.2 with
+    | false =>
+      simp [h] at ok
+      simpa [syncSeatGain, h] using ih ok seen
+    | true =>
+      simp only [List.filter_cons, h, ↓reduceIte, List.foldlM_cons, bind_ok_iff] at ok
+      obtain ⟨mid, step, later⟩ := ok
+      obtain ⟨v, found, amount⟩ := applySyncReward_balance_step reward proposerReward proposer
+        step seen
+      obtain ⟨z, hz, eq⟩ := ih later found
+      refine ⟨z, hz, ?_⟩
+      simp only [syncSeatLoss, h, ↓reduceIte, List.map_cons, List.sum_cons] at amount ⊢
+      omega
+
+/-- Folding only the unsigned seats subtracts the total seat loss from each balance. -/
+private theorem foldlM_applySyncReward_missed {preset : Preset} {fork : Fork}
+    {before after : BeaconState preset fork} (reward proposerReward : Gwei)
+    (proposer : ValidatorIndex) (seats : List (ValidatorIndex × Bool))
+    -- Folding all unsigned seats succeeds.
+    (ok : (seats.filter (fun m => !m.2)).foldlM
+      (applySyncReward reward proposerReward (.ok proposer)) before = .ok after)
+    -- Validator `j` has initial balance `b`.
+    {j : Nat} {b : Gwei} (seen : before.balances.data[j]? = some b) :
+    -- Its resulting balance equals `b` minus all penalties from unsigned seats.
+    ∃ z, after.balances.data[j]? = some z ∧
+      z.toNat = b.toNat - (seats.map (syncSeatLoss reward j)).sum := by
+  induction seats generalizing before b with
+  | nil =>
+    cases ok
+    exact ⟨b, seen, by simp⟩
+  | cons seat rest ih =>
+    cases h : seat.2 with
+    | true =>
+      simp [h] at ok
+      simpa [syncSeatLoss, h] using ih ok seen
+    | false =>
+      simp only [List.filter_cons, h, Bool.not_false, ↓reduceIte, List.foldlM_cons,
+        bind_ok_iff] at ok
+      obtain ⟨mid, step, later⟩ := ok
+      obtain ⟨v, found, amount⟩ := applySyncReward_balance_step reward proposerReward proposer
+        step seen
+      obtain ⟨z, hz, eq⟩ := ih later found
+      refine ⟨z, hz, ?_⟩
+      simp only [syncSeatGain, h, Bool.false_eq_true, ↓reduceIte, List.map_cons,
+        List.sum_cons] at amount ⊢
+      omega
+
+/-- Mapping and summing natural numbers over a list is invariant under permutation. -/
+private theorem sum_map_of_perm {α : Type} {xs ys : List α} (perm : xs.Perm ys) (f : α → Nat) :
+    (xs.map f).sum = (ys.map f).sum := by
+  induction perm with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+  | swap => simp only [List.map_cons, List.sum_cons]; omega
+  | trans _ _ left right => exact left.trans right
+
+/-- Every permutation of sync reward writes settles to the same debit-first balance table.
+
+This holds exactly when each balance fits all credits and each credited balance covers its debits.
+-/
+theorem foldlM_applySyncReward_perm_iff {preset : Preset} {fork : Fork}
+    (reward proposerReward : Gwei) (proposer : ValidatorIndex)
+    (state : BeaconState preset fork) (seats : List (ValidatorIndex × Bool))
+    -- The proposer index is in range of the balance table.
+    (proposerInRange : proposer.toNat < state.balances.data.size)
+    -- Every committee seat index is in range of the balance table.
+    (seatsInRange : ∀ m ∈ seats, m.1.toNat < state.balances.data.size) :
+    -- Total credits paid to validator `j` across all signed seats.
+    let gain := fun j => (seats.map fun m =>
+      if m.2 then (if m.1.toNat = j then reward.toNat else 0) +
+        (if proposer.toNat = j then proposerReward.toNat else 0) else 0).sum
+    -- Total penalties debited from validator `j` across all unsigned seats.
+    let loss := fun j => (seats.map fun m =>
+      if m.2 then 0 else if m.1.toNat = j then reward.toNat else 0).sum
+    -- Every permutation succeeds and reaches the debit-first balance table.
+    (∀ permSeats : List (ValidatorIndex × Bool), permSeats.Perm seats →
+      ∃ after, permSeats.foldlM (applySyncReward reward proposerReward (.ok proposer)) state =
+        .ok after ∧
+        ∀ j b, state.balances.data[j]? = some b →
+          ∃ z, after.balances.data[j]? = some z ∧ z.toNat = b.toNat - loss j + gain j) ↔
+    -- Each initial balance fits all its credits and covers all its debits whenever credited.
+    ∀ j b, state.balances.data[j]? = some b →
+      b.toNat + gain j < 2 ^ 64 ∧ (gain j = 0 ∨ loss j ≤ b.toNat) := by
+  change (∀ permSeats : List (ValidatorIndex × Bool), permSeats.Perm seats →
+    ∃ after, permSeats.foldlM (applySyncReward reward proposerReward (.ok proposer)) state =
+      .ok after ∧
+      syncSettlementResult reward proposerReward proposer seats state after) ↔
+    syncSettlementSafe reward proposerReward proposer seats state
+  constructor
+  · intro all j b found
+    -- Run all signed seats before all unsigned seats to test peak balance and non-saturation.
+    obtain ⟨after, ok, rows⟩ := all _ (List.filter_append_perm Prod.snd seats)
+    rw [List.foldlM_append, bind_ok_iff] at ok
+    obtain ⟨mid, first, second⟩ := ok
+    obtain ⟨z, hz, gained⟩ := foldlM_applySyncReward_signed reward proposerReward proposer seats
+      first found
+    obtain ⟨v, hv, lost⟩ := foldlM_applySyncReward_missed reward proposerReward proposer seats
+      second hz
+    obtain ⟨w, hw, settled⟩ := rows j b found
+    rw [hv] at hw
+    cases hw
+    have bound := z.toNat_lt
+    dsimp only
+    omega
+  · intro safe permSeats perm
+    have same : syncSettlementSafe reward proposerReward proposer permSeats state := by
+      intro j b found
+      dsimp only
+      rw [sum_map_of_perm perm (syncSeatGain reward proposerReward proposer j),
+        sum_map_of_perm perm (syncSeatLoss reward j)]
+      exact safe j b found
+    obtain ⟨after, ok, rows⟩ := foldlM_applySyncReward_of_safe reward proposerReward proposer
+      permSeats proposerInRange (fun m h => seatsInRange m (perm.mem_iff.mp h)) same
+    refine ⟨after, ok, fun j b found => ?_⟩
+    rw [← sum_map_of_perm perm (syncSeatLoss reward j),
+      ← sum_map_of_perm perm (syncSeatGain reward proposerReward proposer j)]
+    exact rows j b found
+
 /-! ## The proposer reward of an attestation -/
 
 /-- Adding one participation flag keeps whether another flag is set. -/
