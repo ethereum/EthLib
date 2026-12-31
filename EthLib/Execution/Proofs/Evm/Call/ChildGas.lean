@@ -71,7 +71,7 @@ theorem createStep_child_depth {kind : CreateKind} {evm caller : Evm fork Meter}
 
 omit [LawfulGasMeter Meter] in
 /-- A step that sends a message runs a call instruction or a creation on its frame. -/
-private theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Message fork}
+theorem step_eq_child_cases {evm caller : Evm fork Meter} {message : Message fork}
     {resume : Evm fork Meter → Except EvmError (Evm fork Meter)}
     (h : step fork evm = .ok (.child caller message resume)) :
     (∃ kind, callStep kind evm = .ok (.child caller message resume)) ∨

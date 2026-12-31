@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Cancun, a chain keeps a slot of a contract unless an SSTORE in a frame at the contract changes it ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
+  `BlockChain.Reaches.getStorage_eq_of_noSlotWrite` (new, `Execution/Proofs/Blocks/StorageIsolation.lean`) takes the existing `BlockApart` assumption and `BlockNoSlotWrite` (new, same file), which says that no frame of a block runs such an SSTORE.
+  `SlotWrite` and `framesKeepCodeOn_of_noSlotWrite` (new, `Execution/Proofs/Evm/Call/SlotWrite.lean`) give the frame and call levels, frames that run another code at the contract included.
+  `RunBurns.holdsCode` (new, `Execution/Proofs/Evm/Call/SlotWrite.lean`) proves that a run keeps the code of an account that holds code, when no frame outputs a colliding code and a starting creation goes to another address (`BurnStart.CreatesAway`, new).
+  `RunBurns.getStorage_eq_of_noSlotWrite`, `stepRules_holdsCode` and `BurnStart.createsAway_child` (new, same file) give the run, the steps and the creations that a step sends.
+  `goodAt_applyBody_of_checks` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) carries an invariant through a body under conditions on its calls, and `step_eq_child_cases` is now public.
 - In Lean, prove a contract's storage slot changes across a chain only by an SSTORE at that contract ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
   `storage_change_of_sstore` (new, `Execution/Proofs/Blocks/StorageIsolation.lean`) covers any accepted chain of blocks from Dencun onward for a contract holding nonempty, non-delegated code whose hash has no collision.
   Either the slot keeps its value, or some block contains a transaction or system-call frame at the contract whose SSTORE modifies the slot.
@@ -9545,6 +9551,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the condition of `SystemCallAll`, `TransactionAllAtFork`, `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` may read the gas meter ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
+  It now has the type `(Meter : Type) → [GasMeter Meter] → Evm fork Meter → Prop`, so a condition can name the next step of a frame.
+  Migration: a condition written `fun Meter frame => …` becomes `fun Meter _ frame => …`; one written `fun _ => P` is unchanged.
 
 - In Lean, the induction over messages of `Execution/Proofs/Evm/Call/Unmarked.lean` also keeps the nonce of a plain account ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
   `unmarked_processMessage_induction` is removed, and a private lemma that also keeps the nonce replaces it.
