@@ -93,6 +93,18 @@ theorem CreditsCodeless.trans {a b c : TransactionState} (hab : CreditsCodeless 
 def MovesNoneFrom (address : Address) (message : Message fork) : Prop :=
   message.shouldTransferValue = true → message.value ≠ 0 → message.caller ≠ address
 
+/-- Starting a message leaves the account at every address as it was.
+
+Before Paris, it touches the target, which keeps every account. -/
+theorem getAccount_startState (message : Message fork) (state : TransactionState)
+    (address : Address) :
+    (startState fork message state).getAccount address = state.getAccount address := by
+  rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
+  by_cases here : address = message.currentTarget
+  · rw [here]
+    exact getAccount_touchAccount_self state _
+  · exact getAccount_touchAccount here
+
 /-- The start of a message only credits every account that the message moves no value from. -/
 theorem onlyCredited_entered {message : Message fork} {state entry : TransactionState}
     {substate entrySubstate : Substate}
@@ -102,13 +114,7 @@ theorem onlyCredited_entered {message : Message fork} {state entry : Transaction
     (funds : MovesNoneFrom address message) :
     -- The account keeps its nonce and code hash, and holds at least its old balance.
     (state.getAccount address).OnlyCredited (entry.getAccount address) := by
-  -- Before Paris, a message touches its target, which keeps every account.
-  have start : (startState fork message state).getAccount address = state.getAccount address := by
-    rcases startState_cases message state with ⟨-, hs⟩ | ⟨-, hs⟩ <;> rw [hs]
-    by_cases here : address = message.currentTarget
-    · rw [here]
-      exact getAccount_touchAccount_self state _
-    · exact getAccount_touchAccount here
+  have start := getAccount_startState message state address
   rcases h with ⟨-, rfl, -⟩ | ⟨⟨transfers, value⟩, moved, -⟩
   · exact .of_eq start
   · exact (State.Account.OnlyCredited.of_eq start).trans
