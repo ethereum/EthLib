@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that RPC block receipts and withdrawals recover ether supply changes through Glamsterdam ([#7761](https://github.com/ethereum/EthLib/pull/7761)).
+  `ChainView.Valid.supply_add_receiptFees_le` (new, `Execution/Proofs/Rpc/ReceiptSupply.lean`) bounds
+  closing supply plus `ChainView.receiptFees` (new) by opening supply plus created wei.
+  `ChainView.Valid.supply_add_receiptFees_eq` (new, same file) gives the exact equality at Glamsterdam
+  with withdrawals, and `ChainView.Valid.blockReceipts_gasUsed_sum` (new) confirms numbered lookups.
 - In Lean, prove a mass slashing on mainnet Electra or Fulu can keep the justified checkpoint until a week after it starts ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
   `DirectSafety.currentJustified_eq_of_massSlashing` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint of the end of the attack up to 1,575 epochs after its start.
   It takes a mainnet genesis run, an attack from Electra, a suffix before Gloas, and at least 1,000,000 ETH active.

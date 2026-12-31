@@ -13407,6 +13407,8 @@ Each signature of the block names a sender (`Valid.exists_recoverSender`, `Proof
 Each transaction of the block has a hash (`Valid.exists_transactionHash`), since the run computes the transactions root from their bytes (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
 So the receipt objects of the block are built (`Valid.exists_receiptInfos`).
 The method for the receipts of a block answers them for a parameter that resolves to that block (`Valid.exists_blockReceipts`).
+Through Glamsterdam, `Valid.supply_add_receiptFees_le` (`Execution/Proofs/Rpc/ReceiptSupply.lean`) bounds closing supply plus receipt fees by opening supply plus created wei.
+At Glamsterdam, `Valid.supply_add_receiptFees_eq` gives the exact equality with withdrawals, and `Valid.blockReceipts_gasUsed_sum` confirms numbered receipt lookups.
 The method for one receipt answers the object at the index of a transaction that the lookup by hash finds there (`Valid.exists_transactionReceipt`).
 The lowest block, the blocks off the canonical chain and the pending block are inputs of the view.
 So no theorem says that their receipt objects are built.
