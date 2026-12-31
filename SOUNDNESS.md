@@ -3352,14 +3352,12 @@ A frame that reverts counts as failed, so these facts say nothing of the gas of 
 `Logic.HoareG` and `Logic.SpecG` are triples over the steps of `Step` from frames that are `GasMono`.
 `Logic.HoareG.toHoare` proves that such a triple is a triple over `Step`.
 `runFrame_of_hoareG` (`Logic/MeterFrame.lean`) carries a `Logic.HoareG` triple of a frame that sends no message, on code that passes `SupportedCode`, to any lawful meter.
-From Hegotá, it also requires the code to pass the stricter `GasMonoCode` check, which reads only opcode positions and excludes, among others, the six instructions of EIP-8141.
+It also requires the code to pass `Logic.NoFrameOps`, which reads only opcode positions and, from Hegotá, excludes the six instructions of EIP-8141.
 In particular, APPROVE can spend state gas and TXPARAM can read the state gas pool, which a single gas counter lacks.
+That check admits GAS and calls.
+So `runFrame_of_hoareG_stops` also covers the steps after a call, from a frame that the run under the meter reached.
+`Logic.NoFrameOps.of_gasMonoCode` derives it from the stricter `GasMonoCode` check.
 It says nothing of a frame that ends with an error or a revert.
-
-`Logic.runFrame_of_specG` applies to the remaining instructions of a frame that finishes without error.
-The code must pass `Logic.NoFrameOps`, which excludes instructions of frame transactions but permits GAS and calls elsewhere in the code.
-For arbitrarily large counters, the starting frame must satisfy `Logic.MeterReady` and the precondition of a `Logic.SpecG` proof.
-Then the actual final frame satisfies the postcondition when projected onto arbitrarily large counters.
 
 `Logic.At.ruleG` is the rule of an opcode whose instruction is `RunMono`.
 `Logic.invalidG` (`Logic/Fault.lean`) is the rule for a byte that is no opcode at the fork, and `Logic.invalid` follows from it.
@@ -3532,8 +3530,8 @@ This covers all the stores even if the reservoir pays nothing.
 
 When the paid message has already succeeded, `Metered.appended_of_success` proves `Metered.Appended` without a lower bound on the gas left after verification.
 The head stays fixed and the tail advances by one.
-The record at the old tail matches the data of the single LOG0 that follows the transfer logs.
-The proof varies the counter only after the verifier returns.
+The record at the old tail matches the data of one LOG0, which follows the transfer log, if any.
+The proof varies the counter only after the verifier returns, so it uses the reply to the gas that the interpreter actually sent.
 
 The change in state gas used is 97,920 times the change in the number of fresh storage slots.
 That factor is the [state gas of a new slot](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8037.md#parameter-changes), 64 state bytes at 1,530 gas each.

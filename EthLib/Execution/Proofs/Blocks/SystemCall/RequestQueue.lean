@@ -664,7 +664,7 @@ open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage sloadPrice_
 variable {fork : EthLib.Base.Fork} {code : ByteArray} {message : Message fork}
   {memory : ByteArray} {substate : Substate} {returnData : ByteArray}
 
-/-- From Berlin, the storage write and its price bound hold over steps monotone in gas. -/
+/-- From Berlin, SSTORE writes `new` at the slot `key`, by a rule monotone in gas. -/
 theorem sstore_writesG
     -- The fork is Berlin or later.
     (hfork : .berlin ≤ fork)
@@ -809,6 +809,40 @@ theorem sstore_then
     Spec fork (At code message pc (key :: new :: rest) memory gas S substate returnData) Q :=
   sstore_then_pending hfork hlt hbyte hstatic hacc hgas fun S' hw _ => next S' hw
 
+/-- SSTORE of `new` at the slot `key`, in a step monotone in gas, followed by a specification. -/
+theorem sstore_thenG
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The counter, the slot, the word, the rest of the stack, the gas, the state and the goal.
+    {pc : Nat}
+    {key new : U256} {rest : List U256} {gas : Nat} {S : State.TransactionState}
+    {Q : Evm fork Nat → Prop}
+    -- The counter `pc` is within the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is SSTORE.
+    (hbyte : code[pc] = 0x55)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The account of the contract exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The scaled write budget is 25,000 gas before Glamsterdam and 125,000 from it.
+    (hgas : 25000 * storageGasScale fork ≤ gas)
+    -- Take each state `S'` that writes the slot and keeps the rest.
+    (next : ∀ S', WritesStorage message.currentTarget
+        (setSlot (storageOf S message.currentTarget) key new) S S' →
+      -- The account of the contract still exists in `S'`.
+      (S'.getAccountOptional message.currentTarget).isSome = true → ∀ g ss,
+      -- The step paid at most 22,100 gas before Glamsterdam and 110,500 from it.
+      gas ≤ g + 22100 * storageGasScale fork → ss.logs = substate.logs →
+      -- From `pc + 1`, with `rest` on the stack and the state `S'`, the code ends in `Q`.
+      SpecG fork (At code message (pc + 1) rest memory g S' ss returnData) Q) :
+    -- Then the code from `pc`, with `key` and `new` above `rest` on the stack, ends in `Q`.
+    SpecG fork (At code message pc (key :: new :: rest) memory gas S substate returnData) Q := by
+  obtain ⟨S', hw, -, -, h⟩ := sstore_writesG (rest := rest) (memory := memory)
+    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
+  exact Triple.seq h (Triple.of_gas_logs fun g ss hg hl =>
+    next S' hw (by rw [hw.2.2.1]; exact hacc) g ss hg hl)
+
 /-- From Berlin, SLOAD of the slot `key`, followed by a specification from the frame after it.
 
 It pushes the word of the slot, records the read, and pays at most 2,100 gas. -/
@@ -824,6 +858,32 @@ theorem sload_then (hfork : .berlin ≤ fork) {pc : Nat} {key : U256} {rest : Li
   have hp := sloadPrice_le (AccessKind.of (U256.toBeBytes key)
     (substate.accessedStorageKeys.getD message.currentTarget ∅))
   exact Triple.seq (sload hfork hlt hbyte rfl (Nat.le_trans hp hgas) hpure)
+    (next _ _ (by omega) rfl)
+
+/-- From Berlin, SLOAD of the slot `key` in a step monotone in gas, followed by a specification.
+
+It pushes the word of the slot, records the read, and pays at most 2,100 gas. -/
+theorem sload_thenG
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The counter, the slot, the rest of the stack, the gas, the state and the goal.
+    {pc : Nat} {key : U256} {rest : List U256}
+    {gas : Nat} {S : State.TransactionState} {Q : Evm fork Nat → Prop}
+    -- The byte at `pc`, within the code, is SLOAD.
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
+    -- The frame can pay for a cold read.
+    (hgas : 2100 ≤ gas)
+    -- A pure frame halts on SLOAD, by EIP-8141.
+    (hpure : message.txEnv.pure = false)
+    -- After a read that paid at most 2,100 gas and kept the logs, the code ends in `Q`.
+    (next : ∀ g ss, gas ≤ g + 2100 → ss.logs = substate.logs →
+      SpecG fork (At code message (pc + 1) (storageOf S message.currentTarget key :: rest) memory g
+        (S.recordStorageRead message.currentTarget (U256.toBeBytes key)) ss returnData) Q) :
+    -- Then the code from `pc`, with `key` above `rest` on the stack, ends in `Q`.
+    SpecG fork (At code message pc (key :: rest) memory gas S substate returnData) Q := by
+  have hp := sloadPrice_le (AccessKind.of (U256.toBeBytes key)
+    (substate.accessedStorageKeys.getD message.currentTarget ∅))
+  exact Triple.seq (sloadG hfork hlt hbyte rfl (Nat.le_trans hp hgas) hpure)
     (next _ _ (by omega) rfl)
 
 /-- MSTORE of a word at the offset `t`, where memory of `s` bytes grows by `e` for 3 gas.

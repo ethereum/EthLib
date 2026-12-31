@@ -91,7 +91,7 @@ def Appended (r : Registration) (e : Entry m) (s : TransactionState) (ss : Subst
     evm.gas.stateGasUsed - e.meter.stateGasUsed = GasCosts.STORAGE_SET_STATE_GAS *
       ((evm.state.freshSlots.card : Int) - s.freshSlots.card)
 
-/-- A failed check reverts, and a passing check needs gas for the stores and log. -/
+/-- A failed check reverts, and a passing check appends when the run has gas for the writes. -/
 structure Result (r : Registration) (e : Entry m) (s : TransactionState) (ss : Substate)
     (caller child : Evm .hegota StateGasMeter) : Prop where
   -- Rollback keeps the account and storage reads through the verifier call.
@@ -99,6 +99,9 @@ structure Result (r : Registration) (e : Entry m) (s : TransactionState) (ss : S
     ∀ evm, run e s ss = .ok evm → evm.state = child.state.restoreTxState s
   -- This conservative bound covers all state charges even with an empty reservoir.
   accept : Accepted child → 700100 ≤ caller.gas.gasLeft + child.gas.gasLeft → Appended r e s ss
+  -- A passing check with a run that ends with no error appended, whatever gas it had left.
+  success : Accepted child → ∀ last, run e s ss = .ok last → last.error = none →
+    Appended r e s ss
 
 /-- The first call and the outcome for every response of the actual interpreter. -/
 structure Verification (r : Registration) (e : Entry m) (s paid : TransactionState)
@@ -116,17 +119,26 @@ private theorem supported (kind : r = validator ∨ r = builder) : SupportedCode
   · exact supportedCode_validator
   · exact supportedCode_builder
 
-private theorem codeChecks (kind : r = validator ∨ r = builder) :
-    LedgerCode r.code = true ∧ NoFrameOps .hegota StateGasMeter r.code = true := by
+private theorem ledgerCode (kind : r = validator ∨ r = builder) : LedgerCode r.code = true := by
   rcases kind with rfl | rfl
-  · change LedgerCode VALIDATOR_CODE = true ∧
-      NoFrameOps .hegota StateGasMeter VALIDATOR_CODE = true
-    simp only [validatorCode_eq_ofNat, LedgerCode, NoFrameOps, opcodePositions, NatCode.size_ofNat,
+  · change LedgerCode VALIDATOR_CODE = true
+    simp only [validatorCode_eq_ofNat, LedgerCode, opcodePositions, NatCode.size_ofNat,
       NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
     decide +kernel
-  · change LedgerCode BUILDER_CODE = true ∧
-      NoFrameOps .hegota StateGasMeter BUILDER_CODE = true
-    simp only [builderCode_eq_ofNat, LedgerCode, NoFrameOps, opcodePositions, NatCode.size_ofNat,
+  · change LedgerCode BUILDER_CODE = true
+    simp only [builderCode_eq_ofNat, LedgerCode, opcodePositions, NatCode.size_ofNat,
+      NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
+    decide +kernel
+
+private theorem noFrameOps (kind : r = validator ∨ r = builder) :
+    NoFrameOps .hegota StateGasMeter r.code = true := by
+  rcases kind with rfl | rfl
+  · change NoFrameOps .hegota StateGasMeter VALIDATOR_CODE = true
+    simp only [validatorCode_eq_ofNat, NoFrameOps, opcodePositions, NatCode.size_ofNat,
+      NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
+    decide +kernel
+  · change NoFrameOps .hegota StateGasMeter BUILDER_CODE = true
+    simp only [builderCode_eq_ofNat, NoFrameOps, opcodePositions, NatCode.size_ofNat,
       NatCode.opcodePositionsFrom_ofNat, NatCode.byteAtOrZero_ofNat]
     decide +kernel
 
@@ -209,7 +221,7 @@ private theorem append
     simp only [rollbackOnError, withStateGas, stored.1, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte]
   refine ⟨_, result, appendedFrame_of_stored kind h storage logs stored, ?_⟩
-  have code : LedgerCode m.code = true := by rw [h.code]; exact (codeChecks kind).1
+  have code : LedgerCode m.code = true := by rw [h.code]; exact ledgerCode kind
   have fresh := freshSlots_moveEther h.moved h.nonzero h.live
   have hf : EthLib.Base.Fork.glamsterdam ≤ .hegota := by decide
   obtain ⟨-, ledger⟩ := ledgerKept_runFrame hf (processRunner_childLedger hf m.gas)
@@ -218,7 +230,7 @@ private theorem append
   simp only [withStateGas, Int.mul_sub]
   omega
 
--- A successful message commits the exact frame that the interpreter returned.
+/-- A successful message commits the exact frame that the interpreter returned. -/
 private theorem frame_of_success (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     (ran : run e s ss = .ok last) (ok : last.error = none) :
     runFrame (step .hegota) (step_decreases .hegota) m.gas (processRunner .hegota m.gas)
@@ -231,10 +243,6 @@ private theorem frame_of_success (kind : r = validator ∨ r = builder) (h : Pai
     exact absurd (show z.error = none from ok) (by simp [Option.isSome_iff_ne_none.mp bad])
   · rw [eq]
     exact hz
-
-private def AppendsOnSuccess (r : Registration) (e : Entry m) (s : TransactionState)
-    (ss : Substate) : Prop :=
-  ∀ last, run e s ss = .ok last → last.error = none → Appended r e s ss
 
 private theorem result_of_resume
     -- The paid call goes to one of the two registration contracts.
@@ -260,8 +268,8 @@ private theorem result_of_resume
     (start : At r.code m (r.callPc + 1) [if child.error.isNone then 1 else 0]
       (replyMemory caller.memory child.output) last.gas.gasLeft child.state sub child.output
       (asCounter last last.gas.gasLeft)) :
-    -- Acceptance gives the append with enough gas or with a successful run.
-    Result r e s ss caller child ∧ (Accepted child → AppendsOnSuccess r e s ss) := by
+    -- This response determines the outcome.
+    Result r e s ss caller child := by
   obtain ⟨acc, storage, empty⟩ := h.verifier_reads (caller := caller) c.details rfl lookup
     (Registration.code_size_ne_zero kind) hr
   have size := verifier_output_size hr c.details.address (by rw [c.details.tx, h.route])
@@ -287,10 +295,10 @@ private theorem result_of_resume
     refine response (by omega) _ ?_ (fun bad => (bad ok).elim)
     intro _ gas bound
     rcases kind with rfl | rfl
-    · exact spec_append_validatorG h.writable h.impure acc h.length (by omega) (by omega)
-    · exact spec_append_builderG h.writable h.impure acc h.length (by omega) (by omega)
+    · exact spec_append_validator h.writable h.impure acc h.length (by omega) (by omega)
+    · exact spec_append_builder h.writable h.impure acc h.length (by omega) (by omega)
   have active := start.2.2.2.2.2.2.2.1
-  refine ⟨⟨?_, ?_⟩, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro bad
     have spec := response retained (Rejected child.state sub) (fun ok => (bad ok).elim)
       (fun _ _ hz => hz)
@@ -313,15 +321,22 @@ private theorem result_of_resume
       e.held).symm.trans frame
     have checked : NoFrameOps .hegota StateGasMeter last.code = true := by
       rw [show last.code = r.code from start.1]
-      exact (codeChecks kind).2
+      exact noFrameOps kind
     -- Arbitrarily large counters describe the writes of every successful run of this suffix.
-    obtain ⟨g, _, stored⟩ := runFrame_of_specG (P := fun x => ∃ g ≥ 700100, resumedAt g x)
-      (Q := Stored r m reply sub) checked (fun b => by
+    rcases runFrame_of_hoareG_stops (P := fun x => ∃ g ≥ 700100, resumedAt g x)
+      (Q := Stored r m reply sub) (R := fun _ => False) checked (fun b => by
         refine ⟨b + 700100, by omega, ready.1, b + 700100, by omega, ?_⟩
         obtain ⟨hc, hj, hm, pc, stack, memory, _, rest⟩ := start
         exact ⟨hc, hj, hm, pc, stack, memory, rfl, rest⟩)
-      (fun x ⟨g, hg, hx⟩ => writes accepted g hg x hx) suffix ok 0
-    exact append (z := asCounter z g) (meter := z.gas) kind h storage (logs empty) stored frame
+      (Triple.consequence (fun x ⟨g, hg, hx⟩ => writes accepted g hg x hx) (fun _ h => h)
+        fun _ h => .inl h) suffix with
+      ⟨_, ⟨failed, _⟩ | good⟩ | ⟨_, _, never, _⟩
+    · exact (failed ok).elim
+    · obtain ⟨g, _, stored⟩ := good 0
+      exact append (z := asCounter z g) (meter := z.gas) kind h storage (logs empty) stored
+        frame
+    · obtain ⟨_, _, impossible⟩ := never 0
+      exact impossible.elim
 
 /-! ## The first child of the paid message -/
 
@@ -348,7 +363,8 @@ private theorem call_of_cover {a : Evm .hegota Nat} {v : Message .hegota}
     Nat.le_trans paidGas (Nat.add_le_add (Nat.add_le_add le gas) (Nat.le_refl _)),
     sender, target, current, address, code, input, value, depth, static, block, tx⟩
 
-private theorem verification_and_append (e : Entry m)
+/-- Both contracts reach the verifier and check its actual response under the state gas meter. -/
+theorem checks_proof (e : Entry m)
     -- A paid registration to one of the two installed contracts.
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
     -- The validator input has no consolidation marker.
@@ -358,9 +374,7 @@ private theorem verification_and_append (e : Entry m)
     -- Assume the verifier code is not a delegation indicator.
     (direct : delegatedAddress .hegota verifier = none) :
     -- The first child is the canonical check and its response determines the outcome.
-    ∃ caller msg, Verification r e s paid ss verifier caller msg ∧
-      -- If the message succeeded, acceptance gives the append without a budget.
-      ∀ child, VerifierRun caller msg child → Accepted child → AppendsOnSuccess r e s ss := by
+    ∃ caller msg, Verification r e s paid ss verifier caller msg := by
   -- Use only the prefix of the counter proof, up to the first call.
   have check : ChecksProof r m s paid ss verifier := by
     rcases kind with rfl | rfl
@@ -378,10 +392,8 @@ private theorem verification_and_append (e : Entry m)
     joint.sends active sent
   have c : Call r e paid ss verifier caller msg :=
     call_of_cover call follows cover ⟨high, resume, reach, activeH, sentH⟩
-  suffices responses : ∀ child, VerifierRun caller msg child →
-      Result r e s ss caller child ∧ (Accepted child → AppendsOnSuccess r e s ss) from
-    ⟨caller, msg, ⟨c, fun _ ran => h.exists_verifier_run kind reach activeH sentH
-      c.details.target ran, fun z hz => (responses z hz).1⟩, fun z hz => (responses z hz).2⟩
+  refine ⟨caller, msg, c, fun _ ran => h.exists_verifier_run kind reach activeH sentH
+    c.details.target ran, ?_⟩
   intro child hr
   -- Project the fields of the actual child to resume the counter proof.
   obtain ⟨ended, ran, rfl⟩ := EthLib.Base.map_ok_iff.mp hr
@@ -427,21 +439,6 @@ private theorem verification_and_append (e : Entry m)
     exact ⟨code.trans hc, flags.trans hj, message.trans hm, next.trans (by rw [pc]),
       pushed.trans (by rw [stack]; rfl), memory, rfl, active'.trans running, noError,
       output.trans out, state.trans (by rw [incorporateChild_eq]; rfl), sub, ret⟩
-
-/-- Both contracts reach the verifier and check its actual response under the state gas meter. -/
-theorem checks_proof (e : Entry m)
-    -- A paid registration to one of the two installed contracts.
-    (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
-    -- The validator input has no consolidation marker.
-    (nonzero : r = validator → m.calldata.extract 48 80 ≠ wordBytes 0)
-    -- The verifier may hold any code, including empty code.
-    (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
-    -- Assume the verifier code is not a delegation indicator.
-    (direct : delegatedAddress .hegota verifier = none) :
-    -- The first child is the canonical check and its response determines the outcome.
-    ∃ caller msg, Verification r e s paid ss verifier caller msg := by
-  obtain ⟨a, v, check, _⟩ := verification_and_append (ss := ss) e kind h nonzero lookup direct
-  exact ⟨a, v, check⟩
 
 /-! ## Acceptance and rollback -/
 
@@ -503,17 +500,22 @@ theorem verifier_of_success
 
 /-- A successful paid registration appends its record and log under the actual state gas meter.
 
-The net charge counts fresh slots even when the queue reuses storage. -/
+The state gas charge counts net fresh slots, since the queue can reuse slots. -/
 theorem appended_of_success
+    -- A paid call runs one of the two registration contracts.
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
+    -- The address supplies the verifier code.
     (lookup : s.getCode (s.getAccount LEANXMSS_VERIFIER_ADDRESS).codeHash = .ok verifier)
+    -- Assume the verifier code is not a delegation indicator.
     (direct : delegatedAddress .hegota verifier = none)
+    -- The paid message ended with no error.
     (ran : run e s ss = .ok last) (ok : last.error = none) :
+    -- The run appended one record and its log, and charged state gas per fresh slot.
     Appended r e s ss := by
-  obtain ⟨_, _, check, commits⟩ := verification_and_append (ss := ss) e kind h
-    (nonzero_of_success h ran ok) lookup direct
+  obtain ⟨_, _, check⟩ := checks_proof (ss := ss) e kind h (nonzero_of_success h ran ok) lookup
+    direct
   obtain ⟨z, hr⟩ := check.returned last ran
-  exact commits z hr ((check.result z hr).accepted_of_success ran ok) last ran ok
+  exact (check.result z hr).success ((check.result z hr).accepted_of_success ran ok) last ran ok
 
 /-- With an empty verifier, every paid registration reverts. -/
 theorem rolledBack_of_empty_verifier (e : Entry m)

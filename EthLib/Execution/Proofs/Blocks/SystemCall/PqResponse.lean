@@ -122,7 +122,7 @@ private theorem after_test {code : ByteArray} {pc : Nat}
   · exact yes ok g hg evm atWrite
   · exact ⟨evm, .refl _, stop, no bad evm reject cost⟩
 
-/-- Only a successful proof reaches the validator queue writes. -/
+/-- From the return of STATICCALL, the validator checks reach the writes or revert. -/
 private theorem validator_test
     -- Memory grew for the 2596-byte input.
     (hmem : mem.size = 2624)
@@ -175,7 +175,7 @@ private theorem validator_test
     dsimp only at hg
     omega
 
-/-- The validator response check is monotone in gas up to the queue writes or revert. -/
+/-- With gas-monotone continuations, the validator response check meets the postcondition. -/
 theorem validator_responseG
     -- Memory grew for the 2596-byte input.
     (hmem : mem.size = 2624)
@@ -215,7 +215,7 @@ theorem validator_response
       (replyMemory mem child.output) gas state substate child.output) Q :=
   Triple.seq (validator_test hmem hsize hgas).toHoare (after_test yes no)
 
-/-- Only a successful proof reaches the builder queue writes. -/
+/-- From the return of STATICCALL, the builder checks reach the writes or revert. -/
 private theorem builder_test
     -- Memory grew for the 2596-byte input.
     (hmem : mem.size = 2624)
@@ -268,7 +268,7 @@ private theorem builder_test
     dsimp only at hg
     omega
 
-/-- The builder response check is monotone in gas up to the queue writes or revert. -/
+/-- With gas-monotone continuations, the builder response check meets the postcondition. -/
 theorem builder_responseG
     -- Memory grew for the 2596-byte input.
     (hmem : mem.size = 2624)

@@ -211,6 +211,31 @@ theorem copyWith {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → 
         state substate returnData) :=
   (copyWithG hlt hbyte decoded hrun admitted hdata hgas).toHoare
 
+/-- CALLDATACOPY copies a range of the call data to memory, in a step monotone in gas. -/
+theorem calldatacopyG {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at the program counter is CALLDATACOPY, 0x37.
+    (hbyte : code[pc] = 0x37)
+    -- The frame holds at least 3 gas, 3 gas a word and the growth of memory.
+    (hgas : 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost ≤
+      gas) :
+    -- The rule starts from a frame at the opcode, with the two offsets and the size on top.
+    HoareG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame moves to the next opcode, with the three words popped.
+      (At code message (pc + 1) rest
+        -- Memory grows to hold the range, which gets the call data from `offset`, with zeros.
+        (memoryWrite (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
+          start.toNat ⟨(bufferRead message.calldata offset.toNat size.toNat).toArray⟩)
+        -- The frame pays 3, 3 gas a word and the growth of memory.
+        (gas - (3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
+        -- The state, the substate and the return data stay.
+        state substate returnData) :=
+  copyWithG (base := OPCODE_CALLDATACOPY_BASE) hlt hbyte
+    (ofByte_of_decode (op := .calldatacopy) rfl (Fork.frontier_le _)) instruction_calldatacopy
+    (fun _ => rfl) (fun _ _ hm => by rw [hm]) hgas
+
 /-- CALLDATACOPY copies a range of the call data to memory, with zeros past its end. -/
 theorem calldatacopy {start offset size : U256} {rest : List U256}
     -- The program counter is inside the code.
@@ -232,9 +257,7 @@ theorem calldatacopy {start offset size : U256} {rest : List U256}
         (gas - (3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
         -- The state, the substate and the return data stay.
         state substate returnData) :=
-  copyWith (base := OPCODE_CALLDATACOPY_BASE) hlt hbyte
-    (ofByte_of_decode (op := .calldatacopy) rfl (Fork.frontier_le _)) instruction_calldatacopy
-    (fun _ => rfl) (fun _ _ hm => by rw [hm]) hgas
+  (calldatacopyG hlt hbyte hgas).toHoare
 
 /-- CODECOPY copies a range of the code to memory, with zeros past its end. -/
 theorem codecopy {start offset size : U256} {rest : List U256}

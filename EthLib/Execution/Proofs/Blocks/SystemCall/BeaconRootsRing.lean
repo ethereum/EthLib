@@ -132,7 +132,8 @@ theorem framesKeepCode {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
   intro bound runChild _ message state substate meter after within hat hcode _ _ good _ hrun herr
   refine (runFrame_of_hoareG (B := 50000 * storageGasScale fork)
     (Q := fun t _ _ => GoodAt BEACON_ROOTS_ADDRESS CODE TwoRing t)
-    (fun _ => gasMonoCode_CODE) within supportedCode_CODE hcode ?_ hrun herr).2
+    (NoFrameOps.of_gasMonoCode fun _ => gasMonoCode_CODE) within supportedCode_CODE hcode ?_ hrun
+    herr).2
   intro g hg
   refine Triple.consequence (hoare_frame hfork good hat hg) (fun _ h => h) ?_
   rintro z (⟨stopped, kept⟩ | stuck)
