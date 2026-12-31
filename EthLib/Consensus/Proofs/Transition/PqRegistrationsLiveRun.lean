@@ -461,7 +461,7 @@ private theorem passes_operationsInput (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toN
 /-! ## Slots and upgrades -/
 
 /-- An upgrade keeps the property: only the upgrade to Heze lands in Heze. -/
-private theorem live_upgradeNext {pre : ForkedBeaconState preset}
+theorem pqRegistrationsLive_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (computed : upgradeNext config checks pre = .ok post) : PqRegistrationsLive post.val.state := by
   obtain ⟨fork, state⟩ := pre
@@ -516,7 +516,7 @@ theorem pqRegistrationsLive_advanceSlotAcross
     PqRegistrationsLive next.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp computed
   exact processUpgrades_induction (property := fun z => PqRegistrationsLive z.state)
-    (fun _ more => live_upgradeNext more)
+    (fun _ more => pqRegistrationsLive_upgradeNext more)
     (show PqRegistrationsLive advanced from pqRegistrationsLive_advanceSlot live slotOk)
     upgrades
 

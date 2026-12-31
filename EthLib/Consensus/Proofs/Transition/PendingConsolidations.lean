@@ -2000,23 +2000,6 @@ private theorem BacklogAt.upgrade {pre : ForkedBeaconState preset}
     (fun _ _ _ _ _ late => absurd late (Nat.lt_irrefl _))
     holds ok
 
-/-- An upgrade reaches PQ only from Heze, through the upgrade to PQ. -/
-theorem upgradeNext_cases {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (ok : upgradeNext config checks pre = .ok post) :
-    post.val.fork < .pq ∨ ∃ (s : BeaconState preset .hegota) (t : BeaconState preset .pq),
-      pre = ⟨.hegota, s⟩ ∧ post.val = ⟨.pq, t⟩ ∧ upgradeToPq config s = .ok t := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
-  case hegota =>
-    obtain ⟨t, upgraded, rfl⟩ := ok
-    exact .inr ⟨state, t, rfl, rfl, upgraded⟩
-  all_goals
-    obtain ⟨_, _, rfl⟩ := ok
-    exact .inl (by dsimp only; decide)
-
 namespace PendingConsolidationsOrdered
 
 variable {bound : Nat}

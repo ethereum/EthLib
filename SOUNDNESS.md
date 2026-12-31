@@ -11152,12 +11152,15 @@ The internal lemmas of the a priori drift carry both assumptions in their PQ gua
 The guard also asks that the window not cross into PQ, and that no two keys of the branch derive one legacy key, which would be a collision of SHAKE256 at 40 bytes.
 
 `Run.pendingConsolidationsSound` (`Consensus/Proofs/Transition/ConsolidationOnTime.lean`) proves the same order on a run from genesis without the assumption on the backlog.
-It assumes instead at least two slots per epoch from PQ, as both presets have, and keeps the assumption on the two delays.
+It assumes instead at least two slots per epoch from PQ, as both presets have, and keeps the positive withdrawal delay and the order of the two delays.
 On such a run each PQ registration names a validator that has not started to exit, and each pending source has started to exit.
-So no pending source is registered, and the upgrade lowers every unslashed one to the same deadline, which keeps the order.
-`Run.pendingConsolidation_onTime` (same file) proves that unless its source is slashed, a queued consolidation stays queued exactly while the current epoch is below its withdrawable epoch, through PQ.
-From Gloas it assumes that the source index does not read as the index of a builder, which holds while the registry has fewer than `2^40` validators.
-While the consolidation is queued, the expected withdrawals of each block leave its source its balance up to its largest effective balance.
+So no pending source is registered, and the upgrade caps every unslashed one at the same deadline.
+Capping at one deadline keeps the order.
+`Run.pendingConsolidation_mem_iff_lt_withdrawableEpoch` (same file) makes the same assumptions, from a state at Electra or later.
+It proves that a queued consolidation whose source is unslashed stays queued exactly while the current epoch is below the withdrawable epoch of the source, through PQ.
+`Run.pendingConsolidation_withdrawals_capped` (same file) makes them too, and shows that the expected withdrawals of a block leave a queued source its balance up to its largest effective balance.
+From Gloas it assumes a registry of at most `2^40` validators, so that no source index reads as the index of a builder.
+
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
 `sourceDrift_le_envelope` splits the envelope into three churns `c` per epoch of its window, with `c` the balance churn at `x`, and an excess, `envelopeExcess`.
 Exits take two envelope rates per epoch, and deposits and the consolidation charge share the third.

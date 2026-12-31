@@ -55,6 +55,23 @@ theorem fork_lt_pq_of_upgradeNext {pre : ForkedBeaconState preset}
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed <;>
     decide
 
+/-- An upgrade reaches PQ only from Heze, through the upgrade to PQ. -/
+theorem upgradeNext_cases {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (ok : upgradeNext config checks pre = .ok post) :
+    post.val.fork < .pq ∨ ∃ (s : BeaconState preset .hegota) (t : BeaconState preset .pq),
+      pre = ⟨.hegota, s⟩ ∧ post.val = ⟨.pq, t⟩ ∧ upgradeToPq config s = .ok t := by
+  obtain ⟨fork, state⟩ := pre
+  cases fork <;>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
+      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
+  case hegota =>
+    obtain ⟨t, upgraded, rfl⟩ := ok
+    exact .inr ⟨state, t, rfl, rfl, upgraded⟩
+  all_goals
+    obtain ⟨_, _, rfl⟩ := ok
+    exact .inl (by dsimp only; decide)
+
 /-- With no upgrade due, the state stays as it is. -/
 theorem processUpgrades_of_not_due {forked : ForkedBeaconState preset}
     (notDue : upgradeDue config forked = false) :

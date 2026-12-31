@@ -1,11 +1,13 @@
 module
 
 import Batteries.Data.UInt
+import EthLib.Base.Proofs.List
 import EthLib.Base.Proofs.Uint64
+import EthLib.Consensus.Proofs.Builders
 import EthLib.Consensus.Proofs.Transition.ActiveKept
-import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
+public import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 public import EthLib.Consensus.Proofs.Transition.PendingConsolidations
-public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
+import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
 
 /-!
 # Proofs: queued consolidations settle on time through PQ
@@ -14,7 +16,7 @@ From genesis the queue of pending consolidations stays sound through PQ, whateve
 
 Unless its source is slashed, a queued consolidation stays queued until its withdrawable epoch.
 
-Until then the withdrawals of a block leave its source the balance it will move.
+While it is queued, the withdrawals of a block leave its source its capped balance.
 -/
 
 @[expose] public section
@@ -31,50 +33,21 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-! ## The queue stays sound through PQ -/
 
-/-- The upgrade to PQ keeps the flag of an exiting validator, and caps an unslashed one's epoch.
-
-An exiting validator holds no PQ registration.
-
-So an unslashed one withdraws by the fork epoch plus the unregistered delay. -/
-private theorem source_lowered {s : BeaconState preset .hegota} {t : BeaconState preset .pq}
-    -- The upgrade to PQ takes `s` to `t`, and each registration of `s` names a live owner.
-    (ok : upgradeToPq config s = .ok t) (live : PqRegistrationsLive s) {i : ValidatorIndex}
-    -- The validator at `i` is `v`.
-    {v w : Validator} (found : s.validators.data[i.toNat]? = some v)
-    -- The validator `v` has an exit.
-    (far : v.exitEpoch ≠ FAR_FUTURE_EPOCH)
-    -- After the upgrade, the validator at `i` is `w`.
-    (now : t.validators.data[i.toNat]? = some w) :
-    -- It keeps its flag.
-    w.slashed = v.slashed ∧
-      -- A slashed one keeps its withdrawable epoch.
-      (v.slashed = true → w.withdrawableEpoch.toNat = v.withdrawableEpoch.toNat) ∧
-      -- An unslashed one withdraws at the lesser of its epoch and the unregistered deadline.
-      (v.slashed = false → w.withdrawableEpoch.toNat =
-        min v.withdrawableEpoch.toNat ((getCurrentEpoch s).toNat +
-          config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)) := by
-  obtain ⟨w', read, made⟩ := upgradeToPq_validator ok found
-  cases read.symm.trans now
-  refine ⟨made.kept.1, ?_⟩
-  have unnamed := live.unregistered_of_exiting (heze := ⟨by decide, by decide⟩) found far
-  have missing : (validatorPqData s)[i.toNat.toUInt64]? = none := by
-    refine validatorPqData_getElem?_eq_none.mpr fun r member => ?_
-    rw [show i.toNat.toUInt64 = i from UInt64.ofNat_toNat]
-    exact unnamed r (Array.mem_filter.mp member).1
-  unfold PqMigrated at made
-  rw [missing] at made
-  obtain ⟨fits, rfl⟩ := made
-  refine ⟨fun h => by simp [h], fun h => ?_⟩
-  have fits := fits (by simp [h])
-  simp only [h, Bool.false_eq_true, ↓reduceIte, UInt64.toNat_min, Uint64.toNat_add_of_lt fits]
-
 /-- The upgrade to PQ keeps the queue sound, whatever its backlog.
 
-No exiting source is registered, so the upgrade lowers each unslashed source to one deadline. -/
+No exiting source is registered, so the upgrade caps each unslashed source at one deadline. -/
 private theorem sound_pq {s : BeaconState preset .hegota} {t : BeaconState preset .pq}
-    (ok : upgradeToPq config s = .ok t) (live : PqRegistrationsLive s)
+    -- The upgrade to PQ takes `s` to `t`.
+    (ok : upgradeToPq config s = .ok t)
+    -- Each PQ registration of `s` names a validator that has not started to exit.
+    (live : PqRegistrationsLive s)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    (delays : config.WithdrawalDelaysOrdered) (holds : PendingConsolidationsSound config s) :
+    -- The unregistered withdrawal delay is at least the minimum one.
+    (delays : config.WithdrawalDelaysOrdered)
+    -- The queue of `s` is sound.
+    (holds : PendingConsolidationsSound config s) :
+    -- The queue of `t` is sound.
     PendingConsolidationsSound config t := by
   obtain ⟨⟨base, order⟩, apart⟩ := holds
   have size := upgradeToPq_validators_size ok
@@ -88,6 +61,7 @@ private theorem sound_pq {s : BeaconState preset .hegota} {t : BeaconState prese
   obtain ⟨unique, sources⟩ := base electra
   obtain ⟨sorted, bounds⟩ := order electra
   unfold Config.WithdrawalDelaysOrdered at delays
+  -- An exiting source holds no registration, so the upgrade caps its withdrawable epoch.
   have moved : ∀ c ∈ (s.pendingConsolidations electra).data.toList, ∀ w,
       t.validators.data[c.sourceIndex.toNat]? = some w → ∃ v,
         s.validators.data[c.sourceIndex.toNat]? = some v ∧ w.slashed = v.slashed ∧
@@ -97,7 +71,16 @@ private theorem sound_pq {s : BeaconState preset .hegota} {t : BeaconState prese
             config.UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)) := by
     intro c mem w now
     obtain ⟨v, found, -, -, far⟩ := sources c mem
-    exact ⟨v, found, source_lowered ok live found far now⟩
+    have unnamed := live.unregistered_of_exiting (heze := ⟨by decide, by decide⟩) found far
+    obtain ⟨w', read, -, slashedEpoch, unslashedEpoch⟩ := upgradeToPq_exit_of_unregistered ok found
+      fun r member => by
+        rw [show c.sourceIndex.toNat.toUInt64 = c.sourceIndex from UInt64.ofNat_toNat]
+        exact unnamed r (Array.mem_filter.mp member).1
+    obtain ⟨_, read', made⟩ := upgradeToPq_validator ok found
+    cases read.symm.trans now
+    cases read'.symm.trans now
+    exact ⟨v, found, made.kept.1, fun h => by rw [slashedEpoch h],
+      fun h => unslashedEpoch (by simp [h])⟩
   refine ⟨⟨fun witness => ?_, fun witness => ?_⟩, fun witness c mem => ?_⟩
   · rw [queue, epoch]
     refine ⟨unique, fun c mem => ?_⟩
@@ -106,7 +89,7 @@ private theorem sound_pq {s : BeaconState preset .hegota} {t : BeaconState prese
     exact ⟨w, now, by rw [made.activationEpoch]; exact active, made.withdrawalDelay delays lower,
       made.exitEpoch_ne assigned⟩
   · rw [queue, earliest, epoch]
-    -- Lowering each unslashed source to the same deadline keeps the order.
+    -- Capping each unslashed source at the same deadline keeps the order.
     refine ⟨sorted.imp_of_mem fun memA memB held v' w' readA readB fair => ?_,
       fun c mem w now => ?_⟩
     · obtain ⟨v, foundA, flag, -, a⟩ := moved _ memA v' readA
@@ -134,37 +117,31 @@ private theorem sound_pq {s : BeaconState preset .hegota} {t : BeaconState prese
 
 /-- The upgrades of a slot keep the queue sound, with each PQ registration live before PQ. -/
 private theorem sound_upgrades {x y : ForkedBeaconState preset}
+    -- The upgrades due at the slot take `x` to `y`.
     (ok : processUpgrades config checks x = .ok y)
+    -- The withdrawal delay is positive.
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- From PQ, the unregistered withdrawal delay is at least the minimum one.
     (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
+    -- From PQ, each PQ registration of `x` names a validator that has not started to exit.
     (live : .pq ≤ y.fork → PqRegistrationsLive x.state)
+    -- The queue of `x` is sound.
     (holds : PendingConsolidationsSound config x.state) :
+    -- The queue of `y` is sound.
     PendingConsolidationsSound config y.state := by
   by_cases late : .pq ≤ y.fork
   swap
-  · exact (processUpgrades_induction (property := fun z => z.fork < .pq →
-      PendingConsolidationsSound config z.state) (fun {pre post} held next early =>
-        (held (Nat.lt_trans post.property early)).upgradeNext next early)
-        (fun _ => holds) ok) (Nat.lt_of_not_le late)
+  · exact holds.processUpgrades ok (fun pq => absurd pq late) (fun pq => absurd pq late)
+      (fun pq => absurd pq late)
   have delays := delays late
   refine (processUpgrades_induction (property := fun z =>
     PqRegistrationsLive z.state ∧ PendingConsolidationsSound config z.state) ?_
       ⟨live late, holds⟩ ok).2
-  rintro ⟨fork, a⟩ b ⟨live, held⟩ next
-  have early := fun h => held.upgradeNext next h
-  cases fork <;> first
-    | (simp only [upgradeNext] at next; cases next; done)
-    | simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at next
-  case hegota =>
-    obtain ⟨_, upgraded, rfl⟩ := next
+  intro pre post ⟨live, held⟩ next
+  rcases upgradeNext_cases next with early | ⟨s, t, rfl, same, upgraded⟩
+  · exact ⟨pqRegistrationsLive_upgradeNext next, held.upgradeNext next early⟩
+  · rw [same]
     exact ⟨.of_not_heze (by dsimp only; decide), sound_pq upgraded live delay delays held⟩
-  all_goals first
-    | (subst next; exact ⟨.of_not_heze (by dsimp only; decide), early (by dsimp only; decide)⟩)
-    | (obtain ⟨_, upgraded, rfl⟩ := next
-       refine ⟨?_, early (by dsimp only; decide)⟩
-       first
-        | exact pqRegistrationsLive_upgradeToHeze upgraded
-        | exact .of_not_heze (by dsimp only; decide))
 
 /-- From genesis, the queue of pending consolidations is sound at the end of a run. -/
 private theorem sound_run {g x : ForkedBeaconState preset} (genesis : Genesis config checks g)
@@ -209,27 +186,6 @@ private theorem Done.keep {f h : Fork} {s : BeaconState preset f} {t : BeaconSta
   cases hz.symm.trans hz'
   exact ⟨z, hz, by rw [same.exitEpoch far]; exact far,
     fun fair => by rw [(eq fair).2]; exact Nat.le_trans (wd (eq fair).1) le⟩
-
-/-- The pass of the pending consolidations runs at the next epoch, which fits in 64 bits. -/
-private theorem next_fits {fork : Fork} {electra : .pectra ≤ fork}
-    {s t : BeaconState preset fork} (ok : processPendingConsolidations s electra = .ok t) :
-    (getCurrentEpoch s + 1).toNat = (getCurrentEpoch s).toNat + 1 := by
-  simp only [processPendingConsolidations, bind_ok_iff, liftAccessor_ok, liftArith,
-    mapError_ok_iff] at ok
-  obtain ⟨_, next, -⟩ := ok
-  exact Uint64.toNat_add_of_lt (Uint64.addChecked_ok_iff.mp next).1
-
-/-- An element that `dropWhile` removes satisfies the predicate. -/
-private theorem of_not_mem_dropWhile {α : Type} {p : α → Bool} {c : α} :
-    ∀ {l : List α}, c ∈ l → c ∉ l.dropWhile p → p c = true
-  | a :: l, member, gone => by
-    by_cases first : p a = true
-    · rw [List.dropWhile_cons_of_pos first] at gone
-      rcases List.mem_cons.mp member with rfl | member
-      · exact first
-      · exact of_not_mem_dropWhile member gone
-    · rw [List.dropWhile_cons_of_neg first] at gone
-      exact absurd member gone
 
 /-- One slot keeps the entry `c` with an exiting source, or its epoch step settles it. -/
 private theorem slot_settles {fork : Fork} {electra : .pectra ≤ fork}
@@ -278,7 +234,12 @@ private theorem slot_settles {fork : Fork} {electra : .pectra ≤ fork}
   have now : getCurrentEpoch before = getCurrentEpoch s := by simp only [getCurrentEpoch, slot]
   -- The pass drops `c`, so its source is slashed or may withdraw at the next epoch.
   rw [← headQueue] at start
-  have dropped := of_not_mem_dropWhile start (by rwa [← processPendingConsolidations_queue edge])
+  have dropped : (before.validators.data[c.sourceIndex.toNat]?.any fun source =>
+      source.slashed || source.withdrawableEpoch ≤ getCurrentEpoch before + 1) = true := by
+    by_contra kept
+    exact stays (by
+      rw [processPendingConsolidations_queue edge]
+      exact mem_dropWhile_of_eq_false (by simpa using kept) start)
   have cached : run.cached.validators.data[c.sourceIndex.toNat]? = some v := by
     rw [eq]
     exact found
@@ -287,7 +248,8 @@ private theorem slot_settles {fork : Fork} {electra : .pectra ≤ fork}
   obtain ⟨w', hw', lifecycle⟩ := life.validators _ v cached
   cases hw.symm.trans hw'
   simp only [hw, Option.any_some, Bool.or_eq_true, decide_eq_true_eq] at dropped
-  have fits := next_fits edge
+  have fits : (getCurrentEpoch before + 1).toNat = (getCurrentEpoch before).toNat + 1 :=
+    Uint64.toNat_add_of_lt (processPendingConsolidations_eq edge).1
   have here : Done c.sourceIndex.toNat ((getCurrentEpoch s).toNat + 1) done := by
     refine ⟨w, by rw [(processPendingConsolidations_kept edge).1]; exact hw,
       by rw [lifecycle.exitEpoch far]; exact far, fun fair => ?_⟩
@@ -302,7 +264,7 @@ private theorem slot_settles {fork : Fork} {electra : .pectra ≤ fork}
   rw [ep]
   exact last
 
-/-- The upgrades of a slot keep a source done, although PQ moves its exit earlier. -/
+/-- The upgrades of a slot keep a source done, although PQ can lower its withdrawable epoch. -/
 private theorem done_upgrades {s t : ForkedBeaconState preset} {i E : Nat}
     (ok : processUpgrades config checks s = .ok t) (held : Done i E s.state) :
     Done i E t.state := by
@@ -374,7 +336,7 @@ private theorem run_settles {x y : ForkedBeaconState preset} {c : PendingConsoli
         exact .inr (done_upgrades (s := ⟨middle.fork, slot.result⟩) upgraded
           (done.keep kept life grows))
 
-/-- When a block computes its withdrawals, the registry keeps each withdrawal with an exit. -/
+/-- Up to where a block computes its withdrawals, it keeps each withdrawal with an exit. -/
 private theorem headed_kept {fork : Fork} {s : BeaconState preset fork}
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (run : StateBeforeOperationsRun config checks engine s block) :
@@ -396,9 +358,9 @@ end ConsolidationOnTime
 open ConsolidationOnTime in
 /-- From genesis, the pending consolidations are sound at every fork, whatever their backlog.
 
-From PQ it assumes the two withdrawal delays in order and at least two slots in an epoch.
+It assumes a positive withdrawal delay, and from PQ the two delays in order and two slots per epoch.
 
-An exiting source holds no PQ registration, so the upgrade lowers each unslashed source alike. -/
+An exiting source holds no PQ registration, so the upgrade caps each unslashed source alike. -/
 theorem Run.pendingConsolidationsSound {preset : Preset} {config : Config}
     {checks : SignatureChecks} {g x : ForkedBeaconState preset}
     -- A run from the genesis state `g` to `x`.
@@ -414,13 +376,11 @@ theorem Run.pendingConsolidationsSound {preset : Preset} {config : Config}
   sound_run genesis delay run delays slots
 
 open ConsolidationOnTime in
-/-- A queued consolidation leaves the queue at its source's withdrawable epoch, and keeps its stake.
+/-- A queued consolidation with an unslashed source stays queued while its source must wait.
 
-Unless its source is slashed, it stays queued exactly while the current epoch is below that epoch.
-
-While it is queued, the withdrawals of a block leave its source the capped balance it will move. -/
-theorem Run.pendingConsolidation_onTime {preset : Preset} {config : Config}
-    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+It leaves the queue in the epoch at which its source may withdraw, through PQ. -/
+theorem Run.pendingConsolidation_mem_iff_lt_withdrawableEpoch {preset : Preset}
+    {config : Config} {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
     -- A chain from the genesis state `g` to `x`, then any run of slots and signed blocks to `y`.
     (genesis : Genesis (config := config) (checks := checks) g) (before : Run config checks g x)
     (run : Run config checks x y)
@@ -432,71 +392,91 @@ theorem Run.pendingConsolidation_onTime {preset : Preset} {config : Config}
     (delays : .pq ≤ y.fork → config.WithdrawalDelaysOrdered)
     -- Assumption: from PQ an epoch has at least two slots, as in the mainnet and minimal presets.
     (slots : .pq ≤ y.fork → 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    {c : PendingConsolidation}
-    -- From Gloas, the source index of `c` does not read as the index of a builder.
-    (named : .glamsterdam ≤ y.fork → isBuilderIndex c.sourceIndex = false)
     -- The consolidation `c` is in the queue at `x`.
-    (pending : c ∈ (x.state.pendingConsolidations electraX).data) :
-    -- Unless its source is slashed, `c` is queued at `y` exactly while the source must wait.
-    (∃ w, y.state.validators.data[c.sourceIndex.toNat]? = some w ∧
-      (w.slashed = false → (c ∈ (y.state.pendingConsolidations electraY).data ↔
-        getCurrentEpoch y.state < w.withdrawableEpoch))) ∧
-    -- Take a block of the run that starts with `c` in the queue.
-    ∀ (fork : Fork) (s t : BeaconState preset fork) (engine : ExecutionEngine preset fork)
-      (block : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, s⟩ = false)
-      (ok : applySignedBlock config checks engine s block true = .ok t)
-      (input : StateBeforeOperationsRun config checks engine s block.message)
-      (electra : .pectra ≤ fork) (capella : .shapella ≤ fork) (expected : ExpectedWithdrawals)
-      (v : Validator) (balance : Gwei),
-      run.Contains (.block engine block due ok) →
-      c ∈ (s.pendingConsolidations electra).data →
-      -- `expected` lists the withdrawals of this block, read where the block computes them.
-      getExpectedWithdrawals input.headed capella = .ok expected →
-      input.headed.validators.data[c.sourceIndex.toNat]? = some v →
-      input.headed.balances.data[c.sourceIndex.toNat]? = some balance →
-      -- They leave the source its balance, up to its largest effective balance.
-      withdrawnFrom expected.withdrawals c.sourceIndex +
-        min balance.toNat (maxEffectiveBalanceAtFork preset fork v).toNat ≤ balance.toNat := by
-  -- The queue is sound at the start of each step.
+    {c : PendingConsolidation} (pending : c ∈ (x.state.pendingConsolidations electraX).data)
+    -- At `y`, its source is the validator `w`.
+    {w : Validator} (found : y.state.validators.data[c.sourceIndex.toNat]? = some w)
+    -- The validator `w` is unslashed.
+    (unslashed : w.slashed = false) :
+    -- Then `c` is queued at `y` exactly while the current epoch is below that of `w`.
+    c ∈ (y.state.pendingConsolidations electraY).data ↔
+      getCurrentEpoch y.state < w.withdrawableEpoch := by
+  -- The queue is sound at the start of each step, and at `y`.
   have sound : ∀ {a b : ForkedBeaconState preset} (step : Step config checks a b),
-      run.Contains step → PendingConsolidationsSound config a.state ∧ a.fork ≤ y.fork := by
+      run.Contains step → PendingConsolidationsSound config a.state := by
     intro a b step member
     obtain ⟨pre, post, -⟩ := run.contains_split step member
     have up : a.fork ≤ y.fork :=
       Nat.le_trans step.chainStep.fork_le (fork_le_of_chainSteps post.chainSteps)
-    exact ⟨sound_run genesis delay (before.append pre)
-      (fun late => delays (Nat.le_trans late up)) fun late => slots (Nat.le_trans late up), up⟩
-  obtain ⟨⟨holds, order⟩, -⟩ := sound_run genesis delay (before.append run) delays slots
-  obtain ⟨-, sources⟩ := holds electraY
+    exact sound_run genesis delay (before.append pre)
+      (fun late => delays (Nat.le_trans late up)) fun late => slots (Nat.le_trans late up)
+  obtain ⟨⟨-, order⟩, -⟩ := sound_run genesis delay (before.append run) delays slots
   obtain ⟨-, order⟩ := order electraY
-  obtain ⟨_, fate⟩ := run_settles run delay electraX (fun step member => (sound step member).1)
-    (Array.mem_toList_iff.mpr pending)
-  refine ⟨?_, ?_⟩
-  · rcases fate with stays | ⟨w, hw, -, over⟩
-    · obtain ⟨w, hw, -⟩ := sources c stays
-      exact ⟨w, hw, fun _ => ⟨fun _ => UInt64.lt_iff_toNat_lt.mpr (order c stays w hw).2,
-        fun _ => Array.mem_toList_iff.mp stays⟩⟩
-    · refine ⟨w, hw, fun fair => ⟨fun stays => ?_, fun wait => ?_⟩⟩
-      · exact UInt64.lt_iff_toNat_lt.mpr (order c (Array.mem_toList_iff.mpr stays) w hw).2
-      · exact absurd (over fair) (Nat.not_le_of_lt (UInt64.lt_iff_toNat_lt.mp wait))
-  · intro fork s t engine block due ok input electra capella expected v balance inside queued
-      computed found held
-    obtain ⟨⟨⟨holds, order⟩, -⟩, up⟩ := sound _ inside
-    obtain ⟨u, hu, -, -, far⟩ := (holds electra).2 c (Array.mem_toList_iff.mpr queued)
-    have wait := ((order electra).2 c (Array.mem_toList_iff.mpr queued) u hu).2
-    obtain ⟨kept, life, slot⟩ := headed_kept input
-    obtain ⟨w, hw, later, -⟩ := kept _ u hu far
-    obtain ⟨w', hw', lifecycle⟩ := life.validators _ u hu
-    cases hw.symm.trans hw'
-    cases found.symm.trans hw
-    have now : getCurrentEpoch input.headed = getCurrentEpoch s := by
-      simp only [getCurrentEpoch, slot]
-    refine getExpectedWithdrawals_capped ?_ computed found held ?_
-      (.inl (by rw [lifecycle.exitEpoch far]; exact far))
-    · by_cases gloas : .glamsterdam ≤ fork
-      · exact .inr (named (Nat.le_trans gloas up))
-      · exact .inl (Nat.lt_of_not_le gloas)
-    · rw [now]
-      exact UInt64.lt_of_lt_of_le (UInt64.lt_iff_toNat_lt.mpr wait) later
+  obtain ⟨_, fate⟩ := run_settles run delay electraX sound (Array.mem_toList_iff.mpr pending)
+  refine ⟨fun stays => ?_, fun wait => ?_⟩
+  · exact UInt64.lt_iff_toNat_lt.mpr (order c (Array.mem_toList_iff.mpr stays) w found).2
+  · rcases fate with stays | ⟨z, hz, -, over⟩
+    · exact Array.mem_toList_iff.mp stays
+    · cases hz.symm.trans found
+      exact absurd (over unslashed) (Nat.not_le_of_lt (UInt64.lt_iff_toNat_lt.mp wait))
+
+open ConsolidationOnTime in
+/-- From genesis, the withdrawals of a block leave a queued source its capped balance.
+
+The capped balance is the lesser of its balance and its largest effective balance. -/
+theorem Run.pendingConsolidation_withdrawals_capped {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g : ForkedBeaconState preset} {fork : Fork}
+    {s : BeaconState preset fork}
+    -- The state `g` is a genesis state.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run goes from `g` to the state `s`.
+    (run : Run config checks g ⟨fork, s⟩)
+    -- The withdrawal delay is positive.
+    (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- From PQ, the unregistered withdrawal delay is at least the minimum one.
+    (delays : .pq ≤ fork → config.WithdrawalDelaysOrdered)
+    -- Assumption: from PQ an epoch has at least two slots, as in the mainnet and minimal presets.
+    (slots : .pq ≤ fork → 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
+    -- The fork is Electra or later.
+    {electra : .pectra ≤ fork} {c : PendingConsolidation}
+    -- The consolidation `c` is in the queue at `s`.
+    (queued : c ∈ (s.pendingConsolidations electra).data)
+    -- Assumption: from Gloas the registry holds at most `2^40` validators.
+    (small : .glamsterdam ≤ fork → s.validators.data.size ≤ 2 ^ 40)
+    -- An execution engine and a block of the fork.
+    {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
+    -- The block on `s` reaches the state `input.headed` where it computes its withdrawals.
+    (input : StateBeforeOperationsRun config checks engine s block)
+    -- The fork is Capella or later.
+    {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
+    -- The withdrawals that it computes are `expected`.
+    (computed : getExpectedWithdrawals input.headed capella = .ok expected)
+    -- There the source is `v`.
+    {v : Validator} (found : input.headed.validators.data[c.sourceIndex.toNat]? = some v)
+    -- Its balance is `balance`.
+    {balance : Gwei} (held : input.headed.balances.data[c.sourceIndex.toNat]? = some balance) :
+    -- What they take from it, plus its capped balance, is within its balance.
+    withdrawnFrom expected.withdrawals c.sourceIndex +
+      min balance.toNat (maxEffectiveBalanceAtFork preset fork v).toNat ≤ balance.toNat := by
+  obtain ⟨⟨holds, order⟩, apart⟩ := sound_run genesis delay run delays slots
+  obtain ⟨u, hu, -, -, far⟩ := (holds electra).2 c (Array.mem_toList_iff.mpr queued)
+  have wait := ((order electra).2 c (Array.mem_toList_iff.mpr queued) u hu).2
+  -- Up to the withdrawals, the block keeps the exit and the withdrawable epoch of the source.
+  obtain ⟨kept, life, slot⟩ := headed_kept input
+  obtain ⟨w, hw, later, -⟩ := kept _ u hu far
+  obtain ⟨w', hw', lifecycle⟩ := life.validators _ u hu
+  cases hw.symm.trans hw'
+  cases found.symm.trans hw
+  have now : getCurrentEpoch input.headed = getCurrentEpoch s := by
+    simp only [getCurrentEpoch, slot]
+  refine getExpectedWithdrawals_capped ?_ computed found held ?_
+    (.inl (by rw [lifecycle.exitEpoch far]; exact far))
+  · by_cases gloas : .glamsterdam ≤ fork
+    -- The source is in the registry, so its index is below the flag of a builder index.
+    · exact .inr (isBuilderIndex_eq_false_of_lt (Nat.lt_of_lt_of_le
+        (apart electra c (Array.mem_toList_iff.mpr queued)).2.1 (small gloas)))
+    · exact .inl (Nat.lt_of_not_le gloas)
+  · rw [now]
+    exact UInt64.lt_of_lt_of_le (UInt64.lt_iff_toNat_lt.mpr wait) later
 
 end EthLib.Consensus

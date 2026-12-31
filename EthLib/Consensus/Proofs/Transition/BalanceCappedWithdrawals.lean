@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
+import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import Batteries.Data.UInt
 
 /-!
@@ -10,7 +11,7 @@ The capped balance of a validator is the lesser of its balance and its largest e
 
 The sweep of a block pays a validator that may not yet withdraw only the part above that cap.
 
-A queued partial withdrawal can take more, so none may name the validator.
+A queued partial withdrawal can take more, so none may name the validator, unless it exits.
 
 From Gloas the withdrawals of builders lower no balance of a validator.
 
@@ -120,49 +121,6 @@ theorem getPendingPartialWithdrawals_loop_unnamed {state : BeaconState preset fo
     simpa using apart pending (List.mem_of_mem_take member)] at high
   simp only [withdrawnFrom_append, List.map_nil, List.sum_nil] at high ⊢
   omega
-
-/-- The loop of the queued partial withdrawals pays nothing to a validator with an exit epoch. -/
-theorem getPendingPartialWithdrawals_loop_exiting {state : BeaconState preset fork}
-    {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} {index : ValidatorIndex}
-    {validator : Validator}
-    -- The validator at `index` is `validator`.
-    (found : state.validators.data[index.toNat]? = some validator)
-    -- Its exit epoch is set.
-    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH) :
-    -- The loop runs over any queue, with withdrawals so far.
-    ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
-      (next : WithdrawalIndex) (processed : Nat) {result : WithdrawalsPart},
-    -- The loop gives `result`.
-    getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
-      .ok result →
-    -- What the result takes from `index` is what the withdrawals so far take.
-    withdrawnFrom result.withdrawals index = withdrawnFrom withdrawals index
-  | [], _, _, _, _, ok => by
-    simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at ok
-    subst ok
-    rfl
-  | pending :: rest, withdrawals, _, processed, result, ok => by
-    simp only [getPendingPartialWithdrawals.loop] at ok
-    split at ok
-    · simp only [pure, Except.pure, Except.ok.injEq] at ok
-      subst ok
-      rfl
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨read, readOk, balance, -, ok⟩ := ok
-    split at ok
-    · rename_i eligible
-      simp only [bind_ok_iff, liftAccessor_ok] at ok
-      obtain ⟨⟨more, _⟩, appended, ok⟩ := ok
-      rw [getPendingPartialWithdrawals_loop_exiting found exiting rest _ _ _ ok]
-      have sum := appendWithdrawal_withdrawnFrom_eq appended #[] index
-      simp only [Array.empty_append] at sum
-      rw [sum, ite_eq_right (fun same => ?_), Nat.add_zero]
-      -- An eligible validator has no exit epoch, so the entry names another validator.
-      subst same
-      cases (getValidator_eq_ok_iff.mp readOk).symm.trans found
-      simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, beq_iff_eq] at eligible
-      exact exiting eligible.1.1
-    · exact getPendingPartialWithdrawals_loop_exiting found exiting rest _ _ _ ok
 
 /-- From Electra: the queued partial withdrawals read only entries withdrawable by the epoch. -/
 theorem getPendingPartialWithdrawals_taken {state : BeaconState preset fork}
@@ -386,13 +344,20 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
     intro first zero start result ok
     split at ok
     · rename_i electra
+      rcases unqueued with exiting | unqueued
+      · -- The queue pays only a validator with no exit epoch, so it pays this one nothing.
+        rw [withdrawnFrom_append, zero, Nat.zero_add]
+        refine withdrawnFrom_eq_zero fun withdrawal member same => ?_
+        obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
+        obtain ⟨_, -, paid, _, -, name, read, -, eligible, -⟩ :=
+          getPendingPartialWithdrawals_pays ok k inside
+        rw [← name, same] at read
+        cases (getValidator_eq_ok_iff.mp read).symm.trans found
+        simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, beq_iff_eq] at eligible
+        exact exiting eligible.1.1
       unfold getPendingPartialWithdrawals at ok
       simp only [bind_ok_iff, ensure_ok_iff] at ok
       obtain ⟨_, _, _, _, loopOk⟩ := ok
-      rcases unqueued with exiting | unqueued
-      · rw [withdrawnFrom_append, getPendingPartialWithdrawals_loop_exiting found exiting _ _ _ _
-          loopOk, zero]
-        simp [withdrawnFrom]
       rw [getPendingPartialWithdrawals_loop_unnamed _ _ _ _
         (fun pending member => unqueued electra pending (Array.mem_toList_iff.mp member)) loopOk]
       simpa using zero
