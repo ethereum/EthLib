@@ -219,7 +219,7 @@ theorem sharedSecret_agree {group : Wire.CodePoint} {a b : Vector UInt8 32}
   rcases group_eq_of_keyShare madeA with rfl | rfl
   · rw [keyShare_x25519_eq_ok, Except.ok.injEq] at madeA madeB
     subst madeA madeB
-    -- X25519 rejects only the all-zero output, which an honest public key never gives.
+    -- X25519 rejects only the all-zero output, which two honest keys never give.
     simp only [← sharedSecret_x25519_agree a b, and_self]
     exact ⟨_, (sharedSecret_x25519_eq_ok_iff ..).mpr ⟨rfl, X25519.x25519_publicKey_ne_zero a b⟩⟩
   · obtain ⟨_, _, _, _, _, _, _, resultA, resultB⟩ := sharedSecret_p256_agree madeA madeB

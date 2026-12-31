@@ -356,7 +356,7 @@ theorem mem_signatureSchemes_of_validateConfig {config : Config}
   exact same ▸ member
 
 /-- Two validated policies select 0x0403, the only signature scheme with a backend here. -/
-theorem select_signatureSchemes_of_validateConfig {config peerConfig : Config}
+theorem select_signatureSchemes_eq_ok_of_validateConfig {config peerConfig : Config}
     (valid : validateConfig config = .ok ()) (peerValid : validateConfig peerConfig = .ok ()) :
     select config.policy.signatureSchemes peerConfig.policy.signatureSchemes = .ok 0x0403 := by
   refine (required_eq_ok_iff ..).mpr ?_
@@ -480,7 +480,7 @@ theorem clientCertificateRequest_emitted {clientConfig serverConfig : Config}
   have signatureAllowed :
       allowedExtension Context.certificateRequest PayloadForm.signatureAlgorithms.type = true := by
     decide
-  have selected := select_signatureSchemes_of_validateConfig clientValid serverValid
+  have selected := select_signatureSchemes_eq_ok_of_validateConfig clientValid serverValid
   have appended : appendReceived client input = .ok
       { client with transcript :=
         { bytes := client.transcript.bytes ++ input.data,

@@ -2183,7 +2183,7 @@ private theorem exists_ecdsaInteger_eq {n : Nat} (hn : n < 2 ^ 256) :
 /-- The DER encoding of an ECDSA signature takes at most 72 octets. -/
 theorem size_encodeEcdsaSignature_le {r s : Nat} (hr : r < 2 ^ 256) (hs : s < 2 ^ 256) :
     (encodeEcdsaSignature r s).size ≤ 72 := by
-  -- Each INTEGER has a tag, a length and at most 33 content octets.
+  -- Each INTEGER has a tag, a length and at most 33 content octets, X.690 §§8.1 and 8.3.
   obtain ⟨kr, -, hkr, -, hder_r⟩ := exists_ecdsaInteger_eq hr
   obtain ⟨ks, -, hks, -, hder_s⟩ := exists_ecdsaInteger_eq hs
   simp [encodeEcdsaSignature, ByteArray.size, hder_r, hder_s]

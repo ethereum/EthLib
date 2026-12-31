@@ -48,13 +48,15 @@ private theorem encodedPayload_decode {payload : Payload} {extension : Extension
   EthLib.Networking.Quic.Tls.decodePayload_encodePayload (mapError_ok_iff.mp accepted)
 
 /-- Encoded payloads keep the extension types of their forms, in order. -/
-theorem map_kind_of_mapM_encodedPayload {payloads : List Payload} {extensions : List Extension}
+private theorem map_kind_of_mapM_encodedPayload {payloads : List Payload}
+    {extensions : List Extension}
     (encoded : payloads.mapM encodedPayload = .ok extensions) :
     extensions.map (·.kind) = payloads.map (·.form.type) :=
   map_of_mapM_ok (fun _ _ => encodedPayload_kind) encoded
 
 /-- Each payload reads back from a block of encoded payloads without a repeated type. -/
-theorem payload_of_mapM_encodedPayload {payloads : List Payload} {extensions : List Extension}
+private theorem payload_of_mapM_encodedPayload {payloads : List Payload}
+    {extensions : List Extension}
     (encoded : payloads.mapM encodedPayload = .ok extensions)
     (distinct : (payloads.map (·.form.type)).Nodup) {value : Payload} (member : value ∈ payloads) :
     payload value.form extensions = .ok value := by
@@ -72,43 +74,6 @@ theorem payload_of_mapM_encodedPayload {payloads : List Payload} {extensions : L
         distinct.1 (same ▸ List.mem_map_of_mem member)
       simpa [payload, extension, kind, other] using ih hrest distinct.2 member
 
-/-- Payloads without a repeated type encode as one block when its length is within bounds.
-
-Each payload comes with the length of its body, and its extension adds four bytes. -/
-theorem encodeExtensions_ok_of_payloads {minimum : Nat} (sized : List (Payload × Nat))
-    -- Each body encodes, with the given length.
-    (written : ∀ entry ∈ sized, ∃ data, encodePayloadBody entry.1 = .ok data ∧
-      data.length = entry.2)
-    -- No extension type repeats.
-    (distinct : (sized.map (·.1.form.type)).Nodup)
-    -- The extensions take at least the minimum.
-    (lower : minimum ≤ (sized.map (4 + ·.2)).sum)
-    -- They take at most `2 ^ 16 - 1` bytes.
-    (upper : (sized.map (4 + ·.2)).sum ≤ 65535) :
-    -- The payloads encode as extensions, and the extensions as one block.
-    ∃ extensions block, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
-      encodeExtensions minimum extensions = .ok block ∧
-      -- The block is its two-byte length and the extensions.
-      block.length = 2 + (sized.map (4 + ·.2)).sum := by
-  have encoded : ∃ extensions, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
-      extensions.map (4 + ·.data.size) = sized.map (4 + ·.2) := by
-    clear distinct lower
-    induction sized with
-    | nil => exact ⟨[], rfl, rfl⟩
-    | cons entry rest ih =>
-      rw [List.map_cons, List.sum_cons] at upper
-      obtain ⟨data, hdata, length⟩ := written entry List.mem_cons_self
-      obtain ⟨extensions, hrest, sizes⟩ :=
-        ih (fun other member => written other (List.mem_cons_of_mem _ member)) (by omega)
-      exact ⟨_, mapM_cons_ok.mpr ⟨_, _, mapError_ok_iff.mpr
-        (encodePayload_eq_ok hdata (by omega)), hrest, rfl⟩, by simp [sizes, length]⟩
-  obtain ⟨extensions, made, sizes⟩ := encoded
-  have kinds : extensions.map (·.kind) = sized.map (·.1.form.type) := by
-    simpa [Function.comp_def] using map_kind_of_mapM_encodedPayload made
-  obtain ⟨block, hblock, length⟩ :=
-    encodeExtensions_ok (kinds ▸ distinct) (sizes ▸ lower) (sizes ▸ upper)
-  exact ⟨extensions, block, made, hblock, sizes ▸ length⟩
-
 /-! ## The client's ClientHello -/
 
 /-- What a server reads from a generated ClientHello is the client's configuration. -/
@@ -123,9 +88,9 @@ theorem makeClientHello_read {config : Config} {hello : ClientHello}
       hello.extensions.map (·.kind) = [43, 10, 13, 51, 16, 57] ∧
       -- The one version is 0x0304, TLS 1.3 (RFC 9846 §4.3.1).
       payload .supportedVersions hello.extensions = .ok (.supportedVersions [0x0304]) ∧
-      -- The groups are those of the policy,
+      -- The groups are those of the policy.
       groups hello.extensions = .ok config.policy.groups ∧
-      -- and so are the signature schemes.
+      -- The signature schemes are those of the policy.
       offeredSignatureSchemes hello.extensions = .ok config.policy.signatureSchemes ∧
       -- The key shares are `keyShares`.
       shares hello.extensions = .ok keyShares ∧

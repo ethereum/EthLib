@@ -15,6 +15,8 @@ Reading the frame preserves arbitrary bytes after it.
 Every successfully encoded message decodes to the same fields, so encoding is injective.
 
 Every accepted message re-encodes to exactly the bytes that decoding consumed.
+
+A message whose blocks fit their length fields encodes.
 -/
 
 @[expose] public section

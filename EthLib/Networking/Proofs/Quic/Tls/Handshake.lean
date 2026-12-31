@@ -716,7 +716,7 @@ theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Me
   obtain ⟨rfl, rfl⟩ := same
   rw [appended]
 
-/-- Sending succeeds on a message other than a retry that encodes, and gives its bytes. -/
+/-- Sending a message that encodes and is not a retry succeeds, and gives its bytes. -/
 theorem emit_eq_ok_of_encode {state : State} {level : Level} {message : Message} {data : ByteArray}
     (encoded : encode 32 message = .ok data) (not_retry : message.isRetry = false) :
     emit state level message = .ok ({ state with transcript :=

@@ -10,7 +10,9 @@ Two fresh endpoints share a cipher suite and a group, and the client sends a sha
 
 The server then answers the ClientHello with its flight of RFC 9846 §2, ServerHello to Finished.
 
-Its step fails only when no nonce of RFC 6979 gives a signature.
+The server's messages fit their length fields, and its P-256 ephemeral key is in range.
+
+Its step then fails only when no nonce of RFC 6979 gives a signature.
 
 A HelloRetryRequest and an active attacker are out of scope.
 -/
@@ -108,25 +110,56 @@ private theorem serverStep_eq_serverFlight {clientConfig serverConfig : Config}
 
 /-! ## The messages of the server -/
 
-/-- An ephemeral key gives a key share, for P-256 when it is a scalar in `[1, n - 1]`. -/
-private theorem keyShare_of_ephemeral {config : Config} {group : CodePoint}
-    {secret : Vector UInt8 32} (supported : supportedGroup group = true)
-    (found : ephemeral config group = .ok secret)
-    (inRange : group = 0x0017 → ∀ key ∈ config.ephemeralKeys, key.group = 0x0017 →
-      0 < ByteOrder.ofBE key.secret.toList ∧
-        ByteOrder.ofBE key.secret.toList < Secp256r1.Fn.modulus) :
+/-- Payloads without a repeated type encode as one block when its length is within bounds.
+
+Each payload comes with the length of its body, and its extension adds four bytes. -/
+private theorem encodeExtensions_ok_of_payloads {minimum : Nat} (sized : List (Payload × Nat))
+    -- Each body encodes, with the given length.
+    (written : ∀ entry ∈ sized, ∃ data, encodePayloadBody entry.1 = .ok data ∧
+      data.length = entry.2)
+    -- No extension type repeats.
+    (distinct : (sized.map (·.1.form.type)).Nodup)
+    -- The extensions take at least the minimum.
+    (lower : minimum ≤ (sized.map (4 + ·.2)).sum)
+    -- They take at most `2 ^ 16 - 1` bytes.
+    (upper : (sized.map (4 + ·.2)).sum ≤ 65535) :
+    -- The payloads encode as extensions, and the extensions as one block.
+    ∃ extensions block, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
+      encodeExtensions minimum extensions = .ok block ∧
+      -- The block is its two-byte length and the extensions.
+      block.length = 2 + (sized.map (4 + ·.2)).sum := by
+  have encoded : ∃ extensions, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
+      extensions.map (4 + ·.data.size) = sized.map (4 + ·.2) := by
+    clear distinct lower
+    induction sized with
+    | nil => exact ⟨[], rfl, rfl⟩
+    | cons entry rest ih =>
+      rw [List.map_cons, List.sum_cons] at upper
+      obtain ⟨data, hdata, length⟩ := written entry List.mem_cons_self
+      obtain ⟨extensions, hrest, sizes⟩ :=
+        ih (fun other member => written other (List.mem_cons_of_mem _ member)) (by omega)
+      exact ⟨_, mapM_cons_ok.mpr ⟨_, _, mapError_ok_iff.mpr
+        (encodePayload_eq_ok hdata (by omega)), hrest, rfl⟩, by simp [sizes, length]⟩
+  obtain ⟨extensions, made, sizes⟩ := encoded
+  have kinds : extensions.map (·.kind) = sized.map (·.1.form.type) := by
+    simpa [Function.comp_def] using map_of_mapM_ok (fun _ _ => encodedPayload_kind) made
+  obtain ⟨block, hblock, length⟩ :=
+    encodeExtensions_ok (kinds ▸ distinct) (sizes ▸ lower) (sizes ▸ upper)
+  exact ⟨extensions, block, made, hblock, sizes ▸ length⟩
+
+/-- A secret gives a key share of a supported group, for P-256 when it is in `[1, n - 1]`. -/
+private theorem keyShare_of_supportedGroup {group : CodePoint} {secret : Vector UInt8 32}
+    (supported : supportedGroup group = true)
+    (inRange : group = 0x0017 → 0 < ByteOrder.ofBE secret.toList ∧
+      ByteOrder.ofBE secret.toList < Secp256r1.Fn.modulus) :
     ∃ bytes, keyShare group secret = .ok bytes := by
   simp only [supportedGroup, Bool.or_eq_true, beq_iff_eq] at supported
   rcases supported with x25519 | p256
   · obtain rfl : group = 0x001d := Fin.ext x25519
     exact ⟨_, keyShare_x25519_eq_ok secret⟩
   · obtain rfl : group = 0x0017 := Fin.ext p256
-    obtain ⟨key, present, same⟩ := bind_ok_iff.mp found
-    cases same
-    have listed := (required_eq_ok_iff ..).mp present
-    have range := inRange rfl key (List.mem_of_find?_eq_some listed)
-      (by simpa using List.find?_some listed)
-    obtain ⟨_, _, _, made⟩ := keyShare_p256_eq_ok_of_valid (privateKey := key.secret)
+    have range := inRange rfl
+    obtain ⟨_, _, _, made⟩ := keyShare_p256_eq_ok_of_valid (privateKey := secret)
       (d := ⟨_, range.2⟩) (by simp [readScalar, range])
     exact ⟨_, made⟩
 
@@ -154,7 +187,9 @@ private theorem serverHello_encodes (random : Vector UInt8 32) (suite : CodePoin
 
 /-- EncryptedExtensions encodes when its block has room for the transport parameters.
 
-The other 17 bytes are the ALPN extension, 13, and the header of the transport parameters, 4. -/
+Its block is `extensions<0..2^16-1>`, RFC 9846 §4.4.1.
+
+The other 17 bytes are the ALPN extension of RFC 7301 §3.1, 13, and a header of 4. -/
 private theorem encryptedExtensions_encodes {parameters : ByteArray}
     (fit : 17 + parameters.size ≤ 65535) :
     ∃ extensions data,
@@ -173,6 +208,8 @@ private theorem encryptedExtensions_encodes {parameters : ByteArray}
 
 /-- CertificateRequest encodes when its block has room for the signature schemes.
 
+Its block is `extensions<0..2^16-1>`, RFC 9846 §4.4.2.
+
 The other 6 bytes are the header of the extension, 4, and the length of the list, 2. -/
 private theorem certificateRequest_encodes {schemes : List CodePoint} (nonempty : schemes ≠ [])
     (fit : 6 + 2 * schemes.length ≤ 65535) :
@@ -190,6 +227,8 @@ private theorem certificateRequest_encodes {schemes : List CodePoint} (nonempty 
   exact ⟨extensions, data, made, hdata⟩
 
 /-- Certificate encodes when its body has room for its one certificate.
+
+Its body has the uint24 length of a handshake message, RFC 9846 §4, and the fields of §4.5.1.
 
 The other 9 bytes are the empty context, 1, two lengths, 3 each, and the empty extensions, 2. -/
 private theorem certificateMessage_encodes {config : Config} {certificate : ByteArray}
@@ -217,7 +256,9 @@ private theorem certificateMessage_encodes {config : Config} {certificate : Byte
 
 /-- A fresh server answers an honest ClientHello with its whole flight when signing finds a nonce.
 
-Signing tries a bounded number of nonces, and nothing else in the server's step can fail. -/
+Signing tries a bounded number of nonces.
+
+Under these hypotheses, nothing else in the server's step can fail. -/
 theorem clientHello_accepted_of_start
     {clientConfig serverConfig : Config} {clientStarted : Step} {serverState : State}
     {clientHello : FlightMessage} {suite group : CodePoint}
@@ -237,14 +278,13 @@ theorem clientHello_accepted_of_start
     -- The client sends a key share of `group`, so the server needs no HelloRetryRequest.
     (groupShared : group ∈ clientConfig.initialShares)
     -- If `group` is P-256, 0x0017, the server's ephemeral key for it is in `[1, n - 1]`.
-    (groupKey : group = 0x0017 → ∀ key ∈ serverConfig.ephemeralKeys, key.group = 0x0017 →
-      0 < ByteOrder.ofBE key.secret.toList ∧
-        ByteOrder.ofBE key.secret.toList < Secp256r1.Fn.modulus)
-    -- EncryptedExtensions has room for the server's transport parameters and 17 other bytes.
+    (groupKey : group = 0x0017 → ∀ secret, ephemeral serverConfig group = .ok secret →
+      0 < ByteOrder.ofBE secret.toList ∧ ByteOrder.ofBE secret.toList < Secp256r1.Fn.modulus)
+    -- EncryptedExtensions (RFC 9846 §4.4.1) has room for the transport parameters and 17 bytes.
     (parameters_fit : 17 + serverConfig.transportParameters.size ≤ 65535)
-    -- CertificateRequest has room for the server's signature schemes and 6 other bytes.
+    -- CertificateRequest (RFC 9846 §4.4.2) has room for the signature schemes and 6 bytes.
     (schemes_fit : 6 + 2 * serverConfig.policy.signatureSchemes.length ≤ 65535)
-    -- Certificate has room for the server's certificate and 9 other bytes.
+    -- Certificate (RFC 9846 §§4, 4.5.1) has room for the certificate and 9 other bytes.
     (certificate_fit : ∀ certificate ∈ serverConfig.certificates,
       9 + certificate.size ≤ 2 ^ 24 - 1) :
     -- The configurations fix the server's first four messages, and so the digest that it signs.
@@ -291,8 +331,9 @@ theorem clientHello_accepted_of_start
           -- `cv` encodes CertificateVerify with scheme 0x0403 and the DER encoding of `(r, s)`.
           encode 32 (.certificateVerify 0x0403
             (Serialization.Der.encodeEcdsaSignature r.val s.val)) = .ok cv ∧
-          -- The server saves the parameters `negotiated`.
-          serverAnswer.state.negotiated = some negotiated ∧
+          -- The server saves the parameters `negotiated`, of `suite` and `group`.
+          serverAnswer.state.negotiated = some negotiated ∧ negotiated.suite = suite ∧
+            negotiated.group = group ∧
           -- Their server handshake traffic secret gives `verifyData` on the transcript so far.
           finishedVerifyData negotiated.secrets.serverHandshake
             (clientHello.data ++ serverHello ++ ee ++ cr ++ cert ++ cv) = .ok verifyData ∧
@@ -314,7 +355,8 @@ theorem clientHello_accepted_of_start
   -- The two key shares of `group` give an accepted ECDHE secret.
   obtain ⟨_, groups, _⟩ := validateConfig_algorithms serverValid
   obtain ⟨supported, secret, hsecret⟩ := groups group (List.mem_of_find?_eq_some sharedGroup)
-  obtain ⟨bytes, hbytes⟩ := keyShare_of_ephemeral supported hsecret groupKey
+  obtain ⟨bytes, hbytes⟩ :=
+    keyShare_of_supportedGroup supported fun p256 => groupKey p256 secret hsecret
   have own : localShare serverConfig group = .ok { group, keyExchange := bytes } :=
     bind_ok_iff.mpr ⟨secret, hsecret, bind_ok_iff.mpr ⟨bytes, mapError_ok_iff.mpr hbytes, rfl⟩⟩
   simp only [localShare, bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq]
@@ -334,10 +376,10 @@ theorem clientHello_accepted_of_start
   obtain ⟨secrets, hsecrets⟩ := keySchedule_ok (bytesOfVector shared) (sent.data ++ serverHello)
     .empty
   -- So the server reaches its signature in a state `certified`, after its Certificate.
-  obtain ⟨certified, initial, transcript, saved, schedule, answered⟩ :
+  obtain ⟨certified, initial, transcript, saved, initialSuite, initialGroup, schedule, answered⟩ :
       ∃ (certified : State) (initial : Negotiated),
         certified.transcript.bytes = sent.data ++ serverHello ++ ee ++ cr ++ cert ∧
-        certified.negotiated = some initial ∧
+        certified.negotiated = some initial ∧ initial.suite = suite ∧ initial.group = group ∧
         keySchedule (bytesOfVector initial.sharedSecret) initial.helloTranscript .empty =
           .ok initial.secrets ∧
         serverStep serverConfig (initialState .clientHello) sent = (do
@@ -357,7 +399,7 @@ theorem clientHello_accepted_of_start
         negotiated := some _
         request := some { context := .empty, extensions := requestExtensions } },
       { suite, group, sharedSecret := shared, helloTranscript := sent.data ++ serverHello,
-        serverTranscript := .empty, secrets }, rfl, rfl, hsecrets, ?_⟩
+        serverTranscript := .empty, secrets }, rfl, rfl, rfl, rfl, hsecrets, ?_⟩
     rw [answered, serverFlight, session, hsecret, ok_bind, hshared, mapError_ok_bind, own, ok_bind,
       hhelloExtensions, ok_bind,
       emit_eq_ok_of_encode hserverHello (by simp [Message.isRetry, fresh]), ok_bind]
@@ -365,7 +407,7 @@ theorem clientHello_accepted_of_start
       emit_eq_ok_of_encode hee rfl, emit_eq_ok_of_encode hcr rfl, emit_eq_ok_of_encode hcert rfl,
       ok_bind, pure_eq_ok]
   -- Both policies select 0x0403, and the signing key is in range, so only the nonce can fail.
-  have selected := select_signatureSchemes_of_validateConfig serverValid clientValid
+  have selected := select_signatureSchemes_eq_ok_of_validateConfig serverValid clientValid
   have signs := signCertificateVerify_eq_of_readScalar
     (certificateVerifyInput true certified.transcript.hash) hkey
   refine ⟨_, helloExtensions, eeExtensions, requestExtensions, serverHello, ee, cr, cert, key, _,
@@ -405,9 +447,11 @@ theorem clientHello_accepted_of_start
         serverTranscript := afterFin.transcript.bytes, secrets := finalSecrets } } :=
       bind_ok_iff.mpr ⟨initial, (saved_eq_ok_iff ..).mpr (by rw [finState, cvState, saved]),
         bind_ok_iff.mpr ⟨finalSecrets, mapError_ok_iff.mpr hfinal, rfl⟩⟩
-    refine ⟨_, cv, fin, _, verifyData, by
+    refine ⟨_, cv, fin, ({ initial with
+        serverTranscript := afterFin.transcript.bytes, secrets := finalSecrets } : Negotiated),
+      verifyData, by
       simp only [answered, cvSent, finSent, bounded, ok_bind]
-      rfl, rfl, hcv, rfl, ?_, hfin⟩
+      rfl, rfl, hcv, rfl, initialSuite, initialGroup, ?_, hfin⟩
     rw [← (keySchedule_handshake_fields_eq schedule hfinal).2.2.2]
     exact hverifyData
   · simp only [Transcript.hash, transcript, unsigned] at signs

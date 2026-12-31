@@ -15,15 +15,16 @@ Not yet released.
   The client sends a key share of the first group of the server's policy that it lists, so the server sends no HelloRetryRequest.
   If that group is P-256, the server's ephemeral key for it is in `[1, n - 1]`.
   The server's transport parameters, signature schemes and certificate fit the length fields of EncryptedExtensions, CertificateRequest and Certificate.
-  These facts fix the digest that the server signs.
-  If a nonce of RFC 6979 gives a signature of it, the server accepts, and the theorem gives the exact encoding of each message.
+  These facts fix the server's first four messages, and so the digest that it signs.
+  If a nonce of RFC 6979 gives a signature of it, the server accepts, and the theorem gives the encoding of each message.
+  Finished uses the saved parameters of the selected suite and group.
   If none does, the server's step fails with the nonce error.
   `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` take the server's step and its six messages as hypotheses, which this theorem now gives.
   `sharedSecret_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves that ECDHE never fails between two honest key shares of one group.
-  For X25519 it uses `x25519_publicKey_ne_zero` (new, `Cryptography/Proofs/X25519/Agreement.lean`): the shared output of two public keys is never all zero.
+  For X25519 it uses `x25519_publicKey_ne_zero` (new, `Cryptography/Proofs/X25519/Agreement.lean`): X25519 of a key on another key's public key is never all zero.
   `checkClientHello_makeClientHello` (new, `ClientHello.lean`) shows that the ClientHello of a validated client passes the checks of any server.
-  `makeClientHello_read` (new, `Agreement.lean`) gives what a server reads from it, and `localShare_group` (same file) is now public.
-  `encodePrefixedEntries_ok`, `encodeExtensions_ok`, `encodePayload_eq_ok` and `encode_ok` (new, `Wire.lean`, `Messages.lean`, `Extensions.lean` and `Messages.lean`) show when the handshake codecs succeed.
+  `makeClientHello_read` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) gives what a server reads from it, and `localShare_group` (same file) is now public.
+  The other new lemmas show when the handshake codecs, key shares and CertificateVerify signing succeed, and what a validated configuration holds.
   No existing statement changes.
 
 - In Lean, prove that the transactions an account sends along a chain carry consecutive nonces ([#7741](https://github.com/ethereum/EthLib/pull/7741)).

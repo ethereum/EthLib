@@ -383,7 +383,9 @@ theorem x25519_publicKey (a b : Key) :
   -- X25519 on the public key of `b` is X25519 on the encoded u-coordinate of `[b] B`.
   rw [publicKey_eq, x25519_encodeUCoordinate a _, mul_smul]
 
-/-- The shared secret of two honest parties is never the all-zero output, RFC 7748 §6.1. -/
+/-- X25519 of a key on another key's public key is never all zero.
+
+So the all-zero check of RFC 7748 §6.1 never rejects two honest parties. -/
 theorem x25519_publicKey_ne_zero (a b : Key) :
     x25519 a (publicKey b) ≠ Vector.replicate 32 0 := by
   rw [x25519_publicKey, ← encodeUCoordinate_zero]

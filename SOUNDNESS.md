@@ -1564,25 +1564,28 @@ Its hypotheses are facts about the two configurations and the ClientHello, and n
   Validation checks only that the key exists.
 - The server's transport parameters take at most 65518 bytes, its policy lists at most 32764 signature schemes, and its certificate takes at most 16777206 bytes.
   Validation checks none of these.
-  One more byte or scheme overflows a length field of EncryptedExtensions, CertificateRequest or Certificate, so the step fails.
+  One more byte or scheme would overflow the extension block of EncryptedExtensions or CertificateRequest, or the uint24 length of the Certificate message.
+  That encoder then rejects it, but no theorem states this failure.
 
 These hypotheses fix the exact encodings of the server's first four messages, and so the digest that the server signs.
 If `Secp256r1.Ecdsa.sign` returns a signature of that digest, the server accepts the ClientHello.
 Its output is then exactly the six messages, and the theorem gives the encodings of CertificateVerify and Finished too.
+Finished uses the handshake traffic secret of the saved parameters, whose suite and group are the selected ones.
 If `Secp256r1.Ecdsa.sign` returns none, the server's step fails with the nonce error, so no weaker condition on signing suffices.
-Signing tries at most 16 nonces of RFC 6979 (`MAX_NONCES`), and each is unusable with probability about `2^-32`.
+Signing tries at most 16 nonces of RFC 6979 §3.2 (`MAX_NONCES`, EthLib's choice).
+If HMAC-SHA-256 behaves as a random function, each nonce is out of range with probability about `2^-32`, so all 16 fail with probability about `2^-512`.
 No theorem excludes that all of them are unusable.
-ECDHE needs no hypothesis: by `sharedSecret_agree` (below), it never fails between two honest key shares.
-The signature scheme and ALPN need none either, since validation allows one scheme only and both sides use the name `libp2p`.
+ECDHE needs no further hypothesis: by `sharedSecret_agree` (below), it never fails between two honest key shares.
+The signature scheme and ALPN need none either, since validation allows only the scheme 0x0403 and both sides use the name `libp2p`.
 The theorem covers neither a HelloRetryRequest nor a ClientHello changed in transit.
 
 `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
 Besides the hypotheses of `handshake_agree_of_start`, which include the client accepting the ServerHello, it assumes that the server sends exactly those six messages, so no HelloRetryRequest.
-`clientHello_accepted_of_start` gives those messages, and the server's step that sends them, from the configurations.
 It also assumes that each message fits the handshake message bound, 64 KiB by EthLib's choice, and that the client's policy authenticates the server's chain.
 It proves that the client accepts the next four messages, and that the server's Finished passes the client's check.
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
 It does not prove the client's full step on Finished, nor the client's own flight, and it models each side reading the other's bytes unchanged.
+`clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 
 `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
 It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
