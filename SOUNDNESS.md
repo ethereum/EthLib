@@ -3991,7 +3991,7 @@ A frame transaction that passes inclusion and runs leaves the sender's nonce str
 A failed call cannot pass a new payer to its caller, and a failed batch restores the payer and nonce at its checkpoint.
 EIP-8141 also forbids APPROVE within a batch, but the proof does not use that rule.
 The transaction must end with a payer, so a payment survives rollback.
-The fee credits preserve the nonce, and from Hegotá [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) leaves no account to delete.
+The fee credits preserve the nonce, and the transaction deletes no account: frame transactions exist only from Hegotá, where [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) leaves no account to delete.
 
 In one run of blocks, a sender's transaction nonces rise strictly within and across blocks (`ChainRun.nonce_lt`, `Execution/Proofs/Blocks/Replay.lean`).
 `SendsAtNonce` uses the signature and transaction nonce for ordinary transactions.
