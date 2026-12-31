@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from eth/70, a fitting Receipts reply holds no complete block from the block that an accepted flagged reply cuts at 10 MiB ([#7762](https://github.com/ethereum/EthLib/pull/7762)).
+- In Lean, from eth/70, a Receipts reply that fits in 10 MiB holds no complete block from the block that an accepted flagged reply cuts, when its encoded request ID is no shorter ([#7762](https://github.com/ethereum/EthLib/pull/7762)).
   `Message.receiptsResponse_complete_prefix_of_cut` (new, `Execution/Proofs/Network/Message.lean`) takes a competing reply for the same range whose encoded request ID is no shorter, since the size test counts that ID.
   `joinEncodings_cons_size_le`, `encode_list_size_le_of_joinEncodings` and `joinEncodings_prefix_size_le` (new, `Serialization/Proofs/Rlp/Bound.lean`) bound RLP sizes by shorter items and by prefixes.
 - In Lean, bound competing eth/70 receipt replies against a block cut by the 10 MiB limit ([#7762](https://github.com/ethereum/EthLib/pull/7762)).

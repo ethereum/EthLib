@@ -1077,10 +1077,9 @@ decreasing_by
 
 end BoundedReceipts
 
-
 section CutBarrier
 
-/-- A fitting receipt reply cannot extend an overflowing one whose request ID is at most as long. -/
+/-- A fitting reply, flag clear, cannot extend an overflowing one whose ID is at most as long. -/
 private theorem overflows_false_of_prefix {i j : UInt64} {x y : ByteArray}
     {xs ys : List (List Item)}
     (left : Serialization.Rlp.encode (Codec.toItem i) = .ok x)
@@ -1110,18 +1109,20 @@ private theorem overflows_false_of_prefix {i j : UInt64} {x y : ByteArray}
     simp only [ha, h, Except.mapError, decide_eq_true_eq, decide_eq_false_iff_not] at large fits
     omega
 
-/-- From eth/70, a fitting reply with a no-shorter ID holds only complete blocks before a cut. -/
+/-- From eth/70, a fitting reply with a no-shorter ID holds no complete block from the cut on. -/
 theorem receiptsResponse_complete_prefix_of_cut {v : EthVersion}
     -- The protocol version is eth/70 or later.
     (hv : .eth70 ≤ v)
+    -- The two request IDs, their encodings and the flag of the competing reply.
     {i j : UInt64} {x y : ByteArray} {flag : Bool}
+    -- The stored receipts, the requested range, and the lists of both replies.
     {stored : Hash32 → Option (List Item)} {n : Nat} {hs : List Hash32}
     {before lists : List (List Item)} {cut : List Item}
     -- The encoded request ID of the flagged reply.
     (left : Serialization.Rlp.encode (Codec.toItem i) = .ok x)
     -- The encoded request ID of the competing reply.
     (right : Serialization.Rlp.encode (Codec.toItem j) = .ok y)
-    -- The competing ID encodes to at least as many bytes, as when `i ≤ j`.
+    -- The competing ID encodes to at least as many bytes, which holds when `i ≤ j`.
     (width : x.size ≤ y.size)
     -- The flagged reply is accepted, so it cuts the block after `before`.
     (first : receiptsResponse v stored (getReceipts i (some n) hs)
@@ -1160,8 +1161,8 @@ theorem receiptsResponse_complete_prefix_of_cut {v : EthVersion}
   apply Nat.le_of_not_lt
   intro longer
   apply overflows_false_of_prefix left right width large fits
-  exact (List.prefix_of_prefix_length_le answered complete.2 (by simpa using Nat.succ_le_of_lt longer)).trans
-    complete.1
+  exact (List.prefix_of_prefix_length_le answered complete.2
+    (by simpa using Nat.succ_le_of_lt longer)).trans complete.1
 
 end CutBarrier
 

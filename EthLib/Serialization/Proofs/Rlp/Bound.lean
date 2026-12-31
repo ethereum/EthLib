@@ -432,13 +432,15 @@ theorem encode_list_size_congr {xs ys : List Item}
     cases lengthPrefix .list px.size <;>
       simp [pure, Except.pure, Except.map, ByteArray.size_append, hj]
 
-/-- An item and a tail that encode no longer join to an encoding no longer than their siblings. -/
+/-- A head and a tail that encode to no more bytes than another pair join to no more bytes. -/
 theorem joinEncodings_cons_size_le {x y : Item} {xs ys : List Item}
     -- Whenever `y` encodes, `x` encodes to no more bytes.
     (head : ∀ b, encode y = .ok b → ∃ a, encode x = .ok a ∧ a.size ≤ b.size)
     -- Whenever `ys` joins, `xs` joins to no more bytes.
     (tail : ∀ b, joinEncodings ys = .ok b → ∃ a, joinEncodings xs = .ok a ∧ a.size ≤ b.size)
+    -- The other pair joins to `b`.
     (b : ByteArray) (ok : joinEncodings (y :: ys) = .ok b) :
+    -- The pair joins to no more bytes.
     ∃ a, joinEncodings (x :: xs) = .ok a ∧ a.size ≤ b.size := by
   obtain ⟨c, d, hc, hd, rfl⟩ := joinEncodings_cons_ok _ _ _ ok
   obtain ⟨p, hp, lp⟩ := head c hc
