@@ -17,6 +17,8 @@ The replay starts from the same store as the batch.
 Assume that each held block built on a held full parent finds that payload verified.
 
 Then the replay keeps the batch head exactly when a full head's payload was verified or is replayed.
+
+The two runs then differ only in payloads that no held block takes as its full parent.
 -/
 
 @[expose] public section
