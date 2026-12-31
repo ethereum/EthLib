@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- On the PQ branch, a validator that has not started to exit keeps its exact Heze registration unless a parent payload carries a PQ request for its key from its withdrawal address.
+  `Run.mem_validatorPqRegistrations` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) proves this across blocks and slots from a state reached from genesis.
+  It assumes at least two slots per epoch and a positive withdrawability delay.
+  `Run.validatorPqRegistration_at_upgrade` (new, same file) follows a self-registration through the last slot advance.
+  The key, VRF root, sweep threshold and registration slot survive to the upgrade input, where the upgrade selects the data if the key matches no legacy validator key.
 - In Lean on the PQ branch, prove that a successful paid validator or builder registration appends one record under the state gas meter ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
   `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the contract kind, the paid call, the verifier lookup, the assumption that the verifier code is no delegation indicator, and a run that ends with no error.
   It gives the tail increment, the record and its anonymous log, and a change in state gas used of 97,920 times the net change in fresh slots, with no gas bound after verification.

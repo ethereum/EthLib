@@ -15331,6 +15331,20 @@ It has the execution address of the first deposit, and the sum of both amounts a
 [EIP-8530 at `94433ac7`](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#why-are-deposits-no-longer-signed) names this as the risk that a first deposit is front-run, and names the preregistrations of EIP-8205 as the defence.
 EthLib models no preregistration at PQ, so nothing in EthLib prevents a first deposit from being front-run.
 
+A later [authorized request](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations) can replace a Heze registration, even when the key stays the same.
+`Run.NoOwnerPqRequest` checks each Heze block of a run against the validator at the registered index before that block.
+It excludes a parent PQ request that pairs the validator's BLS key with its withdrawal address.
+A retry from another address passes this condition, as does a consolidation by another validator into this one.
+The condition excludes even a request from the owner that would fail a later check.
+
+Under this condition, `Run.mem_validatorPqRegistrations` (`Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) preserves an exact registration from a Heze state reached from genesis.
+The validator must not have started to exit at the end of the run.
+A queued consolidation starts the exit of its source.
+The proof assumes at least two slots per epoch and a positive withdrawability delay.
+`Run.validatorPqRegistration_at_upgrade` (same file) identifies the last Heze state in the slot that enters PQ.
+If the validator has not started to exit there, its self-registration still has the same key, VRF root, sweep threshold and slot.
+Only the selection of its data for migration needs the further check against legacy keys.
+
 The upgrade to PQ keeps a registration of a validator for itself when its key is the legacy key of no validator.
 That validator then holds the registered key.
 `findIdx?_registeredKey_of_chainSteps` (`Consensus/Proofs/Transition/PqRegisteredKey.lean`) proves that, along a chain from the upgraded state, the search for that key finds the registered validator itself.

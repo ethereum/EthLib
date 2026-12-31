@@ -538,6 +538,7 @@ public import EthLib.Consensus.Proofs.Transition.PqRegistrationSuppression
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationExits
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLive
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
+public import EthLib.Consensus.Proofs.Transition.PqRegistrationPersistence
 public import EthLib.Consensus.Proofs.Transition.RequestKeys
 public import EthLib.Consensus.Proofs.Transition.ProposerBalance
 public import EthLib.Consensus.Proofs.Transition.ProposerLookahead
