@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, a fresh libp2p QUIC TLS server accepts the ClientHello of a fresh client and answers with its six messages, ServerHello through Finished.
+- In Lean, a fresh libp2p QUIC TLS server accepts the ClientHello of a fresh client and answers with its six messages, ServerHello through Finished ([#7759](https://github.com/ethereum/EthLib/pull/7759)).
   `clientHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) assumes that both endpoints start and that the ClientHello fits the handshake message bound, 64 KiB by EthLib's choice.
   The policies share a cipher suite and a group.
   The client sends a key share of the first group of the server's policy that it lists, so the server sends no HelloRetryRequest.
