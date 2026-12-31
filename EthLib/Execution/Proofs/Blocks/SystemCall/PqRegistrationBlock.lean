@@ -124,7 +124,7 @@ open PqRegistrations
 variable {config : ChainConfig} {env : BlockEnvironment .hegota}
   {block : Block .hegota Transaction} {start : BlockState} {overrides : BodyOverrides}
 
-/-- One Hegotá body emits the oldest records of both queues and keeps the storage of each call. -/
+/-- One Hegotá body adds the oldest records of both queues and the storage that each call leaves. -/
 theorem ApplyBodyRun.pqRegistrationQueues
     -- The successful block body.
     (run : ApplyBodyRun config env block start overrides)
@@ -194,10 +194,11 @@ theorem ApplyBodyRun.pqRegistrationQueues
       VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
     kept validator (.inl rfl)
   have bs := kept builder (.inr rfl)
-  -- The builder call reads the original builder queue and keeps the drained validator queue.
+  -- The validator call reads the validator queue as it was after withdrawals.
   obtain ⟨vr, vw, keep5⟩ := read_dequeue hv
     (systemCall_dequeue_validator (by decide) (vs.1.trans validatorReady.1)
       (vs.2.symm ▸ validatorReady.2) (by decide))
+  -- The builder call reads the original builder queue and keeps the drained validator queue.
   have bs' : SameCodeAndStorage b five.body.blockState
       BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
     (keep5 _ (by decide)).trans bs
