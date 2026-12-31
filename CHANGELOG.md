@@ -10,6 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove that redelivering accepted light client updates, after a history of updates and timeout force-updates, keeps the finalized header and both sync committees, and succeeds exactly when three checks pass against the tip ([#7768](https://github.com/ethereum/EthLib/pull/7768)).
+  `lightClientUpdate_redelivery_keeps_finalizedHeader_and_committees` and `lightClientUpdate_redelivery_ok_iff` (new, `Consensus/Proofs/LightClient/Redelivery.lean`) read the history through `LightClientHistoryStep` and `processLightClientHistoryStep` (new, same file).
+  They assume that every step of the history succeeds, and the store stays at one fork.
   `lightClientUpdate_redelivery_keeps_committees` and `lightClientUpdate_redelivery_ok_iff` (new, `Consensus/Proofs/LightClient/Redelivery.lean`) model the history with `LightClientReceipt`, `LightClientHistoryStep` and `applyLightClientHistoryStep` (new, same file); every step of the history succeeds, and the store stays at one fork.
 - In Lean, prove that three tip checks decide whether redelivering previously accepted light client updates succeeds after a history of updates and timeout force-updates ([#7768](https://github.com/ethereum/EthLib/pull/7768)).
   `lightClientUpdate_redelivery_iff` (new, `Consensus/Proofs/LightClient/Redelivery.lean`), together with `LightClientView`, `LightClientReceipt`, `LightClientHistoryStep`, and `applyLightClientHistoryStep` (new, same file), shows that successful redelivery keeps the finalized header and both sync committees.

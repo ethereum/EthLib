@@ -9,11 +9,9 @@ import EthLib.Consensus.Proofs.Time
 
 A light client store may process updates and timeout force-updates across committee rotations.
 
-Redelivering accepted updates at the tip keeps the finalized header and both sync committees.
+A successful redelivery of accepted updates keeps the finalized header and both sync committees.
 
-Redelivery succeeds exactly when every retried update passes three checks against the tip.
-
-The signature period and the signing committee of an accepted update always pass again.
+Redelivery succeeds exactly when every redelivered update passes three checks against the store.
 
 Redelivery may still change the best update, the optimistic header and the signer counts.
 
@@ -26,22 +24,15 @@ namespace EthLib.Consensus
 
 open EthLib.Base
 
-/-- A light client update paired with the slot at which the store receives it. -/
-structure LightClientReceipt (preset : Preset) (fork : Fork) where
-  /-- The local slot when the update arrives. -/
-  currentSlot : Slot
-  /-- The update handed to the light client handler. -/
-  update : LightClientUpdate preset fork
-
 /-- One step of a light client history: either a timeout force-update or an incoming update. -/
 inductive LightClientHistoryStep (preset : Preset) (fork : Fork) where
   /-- Check whether the best stored update should be forced at the given slot. -/
   | forceUpdate (currentSlot : Slot)
   /-- Process an incoming light client update at the given slot. -/
-  | receiveUpdate (receipt : LightClientReceipt preset fork)
+  | receiveUpdate (update : LightClientUpdate preset fork) (currentSlot : Slot)
 
 /-- Apply one light client history step to a store. -/
-def applyLightClientHistoryStep {preset : Preset} {fork : Fork}
+def processLightClientHistoryStep {preset : Preset} {fork : Fork}
     (config : Config) (checks : SignatureChecks) (genesisValidatorsRoot : Root)
     (store : LightClientStore preset fork)
     (step : LightClientHistoryStep preset fork) :
@@ -49,9 +40,8 @@ def applyLightClientHistoryStep {preset : Preset} {fork : Fork}
   match step with
   | .forceUpdate currentSlot =>
     processLightClientStoreForceUpdate store currentSlot
-  | .receiveUpdate receipt =>
-    processLightClientUpdate config checks store receipt.update receipt.currentSlot
-      genesisValidatorsRoot
+  | .receiveUpdate update currentSlot =>
+    processLightClientUpdate config checks store update currentSlot genesisValidatorsRoot
 
 variable {p : Preset} {f : Fork} {c : Config} {h : SignatureChecks} {g : Root}
 variable {a b s t : LightClientStore p f} {u : LightClientUpdate p f} {i j : Slot}
@@ -63,7 +53,7 @@ private abbrev era (s : LightClientStore p f) := periodAt p s.finalizedHeader.be
 private theorem period_mono (hij : i ≤ j) : periodAt p i ≤ periodAt p j :=
   UInt64.le_iff_toNat_le.mp (computeSyncCommitteePeriodAtSlot_le_of_le hij)
 
--- A committee known at the start keeps its value while its period stays in view.
+-- The finalized slot grows, and the committee of each known period keeps its value.
 private abbrev Progress (a b : LightClientStore p f) :=
   a.finalizedHeader.beacon.slot ≤ b.finalizedHeader.beacon.slot ∧
   (era a = era b → a.currentSyncCommittee = b.currentSyncCommittee) ∧
@@ -192,7 +182,7 @@ private theorem recheck (old : validateLightClientUpdate c h a u i g = .ok ())
     · exact Nat.le_of_eq (congrArg UInt64.toNat same.2.2.symm)
   have hi := period_mono (p := p) (UInt64.le_of_lt signed)
   have up : era a ≤ era s := period_mono hs.1
-  -- The attested slot bounds the new period and leaves room for the signature slot.
+  -- The next period fits in 64 bits: the period is at most the attested slot.
   have fits : era s + 1 < 2 ^ 64 := by
     have bound : periodAt p u.attestedHeader.beacon.slot ≤ u.attestedHeader.beacon.slot.toNat := by
       rw [periodAt, toNat_computeSyncCommitteePeriodAtSlot]
@@ -200,7 +190,7 @@ private theorem recheck (old : validateLightClientUpdate c h a u i g = .ok ())
     have strict := UInt64.lt_iff_toNat_lt.mp signed
     have cap := u.signatureSlot.toNat_lt
     omega
-  -- Rotation can make the original next committee the current signing committee.
+  -- The signature period passes again, and the signing committee survives a rotation.
   have keys : (periodAt p u.signatureSlot = era s ∨ s.isNextSyncCommitteeKnown = true ∧
       periodAt p u.signatureSlot = era s + 1) ∧
       a.signatureCommittee u = s.signatureCommittee u := by
@@ -254,7 +244,7 @@ private theorem no_new_committee (ok : processLightClientUpdate c h a u i g = .o
     omega
   have missing : b.isNextSyncCommitteeKnown = false :=
     Bool.eq_false_iff.mpr fun hk => absurd (later.known hk eq) (by simp [miss])
-  -- The original receipt wrote the next committee into an empty field or on rotation.
+  -- The original processing wrote the next committee into an empty field or on rotation.
   have put : applied a u ∧ (a.isNextSyncCommitteeKnown = false ∨
       a.isNextSyncCommitteeKnown = true ∧
       periodAt p u.finalizedHeader.beacon.slot = era a + 1) := by
@@ -301,31 +291,31 @@ private theorem view_eq_of_redelivery (ok : processLightClientUpdate c h a u i g
 
 -- Each redelivered update was accepted once by a store that the tip `s` extends.
 private abbrev Seen (c : Config) (h : SignatureChecks) (g : Root) (s : LightClientStore p f)
-    (xs : List (LightClientReceipt p f)) :=
-  ∀ r ∈ xs, ∃ a b i, processLightClientUpdate c h a r.update i g = .ok b ∧ Progress b s
+    (xs : List (LightClientUpdate p f × Slot)) :=
+  ∀ r ∈ xs, ∃ a b i, processLightClientUpdate c h a r.1 i g = .ok b ∧ Progress b s
 
-private theorem replay_iff (xs : List (LightClientReceipt p f))
+private theorem replay_iff (xs : List (LightClientUpdate p f × Slot))
     (v : LightClientHeader p f × SyncCommittee p × SyncCommittee p) (seen : Seen c h g s xs) :
-    view <$> xs.foldlM (fun st r => processLightClientUpdate c h st r.update r.currentSlot g) s =
-      .ok v ↔ v = view s ∧ ∀ r ∈ xs, allowed s r.currentSlot r.update := by
+    view <$> xs.foldlM (fun st r => processLightClientUpdate c h st r.1 r.2 g) s =
+      .ok v ↔ v = view s ∧ ∀ r ∈ xs, allowed s r.2 r.1 := by
   induction xs generalizing s with
   | nil => simp [pure, Except.pure, Base.map_ok, eq_comm]
   | cons r rs ih =>
     have ⟨a, b, i, ok, later⟩ := seen r List.mem_cons_self
-    have test := recheck (j := r.currentSlot) (processLightClientUpdate_eq_ok_iff.mp ok).1
+    have test := recheck (j := r.2) (processLightClientUpdate_eq_ok_iff.mp ok).1
       ((received ok).trans later)
     rw [← map_processLightClientUpdate_eq_validateLightClientUpdate] at test
     rw [List.foldlM_cons]
-    cases step : processLightClientUpdate c h s r.update r.currentSlot g with
+    cases step : processLightClientUpdate c h s r.1 r.2 g with
     | error e =>
       rw [step] at test
-      have bad : ¬allowed s r.currentSlot r.update := fun yes => by cases test.mpr yes
+      have bad : ¬allowed s r.2 r.1 := fun yes => by cases test.mpr yes
       simp [bad, bind, Except.bind, Functor.map, Except.map]
     | ok t =>
       rw [step] at test
       have pass := test.mp rfl
       have same := view_eq_of_redelivery ok later step
-      -- The remaining tests read only the part of the store that this step preserved.
+      -- The remaining checks read only the part of the store that this step preserved.
       have agrees : ∀ j u, allowed t j u ↔ allowed s j u := by
         simp only [view, Prod.mk.injEq] at same
         simp only [allowed, LightClientStore.isNextSyncCommitteeKnown, same.1, same.2.2,
@@ -335,24 +325,23 @@ private theorem replay_iff (xs : List (LightClientReceipt p f))
         have ⟨a, b, i, ok, bs⟩ := seen x (List.mem_cons_of_mem r mem)
         exact ⟨a, b, i, ok, bs.trans (received step)⟩
       change view <$> rs.foldlM
-        (fun st x => processLightClientUpdate c h st x.update x.currentSlot g) t = .ok v ↔ _
+        (fun st x => processLightClientUpdate c h st x.1 x.2 g) t = .ok v ↔ _
       rw [ih rest, same]
       simp [agrees]
       exact fun _ _ => pass
 
--- An accepted update of the history was accepted by a store that the tip extends.
+-- Each update that the history receives was accepted by a store that the tip extends.
 private theorem seen_of_history {start tip : LightClientStore p f}
-    {history : List (LightClientHistoryStep p f)} {replay : List (LightClientReceipt p f)}
-    (run : history.foldlM (applyLightClientHistoryStep c h g) start = .ok tip)
-    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate { currentSlot := slot, update := r.update } ∈
-      history) :
+    {history : List (LightClientHistoryStep p f)} {replay : List (LightClientUpdate p f × Slot)}
+    (run : history.foldlM (processLightClientHistoryStep c h g) start = .ok tip)
+    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history) :
     Seen c h g tip replay := by
   have each : ∀ (a : LightClientStore p f) x b,
-      applyLightClientHistoryStep c h g a x = .ok b → Progress a b := by
+      processLightClientHistoryStep c h g a x = .ok b → Progress a b := by
     intro a x b ok
     cases x with
     | forceUpdate i => exact forced ok
-    | receiveUpdate r => exact received ok
+    | receiveUpdate _ _ => exact received ok
   intro r mem
   have ⟨slot, hit⟩ := seen r mem
   have ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp hit
@@ -361,30 +350,30 @@ private theorem seen_of_history {start tip : LightClientStore p f}
   rw [eq] at ok
   exact ⟨a, b, slot, ok, later⟩
 
-/-- Redelivering accepted updates after a history keeps the finalized header and both committees.
+/-- A successful redelivery of accepted updates keeps the finalized header and both committees.
 
 The history mixes timeout force-updates and incoming updates, across committee rotations. -/
-theorem lightClientUpdate_redelivery_keeps_committees {preset : Preset} {fork : Fork}
+theorem lightClientUpdate_redelivery_keeps_finalizedHeader_and_committees
+    {preset : Preset} {fork : Fork}
     {config : Config} {checks : SignatureChecks} {genesisValidatorsRoot : Root}
     {start tip after : LightClientStore preset fork}
     {history : List (LightClientHistoryStep preset fork)}
-    {replay : List (LightClientReceipt preset fork)}
+    {replay : List (LightClientUpdate preset fork × Slot)}
     -- The history of updates and timeout force-updates reaches `tip`.
-    (run : history.foldlM (applyLightClientHistoryStep config checks genesisValidatorsRoot) start =
-      .ok tip)
-    -- Every replayed update was accepted in the history, possibly at another slot.
-    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate { currentSlot := slot, update := r.update } ∈
-      history)
-    -- Redelivering the updates at the tip succeeds with `after`.
+    (run : history.foldlM (processLightClientHistoryStep config checks genesisValidatorsRoot)
+      start = .ok tip)
+    -- Every redelivered update was accepted in the history, possibly at another slot.
+    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history)
+    -- Redelivering the updates to the tip, each at its own slot, succeeds with `after`.
     (again : replay.foldlM (fun store r =>
-      processLightClientUpdate config checks store r.update r.currentSlot genesisValidatorsRoot)
+      processLightClientUpdate config checks store r.1 r.2 genesisValidatorsRoot)
         tip = .ok after) :
     -- The finalized header and both sync committees stay those of the tip.
     after.finalizedHeader = tip.finalizedHeader ∧
       after.currentSyncCommittee = tip.currentSyncCommittee ∧
       after.nextSyncCommittee = tip.nextSyncCommittee := by
   have hv := ((replay_iff replay (view after) (seen_of_history run seen)).mp
-    (by rw [again]; rfl)).1
+    (Base.map_ok_iff.mpr ⟨after, again, rfl⟩)).1
   simpa only [view, Prod.mk.injEq] using hv
 
 /-- Three checks at the tip of a history decide whether redelivering accepted updates succeeds.
@@ -394,42 +383,35 @@ theorem lightClientUpdate_redelivery_ok_iff {preset : Preset} {fork : Fork}
     {config : Config} {checks : SignatureChecks} {genesisValidatorsRoot : Root}
     {start tip : LightClientStore preset fork}
     {history : List (LightClientHistoryStep preset fork)}
-    {replay : List (LightClientReceipt preset fork)}
+    {replay : List (LightClientUpdate preset fork × Slot)}
     -- The history of updates and timeout force-updates reaches `tip`.
-    (run : history.foldlM (applyLightClientHistoryStep config checks genesisValidatorsRoot) start =
-      .ok tip)
-    -- Every replayed update was accepted in the history, possibly at another slot.
-    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate { currentSlot := slot, update := r.update } ∈
-      history) :
-    -- Redelivering the updates at the tip succeeds exactly under the three checks.
+    (run : history.foldlM (processLightClientHistoryStep config checks genesisValidatorsRoot)
+      start = .ok tip)
+    -- Every redelivered update was accepted in the history, possibly at another slot.
+    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history) :
+    -- Redelivery to the tip succeeds exactly when each update passes the three checks.
     (∃ after, replay.foldlM (fun store r =>
-      processLightClientUpdate config checks store r.update r.currentSlot genesisValidatorsRoot)
+      processLightClientUpdate config checks store r.1 r.2 genesisValidatorsRoot)
         tip = .ok after) ↔
       ∀ r ∈ replay,
-        -- Compare the attested period with the finalized period of the tip.
-        let same := computeSyncCommitteePeriodAtSlot preset r.update.attestedHeader.beacon.slot =
+        -- The attested period equals the finalized period of the tip.
+        let same := computeSyncCommitteePeriodAtSlot preset r.1.attestedHeader.beacon.slot =
           computeSyncCommitteePeriodAtSlot preset tip.finalizedHeader.beacon.slot
-        -- The signature slot has arrived.
-        r.update.signatureSlot ≤ r.currentSlot ∧
-        -- The update attests past the finalized slot, or brings a missing committee of its period.
-        (tip.finalizedHeader.beacon.slot < r.update.attestedHeader.beacon.slot ∨
-          tip.isNextSyncCommitteeKnown = false ∧ r.update.isSyncCommitteeUpdate = true ∧ same) ∧
-        -- Any committee in that period matches the one the tip already knows.
-        (r.update.isSyncCommitteeUpdate = true → tip.isNextSyncCommitteeKnown = true → same →
-          r.update.nextSyncCommittee = tip.nextSyncCommittee) := by
-  have byChecks := replay_iff (v := view tip) replay (seen_of_history run seen)
+        -- The signature slot is not after the slot of redelivery.
+        r.1.signatureSlot ≤ r.2 ∧
+        -- The update attests past the finalized slot, or brings the missing next committee.
+        (tip.finalizedHeader.beacon.slot < r.1.attestedHeader.beacon.slot ∨
+          tip.isNextSyncCommitteeKnown = false ∧ r.1.isSyncCommitteeUpdate = true ∧ same) ∧
+        -- A next committee from the tip's period matches the one the tip already knows.
+        (r.1.isSyncCommitteeUpdate = true → tip.isNextSyncCommitteeKnown = true → same →
+          r.1.nextSyncCommittee = tip.nextSyncCommittee) := by
   constructor
   · rintro ⟨after, again⟩
     exact ((replay_iff replay (view after) (seen_of_history run seen)).mp
-      (by rw [again]; rfl)).2
+      (Base.map_ok_iff.mpr ⟨after, again, rfl⟩)).2
   · intro checked
-    cases fold : replay.foldlM (fun store r =>
-        processLightClientUpdate config checks store r.update r.currentSlot genesisValidatorsRoot)
-        tip with
-    | error e =>
-      have := byChecks.mpr ⟨rfl, checked⟩
-      rw [fold] at this
-      cases this
-    | ok after => exact ⟨after, rfl⟩
+    have ⟨after, again, _⟩ := Base.map_ok_iff.mp
+      ((replay_iff replay (view tip) (seen_of_history run seen)).mpr ⟨rfl, checked⟩)
+    exact ⟨after, again⟩
 
 end EthLib.Consensus
