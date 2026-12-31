@@ -15,10 +15,7 @@ Not yet released.
   `RunBurns.holdsCode` (new, `Execution/Proofs/Evm/Call/SlotWrite.lean`) proves that a run keeps the code of an account that holds code, when no frame outputs a colliding code and a starting creation goes to another address (`BurnStart.CreatesAway`, new).
   `RunBurns.getStorage_eq_of_noSlotWrite`, `stepRules_holdsCode` and `BurnStart.createsAway_child` (new, same file) give the run, the steps and the creations that a step sends.
   `goodAt_applyBody_of_checks` (new, `Execution/Proofs/Blocks/StorageInvariant.lean`) carries an invariant through a body under conditions on its calls, and `step_eq_child_cases` is now public.
-- In Lean, prove a contract's storage slot changes across a chain only by an SSTORE at that contract ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
-  `storage_change_of_sstore` (new, `Execution/Proofs/Blocks/StorageIsolation.lean`) covers any accepted chain of blocks from Dencun onward for a contract holding nonempty, non-delegated code whose hash has no collision.
-  Either the slot keeps its value, or some block contains a transaction or system-call frame at the contract whose SSTORE modifies the slot.
-  When the contract's code has no CALLCODE or DELEGATECALL opcode, that frame runs the contract's own code.
+
 - In Lean, prove that each receipt log of an accepted block is an EIP-7708 transfer log or was written by a LOG instruction at the account that it names ([#7745](https://github.com/ethereum/EthLib/pull/7745)).
   `stateTransition_receipt_log_written` (new, `Execution/Proofs/Blocks/LogAuthenticity.lean`) holds at every fork.
   From Glamsterdam, a receipt log may have the form of a transfer log of EIP-7708.
