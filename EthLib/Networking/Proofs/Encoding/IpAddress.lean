@@ -4,6 +4,7 @@ public import EthLib.Networking.Encoding.IpAddress
 public import EthLib.Base.Proofs.Digits
 public import EthLib.Base.Proofs.Decimal
 import EthLib.Base.Proofs.List
+import EthLib.Base.Proofs.Hex
 
 /-!
 # Proofs: the text forms of IP addresses
@@ -435,29 +436,35 @@ private theorem groups_eq {address : Vector UInt16 8} {gs : List UInt16} (h : gs
   simp only [Vector.length_toList, ↓reduceDIte, Option.some.injEq]
   exact Vector.ext fun i hi => by simp
 
+/-- A cut around zero groups reads back as all the groups. -/
+private theorem parseIpv6_of_cut {address : Vector UInt16 8} {left right : List UInt16} {m : Nat}
+    (pos : 0 < m) (whole : address.toList = left ++ List.replicate m 0 ++ right) :
+    parseIpv6 (String.ofList (joinGroups left ++ ':' :: ':' :: joinGroups right)) =
+      some address := by
+  have size := congrArg List.length whole
+  simp only [Vector.length_toList, List.length_append, List.length_replicate] at size
+  have rest : 8 - (left.length + right.length) = m := by omega
+  unfold parseIpv6
+  simp only [String.toList_ofList, splitDoubleColon_joinGroups_colon, parseGroups_joinGroups,
+    Option.bind_eq_bind, Option.bind_some, rest, ← whole]
+  rw [ite_eq_left (by omega)]
+  simp [Vector.toList]
+
 /-- The groups of an IPv6 address in hexadecimal, compressed, read back as that address. -/
 theorem parseIpv6_compressGroups (address : Vector UInt16 8) :
     parseIpv6 (String.ofList (compressGroups address.toList)) = some address := by
-  unfold compressGroups parseIpv6
-  simp only [String.toList_ofList]
+  unfold compressGroups
   cases hz : zeroRun address.toList with
   | none =>
-    simp only [splitDoubleColon_joinGroups, parseGroups_joinGroups, Option.bind_eq_bind,
-      Option.bind_some]
+    unfold parseIpv6
+    simp only [String.toList_ofList, splitDoubleColon_joinGroups, parseGroups_joinGroups,
+      Option.bind_eq_bind, Option.bind_some]
     exact groups_eq rfl
   | some run =>
     obtain ⟨s, l⟩ := run
-    obtain ⟨hl2, hl⟩ := zeroRun_spec hz
-    simp only [List.append_assoc, List.cons_append, List.nil_append,
-      splitDoubleColon_joinGroups_colon, parseGroups_joinGroups]
-    have hle : l ≤ 8 - s := by
-      rw [hl]
-      exact Nat.le_trans (List.takeWhile_sublist _).length_le (by simp)
-    have hrun := take_append_replicate_append_drop hl
-    have hlen : 8 - (s + (8 - (s + l))) = l := by omega
-    simp [show s ≤ 8 by omega, show s + (8 - (s + l)) ≤ 7 by omega, hlen]
-    refine ⟨by omega, ?_⟩
-    rw [← List.append_assoc, hrun, Vector.toArray_toList]
+    obtain ⟨two, hl⟩ := zeroRun_spec hz
+    have cut := parseIpv6_of_cut (by omega) (take_append_replicate_append_drop hl).symm
+    simpa only [List.append_assoc, List.cons_append, List.nil_append] using cut
 
 /-- The two groups of an IPv4 address in dotted decimal read back as those groups. -/
 theorem parseIpv4Groups_ipv4OfGroups (high low : UInt16) :
@@ -649,58 +656,29 @@ theorem length_compressIpv6_le (address : Vector UInt16 8) :
   have := length_compressGroups_le address.toList
   simpa [compressIpv6] using this
 
-/-- The length of the joined text of groups. -/
-private def joinedLength : List UInt16 → Nat
-  | [] => 0
-  | [g] => (hexGroup g).length
-  | g :: g' :: gs => (hexGroup g).length + 1 + joinedLength (g' :: gs)
+/-! ## The shortest IPv6 text -/
 
-private theorem length_joinGroups_eq_joinedLength :
-    ∀ gs, (joinGroups gs).length = joinedLength gs
+/-- The hexadecimal digits of groups, without the colons between them. -/
+private def groupDigits (gs : List UInt16) : Nat := (gs.map fun g => (hexGroup g).length).sum
+
+/-- Groups separated by colons take their digits and one colon fewer than there are groups. -/
+private theorem length_joinGroups :
+    ∀ gs, (joinGroups gs).length = groupDigits gs + (gs.length - 1)
   | [] => rfl
-  | [g] => by simp [joinGroups, joinedLength, List.intercalate]
+  | [g] => by simp [joinGroups, groupDigits]
   | g :: g' :: gs => by
-    rw [joinGroups_cons_cons, joinedLength, ← length_joinGroups_eq_joinedLength (g' :: gs)]
-    simp
+    have rest := length_joinGroups (g' :: gs)
+    rw [joinGroups_cons_cons]
+    simp only [groupDigits, List.length_append, List.length_cons, List.map_cons,
+      List.sum_cons] at rest ⊢
     omega
 
+/-- A group below `16 ^ k` has at most `k` hexadecimal digits. -/
 private theorem length_hexGroup_le_of_lt {g : UInt16} {k : Nat} (pos : 0 < k)
     (lt : g.toNat < 16 ^ k) : (hexGroup g).length ≤ k :=
   (Nat.length_toDigits_le_iff (by decide) pos).2 lt
 
-private theorem length_hexGroup_le_four (g : UInt16) : (hexGroup g).length ≤ 4 :=
-  length_hexGroup_le_of_lt (by decide) (by simpa using g.toNat_lt)
-
-private theorem hexValue_lt_sixteen {c : Char} {d : UInt8} (ok : Base.hexValue? c = some d) :
-    d.toNat < 16 := by
-  unfold Base.hexValue? at ok
-  simp only [Char.le_def, UInt32.le_iff_toNat_le] at ok
-  split at ok
-  · rename_i hc
-    cases ok
-    have h1 : '9'.val.toNat = 57 := rfl
-    have h2 : '0'.toNat = 48 := rfl
-    have h3 : c.toNat = c.val.toNat := rfl
-    simp only [Nat.toUInt8, UInt8.toNat_ofNat']
-    omega
-  · split at ok
-    · rename_i hc
-      cases ok
-      have h1 : 'f'.val.toNat = 102 := rfl
-      have h2 : 'a'.toNat = 97 := rfl
-      have h3 : c.toNat = c.val.toNat := rfl
-      simp only [Nat.toUInt8, UInt8.toNat_ofNat']
-      omega
-    · split at ok
-      · rename_i hc
-        cases ok
-        have h1 : 'F'.val.toNat = 70 := rfl
-        have h2 : 'A'.toNat = 65 := rfl
-        have h3 : c.toNat = c.val.toNat := rfl
-        simp only [Nat.toUInt8, UInt8.toNat_ofNat']
-        omega
-      · cases ok
-
+/-- Reading hexadecimal digits after a value gives less than that value plus one, shifted. -/
 private theorem hexFold_lt : ∀ (cs : List Char) (acc v : Nat),
     cs.foldlM (fun acc c => (acc * 16 + ·.toNat) <$> Base.hexValue? c) acc = some v →
       v < (acc + 1) * 16 ^ cs.length
@@ -713,11 +691,12 @@ private theorem hexFold_lt : ∀ (cs : List Char) (acc v : Nat),
       simp only [hd, Option.map_eq_map, Option.map_some, Option.bind_eq_bind,
         Option.bind_some] at ok
       have ih := hexFold_lt cs _ v ok
-      have hlt := hexValue_lt_sixteen hd
+      have hlt := Base.toNat_lt_of_hexValue? hd
       refine Nat.lt_of_lt_of_le ih ?_
       rw [List.length_cons, Nat.pow_succ, Nat.mul_comm (16 ^ cs.length) 16, ← Nat.mul_assoc]
       exact Nat.mul_le_mul_right _ (by omega)
 
+/-- A field that reads as a group is at least as long as the group in hexadecimal. -/
 private theorem length_hexGroup_le_of_parseHexGroup {cs : List Char} {g : UInt16}
     (ok : parseHexGroup cs = some g) : (hexGroup g).length ≤ cs.length := by
   unfold parseHexGroup at ok
@@ -732,37 +711,15 @@ private theorem length_hexGroup_le_of_parseHexGroup {cs : List Char} {g : UInt16
     simp only [Nat.toUInt16, UInt16.toNat_ofNat']
     exact Nat.mod_le _ _
 
-private theorem parseDecOctet_length {cs : List Char} {n : Nat}
+/-- A decimal octet is below 256, has a digit, and is below 10 when it has only one. -/
+private theorem lt_and_length_of_parseDecOctet {cs : List Char} {n : Nat}
     (ok : parseDecOctet cs = some n) :
     n < 256 ∧ 1 ≤ cs.length ∧ (cs.length ≤ 1 → n < 10) := by
-  unfold parseDecOctet Base.parseCanonicalDecimal at ok
-  dsimp only at ok
-  split at ok
-  · rename_i hc
-    cases ok
-    obtain ⟨lt, text⟩ := hc
-    refine ⟨lt, ?_, fun short => ?_⟩
-    · rw [← text]
-      exact List.length_pos_iff.2 Nat.toDigits_ne_nil
-    · rw [← text] at short
-      simpa using (Nat.length_toDigits_le_iff (by decide) (by decide)).1 short
-  · cases ok
+  obtain ⟨le, rfl⟩ := (parseDecOctet_eq_some_iff cs n).1 ok
+  exact ⟨by omega, List.length_pos_iff.2 Nat.toDigits_ne_nil,
+    fun short => by simpa using (Nat.length_toDigits_le_iff (by decide) (by decide)).1 short⟩
 
-private theorem intercalate_length_sum (c : Char) : ∀ {ls : List (List Char)}, ls ≠ [] →
-    (ls.map (·.length + 1)).sum = ([c].intercalate ls).length + 1
-  | [], ne => absurd rfl ne
-  | [x], _ => by simp [List.intercalate]
-  | x :: y :: ls, _ => by
-    have ih := intercalate_length_sum c (ls := y :: ls) (by simp)
-    simp only [List.intercalate, List.intersperse, List.flatten_cons, List.length_append,
-      List.length_cons, List.length_nil, List.map_cons, List.sum_cons] at ih ⊢
-    omega
-
-private theorem splitOn_length_sum (c : Char) (cs : List Char) :
-    ((cs.splitOn c).map (·.length + 1)).sum = cs.length + 1 := by
-  simpa [List.intercalate_splitOn] using
-    intercalate_length_sum c (List.splitOn_ne_nil (a := c) (xs := cs))
-
+/-- The group that two decimal octets fill has at most as many digits as both and a dot. -/
 private theorem length_hexGroup_pair_le {a b la lb : Nat} (ha : a < 256) (hb : b < 256)
     (la1 : 1 ≤ la) (lb1 : 1 ≤ lb) (singleA : la ≤ 1 → a < 10) :
     (hexGroup (a.toUInt8.toNat * 256 + b.toUInt8.toNat).toUInt16).length ≤ la + 1 + lb := by
@@ -774,69 +731,77 @@ private theorem length_hexGroup_pair_le {a b la lb : Nat} (ha : a < 256) (hb : b
     have := singleA h
     simp only [Nat.toUInt16, UInt16.toNat_ofNat']
     omega
-  · exact Nat.le_trans (length_hexGroup_le_four _) (by omega)
+  · exact Nat.le_trans (length_hexGroup_le _) (by omega)
 
-private theorem parseIpv4Groups_joinedLength_le {cs : List Char} {gs : List UInt16}
-    (ok : parseIpv4Groups cs = some gs) : gs ≠ [] ∧ joinedLength gs ≤ cs.length := by
+/-- Dotted decimal that reads as two groups is at least as long as both groups and a colon. -/
+private theorem groupDigits_parseIpv4Groups_le {cs : List Char} {gs : List UInt16}
+    (ok : parseIpv4Groups cs = some gs) : groupDigits gs + gs.length ≤ cs.length + 1 := by
   unfold parseIpv4Groups at ok
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at ok
   obtain ⟨v, hv, ok⟩ := ok
   cases ok
-  refine ⟨by simp, ?_⟩
   unfold parseIpv4 at hv
-  have len := splitOn_length_sum '.' cs
+  have len := Base.sum_map_length_add_one_splitOn '.' cs
   rcases hs : cs.splitOn '.' with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, rest⟩⟩⟩⟩⟩ <;>
     simp only [hs, reduceCtorEq] at hv
   · rw [hs] at len
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hv
     obtain ⟨a', ha, b', hb, c', hc, d', hd, hv⟩ := hv
     cases hv
-    obtain ⟨a1, a2, a3⟩ := parseDecOctet_length ha
-    obtain ⟨b1, b2, -⟩ := parseDecOctet_length hb
-    obtain ⟨c1, c2, c3⟩ := parseDecOctet_length hc
-    obtain ⟨d1, d2, -⟩ := parseDecOctet_length hd
+    obtain ⟨a1, a2, a3⟩ := lt_and_length_of_parseDecOctet ha
+    obtain ⟨b1, b2, -⟩ := lt_and_length_of_parseDecOctet hb
+    obtain ⟨c1, c2, c3⟩ := lt_and_length_of_parseDecOctet hc
+    obtain ⟨d1, d2, -⟩ := lt_and_length_of_parseDecOctet hd
     have p := length_hexGroup_pair_le a1 b1 a2 b2 a3
     have q := length_hexGroup_pair_le c1 d1 c2 d2 c3
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at len
-    simp only [joinedLength]
-    change (hexGroup (a'.toUInt8.toNat * 256 + b'.toUInt8.toNat).toUInt16).length + 1 +
-      (hexGroup (c'.toUInt8.toNat * 256 + d'.toUInt8.toNat).toUInt16).length ≤ _
+    simp only [groupDigits, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+      List.length_cons, List.length_nil]
+    change (hexGroup (a'.toUInt8.toNat * 256 + b'.toUInt8.toNat).toUInt16).length +
+      ((hexGroup (c'.toUInt8.toNat * 256 + d'.toUInt8.toNat).toUInt16).length + 0) + (0 + 1 + 1)
+        ≤ _
     omega
 
-private theorem parseFields_joinedLength_le {tail : Bool} :
-    ∀ {fs : List (List Char)} {gs : List UInt16},
-      parseFields tail fs = some gs → fs ≠ [] →
-        gs ≠ [] ∧ joinedLength gs + 1 ≤ (fs.map (·.length + 1)).sum
-  | [], _, _, ne => absurd rfl ne
-  | [f], gs, ok, _ => by
+/-- Fields that read as groups are at least as long as the groups, each with a separator. -/
+private theorem groupDigits_parseFields_le {tail : Bool} :
+    ∀ {fs : List (List Char)} {gs : List UInt16}, parseFields tail fs = some gs →
+      groupDigits gs + gs.length ≤ (fs.map (·.length + 1)).sum
+  | [], gs, ok => by
+    cases ok
+    simp [groupDigits]
+  | [f], gs, ok => by
     simp only [parseFields, parseField] at ok
     split at ok
-    · simpa using parseIpv4Groups_joinedLength_le ok
+    · simpa using groupDigits_parseIpv4Groups_le ok
     · obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.1 ok
-      simpa [joinedLength] using length_hexGroup_le_of_parseHexGroup hg
-  | f :: f' :: fs, gs, ok, _ => by
+      simpa [groupDigits] using length_hexGroup_le_of_parseHexGroup hg
+  | f :: f' :: fs, gs, ok => by
     simp only [parseFields, Option.bind_eq_bind, Option.bind_eq_some_iff] at ok
     obtain ⟨g, hg, gs', hgs, ok⟩ := ok
     cases ok
-    obtain ⟨ne, le⟩ := parseFields_joinedLength_le hgs (by simp)
+    have rest := groupDigits_parseFields_le hgs
     have first := length_hexGroup_le_of_parseHexGroup hg
-    refine ⟨by simp, ?_⟩
-    obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_ne_nil ne
-    simp only [joinedLength, List.map_cons, List.sum_cons] at le ⊢
+    simp only [groupDigits, List.map_cons, List.sum_cons, List.length_cons] at rest ⊢
     omega
 
-/-- A text that reads as groups is at least as long as their joined text. -/
-private theorem parseGroups_joinedLength_le {tail : Bool} {cs : List Char} {gs : List UInt16}
-    (ok : parseGroups tail cs = some gs) : joinedLength gs ≤ cs.length := by
+/-- A text that reads as groups is at least as long as the groups in hexadecimal. -/
+private theorem length_joinGroups_le_of_parseGroups {tail : Bool} {cs : List Char}
+    {gs : List UInt16} (ok : parseGroups tail cs = some gs) :
+    (joinGroups gs).length ≤ cs.length := by
   unfold parseGroups at ok
   split at ok
   · cases ok
-    simp [joinedLength]
-  · have le := (parseFields_joinedLength_le ok (List.splitOn_ne_nil _ _)).2
-    rw [splitOn_length_sum] at le
-    omega
+    simp [joinGroups]
+  · have le := groupDigits_parseFields_le ok
+    rw [Base.sum_map_length_add_one_splitOn] at le
+    rcases gs with _ | ⟨g, gs⟩
+    · simp [joinGroups]
+    · rw [length_joinGroups]
+      simp only [List.length_cons] at le ⊢
+      omega
 
-private theorem splitDoubleColon_length : ∀ {cs left right : List Char},
+/-- The text around the first double colon is two characters shorter than the whole text. -/
+private theorem length_of_splitDoubleColon : ∀ {cs left right : List Char},
     splitDoubleColon cs = some (left, right) → cs.length = left.length + 2 + right.length := by
   intro cs
   induction cs with
@@ -859,12 +824,13 @@ private theorem splitDoubleColon_length : ∀ {cs left right : List Char},
       simp
       omega
 
-/-- Every accepted text is as long as all groups joined, or as a cut around some zero groups. -/
-private theorem parseIpv6_cut_length {text : String} {address : Vector UInt16 8}
+/-- An accepted text is as long as all groups joined, or as a cut around some zero groups. -/
+private theorem length_of_parseIpv6 {text : String} {address : Vector UInt16 8}
     (ok : parseIpv6 text = some address) :
-    joinedLength address.toList ≤ text.toList.length ∨
+    (joinGroups address.toList).length ≤ text.length ∨
       ∃ left right m, 0 < m ∧ address.toList = left ++ List.replicate m 0 ++ right ∧
-        joinedLength left + 2 + joinedLength right ≤ text.toList.length := by
+        (joinGroups left).length + 2 + (joinGroups right).length ≤ text.length := by
+  rw [← String.length_toList]
   unfold parseIpv6 at ok
   cases hs : splitDoubleColon text.toList with
   | some p =>
@@ -876,9 +842,9 @@ private theorem parseIpv6_cut_length {text : String} {address : Vector UInt16 8}
       split at ok
       · cases ok
         refine .inr ⟨left, right, 8 - (left.length + right.length), by omega, by simp, ?_⟩
-        have leftLe := parseGroups_joinedLength_le hl
-        have rightLe := parseGroups_joinedLength_le hr
-        have splitLen := splitDoubleColon_length hs
+        have leftLe := length_joinGroups_le_of_parseGroups hl
+        have rightLe := length_joinGroups_le_of_parseGroups hr
+        have splitLen := length_of_splitDoubleColon hs
         omega
       · cases ok
     · simp at ok
@@ -887,36 +853,17 @@ private theorem parseIpv6_cut_length {text : String} {address : Vector UInt16 8}
     obtain ⟨gs, hgs, ok⟩ := ok
     split at ok
     · cases ok
-      exact .inl (by simpa using parseGroups_joinedLength_le hgs)
+      exact .inl (by simpa using length_joinGroups_le_of_parseGroups hgs)
     · cases ok
 
-/-- The hexadecimal digits that the text of groups holds. -/
-private def groupDigits (gs : List UInt16) : Nat := (gs.map fun g => (hexGroup g).length).sum
-
-private theorem joinedLength_eq : ∀ gs, joinedLength gs = groupDigits gs + (gs.length - 1)
-  | [] => rfl
-  | [g] => by simp [joinedLength, groupDigits]
-  | g :: g' :: gs => by
-    have tail := joinedLength_eq (g' :: gs)
-    simp only [joinedLength, tail, groupDigits, List.map_cons, List.sum_cons, List.length_cons]
-    omega
-
+/-- A cut around zero groups leaves one digit for each zero group taken out. -/
 private theorem groupDigits_cut (left right : List UInt16) (m : Nat) :
     groupDigits (left ++ List.replicate m 0 ++ right) =
       groupDigits left + m + groupDigits right := by
-  have one : (hexGroup 0).length = 1 := by
-    have hi := length_hexGroup_le_of_lt (g := 0) (k := 1) (by decide) (by decide)
-    have lo : 0 < (hexGroup 0).length := List.length_pos_iff.2 Nat.toDigits_ne_nil
-    omega
-  simp [groupDigits, one, Nat.add_assoc]
-
-private theorem zeroRun_at_cut_ge {left right : List UInt16} {m : Nat} :
-    m ≤ (((left ++ List.replicate m 0 ++ right).drop left.length).takeWhile (· = 0)).length := by
-  rw [List.append_assoc, List.drop_left, List.takeWhile_append_of_pos (by simp)]
-  simp
+  simp [groupDigits, show (hexGroup 0).length = 1 by simp [hexGroup], Nat.add_assoc]
 
 /-- The standard text writes all groups, or cuts around the first longest run of zero groups. -/
-private theorem compressIpv6_length_cases (address : Vector UInt16 8) :
+private theorem length_compressIpv6_cases (address : Vector UInt16 8) :
     (zeroRun address.toList = none ∧
       (compressIpv6 false address).length = groupDigits address.toList + 7) ∨
     ∃ start length, zeroRun address.toList = some (start, length) ∧ 2 ≤ length ∧
@@ -926,7 +873,7 @@ private theorem compressIpv6_length_cases (address : Vector UInt16 8) :
   have size : address.toList.length = 8 := by simp
   unfold compressIpv6 compressGroups
   cases hz : zeroRun address.toList with
-  | none => exact .inl ⟨rfl, by simp [length_joinGroups_eq_joinedLength, joinedLength_eq]⟩
+  | none => exact .inl ⟨rfl, by simp [length_joinGroups]⟩
   | some run =>
     obtain ⟨start, length⟩ := run
     obtain ⟨two, hl⟩ := zeroRun_spec hz
@@ -941,35 +888,22 @@ private theorem compressIpv6_length_cases (address : Vector UInt16 8) :
       (address.toList.drop (start + length)) length
     rw [whole] at total
     simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, String.length_ofList,
-      List.length_append, length_joinGroups_eq_joinedLength, joinedLength_eq, List.length_take,
-      List.length_drop, size, List.length_cons, List.length_nil]
+      List.length_append, length_joinGroups, List.length_take, List.length_drop, size,
+      List.length_cons, List.length_nil]
     omega
 
-/-- A cut around zero groups reads back as all the groups. -/
-private theorem parseIpv6_of_cut {address : Vector UInt16 8} {left right : List UInt16} {m : Nat}
-    (pos : 0 < m) (whole : address.toList = left ++ List.replicate m 0 ++ right) :
-    parseIpv6 (String.ofList (joinGroups left ++ ':' :: ':' :: joinGroups right)) =
-      some address := by
-  have size := congrArg List.length whole
-  simp only [Vector.length_toList, List.length_append, List.length_replicate] at size
-  have rest : 8 - (left.length + right.length) = m := by omega
-  unfold parseIpv6
-  simp only [String.toList_ofList, splitDoubleColon_joinGroups_colon, parseGroups_joinGroups,
-    Option.bind_eq_bind, Option.bind_some, rest, ← whole]
-  rw [ite_eq_left (by omega)]
-  simp [Vector.toList]
-
-/-- Size, digit sum, and longest-run facts for a cut around zero groups. -/
+/-- Size, digits and longest-run facts for a cut around zero groups. -/
 private theorem cut_facts {address : Vector UInt16 8} {left right : List UInt16} {m : Nat}
-    (pos : 0 < m) (whole : address.toList = left ++ List.replicate m 0 ++ right) :
+    (whole : address.toList = left ++ List.replicate m 0 ++ right) :
     left.length + m + right.length = 8 ∧
     groupDigits address.toList = groupDigits left + m + groupDigits right ∧
-    (zeroRun address.toList = none → m = 1) ∧
+    (zeroRun address.toList = none → m ≤ 1) ∧
     ∀ s l, zeroRun address.toList = some (s, l) → m ≤ l ∧ (m = l → s ≤ left.length) := by
   have size := congrArg List.length whole
   simp only [Vector.length_toList, List.length_append, List.length_replicate] at size
-  have run : m ≤ ((address.toList.drop left.length).takeWhile (· = 0)).length :=
-    whole ▸ zeroRun_at_cut_ge
+  have run : m ≤ ((address.toList.drop left.length).takeWhile (· = 0)).length := by
+    rw [whole, List.append_assoc, List.drop_left, List.takeWhile_append_of_pos (by simp)]
+    simp
   refine ⟨size.symm, whole ▸ groupDigits_cut left right m, fun none => ?_, fun s l some => ?_⟩
   · have := zeroRun_eq_none none left.length
     omega
@@ -981,42 +915,42 @@ theorem length_compressIpv6_le_succ_of_parseIpv6 {text : String} {address : Vect
     -- The text parses to the address.
     (parsed : parseIpv6 text = some address) :
     (compressIpv6 false address).length ≤ text.length + 1 := by
-  have standard := compressIpv6_length_cases address
-  rw [← String.length_toList (s := text)]
-  rcases parseIpv6_cut_length parsed with all | ⟨left, right, m, pos, whole, le⟩
-  · rw [joinedLength_eq, Vector.length_toList] at all
+  have standard := length_compressIpv6_cases address
+  rcases length_of_parseIpv6 parsed with all | ⟨left, right, m, pos, whole, le⟩
+  · rw [length_joinGroups, Vector.length_toList] at all
     rcases standard with ⟨-, len⟩ | ⟨s, l, -, two, fits, len⟩ <;> omega
-  · obtain ⟨size, total, single, longest⟩ := cut_facts pos whole
-    rw [joinedLength_eq, joinedLength_eq] at le
+  · obtain ⟨size, total, single, longest⟩ := cut_facts whole
+    rw [length_joinGroups, length_joinGroups] at le
     rcases standard with ⟨none, len⟩ | ⟨s, l, some, two, fits, len⟩
     · have := single none
       omega
     · have := longest s l some
       omega
 
-/-- Some accepted text is one character shorter than the RFC 5952 form in two cases.
+/-- Some accepted text is shorter than the RFC 5952 text exactly in two cases.
 
-Either an inner zero run ties a longest run at an end, or all zero runs have length one. -/
-theorem exists_parseIpv6_length_succ_eq_compressIpv6_iff (address : Vector UInt16 8) :
-    -- Some accepted text is one character shorter than the RFC 5952 form.
+An inner run of zero groups ties the first longest run, which starts the address.
+
+Or no two zero groups are adjacent, and some zero group is neither first nor last. -/
+theorem exists_parseIpv6_length_lt_compressIpv6_iff (address : Vector UInt16 8) :
+    -- Some accepted text is shorter than the RFC 5952 text.
     (∃ text, parseIpv6 text = some address ∧
-      text.length + 1 = (compressIpv6 false address).length) ↔
+      text.length < (compressIpv6 false address).length) ↔
     -- An inner run of zero groups starts after 0 and ends before 8.
     ∃ start count, 0 < start ∧ 0 < count ∧ start + count < 8 ∧
       -- Those groups are all zero.
       (address.toList.drop start).take count = List.replicate count 0 ∧
-      -- Any chosen compression run has the same length and touches an end of the address.
+      -- Any run that compression replaces has the same length and starts the address.
       ∀ first length, zeroRun address.toList = some (first, length) →
-        length = count ∧ (first = 0 ∨ first + length = 8) := by
-  have standard := compressIpv6_length_cases address
+        length = count ∧ first = 0 := by
+  have standard := length_compressIpv6_cases address
   constructor
   · rintro ⟨text, read, shorter⟩
-    rw [← String.length_toList (s := text)] at shorter
-    rcases parseIpv6_cut_length read with all | ⟨left, right, m, pos, whole, le⟩
-    · rw [joinedLength_eq, Vector.length_toList] at all
+    rcases length_of_parseIpv6 read with all | ⟨left, right, m, pos, whole, le⟩
+    · rw [length_joinGroups, Vector.length_toList] at all
       rcases standard with ⟨-, len⟩ | ⟨s, l, -, two, fits, len⟩ <;> omega
-    · obtain ⟨size, total, single, longest⟩ := cut_facts pos whole
-      rw [joinedLength_eq, joinedLength_eq] at le
+    · obtain ⟨size, total, single, longest⟩ := cut_facts whole
+      rw [length_joinGroups, length_joinGroups] at le
       have zeros : (address.toList.drop left.length).take m = List.replicate m 0 := by
         rw [whole, List.append_assoc, List.drop_left, List.take_left' (by simp)]
       rcases standard with ⟨none, len⟩ | ⟨s, l, some, two, fits, len⟩
@@ -1027,20 +961,19 @@ theorem exists_parseIpv6_length_succ_eq_compressIpv6_iff (address : Vector UInt1
         rw [some] at same
         cases same
         omega
-  · rintro ⟨start, count, inside, pos, before, zeros, ends⟩
+  · rintro ⟨start, count, inside, pos, before, zeros, starts⟩
     have whole : address.toList = address.toList.take start ++ List.replicate count 0 ++
         address.toList.drop (start + count) := by
       rw [← zeros, List.append_assoc, ← List.drop_drop, List.take_append_drop,
         List.take_append_drop]
     refine ⟨_, parseIpv6_of_cut pos whole, ?_⟩
-    obtain ⟨-, total, single, -⟩ := cut_facts pos whole
-    simp only [String.length_ofList, List.length_append, List.length_cons,
-      length_joinGroups_eq_joinedLength, joinedLength_eq, List.length_take, List.length_drop,
-      Vector.length_toList]
+    obtain ⟨-, total, single, -⟩ := cut_facts whole
+    simp only [String.length_ofList, List.length_append, List.length_cons, length_joinGroups,
+      List.length_take, List.length_drop, Vector.length_toList]
     rcases standard with ⟨none, len⟩ | ⟨s, l, some, two, fits, len⟩
     · have := single none
       omega
-    · have := ends s l some
+    · have := starts s l some
       omega
 
 end EthLib.Networking.Proofs.Encoding.IpAddress

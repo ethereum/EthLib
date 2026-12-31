@@ -53,6 +53,25 @@ theorem intercalate_singleton_cons {α : Type} (sep : α) :
     rw [List.intercalate_cons_cons, intercalate_singleton_cons sep l' ls]
     simp
 
+/-- Lists joined by one separator take their lengths and one separator fewer than lists. -/
+theorem sum_map_length_add_one_intercalate {α : Type} (sep : α) :
+    ∀ {ls : List (List α)}, ls ≠ [] →
+      (ls.map (·.length + 1)).sum = ([sep].intercalate ls).length + 1
+  | [], nonempty => absurd rfl nonempty
+  | [l], _ => by simp
+  | l :: l' :: ls, _ => by
+    have rest := sum_map_length_add_one_intercalate sep (ls := l' :: ls) (by simp)
+    rw [List.intercalate_cons_cons]
+    simp only [List.map_cons, List.sum_cons, List.length_append, List.length_cons,
+      List.length_nil] at rest ⊢
+    omega
+
+/-- The pieces of a list split at a separator take its length and one separator more. -/
+theorem sum_map_length_add_one_splitOn {α : Type} [BEq α] [LawfulBEq α] (sep : α) (l : List α) :
+    ((l.splitOn sep).map (·.length + 1)).sum = l.length + 1 := by
+  simpa [List.intercalate_splitOn] using
+    sum_map_length_add_one_intercalate sep (List.splitOn_ne_nil (a := sep) (xs := l))
+
 /-- A list that starts with a prefix leaves what follows the prefix. -/
 theorem isPrefixOf?_append {α : Type} [BEq α] [ReflBEq α] :
     (pre rest : List α) → pre.isPrefixOf? (pre ++ rest) = some rest
