@@ -15343,8 +15343,8 @@ In EthLib, queuing a consolidation starts the exit of its source.
 The proof assumes a positive withdrawability delay.
 `Run.validatorPqRegistration_at_upgrade` (same file) starts from a Heze state reached from genesis and assumes at least two slots per epoch.
 It identifies the last Heze state in the slot that enters PQ.
-If the validator has not started to exit there, its self-registration still has the same key, VRF root, sweep threshold and slot.
-The upgrade reads only the 80 bytes of data, and selects them if the key is the legacy key of no validator.
+If the validator has not started to exit there, its registration still has the same key, VRF root, sweep threshold and slot.
+The upgrade reads only the 80 bytes of data of a self-registration, and selects them if the key is the legacy key of no validator.
 The requests of the last Heze payload never apply: its child block is at PQ, where parent PQ requests do nothing.
 
 The upgrade to PQ keeps a registration of a validator for itself when its key is the legacy key of no validator.

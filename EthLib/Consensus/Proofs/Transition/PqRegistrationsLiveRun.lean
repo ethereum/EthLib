@@ -148,13 +148,13 @@ private theorem passes_applyPendingDeposit {deposit : PendingDeposit}
   · exact passes_increaseBalance raised
   · exact passes_addValidatorToRegistry added
 
-/-- Outside three epoch stages, the builders and both PQ registration lists stay unchanged. -/
+/-- Outside two epoch stages, the builders and both PQ registration lists stay unchanged. -/
 theorem EpochStage.Edge.builders_pqRegistrations_eq {stage : EpochStage}
     {s t : BeaconState preset fork}
     -- An epoch stage takes the state from s to t.
     (edge : EpochStage.Edge config checks stage s t)
-    -- It updates neither the registry nor effective balances, and processes no pending deposits.
-    (other : stage ≠ .registry ∧ stage ≠ .pendingDeposits ∧ stage ≠ .effectiveBalances) :
+    -- It updates no registry entry and processes no pending deposits.
+    (other : stage ≠ .registry ∧ stage ≠ .pendingDeposits) :
     -- The builders stay unchanged.
     t.builders = s.builders ∧
     -- So do both lists of PQ registrations.
@@ -169,6 +169,9 @@ theorem EpochStage.Edge.builders_pqRegistrations_eq {stage : EpochStage}
     · rw [processInactivityUpdates_frame edge]
       exact ⟨rfl, rfl, rfl⟩
     · exact edge ▸ ⟨rfl, rfl, rfl⟩
+  case effectiveBalances =>
+    rw [processEffectiveBalanceUpdates_frame edge]
+    exact ⟨rfl, rfl, rfl⟩
   case rewards =>
     rw [processRewardsAndPenalties_frame edge]
     exact ⟨rfl, rfl, rfl⟩
@@ -270,7 +273,7 @@ private theorem passes_edge {stage : EpochStage} {s t : BeaconState preset fork}
     · exact edge ▸ Passes.refl _
   case effectiveBalances => exact passes_processEffectiveBalanceUpdates edge
   all_goals
-    obtain ⟨bs, vr, br⟩ := edge.builders_pqRegistrations_eq ⟨nofun, nofun, nofun⟩
+    obtain ⟨bs, vr, br⟩ := edge.builders_pqRegistrations_eq ⟨nofun, nofun⟩
     exact fun live => live_of_same live (edge.validators_eq ⟨nofun, nofun, nofun⟩) bs vr br
 
 /-! ## Blocks -/

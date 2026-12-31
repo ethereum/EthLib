@@ -12,11 +12,12 @@ Not yet released.
 - In Lean on the PQ branch, prove a validator that has not started to exit keeps its exact Heze registration along a run without an owner request ([#7750](https://github.com/ethereum/EthLib/pull/7750)).
   An owner request is a parent PQ request with the validator's BLS key from its withdrawal address; `Validator.NoOwnerPqRequest` and `Run.NoOwnerPqRequest` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) exclude it.
   `Run.mem_validatorPqRegistrations` (new, same file) assumes a positive withdrawability delay and a registration that names a position of the registry.
-  `Run.validatorPqRegistration_at_upgrade` (new, same file) follows a self-registration from a state reached from genesis through the last slot advance before the upgrade.
+  `Run.validatorPqRegistration_at_upgrade` (new, same file) follows a registration from a state reached from genesis through the last slot advance before the upgrade.
   It also assumes at least two slots per epoch and a positive withdrawability delay.
   If the validator has not started to exit by then, the registration reaches the upgrade input.
+  For a self-registration, the upgrade selects its 80 bytes of data if its key is the legacy key of no validator.
+  `EpochStage.Edge.builders_pqRegistrations_eq` (new, `Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean`) shows that each epoch stage other than registry and pending deposit updates keeps the builders and both PQ registration lists.
   The upgrade selects its 80 bytes of data if its key is the legacy key of no validator.
-  `EpochStage.Edge.builders_pqRegistrations_eq` (new, `Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean`) shows that each epoch stage other than registry, pending deposit and effective balance updates keeps the builders and both PQ registration lists.
 - On the PQ branch, a validator that has not started to exit keeps its exact Heze registration unless a parent payload carries a PQ request for its key from its withdrawal address.
   `Run.mem_validatorPqRegistrations` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) proves this across blocks and slots from a state reached from genesis.
   It assumes at least two slots per epoch and a positive withdrawability delay.

@@ -358,7 +358,7 @@ private theorem edge {stage : EpochStage} (delay : config.MIN_VALIDATOR_WITHDRAW
     obtain ⟨_, found, _, _, _, _, write⟩ := step
     exact prev.set (getValidatorAt_eq_ok_iff.mp found) write rfl
   all_goals
-    obtain ⟨-, regs, -⟩ := ok.builders_pqRegistrations_eq ⟨nofun, nofun, nofun⟩
+    obtain ⟨-, regs, -⟩ := ok.builders_pqRegistrations_eq ⟨nofun, nofun⟩
     exact fun held => held.same (ok.validators_eq ⟨nofun, nofun, nofun⟩) regs
 
 private theorem advance (held : Tracked r s)
@@ -448,16 +448,16 @@ theorem Run.mem_validatorPqRegistrations
     -- The final registry has this validator at the registered index.
     {v : Validator} (found : t.validators.data[r.validatorIndex.toNat]? = some v)
     -- The validator has not started to exit.
-    (open_ : v.exitEpoch = FAR_FUTURE_EPOCH) :
+    (notExiting : v.exitEpoch = FAR_FUTURE_EPOCH) :
     -- The whole registration remains, including its sweep threshold and slot.
     r ∈ (t.validatorPqRegistrations (by decide)).data := by
   obtain ⟨_, read, keep⟩ := (Tracked.start inside member).run steps delay quiet t rfl
   obtain rfl := Option.some.inj (read.symm.trans found)
-  exact (keep open_).1
+  exact (keep notExiting).1
 
 variable {g : ForkedBeaconState preset}
 
-/-- A self-registration reaches the upgrade unless its validator starts to exit or its owner asks.
+/-- A registration reaches the upgrade input unless its validator starts to exit or its owner asks.
 
 The owner asks with a PQ request from the withdrawal address of the validator. -/
 theorem Run.validatorPqRegistration_at_upgrade
@@ -471,8 +471,6 @@ theorem Run.validatorPqRegistration_at_upgrade
     (prefixRun : Run config checks g { fork := .hegota, state := s })
     -- The state holds this registration.
     (member : r ∈ (s.validatorPqRegistrations (by decide)).data)
-    -- The validator registered for itself.
-    (self : r.targetIndex = r.validatorIndex)
     -- The second run continues from that state.
     {last : ForkedBeaconState preset}
     (steps : Run config checks { fork := .hegota, state := s } last)
@@ -494,8 +492,8 @@ theorem Run.validatorPqRegistration_at_upgrade
       -- If it has not started to exit, its exact registration remains.
       (v.exitEpoch = FAR_FUTURE_EPOCH →
         r ∈ (pre.validatorPqRegistrations (by decide)).data ∧
-        -- The upgrade selects its data if its key is no validator's legacy key.
-        ((∀ other ∈ pre.validators.data,
+        -- For a self-registration, the upgrade selects its data if its key is no legacy key.
+        (r.targetIndex = r.validatorIndex → (∀ other ∈ pre.validators.data,
           (computeLegacyXmssPubkey other.pubkey.bytes).bytes ≠ pqKey r.pqData) →
           (validatorPqData pre)[r.validatorIndex]? = some r.pqData)) := by
   obtain ⟨before, rest, rfl⟩ := steps.contains_split _ crossing
@@ -507,7 +505,7 @@ theorem Run.validatorPqRegistration_at_upgrade
   have start := Tracked.start
     ((reachable_pqRegistrationsLive slots genesis prefixRun).validatorIndex_lt member) member
   obtain ⟨v, found, keep⟩ := (start.run before delay earlier t rfl).advance delay advanced
-  refine ⟨pre, v, advanced, ?_, found, fun far => ⟨(keep far).1, ?_⟩⟩
+  refine ⟨pre, v, advanced, ?_, found, fun far => ⟨(keep far).1, fun self => ?_⟩⟩
   · rw [processUpgrades] at upgrades
     split at upgrades
     · obtain ⟨next, nextOk, restOk⟩ := bind_ok_iff.mp upgrades
