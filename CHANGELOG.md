@@ -8470,6 +8470,10 @@ Not yet released.
 
 ### Additions
 
+- On the PQ branch, Python block builders can check a Hegotá frame transaction before running its frames.
+  `check_frame_in_block` (new, `ethlib.execution.transactions`) takes the current state and separate counts of execution, state and blob gas used so far.
+  It returns the sender, price per gas and transaction blob gas in `Included`, or raises `TransactionError` for the first failed check.
+
 - On the PQ branch, `xmss_registration_message` (new, `ethlib.execution.blocks`) returns the 40 bytes that a leanXMSS key signs in an EIP-8483 proof of possession ([#7162](https://github.com/ethereum/EthLib/pull/7162)).
   It takes a 256-bit chain ID, the 48-byte BLS key and the 40-byte leanXMSS key.
   A validator passes only the first 40 bytes of its PQ data.

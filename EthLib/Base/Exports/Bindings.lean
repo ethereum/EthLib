@@ -2690,6 +2690,14 @@ def bindings : List Binding := [
     "(fork: str, chain_id: int, tx: bytes, state: bytes, gas_limit: int, gas_used: int, " ++
       "blob_gas_used: int, base_fee: int, excess_blob_gas: int) -> tuple[bytes, int, int]",
     [`EthLib.Execution.Transactions.InclusionError], some "TransactionError"⟩,
+  { method := "tx_check_frame_in_block"
+    operation := `EthLib.Execution.Transactions.Exports.checkFrameInBlockExport
+    signature := "(fork: str, chain_id: int, tx: bytes, state: bytes, gas_limit: int, " ++
+      "execution_gas_used: int, state_gas_used: int, blob_gas_used: int, base_fee: int, " ++
+      "excess_blob_gas: int) -> tuple[bytes, int, int]"
+    errors := [`EthLib.Execution.Transactions.TransactionError,
+      `EthLib.Execution.State.StateInputError, `EthLib.Execution.Transactions.InclusionError]
+    errorClass := some "TransactionError" },
   ⟨"tx_admit_to_pool", `EthLib.Execution.Network.admitToPool,
     "(fork: str, chain_id: int, tx: bytes, state: bytes) -> tuple[bytes, bool]",
     [`EthLib.Execution.Transactions.InclusionError], some "TransactionError"⟩,

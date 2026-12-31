@@ -60,6 +60,11 @@ eth_tx_check_in_block(
 );
 
 extern lean_object*
+eth_tx_check_frame_in_block(
+  lean_object* args
+);
+
+extern lean_object*
 eth_tx_admit_to_pool(
   lean_object* args
 );
@@ -197,6 +202,14 @@ py_tx_check_in_block(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_tx_check_in_block, args, 9, TRANSACTION_ERROR);
+}
+
+PyObject*
+py_tx_check_frame_in_block(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_tx_check_frame_in_block, args, 10, TRANSACTION_ERROR);
 }
 
 PyObject*

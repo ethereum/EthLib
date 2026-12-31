@@ -192,6 +192,26 @@ Then come the gas limit, the gas used and the blob gas used before the transacti
 Last come the base fee per gas and the excess blob gas of the block. -/
 abbrev InBlockArgs := String × UInt64 × ByteArray × ByteArray × Nat × Nat × Nat × Nat × Nat
 
+/-- The environment and state just before the transaction, for either inclusion check. -/
+private def inclusionInputs (fork : Fork) (chainId : UInt64) (state : ByteArray)
+    (gasLimit baseFee excess : Nat) :
+    Result (Evm.BlockEnvironment fork × State.TransactionState) := do
+  let pre ← toResult none (State.Exports.ofInput state)
+  -- No error type covers these inputs of the binding, so their code is 0.
+  if fork < .london ∧ baseFee ≠ 0 then
+    rejectArgument none "a fork before london has no base fee"
+  let some excessBlobGas := Uint64.ofNat? excess
+    | rejectArgument none "excess blob gas is 2^64 or more"
+  -- Both checks use the default blob schedule of the fork.
+  let env : Evm.BlockEnvironment fork := {
+    chainId, coinbase := 0, number := 0, gasLimit,
+    timestamp := 0, difficulty := 0, blockHashes := [], baseFeePerGas := fun _ => baseFee,
+    prevRandao := fun _ => 0, excessBlobGas := fun _ => excessBlobGas,
+    parentBeaconBlockRoot := fun _ => 0, slotNumber := fun _ => 0 }
+  let block : State.BlockState := {
+    preState := pre, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅, storageClears := ∅ }
+  return (env, .ofBlock block)
+
 /-- Check that a transaction may enter its block, against a state.
 
 The state takes the form of the state root export.
@@ -203,22 +223,10 @@ def checkInBlockOf (args : InBlockArgs) : Result (Address × Nat × UInt64) := d
   let (fork, chainId, tx, state, gasLimit, gasUsed, blobGasUsed, baseFee, excess) := args
   -- The checks against the block hold up to BPO5.
   let (fork, tx) ← decodeAt (forkUpTo .bpo5) fork.toUTF8 tx
-  let pre ← toResult none (State.Exports.ofInput state)
-  -- No error type covers these inputs of the binding, so their code is 0.
-  if fork < .london ∧ baseFee ≠ 0 then
-    rejectArgument none "a fork before london has no base fee"
-  let some excessBlobGas := Uint64.ofNat? excess
-    | rejectArgument none "excess blob gas is 2^64 or more"
-  -- The checks read no other field of the block, so the others hold 0.
-  let env : Evm.BlockEnvironment fork := {
-    chainId, coinbase := 0, number := 0, gasLimit,
-    timestamp := 0, difficulty := 0, blockHashes := [], baseFeePerGas := fun _ => baseFee,
-    prevRandao := fun _ => 0, excessBlobGas := fun _ => excessBlobGas,
-    parentBeaconBlockRoot := fun _ => 0, slotNumber := fun _ => 0 }
+  let (env, pre) ← inclusionInputs fork chainId state gasLimit baseFee excess
   -- Before Glamsterdam a block counts no state gas.
-  let used : BlockGas := ⟨gasUsed, 0, blobGasUsed⟩
-  let inc ← toResult none
-    (checkInclusion chainId env used (.ofBlock ⟨pre, ∅, ∅, ∅, ∅⟩) tx)
+  let used : BlockGas := { execution := gasUsed, state := 0, blob := blobGasUsed }
+  let inc ← toResult none (checkInclusion chainId env used pre tx)
   return (inc.sender, inc.gasPrice, ← gasToUInt64 inc.blobGasUsed)
 
 /-- Check that a transaction may enter its block, against a state.
@@ -233,6 +241,27 @@ It returns the sender, the price per gas and the blob gas of the transaction. -/
 @[export eth_tx_check_in_block]
 def checkInBlockExport (args : PyValue) : Result PyValue :=
   pyExport checkInBlockOf args
+
+/-- The block arguments for a frame transaction include separate execution and state gas counts. -/
+abbrev FrameInBlockArgs :=
+  String × UInt64 × ByteArray × ByteArray × Nat × Nat × Nat × Nat × Nat × Nat
+
+/-- Check a Hegotá frame transaction against the state and gas left by earlier transactions. -/
+def checkFrameInBlockOf (args : FrameInBlockArgs) : Result (Address × Nat × UInt64) := do
+  let (fork, chainId, bytes, state, gasLimit, execution, stateGas, blob, baseFee, excess) := args
+  let (fork, .frame tx) ← decodeAt (forkUpTo .hegota) fork.toUTF8 bytes
+    | rejectArgument none "expected a frame transaction"
+  let (env, pre) ← inclusionInputs fork chainId state gasLimit baseFee excess
+  let used : BlockGas := { execution, state := stateGas, blob }
+  let inc ← toResult none (checkFrameInclusion chainId env used pre tx)
+  return (tx.sender, inc.fees.gasPrice, ← gasToUInt64 (frameBlobGas tx))
+
+/-- Check inclusion of a Hegotá frame transaction without running its frames.
+
+Return the sender, the price per gas and the blob gas of the transaction. -/
+@[export eth_tx_check_frame_in_block]
+def checkFrameInBlockExport (args : PyValue) : Result PyValue :=
+  pyExport checkFrameInBlockOf args
 
 /-- Check that a node may keep a transaction from a peer in its pool, against a state.
 
