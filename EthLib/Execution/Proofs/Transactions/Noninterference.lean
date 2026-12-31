@@ -745,6 +745,55 @@ theorem prepareFirstFrame_agrees {block : BlockState} {account : Address → Pro
     rw [h2] at hfa
     exact ⟨first', rfl, hfa⟩
 
+/-- A failed preparation of the first frame keeps all recorded reads of the starting state. -/
+theorem readsLe_prepareFirstFrame_error {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {error : EvmError} {failed : TransactionState}
+    -- The preparation of the first frame fails with `error` and the state `failed`.
+    (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
+      .error (error, failed)) :
+    -- Every read recorded in `state` is recorded in `failed`.
+    state.ReadsLe failed := by
+  have h1 := readsLe_recordAccountRead state message.currentTarget
+  rcases htarget : message.target with _ | target
+  · unfold prepareFirstFrame at h
+    rw [htarget] at h
+    dsimp only at h
+    split at h
+    · split at h
+      · cases hc : GasMeter.chargeState (GasMeter.start (Meter := Meter) message.gas
+            message.reservoir) GasCosts.NEW_ACCOUNT_STATE_GAS with
+        | error e' => rw [hc] at h; cases h; exact h1
+        | ok m => rw [hc] at h; cases h
+      · cases h
+    · cases h; exact h1
+  · unfold prepareFirstFrame at h
+    split at h
+    · cases htarget.symm.trans (by assumption)
+    · rename_i target' htarget'
+      obtain rfl : target' = target := Option.some.inj (htarget'.symm.trans htarget)
+      unfold applyAuthorizations at h
+      dsimp only at h
+      let init : Delegations Meter :=
+        { state := state, accessed := substate.accessedAddresses, refund := 0,
+          meter := GasMeter.start message.gas message.reservoir, paidWrites := paid,
+          delegated := ∅ }
+      have ha := readsLe_foldlM_applyAuthorization (fork := fork) (Meter := Meter)
+        (chainId := chainId) auths init
+      cases hauth : auths.foldlM (applyAuthorization fork chainId) init with
+      | error err =>
+        rw [hauth] at h ha
+        cases h
+        exact ha
+      | ok done =>
+        rw [hauth] at h ha
+        dsimp only [bind, Except.bind] at h
+        have hc := readsLe_callFrame (message := message) (target := target') (substate := substate)
+          done
+        have hcall : callFrame message target' substate done = .error (error, failed) := h
+        rw [hcall] at hc
+        exact (ha.trans (readsLe_recordAccountRead done.state target')).trans hc
+
 /-- A preparation that stops with its reads in the sets stops alike on an agreeing state. -/
 theorem prepareFirstFrame_agrees_error {block : BlockState}
     -- The sets of accounts, slots and code hashes.

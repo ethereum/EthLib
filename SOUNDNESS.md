@@ -4283,6 +4283,16 @@ The list that the builder builds after the body covers every account that these 
 So it names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
 Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
 
+`processTransaction_perm` (`Execution/Proofs/Blocks/TransactionOrder.lean`) proves that from Dencun, independent transactions of a chain give the same results in any order.
+No transaction writes an account, the beneficiary apart, or writes or wipes a slot, that another one reads or writes.
+No transaction reads the beneficiary before it pays its fee, and each passes its inclusion check in the first order.
+The first state holds the code of every account, each code under its Keccak-256 hash, and no storage at an empty or absent account (`EmptyAccountsHoldNoStorage`).
+No account with nonce 0 there holds a delegation indicator as its code.
+Then in any order, each transaction passes each inclusion check that it passed at the same gas count, and gives the same output but for its state.
+The last states hold the same accounts, storage and codes.
+The other cases are Keccak-256 collisions: of two codes of the chain (`RunCodesCollide`), or of a delegation indicator with the code of an account with nonce 0 (`IndicatorCollides`).
+The gas count before a transaction changes with the order, so this does not show that a block in the new order is valid.
+
 From Glamsterdam, the list that the builder builds after a body names only the accounts that the body accessed.
 `ApplyBodyRun.namesAccount_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) proves that it names an account exactly when a call of the body accessed it.
 A call accesses an account when its final state records a read or a write of the account or of one of its storage keys.
