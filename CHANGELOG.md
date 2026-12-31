@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that two checked attester participation runs and their overlap determine any run over their union ([#7767](https://github.com/ethereum/EthLib/pull/7767)).
+  `foldlM_addAttesterFlags_merge` (new, `Consensus/Proofs/Transition/AttestationMerge.lean`) characterizes when the combined run succeeds, with inclusion-exclusion on the checked reward numerator and entrywise participation recovery from the two runs.
+
 - In Lean, prove that a triple whose runner may fail on a named set of messages is exactly a triple under the same assumption whose frames send only messages of that set ([#7760](https://github.com/ethereum/EthLib/pull/7760)).
   `specOn_iff_specUnder_and_reaches_child_mem` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) asks this of each running frame that the steps reach, under each runner whose frames meet the assumption, which may fail with any error.
   `StepBy.of_runner` and `AbortsBy.not_stepBy` (new, `Execution/Proofs/Evm/Logic/Message.lean`) lift a step to any runner that succeeds wherever the first one does, with the same frame, and prove that a frame whose runner fails on its message takes no step.
