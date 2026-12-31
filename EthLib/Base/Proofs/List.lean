@@ -166,6 +166,27 @@ theorem eq_append_cons_of_mem_eraseDupsBy {α β : Type} [BEq β] [LawfulBEq β]
 termination_by l => l.length
 decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
 
+/-- Removing repeated keys keeps the first match of any test that reads only the key. -/
+theorem find?_eraseDupsBy {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (test : α → Bool)
+    -- Elements of one key pass or fail the test together.
+    (readsKey : ∀ a b, key a = key b → test a = test b) :
+    ∀ l : List α, (l.eraseDupsBy fun a b => key a == key b).find? test = l.find? test
+  | [] => rfl
+  | head :: tail => by
+    rw [List.eraseDupsBy_cons, List.find?_cons, List.find?_cons,
+      find?_eraseDupsBy key test readsKey, List.find?_filter]
+    cases passes : test head
+    · simp only
+      congr 1
+      funext a
+      by_cases same : key head = key a
+      · simp [same, ← readsKey _ _ same, passes]
+      · have other : (key a == key head) = false := by simpa [beq_iff_eq] using Ne.symm same
+        simp [other]
+    · rfl
+termination_by l => l.length
+decreasing_by exact Nat.lt_succ_of_le (List.length_filter_le _ _)
+
 /-- Two maps that agree on a list keep the same elements of it. -/
 theorem filterMap_congr {α β : Type} {f g : α → Option β} :
     ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.filterMap f = l.filterMap g

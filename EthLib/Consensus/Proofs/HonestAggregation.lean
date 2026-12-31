@@ -949,4 +949,151 @@ theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork
       exact ⟨validator.pubkey, message, entryMember, owned⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at built
 
+/-! ## Shortest sync contribution history -/
+
+/-- A contribution needs a message of its slot and root for each distinct key at a set seat. -/
+theorem length_eraseDups_le_of_constructSyncCommitteeContribution
+    {state : BeaconState preset fork} {committee : SyncCommittee preset}
+    {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {messages : List SyncCommitteeMessage} {contribution : SyncCommitteeContribution preset}
+    -- The subcommittee index is in range, which the success below implies.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- The contribution is built from the messages.
+    (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+      messages = .ok contribution) :
+    -- The distinct keys at set seats are at most the messages of the slot and root.
+    (((List.finRange (syncSubcommitteeSize preset)).filter
+      (fun seat => contribution.aggregationBits.bits[seat.val]'seat.isLt)).map
+      (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups.length ≤
+      (messages.filter fun message =>
+        message.slot = state.slot ∧ message.beaconBlockRoot = blockRoot).length := by
+  obtain ⟨_, -, -, -, bits⟩ := constructSyncCommitteeContribution_spec built
+  refine (List.nodup_eraseDups.length_le_of_subset fun key member => ?_).trans
+    (List.length_filterMap_le (fun message =>
+      (getValidator state message.validatorIndex).toOption.map (·.pubkey)) _)
+  obtain ⟨seat, set, rfl⟩ := by simpa using List.mem_eraseDups.mp member
+  obtain ⟨message, inMessages, slot, root, validator, found, owned⟩ := (bits seat).mp set
+  exact List.mem_filterMap.mpr ⟨message, List.mem_filter.mpr ⟨inMessages, by simp [slot, root]⟩,
+    by simp [found, owned, Except.toOption]⟩
+
+/-- A sublist as long as the distinct keys at set seats gives the same result after any suffix. -/
+theorem exists_sublist_constructSyncCommitteeContribution_append
+    {state : BeaconState preset fork} {committee : SyncCommittee preset}
+    {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {messages : List SyncCommitteeMessage} {contribution : SyncCommitteeContribution preset}
+    -- The subcommittee index is in range, which the success below implies.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- The contribution is built from the messages.
+    (built : constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+      messages = .ok contribution) :
+    -- Some short list of messages exists.
+    ∃ short : List SyncCommitteeMessage,
+      -- The short list is a sublist of the messages.
+      short.Sublist messages ∧
+      -- Its length is the number of distinct keys at set seats.
+      short.length =
+        (((List.finRange (syncSubcommitteeSize preset)).filter
+          (fun seat => contribution.aggregationBits.bits[seat.val]'seat.isLt)).map
+          (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups.length ∧
+      -- Both lists give the same result after any appended messages.
+      ∀ tail, constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+          (short ++ tail) =
+        constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+          (messages ++ tail) := by
+  unfold constructSyncCommitteeContribution at built
+  rw [dite_eq_left inRange] at built
+  dsimp only at built
+  split at built
+  · simp [throw, throwThe, MonadExceptOf.throw] at built
+  rename_i nonEmpty
+  obtain ⟨keyed, keyedOk, built⟩ := bind_ok_iff.mp built
+  split at built
+  · simp [throw, throwThe, MonadExceptOf.throw] at built
+  rename_i outside
+  obtain ⟨signature, -, built⟩ := bind_ok_iff.mp built
+  cases signature with
+  | none => simp [throw, throwThe, MonadExceptOf.throw] at built
+  | some signature =>
+  simp only [pure, Except.pure, Except.ok.injEq] at built
+  subst built
+  -- Each read key carries the message it was read for.
+  have carries := map_of_mapM_ok (p := Prod.snd) (q := id) (fun message entry step => by
+    obtain ⟨validator, -, step⟩ := bind_ok_iff.mp step
+    simp only [pure, Except.pure, Except.ok.injEq] at step
+    simp [← step]) keyedOk
+  rw [List.map_id] at carries
+  -- The first entry for each key.
+  let deduped := keyed.eraseDupsBy fun a b => a.1 == b.1
+  have dedupedSub : deduped.Sublist keyed := List.eraseDupsBy_sublist
+  -- The messages of those entries are among the messages of the slot and root.
+  have shortSub := dedupedSub.map Prod.snd
+  rw [carries] at shortSub
+  refine ⟨deduped.map Prod.snd, shortSub.trans List.filter_sublist, ?_, ?_⟩
+  · -- The keys of the first entries are the keys at set seats, without repeats.
+    rw [List.length_map, ← List.length_map (f := Prod.fst), map_eraseDupsBy]
+    refine ((List.perm_ext_iff_of_nodup List.nodup_eraseDups List.nodup_eraseDups).mpr
+      fun key => ?_).length_eq
+    simp only [List.mem_eraseDups, List.mem_map, List.mem_filter, List.mem_finRange, true_and,
+      Vector.getElem_ofFn, List.any_eq_true, decide_eq_true_eq, Fin.eta]
+    constructor
+    · rintro ⟨entry, member, rfl⟩
+      have seated := List.find?_eq_none.mp outside entry member
+      simp only [Bool.not_eq_eq_eq_not, Bool.not_true, List.any_eq_false, List.mem_finRange,
+        true_implies, Classical.not_forall, not_not, decide_eq_true_eq] at seated
+      obtain ⟨seat, owned⟩ := seated
+      exact ⟨seat, ⟨entry, member, owned.symm⟩, owned⟩
+    · rintro ⟨seat, ⟨entry, member, owned⟩, rfl⟩
+      exact ⟨entry, member, owned⟩
+  · intro tail
+    -- The short list keeps every message, and reads back to the first entries.
+    have shortFiltered := List.filter_eq_self.mpr fun message member =>
+      (List.mem_filter.mp (shortSub.subset member)).2
+    have shortOk : (deduped.map Prod.snd).mapM (fun message => do
+        let validator ← (getValidator state message.validatorIndex).mapError
+          ValidatorDutyError.accessor
+        return (validator.pubkey, message)) = .ok deduped := by
+      rw [List.mapM_map]
+      refine (mapM_eq_ok_map (g := id) fun entry member => ?_).trans (by rw [List.map_id])
+      obtain ⟨message, member', step⟩ := mapM_ok_mem keyedOk entry (dedupedSub.subset member)
+      have same : entry.2 = message := by
+        obtain ⟨validator, -, step⟩ := bind_ok_iff.mp step
+        simp only [pure, Except.pure, Except.ok.injEq] at step
+        simp [← step]
+      simpa [same] using step
+    -- The first entries find the same entry for each key, and no key outside the seats.
+    have sameFind (key : BLSPubkey) :
+        deduped.find? (fun entry => decide (entry.1 = key)) =
+          keyed.find? (fun entry => decide (entry.1 = key)) :=
+      find?_eraseDupsBy Prod.fst _ (fun a b same => by simp [same]) keyed
+    have sameAny (key : BLSPubkey) :
+        deduped.any (fun entry => decide (entry.1 = key)) =
+          keyed.any (fun entry => decide (entry.1 = key)) := by
+      rw [← List.isSome_find?, ← List.isSome_find?, sameFind]
+    have dedupedOutside : deduped.find? (fun entry =>
+        !(List.finRange (syncSubcommitteeSize preset)).any fun seat =>
+          decide (syncSubcommitteeKey committee subcommitteeIndex inRange seat = entry.1)) = none :=
+      List.find?_eq_none.mpr fun entry member =>
+        List.find?_eq_none.mp outside entry (dedupedSub.subset member)
+    have nonEmptyShort : (deduped.map Prod.snd).isEmpty = false := by
+      obtain ⟨head, rest, split⟩ := List.exists_cons_of_ne_nil (l := keyed) fun empty =>
+        nonEmpty (by
+          rw [List.isEmpty_iff_length_eq_zero, ← mapM_ok_length keyedOk, empty, List.length_nil])
+      simp [deduped, split, List.eraseDupsBy_cons]
+    unfold constructSyncCommitteeContribution
+    rw [dite_eq_left inRange, dite_eq_left inRange]
+    dsimp only
+    simp only [List.filter_append, shortFiltered, List.isEmpty_append, nonEmptyShort,
+      Bool.eq_false_iff.mpr nonEmpty, Bool.false_and, Bool.false_eq_true, ite_false,
+      List.mapM_append, shortOk, keyedOk]
+    cases (tail.filter fun message =>
+        decide (message.slot = state.slot ∧ message.beaconBlockRoot = blockRoot)).mapM
+      (fun message => do
+        let validator ← (getValidator state message.validatorIndex).mapError
+          ValidatorDutyError.accessor
+        return (validator.pubkey, message)) with
+    | error => rfl
+    | ok entries =>
+      simp only [bind, Except.bind, pure, Except.pure, List.find?_append, List.any_append,
+        sameFind, sameAny, outside, dedupedOutside]
+
 end EthLib.Consensus
