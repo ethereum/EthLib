@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that in an active `eth` session after Status, the two serial schedules bound every interleaving of sent and received events ([#7765](https://github.com/ethereum/EthLib/pull/7765)).
+  `run_of_receiveThenSend` and `run_sendThenReceive_of_run` (new, `Execution/Proofs/Network/Session.lean`), together with `sentEvents` and `receivedEvents` (new, same file), show that receiving all incoming messages before sending implies every interleaving reaches the same session, and any successful interleaving still succeeds when sends precede receives.
 - In Lean, prove that a read of a longer framed Snappy stream, for at least as many bytes, keeps the output of a read that succeeded and reads on from where it stopped ([#7764](https://github.com/ethereum/EthLib/pull/7764)).
   `readFrames_resume` (new, `Networking/Proofs/Snappy/Read.lean`) keeps the first output when it holds the bytes needed.
   Otherwise the reader reads the bytes still needed from the unread bytes and the bytes after them.
