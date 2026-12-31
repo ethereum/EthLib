@@ -4157,6 +4157,14 @@ The receipt of the transaction holds the same logs (`applyTransaction_steps`, `E
 Neither result covers what a block does outside its transactions.
 Withdrawals add ether without a log, and the logs of a system call enter no receipt.
 
+### The writer of a receipt log
+
+`stateTransition_receipt_log_written` (`Execution/Proofs/Blocks/LogAuthenticity.lean`) proves that receipt logs name their writer, at every fork.
+Take a block that passes its transition, and a log of one of its receipts that does not name the system address.
+The transaction of that receipt, run where the block runs it, has a frame at the address that the log names.
+The step of that frame is LOG0 to LOG4, and it appends that log.
+The result says nothing about which code that frame runs: DELEGATECALL and CALLCODE run other code at the address.
+
 ### The supply of ether
 
 `Execution/Proofs/State/Supply.lean` defines the supply of a transaction state as the sum of the balances of all its accounts.
@@ -4238,11 +4246,6 @@ The account starts with a nonce `n` of at least 1 and no code.
 It signs no EIP-7702 authorization in any block of the run, whatever its chain ID or nonce.
 Then the `k` transactions that it sends carry, in chain order, the nonces `n`, `n + 1`, ..., `n + k - 1`, and its nonce at the end is `n + k`.
 An account that starts with nonce 0, holds code (a delegation of EIP-7702 included), or signs an authorization is not covered.
-
-`ChainRunTo.receipt_log_written_by_contract` (`Execution/Proofs/Blocks/LogAuthenticity.lean`) proves log authenticity for any non-system contract from Dencun on.
-Take any chain run and one accepted block.
-Every log in the committed receipts naming the contract was written by a LOG at that contract in that transaction.
-If the contract starts with non-empty, non-delegating code with a unique hash and no CALLCODE or DELEGATECALL bytes, that frame ran its own code.
 
 ### Accounts in the block access list
 

@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that each receipt log of an accepted block names the account whose frame wrote it by a LOG instruction ([#7745](https://github.com/ethereum/EthLib/pull/7745)).
+  `stateTransition_receipt_log_written` (new, `Execution/Proofs/Blocks/LogAuthenticity.lean`) holds at every fork, for each receipt log that does not name the system address of the EIP-7708 transfer logs.
+  The transaction of that receipt has a frame at the named address that writes the log by LOG0 to LOG4.
+  `WritesLog` (new, same file) states that a frame writes a log in this way.
+  `logs_instruction` and `logs_messageInstruction` (`Execution/Proofs/Evm/Call/LoggedMoves.lean`) are now public.
 - In Lean, prove that receipt logs naming a contract come from a LOG instruction at that contract from Dencun on ([#7745](https://github.com/ethereum/EthLib/pull/7745)).
   `ChainRunTo.receipt_log_written_by_contract` (new, `Execution/Proofs/Blocks/LogAuthenticity.lean`) covers any chain run and accepted block from Dencun on for any non-system contract.
   Every receipt log naming the contract was emitted by a LOG instruction at that contract in that transaction.
