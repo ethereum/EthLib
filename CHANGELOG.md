@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a proposer can read both EIP-8483 registration lists from one successful Hegotá block body ([#7746](https://github.com/ethereum/EthLib/pull/7746)).
+  `ApplyBodyRun.pqRegistrationQueues` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) gives the nonempty rows in order and the storage each registration call leaves.
+  It requires all six request contracts to hold their code after withdrawals, bounded counters in the first four queues, and each registration queue head at or before its tail.
+  `Engine.getExecutionRequests_of_hegotaBody` (new, `Engine/Proofs/PqRegistrationRequests.lean`) proves that the proposer decodes one request for each of the oldest 1,024 records of each queue, or for all of them if fewer.
+  The earlier rows must decode and the preset must accept 1,024 registrations of each type.
+
 - In Lean on the PQ branch, prove a mainnet proposer on duty at Fulu before Gloas can propose on the head ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
   `Store.ForwardReachableWith.proposer_can_propose_mainnet` (new, `Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) takes a mainnet store built from an anchor on a genesis chain.
   The head state goes through the empty slots to the current slot and names a registered proposer.

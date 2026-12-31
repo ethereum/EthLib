@@ -3456,6 +3456,22 @@ They assume that the queue head is at or before the tail and that the call data 
 `Engine.validatorPqRegistration_systemCall` and `Engine.builderPqRegistration_systemCall` (`Engine/Proofs/PqRegistrationRequests.lean`) add that the consensus layer decodes each output as the requests of type 5 or 6.
 They also assume that the preset accepts 1,024 requests of each type per payload, as both presets do.
 
+At Hegotá, `ApplyBodyRun.pqRegistrationQueues` (`Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) follows all six request calls of one successful block body.
+After withdrawals, all six contracts must hold their code.
+For the first four queues, the head must be at or before the tail and the previous excess plus the count must fit in 256 bits.
+The inhibitor value counts as zero previous excess.
+Each registration queue also needs its head at or before its tail.
+Each registration queue returns its oldest records up to its own [cap of 1,024](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#constants).
+The block omits empty lists.
+It puts the validator row (`0x05`) before the builder row (`0x06`), since the [builder call](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) follows the validator call.
+The output state holds the storage of each registration contract after its own call.
+With `4 + width * tail <= 2^256` (five slots per validator record, four per [builder record](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract)), `PqRegistrations.queuedRecords_afterSystemCall` turns that storage into exactly the remaining records, in order.
+
+`Engine.getExecutionRequests_of_hegotaBody` (`Engine/Proofs/PqRegistrationRequests.lean`) also assumes the preset accepts both caps and the rows of types 0 through 4 decode in the five-list format of Glamsterdam.
+Those rows come from this body's deposit logs and the four earlier queues after withdrawals.
+The proposer decodes the block rows to those five lists and the two registration lists, with one request per record taken.
+The proof starts with queued records, so it does not establish how they entered the queues or whether consensus accepts them.
+
 A [validator consolidation](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#add-pq-registration-request) uses the 128-byte path of the installed Hegotá devnet-1 contract.
 `PqRegistrations.ConsolidationCall` assumes a direct call from a non-system address with a nonzero nonce or code, a successful nonzero transfer and slot 0 equal to zero.
 That slot condition is stronger than the contract's test against the inhibitor, and a zero-value call is not covered.
