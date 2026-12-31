@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the transactions an account sends along a chain carry consecutive nonces ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
+  `ChainRunTo.transactionsSentBy_nonces` (new, `Execution/Proofs/Blocks/AccountNonces.lean`) covers any run of blocks, at every fork.
+  The account starts with a nonce `n` of at least 1 and no code, and signs no EIP-7702 authorization in the blocks.
+  Then `transactionsSentBy` (new, same file, with `sentBy`) lists its transactions in chain order with nonces `n`, `n + 1`, and so on.
+  Its nonce at the end is `n` plus their number, and it still has no code.
+  `processTransaction_sender_nonce` (new, `Execution/Proofs/Transactions/Credited.lean`) raises the nonce of a sender without code by exactly one.
+  It needs that nonce below the greatest nonce of EIP-2681, and a sender that accepts none of the authorizations at its nonce raised by the purchase of gas.
+  `nonce_processMessage_of_plainAccount` and `nonce_processCreateMessage_of_plainAccount` (new, `Execution/Proofs/Evm/Call/Unmarked.lean`) keep the nonce of a plain account through one call that runs no code there, or one creation that does not go to it.
+  The creation needs the nonce of the account at its new address below the greatest nonce of EIP-2681.
+  `getAccount_startState` (new, `Execution/Proofs/Evm/Call/Credited.lean`) keeps every account at the start of a message.
+  `ApplyBodyRun.onlyCredited_started` and `ApplyBodyRun.onlyCredited_rewarded` (new, `Execution/Proofs/Blocks/Credited.lean`) cover the system calls at the start of a body, and the withdrawals, requests and rewards after its transactions.
+
 - In Lean, from Cancun, a block takes no ether from an account with no code and nonce 0, if no call or transaction of the block creates it and the account signs nothing in it ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
   `onlyCredited_stateTransition` and `ChainRunTo.onlyCredited` (`Execution/Proofs/Blocks/Credited.lean`) now cover that account as well as one with a nonce of at least 1.
   `NotCreatedIn` and `NotCreatedInBlock` (new, same file) say that no system call and no transaction of a body or a block leaves the account among its created accounts.
@@ -9503,6 +9515,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the induction over messages of `Execution/Proofs/Evm/Call/Unmarked.lean` also keeps the nonce of a plain account ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
+  `unmarked_processMessage_induction` is removed, and a private lemma that also keeps the nonce replaces it.
+  Migration: use `unmarked_processMessage` and `unmarked_processCreateMessage`, whose statements do not change.
 
 - In Lean, the theorems that an account is only credited take a nonce of at least 1 or, from Cancun, an account that is not created ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
   `onlyCredited_processMessageCall` (`Execution/Proofs/Transactions/Credited.lean`) takes the absence of code, the absence of a creation before the call, and that alternative, in place of `PlainAccount`.

@@ -4201,6 +4201,12 @@ A creation can land on an account with nonce 0, and its code can then send the e
 Before Cancun, the theorems do not cover such an account: the proof relies on EIP-6780 to show that it is never marked for deletion.
 From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
 
+`ChainRunTo.transactionsSentBy_nonces` (`Execution/Proofs/Blocks/AccountNonces.lean`) tracks the transactions that an account sends along any run of blocks, at every fork.
+The account starts with a nonce `n` of at least 1 and no code.
+It signs no EIP-7702 authorization in any block of the run, whatever its chain ID or nonce.
+Then the `k` transactions that it sends carry, in chain order, the nonces `n`, `n + 1`, ..., `n + k - 1`, and its nonce at the end is `n + k`.
+An account that starts with nonce 0, holds code (a delegation of EIP-7702 included), or signs an authorization is not covered.
+
 ### Accounts in the block access list
 
 From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.
