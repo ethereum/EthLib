@@ -4283,6 +4283,12 @@ The list that the builder builds after the body covers every account that these 
 So it names each system contract and each sender at every fork, each contract from its own fork (`applyBody_namesAccount_systemContracts`, `applyBody_namesAccount_senders`).
 Before Spurious Dragon and from Paris, it also names the fee recipient of a body with a transaction (`applyBody_namesAccount_coinbase`).
 
+`processTransactions_perm_eq` (`Execution/Proofs/Transactions/Commute.lean`) proves permutation invariance for pairwise-disjoint transactions in a block from Dencun on.
+Apart from the block beneficiary, no transaction writes an account or writes or wipes a slot that another reads or writes.
+No transaction reads the beneficiary before fee settlement, the initial state holds all codes with clean empty-beneficiary storage, and no two codes share a hash.
+Then in any permutation, each transaction still passes inclusion checks and produces the same gas, logs, status, refund, and output.
+The final block state has the same accounts, storage, and codes.
+
 From Glamsterdam, the list that the builder builds after a body names only the accounts that the body accessed.
 `ApplyBodyRun.namesAccount_build_iff` (`Execution/Proofs/Blocks/AccessListSupport.lean`) proves that it names an account exactly when a call of the body accessed it.
 A call accesses an account when its final state records a read or a write of the account or of one of its storage keys.
