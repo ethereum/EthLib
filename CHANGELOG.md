@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, unify guarded induction for `processRegistryUpdates` across Electra ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
+  `processRegistryUpdates_ind` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) lifts any reflexive, transitive state relation across both pre-Electra and Electra passes from three local write rules.
 - In Lean, prove that the RFC 5952 text of an IPv6 address without a dotted tail is at most one character longer than any accepted text ([#7769](https://github.com/ethereum/EthLib/pull/7769)).
   `length_compressIpv6_le_succ_of_parseIpv6` and `exists_parseIpv6_length_lt_compressIpv6_iff` (new, `Networking/Proofs/Encoding/IpAddress.lean`) compare `compressIpv6 false` with every text that `parseIpv6` accepts.
   A shorter accepted text exists exactly when an inner zero run ties the first longest run, and the first longest run starts the address.
