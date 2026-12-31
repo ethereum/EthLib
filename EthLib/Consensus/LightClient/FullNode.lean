@@ -302,4 +302,28 @@ def createLightClientOptimisticUpdate (update : LightClientUpdate preset fork) :
   syncAggregate := update.syncAggregate
   signatureSlot := update.signatureSlot
 
+/-- Whether a new update is later than an old one.
+
+The slot of the attested header decides; the signature slot breaks a tie. -/
+def isLaterUpdate (newUpdate oldUpdate : AnyLightClientUpdate preset) : Bool :=
+  let newAttested := newUpdate.2.attestedHeader.beacon.slot
+  let oldAttested := oldUpdate.2.attestedHeader.beacon.slot
+  decide (oldAttested < newAttested) ||
+    (oldAttested == newAttested &&
+      decide (oldUpdate.2.signatureSlot < newUpdate.2.signatureSlot))
+
+/-- The update that both the latest finality and the latest optimistic update are derived from.
+
+The source asks for the highest attested slot, and the highest signature slot of those.
+
+The caller gives only the updates whose aggregate is from a block of the canonical chain.
+
+The one read first stays when two updates are alike. -/
+def latestUpdate (candidates : List (AnyLightClientUpdate preset)) :
+    Option (AnyLightClientUpdate preset) :=
+  match candidates with
+  | [] => none
+  | first :: rest =>
+    some (rest.foldl (fun best u => if isLaterUpdate u best then u else best) first)
+
 end EthLib.Consensus
