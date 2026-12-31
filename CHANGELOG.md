@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that repeated PTC seats of one validator hold equal votes across reachable stores ([#7763](https://github.com/ethereum/EthLib/pull/7763)).
+  `Store.Reachable.payloadTimelinessVote_eq_of_ptc_eq` and
+  `Store.Reachable.payloadDataAvailabilityVote_eq_of_ptc_eq` (new,
+  `Consensus/Proofs/ForkChoice/PtcSeats.lean`) hold at every fork from Gloas.
 - In Lean, prove that from eth/70, an accepted Receipts reply that fits in 10 MiB holds no complete block from the block that an accepted flagged reply cuts ([#7762](https://github.com/ethereum/EthLib/pull/7762)).
   `Message.receiptsResponse_complete_prefix_of_cut` (new, `Execution/Proofs/Network/Message.lean`) takes a competing reply for the same range whose encoded request ID is no shorter.
   `joinEncodings_cons_size_le`, `encode_list_size_le_of_joinEncodings` and `joinEncodings_sublist_size_le` (new, `Serialization/Proofs/Rlp/Bound.lean`) bound RLP sizes by shorter items and by sublists.

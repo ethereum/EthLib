@@ -9518,6 +9518,7 @@ The message is for the current slot, and the state of its block is at that slot.
 That state holds the public key of the signer as the key of the validator.
 The call of the handler then succeeds and records the votes.
 From Gloas a store that the handlers build holds votes for each of its blocks (`Store.Reachable.payloadTimelinessVote_isSome`, `Consensus/Proofs/ForkChoice/StoreEntries.lean`).
+In any such store, repeated positions of one validator in a slot committee hold equal timeliness and availability votes (`Store.Reachable.payloadTimelinessVote_eq_of_ptc_eq`, `Store.Reachable.payloadDataAvailabilityVote_eq_of_ptc_eq`, `Consensus/Proofs/ForkChoice/PtcSeats.lean`).
 By inspection, a store finds no such root when the dependent slot is before the slot of the anchor block.
 `Execution.getPtc_of_dependentRoot` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) takes the two blocks from the stores of two honest nodes with one anchor.
 Both stores must find the same dependent root for the epoch of the slot, and the first state must give the slot a committee.
