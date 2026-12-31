@@ -11,11 +11,12 @@ Not yet released.
 
 - In Lean on the PQ branch, prove that an account keeps its ether even when a frame has unused permission to pay ([#7754](https://github.com/ethereum/EthLib/pull/7754)).
   From Cancun, `eoa_account_kept_of_stateTransitionWith` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) uses the receipts of a successful block transition.
-  The account must have a nonzero nonce and no code, and must differ from the EIP-8141 entry point.
+  The account must have a nonzero nonce and no code.
   No transaction or EIP-7702 authorization may recover to it.
   No frame transaction may name it as sender or record it as payer in its receipt.
   Its balance cannot fall, its nonce stays the same and its code stays empty.
   `stepRules_payer_kept` and `RunBurns.payer_kept` (new, `Execution/Proofs/Evm/Call/Escrow.lean`) show that no step and no run of a message replaces a payer that is already set.
+  `validateFrameTransaction_value` (new, `Execution/Proofs/Transactions/FrameValidity.lean`) shows that only a SENDER frame of a valid frame transaction carries value.
 - In Lean on the PQ branch, a proposer can read both EIP-8483 registration lists from one successful Hegotá block body ([#7746](https://github.com/ethereum/EthLib/pull/7746)).
   `ApplyBodyRun.pqRegistrationQueues` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) gives the nonempty rows in order and the storage each registration call leaves.
   It requires all six request contracts to hold their code after withdrawals, bounded counters in the first four queues, and each registration queue head at or before its tail.
@@ -8748,6 +8749,8 @@ Not yet released.
 
 - In Lean on the PQ branch, the frame that APPROVE reads resolves to the account that runs the code ([#7754](https://github.com/ethereum/EthLib/pull/7754)).
   `approveStep_writes_view` (changed, `Execution/Proofs/Evm/Instructions/FrameData.lean`) gives that frame and two more conjuncts in its approval case, so callers that destructure it gain three patterns.
+  `eoa_account_kept_of_reaches` (changed, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) and `eoa_admitToPool_kept_of_reaches` (changed, `Execution/Proofs/Network/PoolAdmissionKept.lean`) no longer take the hypothesis that the account is not the EIP-8141 entry point.
+  The static frame rules already give it: only a SENDER frame carries value, so a frame called by the entry point moves no ether.
 
 - In Lean on the PQ branch, block admission on mainnet asks for the allowance bound only on a chain through the parent state ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
   `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) takes the parent state and a chain to it in its `spends` hypothesis, so callers gain three arguments.

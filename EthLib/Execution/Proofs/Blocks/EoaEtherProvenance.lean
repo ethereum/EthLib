@@ -3,13 +3,14 @@ module
 public import EthLib.Execution.Proofs.Blocks.Reaches
 public import EthLib.Execution.Proofs.Blocks.Replay
 import EthLib.Execution.Proofs.Blocks.StorageInvariant
+import EthLib.Execution.Proofs.Transactions.FrameValidity
 
 /-!
 # Proofs: a codeless account that neither signs, sends nor pays keeps its ether
 
 From Cancun on, take an account with no code and a nonzero nonce.
 
-Exclude the entry point, frame senders, and signers of transactions or [authorizations][auth].
+Exclude frame senders and the signers of transactions or [authorizations][auth].
 
 For one block, the [receipts][receipts] identify the payers after [rollback][rollback].
 
@@ -886,12 +887,14 @@ variable {A : Address} {s0 : TransactionState}
   {precompiles : Address → Option Address}
   (codeless0 : (s0.getAccount A).codeHash = EMPTY_CODE_HASH)
   (nonce0 : (s0.getAccount A).nonce ≠ 0)
-  (hsend : env.tx.sender ≠ A) (hentry : ENTRY_POINT ≠ A)
+  (hsend : env.tx.sender ≠ A)
 
-include codeless0 nonce0 hsend hentry
+include codeless0 nonce0 hsend
 
 private theorem frameGood_call {index : Nat} {frame : Frame} {run : FrameRun}
     {state : TransactionState} {first : FirstFrame fork FrameGasMeter} {ended}
+    -- Only a SENDER frame carries value, as the static rules require.
+    (valued : frame.mode = .sender ∨ frame.value = 0)
     -- The account is safe before the call.
     (hP : FrameGood A s0 state)
     -- Preparation gives the first frame.
@@ -915,13 +918,14 @@ private theorem frameGood_call {index : Nat} {frame : Frame} {run : FrameRun}
   obtain ⟨hcl, hval, hst, -⟩ := transfer_prepareFirstFrame h1
   have hsendOk : first.message.shouldTransferValue = true → first.message.value ≠ 0 →
       first.message.caller ≠ A := by
-    intro _ _
+    intro _ nonzero
     rw [hcl]
     show frameOrigin env frame ≠ A
     unfold frameOrigin
     split
     · exact hsend
-    · exact hentry
+    · rename_i notSenderMode
+      exact absurd (hval.trans (valued.resolve_left notSenderMode)) nonzero
   have htgt : (frameCall fork blockEnv env gasPrice precompiles index frame run).1.target =
       some (frameCall fork blockEnv env gasPrice precompiles index frame run).1.currentTarget :=
     rfl
@@ -944,6 +948,8 @@ private theorem frameGood_call {index : Nat} {frame : Frame} {run : FrameRun}
 
 private theorem frameGood_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
     {outcome : FrameOutcome}
+    -- Only a SENDER frame carries value, as the static rules require.
+    (valued : frame.mode = .sender ∨ frame.value = 0)
     -- The frame returns an outcome, including a possible revert.
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     -- The account is safe if the payer at entry meets the exclusion.
@@ -1022,7 +1028,7 @@ private theorem frameGood_executeFrame {index : Nat} {frame : Frame} {run : Fram
     · cases h; exact keptReads excluded
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    have call := fun hp => frameGood_call codeless0 nonce0 hsend hentry (keptReads hp) hprep hrun
+    have call := fun hp => frameGood_call codeless0 nonce0 hsend valued (keptReads hp) hprep hrun
     -- A successful call carries any earlier payer through all its child calls.
     have written : PayerExclusion A env.tx evm.substate.frame.payer →
         FrameGood A s0 (evm.state.writePendingCode fork) := by
@@ -1060,10 +1066,12 @@ private def LoopKeeps (A : Address) (s0 : TransactionState) (tx : FrameTransacti
 -- The checkpoint saves the payer together with the account.
 private theorem runKeeps_runFrames :
     ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
+      (∀ fr ∈ frames, fr.mode = .sender ∨ fr.value = 0) →
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
       LoopKeeps A s0 env.tx loop → RunKeeps A s0 env.tx run
-  | [], _, _, _, h, valid => by cases h; exact valid.1
-  | frame :: rest, index, loop, run, h, valid => by
+  | [], _, _, _, _, h, valid => by cases h; exact valid.1
+  | frame :: rest, index, loop, run, valued, h, valid => by
+    have valuedRest := fun fr mem => valued fr (List.mem_cons_of_mem frame mem)
     rw [runFrames] at h
     have batchKept : LoopKeeps A s0 env.tx
         (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true
@@ -1076,7 +1084,7 @@ private theorem runKeeps_runFrames :
     clear valid
     by_cases skip : loop.skip = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true skip)] at h
-      refine runKeeps_runFrames rest (index + 1) _ run h ?_
+      refine runKeeps_runFrames rest (index + 1) _ run valuedRest h ?_
       split
       · exact ⟨batchKept.1, batchKept.2⟩
       · exact ⟨batchKept.1, fun _ e => nomatch e⟩
@@ -1090,13 +1098,14 @@ private theorem runKeeps_runFrames :
     have step : RunKeeps A s0 env.tx r2 := by
       have par := (frameSteps_nonceLe run0.state).executeFrame executed ⟨NonceLe.refl _, rfl⟩
       exact ⟨par.2.trans batchKept.1.1,
-        frameGood_executeFrame codeless0 nonce0 hsend hentry executed batchKept.1.2⟩
+        frameGood_executeFrame codeless0 nonce0 hsend (valued frame List.mem_cons_self) executed
+          batchKept.1.2⟩
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    refine runKeeps_runFrames rest (index + 1) l2 run h ?_
+    refine runKeeps_runFrames rest (index + 1) l2 run valuedRest h ?_
     dsimp only [l2, l1]
     split
     · rename_i point saved
@@ -1125,8 +1134,8 @@ private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionStat
     (hsend : env.tx.sender ≠ A)
     -- The payer in the output meets the exclusion.
     (payerExcluded : PayerExclusion A env.tx (some out.payer))
-    -- `A` is not the EIP-8141 entry point.
-    (hentry : ENTRY_POINT ≠ A)
+    -- Only a SENDER frame carries value, as the static rules require.
+    (valued : ∀ fr ∈ env.tx.frames, fr.mode = .sender ∨ fr.value = 0)
     -- Processing the frame transaction succeeds.
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out)
@@ -1135,7 +1144,7 @@ private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionStat
     -- The same holds after the frame transaction.
     FrameGood A s0 out.state := by
   obtain ⟨run, hrun, paid, ⟨mid, h1, h2⟩⟩ := processFrameTransaction_eq_ok (h := h)
-  have kept := runKeeps_runFrames codeless0 nonce0 hsend hentry _ _ _ run hrun
+  have kept := runKeeps_runFrames codeless0 nonce0 hsend _ _ _ run valued hrun
     ⟨⟨valid.2.2, fun _ => valid⟩, fun _ e => nomatch e⟩
   have g := kept.2 (by rw [paid]; exact payerExcluded)
   -- Settlement credits the refund and then the tip, even when both go to the same account.
@@ -1188,8 +1197,6 @@ private theorem safe_applyBody {A : Address}
     {config : EthLib.Base.ChainConfig} {env : BlockEnvironment fork}
     {block : Block fork Transaction} {start : EthLib.Execution.State.BlockState}
     {output : BlockOutput fork}
-    -- `A` is not the EIP-8141 entry point.
-    (hentry : ENTRY_POINT ≠ A)
     -- Each frame transaction has another sender, and each frame receipt meets the payer exclusion.
     (frames : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f →
       f.sender ≠ A ∧ ∀ since gas payer rs,
@@ -1278,7 +1285,8 @@ private theorem safe_applyBody {A : Address}
       have paid := hfr included.since after.cumulativeGasUsed out.payer out.receipts
         (subset (by rw [receipts]; exact List.mem_append_right _ List.mem_cons_self))
       have hg := safe_processFrameTransaction (env := included.env frame) codelessB nonceB
-        hsend paid hentry ho valid
+        hsend paid (validateFrameTransaction_value
+          (validateFrameTransaction_of_check (checkFrameInclusion_eq_ok_iff.mp hi).1)) ho valid
       exact join (hb.trans hg.1) hJoin
   have h₃ : P withdrawn.blockState := by
     by_cases hShapella : .shapella ≤ fork
@@ -1315,8 +1323,6 @@ private theorem safe_stateTransition {A : Address}
     (hfork : .dencun ≤ fork)
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
     {post : EthLib.Execution.State.State}
-    -- `A` is not the EIP-8141 entry point.
-    (hentry : ENTRY_POINT ≠ A)
     -- No frame transaction comes from `A` or lets a frame at `A` approve payment.
     (frames : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f →
       f.sender ≠ A ∧ ∀ fr ∈ f.frames, fr.flags.approvePayment = true → f.resolveTarget fr ≠ A)
@@ -1334,7 +1340,7 @@ private theorem safe_stateTransition {A : Address}
       ((chain.addBlock block post).account A).nonce = (chain.account A).nonce ∧
       ((chain.addBlock block post).account A).codeHash = (chain.account A).codeHash := by
   obtain ⟨-, -, hashes, output, _, hhashes, hbody, -, -, rfl⟩ := stateTransition_eq_ok h
-  have hs := safe_applyBody hfork hentry (fun tx mem f hf =>
+  have hs := safe_applyBody hfork (fun tx mem f hf =>
     ⟨(frames tx mem f hf).1, fun _ _ _ _ _ _ => (frames tx mem f hf).2⟩)
     signed hbody codeless hnonce
   have hacc := EthLib.Execution.State.BlockState.getAccount_applyChanges output.block A
@@ -1349,7 +1355,7 @@ private theorem safe_stateTransition {A : Address}
 
 No transaction or authorization recovers to it, and no frame transaction sends from it.
 
-It has a nonzero nonce and is not the entry point. -/
+It has a nonzero nonce. -/
 theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
     {verifiers : ProofVerifiers} {result : BodyResult fork}
@@ -1357,8 +1363,6 @@ theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     (hfork : .dencun ≤ fork)
     -- The transition returns the state and the receipts of this block.
     (h : stateTransitionWith .none chain block checkSeal (verifiers := verifiers) = .ok result)
-    -- The account is not the entry point, which calls every frame other than a SENDER frame.
-    (notEntry : ENTRY_POINT ≠ address)
     -- The account has no code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
     -- Its nonzero nonce prevents creation there.
@@ -1379,7 +1383,7 @@ theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     -- Its code is still empty.
     ((chain.addBlock block result.postState).account address).codeHash = EMPTY_CODE_HASH := by
   obtain ⟨_, _, body, _⟩ := runBody_eq_ok.mp (stateTransitionWith_eq_ok.mp h).2.2.1
-  have safe := safe_applyBody hfork notEntry (fun tx mem f hf =>
+  have safe := safe_applyBody hfork (fun tx mem f hf =>
     ⟨notSender tx mem f hf, fun since gas payer rs seen eq => by
       cases eq
       exact absurd seen (notPayer since gas rs)⟩) notSigner body codeless nonceNonzero
@@ -1414,8 +1418,6 @@ theorem eoa_account_kept_of_reaches {address : Address}
         address ∉ tx.authorizations.filterMap recoverAuthority)
     -- The chain reaches `chain'` through admitted blocks.
     {chain chain' : BlockChain} (run : chain.Reaches allowed chain')
-    -- The account is not the EIP-8141 entry point, whose key nobody holds.
-    (notEntry : ENTRY_POINT ≠ address)
     -- The account starts with empty code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
     -- The account starts with a nonzero nonce, so no creation can deploy code there.
@@ -1427,7 +1429,7 @@ theorem eoa_account_kept_of_reaches {address : Address}
   induction run with
   | refl => exact ⟨Nat.le_refl _, rfl, codeless⟩
   | @step chain chain' fork block post hallowed checkSeal transition tail ih =>
-    have hb := safe_stateTransition (forks chain fork block hallowed) notEntry
+    have hb := safe_stateTransition (forks chain fork block hallowed)
       (notInFrames chain fork block hallowed) (notSigner chain fork block hallowed) transition
       codeless nonceNonzero
     have ht := ih (by rw [hb.2.2]; exact codeless) (by rw [hb.2.1]; exact nonceNonzero)
