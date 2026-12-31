@@ -311,10 +311,11 @@ private theorem validatorIndexOfPubkey_exists {state : BeaconState preset fork}
     have := Array.findIdx?_eq_none_iff.mp missing validator (by simpa using member)
     simp [keyed] at this
 
-/-- From Altair, an empty sync aggregate with the signature of the point at infinity passes. -/
-private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
-    -- The configuration `config` and state `state`, and the fork is Altair or later.
+/-- From Altair before PQ, an empty sync aggregate with the signature at infinity passes. -/
+theorem processSyncAggregate_exists_of_empty [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]
+    -- The configuration `config`, the signature checks `checks` and the state `state`.
     {config : Config} {checks : SignatureChecks} {state : BeaconState preset fork}
+    -- The fork is Altair or later, before PQ.
     (altair : .altair ≤ fork ∧ fork < .pq)
     -- The sync aggregate `aggregate`.
     {aggregate : SyncAggregate preset}
@@ -333,7 +334,7 @@ private theorem processSyncAggregate_none [NeZero preset.SYNC_COMMITTEE_SIZE.toN
     (within : state.RegistryWithinLimit)
     -- The state has one balance for each validator.
     (matched : BalancesMatch state) :
-    -- The sync aggregate step with the BLS checks passes.
+    -- The sync aggregate step passes, with any signature checks.
     ∃ after, processSyncAggregate config checks state altair aggregate = .ok after := by
   obtain ⟨root, rootOk⟩ := rooted
   obtain ⟨reward, rewardOk⟩ := rewarded
@@ -865,10 +866,10 @@ private theorem processOperationsGloas_honest {checks : SignatureChecks}
   exact processOperationsGloas_eq_result run
 
 /-- The operations of an honest block are its attestation and deposit steps. -/
-private theorem processOperations_honest {checks : SignatureChecks}
+theorem processOperations_honestBlock {checks : SignatureChecks}
     -- The proposer state `state`, and the states `input`, `attested` and `deposited`.
     {state input attested deposited : BeaconState preset fork}
-    -- The secret key `key`, block `block` and parent slot `parentSlot`.
+    -- The secret key `key`, seed `vrfSeed`, block `block` and parent slot `parentSlot`.
     {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
     {parentSlot : Slot}
     -- The block is honest, with its lists other than attestations and deposits empty.
@@ -879,6 +880,7 @@ private theorem processOperations_honest {checks : SignatureChecks}
     -- The attestation steps take the state before the operations to `attested`.
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · parentSlot ·) input = .ok attested)
+    -- From PQ, the proof check of the block passes on `attested`.
     (stark : ∀ pq : .pq ≤ fork, processStark config checks attested block.body pq = .ok ())
     -- Before Heze, the deposit steps then take `attested` to `deposited`.
     (depositedOk : ∀ before : fork < .hegota, (block.body.deposits before).data.toList.foldlM
@@ -1088,7 +1090,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       fun before => (kept.deposits before).trans (honestBlock.deposits before)
     by_cases gloas : .glamsterdam ≤ fork
     · -- From Gloas the block carries no deposit, so the operations end with the attestations.
-      refine ⟨attested, processOperations_honest honestBlock counted attestedOk starkA
+      refine ⟨attested, processOperations_honestBlock honestBlock counted attestedOk starkA
         (fun before => ?_) (fun _ => rfl), BlockFrame.refl attested,
         ParticipationKeptBelow.refl attested, rfl, ?_⟩
       · rw [honestBlock.deposits_eq_empty_of_fusaka (Nat.le_trans (by decide) gloas) before]
@@ -1132,7 +1134,7 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
         omega)
       matchedA participationA scoresA
     -- The other operations are empty, so the operations are the attestation and deposit steps.
-    have operated := processOperations_honest (parentSlot := state.latestBlockHeader.slot)
+    have operated := processOperations_honestBlock (parentSlot := state.latestBlockHeader.slot)
       honestBlock counted attestedOk
       (fun pq => absurd (Nat.le_trans (by decide) pq) gloas) (fun _ => depositedOk)
       (fun later => absurd later gloas)
@@ -1210,7 +1212,8 @@ private theorem processBlock_honestBlock_of_attested [LawfulSszType (BeaconBlock
       rw [validatorsA]
       exact List.mem_map.mpr ⟨validator, inside, keyed⟩
     exact List.mem_map.mp (frameD.pubkeysPrefix.subset listed)
-  obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) (checks := checks) during
+  obtain ⟨after, synced⟩ := processSyncAggregate_exists_of_empty (config := config)
+    (checks := checks) during
     (honestBlock.syncBits during) (honestBlock.syncSignature during) rootedD rewardedD keysD
     withinD (frameD.balancesMatch matchedA)
   -- Some state `attested` has the property.
@@ -2322,8 +2325,9 @@ private theorem processBlock_honestBlockWithRequests [LawfulSszType (BeaconBlock
       Uint64.ne_zero_of_neZero_toNat (by omega) (by rw [sizeP]; omega)
   have frameA := Frame.foldlM (fun _ _ _ ok => frame_processAttestation ok) attestedOk
   have matched := frameA.balancesMatch (kept.budget _ _ holdsP).matched
-  obtain ⟨after, synced⟩ := processSyncAggregate_none (config := config) (checks := checks)
-    during (honestBlock.syncBits during) (honestBlock.syncSignature during) rooted rewarded keysA
+  obtain ⟨after, synced⟩ := processSyncAggregate_exists_of_empty (config := config)
+    (checks := checks) during (honestBlock.syncBits during) (honestBlock.syncSignature during)
+    rooted rewarded keysA
     (by unfold BeaconState.RegistryWithinLimit; rw [validatorsA]; exact holdsP.within) matched
   refine ⟨after, ?_, ?_⟩
   · simp only [processBlock, during, and_self, ↓reduceDIte, processBlockAltair, computed, operated,

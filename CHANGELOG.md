@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove a mainnet proposer on duty at Fulu before Gloas can propose on the head ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
+  `Store.ForwardReachableWith.proposer_can_propose_mainnet` (new, `Consensus/Proofs/BeaconApi/ProposerCanPropose.lean`) takes a mainnet store built from an anchor on a genesis chain.
+  The head state goes through the empty slots to the current slot and names a registered proposer.
+  If that proposer is unslashed and the active stake is more than 1.5 ETH, its honest block with no attestation passes `processBlock`, assuming its withdrawals and payload step pass.
+  Signed by the proposer's key with its state root and with its data available, the store whose head it builds on adds the block through `onBlock`.
+  `Eth1DataVotesWithinSlots` and `Eth1DataVotesWithinSlots.of_chain` (new, `Consensus/Proofs/Transition/Eth1DataVotes.lean`) bound the votes on the deposit contract by the slots of the voting period so far.
+  `eth1DataVotesWithinSlots_of_genesis` (new, same file) starts the bound at genesis, and `eth1DataVotes_size_lt_of_chain` (new) leaves room for the vote of the next block.
+  `Store.ForwardReachableWith.heldStates_advance_and_head_mainnet`, `processSyncAggregate_exists_of_empty` and `processOperations_honestBlock` (new) are former private lemmas of `ValidatorCanVote.lean` and `HonestBlock.lean`.
+
 - In Lean on the PQ branch, prove a block debits all the stake of an exited builder once enough blocks build on full parents, from Gloas through PQ ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
   `Run.exitedBuilder_paid_of_fullParents` (new, `Consensus/Proofs/Transition/BuilderExitDeadline.lean`) covers any run from genesis that starts at Gloas or later.
   The preset needs a positive payment quorum and at least two slots per epoch, and both registries must fit in `2 ^ 40`.
@@ -8719,6 +8728,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, block admission on mainnet asks for the allowance bound only on a chain through the parent state ([#7736](https://github.com/ethereum/EthLib/pull/7736)).
+  `Store.ForwardReachableWith.onBlock_exists_mainnet` (changed, `Consensus/Proofs/BeaconApi/OnBlockMainnet.lean`) takes the parent state and a chain to it in its `spends` hypothesis, so callers gain three arguments.
 
 - In Lean on the PQ branch, the parts of the expected withdrawals also give the count of builders that the sweep visits ([#7732](https://github.com/ethereum/EthLib/pull/7732)).
   `getExpectedWithdrawals_parts` (changed, `Consensus/Proofs/Transition/WithdrawalAmounts.lean`) has one more conjunct, so callers that destructure it gain one pattern.
