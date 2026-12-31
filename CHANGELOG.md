@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that three tip checks decide whether redelivering previously accepted light client updates succeeds after a history of updates and timeout force-updates ([#7768](https://github.com/ethereum/EthLib/pull/7768)).
+  `lightClientUpdate_redelivery_iff` (new, `Consensus/Proofs/LightClient/Redelivery.lean`), together with `LightClientView`, `LightClientReceipt`, `LightClientHistoryStep`, and `applyLightClientHistoryStep` (new, same file), shows that successful redelivery keeps the finalized header and both sync committees.
 - In Lean, prove that once the peer's Status of an `eth` session has arrived, the listed run reaches what the receive-first run reaches, and the send-first run reaches what the listed run reaches ([#7765](https://github.com/ethereum/EthLib/pull/7765)).
   `run_of_run_received_append_sent` (new, `Execution/Proofs/Network/Session.lean`) proves that the run as listed reaches the session that the receive-first run reaches.
   `run_sent_append_received_of_run` (new, same file) proves that a run that goes through reaches the same session when it sends first.
