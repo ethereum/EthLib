@@ -86,11 +86,11 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1525 | 101 |
-| altair | 1545 | 103 |
-| bellatrix | 1554 | 103 |
-| shapella | 1565 | 103 |
-| dencun | 1577 | 103 |
+| phase0 | 1526 | 101 |
+| altair | 1546 | 103 |
+| bellatrix | 1555 | 103 |
+| shapella | 1566 | 103 |
+| dencun | 1578 | 103 |
 | pectra | 1605 | 103 |
 | fusaka | 1613 | 103 |
 | glamsterdam | 1727 | 113 |
@@ -11987,6 +11987,18 @@ When each of their signers keeps its key at the slashing state, the aggregates t
 The validator is slashable at the epoch of the state, and the preset allows at least one attester; mainnet allows at least 2048.
 Then `processAttesterSlashing` returns what slashing the validator returns, so it accepts the slashing exactly when the state can slash the validator (`processAttesterSlashing_eq_slashValidator_of_single`, `Consensus/Proofs/Transition/AttesterSlashingAccepted.lean`).
 This is about the operation; it does not show that a whole block with it is valid.
+At Electra and Fulu, `HonestBlock.applySignedBlock_withAttesterSlashing` (`Consensus/Proofs/HonestBlockSlashing.lean`) shows such a whole block.
+Its two votes are a double or surround vote, and each names the offender alone.
+Each has a signature by the offender's key that verifies on the state before the block.
+The offender is slashable at the epoch of that state.
+The block is an honest block with no attestation and no deposit, and it passes the state transition with the BLS checks.
+Its sync aggregate is empty: no bit is set and the signature is the point at infinity.
+It slashes the offender and changes no other slashed flag.
+It assumes that the execution part of the block passes, and that each key of the current sync committee is in the registry.
+The state holds no block at its slot, and its votes on the deposit contract leave room for one more.
+It is within a budget with room in 64 bits.
+The exit queue and every exit epoch are at most a bound.
+That bound plus the cost of every exit not yet made and the withdrawal delay stays below 2^64 - 1.
 Consider a state of a chain from the genesis state of deposits.
 `versionAt_of_genesis_chainSteps` (`Consensus/Proofs/Transition/ForkVersions.lean`) shows that it reads, at each epoch, the version of its fork or that of the consensus fork before it.
 `Run.versionAt_of_genesis` (`DirectSafety/Signatures.lean`) states the same for each state of a run from a genesis of deposits.

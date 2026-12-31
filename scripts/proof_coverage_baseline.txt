@@ -44,6 +44,11 @@ touched fusaka EthLib.Consensus.Attestations
 touched glamsterdam EthLib.Consensus.Attestations
 touched fusaka EthLib.Consensus.AttesterSlashing.upgradeToGloas
 touched glamsterdam EthLib.Consensus.AttesterSlashing.upgradeToGloas
+touched phase0 EthLib.Consensus.AttesterSlashings
+touched altair EthLib.Consensus.AttesterSlashings
+touched bellatrix EthLib.Consensus.AttesterSlashings
+touched shapella EthLib.Consensus.AttesterSlashings
+touched dencun EthLib.Consensus.AttesterSlashings
 touched pectra EthLib.Consensus.AttesterSlashings
 touched fusaka EthLib.Consensus.AttesterSlashings
 touched glamsterdam EthLib.Consensus.AttesterSlashings

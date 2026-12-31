@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove an honest proposer at Electra or Fulu can put an attester slashing in a valid block that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
+  `HonestBlock.applySignedBlock_withAttesterSlashing` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes that each name only one slashable validator, each signed by its key.
+  That block with the one attester slashing, signed and with its state root, passes `applySignedBlock` with the BLS checks.
+  It sets the offender's slashed flag and no other.
+  The state must be within a budget with room in 64 bits.
+  Its exit queue and exit epochs must be at most a bound with room for every remaining exit.
+  The execution part of the block passes, and each key of the current sync committee is in the registry, both by assumption.
+  `syncParticipantReward_exists` and `processSyncAggregate_none` (same file) are now public, and `WithinBudget.effectiveBalanceSum_le_largest` (new, same file) caps the sum of effective balances.
+  The first takes the registry within its limit, that cap, and room in 64 bits for the sum plus 64 base reward bounds per validator.
+
 - In Lean, state EIP-2124 fork identifier rules 2 and 3 for any peer fork identifier ([#7739](https://github.com/ethereum/EthLib/pull/7739)).
   `ForkSchedule.validatePeerForkId_past` (new, `Networking/Proofs/Devp2p/ForkId.lean`) accepts a hash of fewer passed forks exactly when its next fork is the following local fork, and otherwise refuses it as `remoteStale`.
   `ForkSchedule.validatePeerForkId_future` (new, same file) accepts a hash of more passed forks, whatever its next fork.
@@ -9487,6 +9497,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the operations lemmas of the honest block take a list of attester slashings ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
+  `stateBeforeOperations_honestBlock_deposits` (changed, `Consensus/Proofs/HonestBlockInput.lean`) takes the running block as the honest block with a given list of attester slashings, and also keeps the earliest exit epoch.
+  `processOperations_honest` (now public and changed, `Consensus/Proofs/HonestBlock.lean`) takes the same running block and runs its attester slashings first.
+  Callers that run the honest block itself pass `rfl`, and the fold of its empty list of attester slashings.
 
 - In Lean, `exists_runFrame_of_processTransaction` (`Execution/Proofs/Transactions/DirectCall.lean`) covers every contract present at the start of a direct transaction ([#7729](https://github.com/ethereum/EthLib/pull/7729)).
   Its conjuncts on the recipient's code and storage at entry and on its settled storage move into `ContractStates` (new, same file).
