@@ -303,7 +303,7 @@ private theorem executeFrame_effects {other : FrameRun} {a b : FrameOutcome}
     exact congrArg (fun x => { x with state := (ReadMap.addReads run.state).state other.state })
       before
   have eq := congrArg (executeFrame fork block env gasPrice precompiles index f) joined
-  rw [executeFrame_readMap _ mode, executeFrame_readMap _ mode, left, right, map_ok, map_ok] at eq
+  rw [executeFrame_readMap _, executeFrame_readMap _, left, right, map_ok, map_ok] at eq
   have paired := congrArg outcomeEffects (Except.ok.inj eq)
   exact paired
 

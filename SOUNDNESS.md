@@ -3878,7 +3878,8 @@ After the payer refund and the tip to the block producer, all account, storage a
 Only the recorded account and storage reads may differ.
 For example, a verifier can accept both `00` and `01` but call the identity precompile only for `01`.
 [EIP-7928][proofReads7928] includes the precompile access in the block access list.
-Frames outside proof verification never consult that record (`executeFrame_readMap` in `Execution/Proofs/Transactions/FrameReads.lean`).
+Those reads count toward the item limit of the block access list.
+Every later frame commutes with a change to that record (`executeFrame_readMap` in `Execution/Proofs/Transactions/FrameReads.lean`).
 
 A proof of the right length can still fail.
 Suppose a transaction passes the inclusion checks and all frames before a protocol proof at index `i` succeed.

@@ -24,32 +24,32 @@ open EthLib.Base (Address Bytes32 Fork U256)
 variable (v : ViewReadMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 omit [GasMeter Meter] in
-/-- A pop keeps the view, and the view has no effect on the word popped. -/
+/-- A pop commutes with the change, which has no effect on the word popped. -/
 theorem popWord_evm (e : Evm fork Meter) :
     popWord (v.evm e) = (fun p => (p.1, v.evm p.2)) <$> popWord e := by
   simp only [popWord, evm]
   cases e.stack.pop <;> rfl
 
 omit [GasMeter Meter] in
-/-- A push keeps the view. -/
+/-- A push commutes with the changes to the view and reads. -/
 theorem pushWord_evm (e : Evm fork Meter) (x : U256) :
     pushWord (v.evm e) x = v.evm <$> pushWord e x := by
   simp only [pushWord, evm]
   cases e.stack.push x <;> rfl
 
-/-- The execution gas charge is independent of the view. -/
+/-- The execution gas charge is independent of the view and reads. -/
 theorem chargeGas_evm (e : Evm fork Meter) (amount : Nat) :
     chargeGas (v.evm e) amount = v.evm <$> chargeGas e amount := by
   simp only [chargeGas, evm]
   cases GasMeter.charge e.gas amount <;> rfl
 
-/-- The state gas charge is independent of the view. -/
+/-- The state gas charge is independent of the view and reads. -/
 theorem chargeStateGas_evm (e : Evm fork Meter) (amount : Nat) :
     chargeStateGas (v.evm e) amount = v.evm <$> chargeStateGas e amount := by
   simp only [chargeStateGas, evm]
   cases GasMeter.chargeState e.gas amount <;> rfl
 
-/-- Expanding memory also costs the same under the changed view. -/
+/-- Expanding memory also costs the same under the changed view and reads. -/
 theorem chargeGasAndMemory_evm (e : Evm fork Meter) (cost : Nat)
     (ranges : List (U256 × U256)) :
     chargeGasAndMemory (v.evm e) cost ranges = v.evm <$> chargeGasAndMemory e cost ranges := by
@@ -68,7 +68,7 @@ private def Commutes (run : Evm fork Meter → Except EvmError (Evm fork Meter))
   ∀ e, run (v.evm e) = v.evm <$> run e
 
 omit [GasMeter Meter] in
-/-- The warm or cold access and the resulting warm set are independent of the view. -/
+/-- The warm or cold access and the resulting warm set are independent of the change. -/
 theorem accessAddress_evm (e : Evm fork Meter) (a : Address) :
     accessAddress (v.evm e) a = ((accessAddress e a).1, v.evm (accessAddress e a).2) := by
   unfold accessAddress
@@ -82,7 +82,7 @@ private theorem accessStorageKey_eq (e : Evm fork Meter) (a : Address) (key : By
   split <;> rfl
 
 omit [GasMeter Meter] in
-/-- Recording an account read keeps the view. -/
+/-- Recording an account read commutes with the changes to the view and reads. -/
 theorem recordAccountRead_evm (e : Evm fork Meter) (a : Address) :
     recordAccountRead (v.evm e) a = v.evm (recordAccountRead e a) := by
   simp only [recordAccountRead, evm, ReadMap.recordAccountRead_state]

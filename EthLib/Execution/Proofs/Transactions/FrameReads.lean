@@ -4,11 +4,12 @@ public import EthLib.Execution.Proofs.State.ReadMap
 public import EthLib.Execution.Transactions.FrameProcess
 import EthLib.Execution.Proofs.Evm.ApprovalReads
 import EthLib.Execution.Proofs.Evm.ViewRun
+import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
 # The effect of recorded reads on frames
 
-Outside proof verification, the [default code][default] and calls ignore the record of reads.
+The [default code][default], calls and proof verification ignore the record of reads.
 
 [default]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#default-code
 -/
@@ -170,9 +171,42 @@ private theorem prepareFirstFrame_readMap (chain : Nat) (m : Message fork) (s : 
       | (rw [apply_ite (mapEntry r)]; refine ite_congr rfl (fun _ => ?_) (fun _ => ?_))
       | split
 
-/-- Changing the recorded reads carries through every frame outside proof verification. -/
-theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
-    {price index : Nat} {precompiles : Address → Option Address} {f : Frame}
+/-! ## Frames -/
+
+-- A contract verifier runs on the changed reads, and the claim keeps only the reads of its call.
+private theorem proveClaim_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
+    {price index : Nat} {precompiles : Address → Option Address} {f : Frame} (run : FrameRun) :
+    proveClaim fork block env price precompiles index f { run with state := r.state run.state } =
+      (fun claim => (claim.1, r.state claim.2)) <$>
+        proveClaim fork block env price precompiles index f run := by
+  have account (s : TransactionState) (a : Address) :
+      (r.state s).getAccount a = s.getAccount a := rfl
+  have code (s : TransactionState) (hash : Hash32) : (r.state s).getCode hash = s.getCode hash :=
+    rfl
+  -- The verifier's message reads the earlier receipts, not the state.
+  dsimp only [proveClaim, proofMessage, proofSubstate]
+  simp only [account, code, ReadMap.recordAccountRead_state]
+  repeat' first | rfl | split
+  generalize Except.mapError _ _ = loaded
+  cases loaded with
+  | error => rfl
+  | ok code =>
+    dsimp only [bind, Except.bind]
+    split
+    · rfl
+    erw [ReadMap.processMessage_state (Meter := FrameGasMeter)]
+    split
+    · rename_i hx
+      rw [map_eq_error_iff.mp hx]
+      rfl
+    · rename_i hx
+      obtain ⟨a, ha, rfl⟩ := map_ok_iff.mp hx
+      rw [ha]
+      rfl
+
+-- An ordinary frame enters the EVM or runs the default code.
+private theorem executeFrame_readMap_of_ne_proof {block : BlockEnvironment fork}
+    {env : FrameTxEnv} {price index : Nat} {precompiles : Address → Option Address} {f : Frame}
     (h : f.mode ≠ .proof) (run : FrameRun) :
     executeFrame fork block env price precompiles index f { run with state := r.state run.state } =
       (fun o => { o with run := { o.run with state := r.state o.run.state } }) <$>
@@ -226,5 +260,16 @@ theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
         cases outcome <;> rfl
       · rfl
     · rfl
+
+/-- Changing the recorded reads carries through every frame, including proof verification. -/
+theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
+    {price index : Nat} {precompiles : Address → Option Address} {f : Frame} (run : FrameRun) :
+    executeFrame fork block env price precompiles index f { run with state := r.state run.state } =
+      (fun o => { o with run := { o.run with state := r.state o.run.state } }) <$>
+        executeFrame fork block env price precompiles index f run := by
+  by_cases mode : f.mode = .proof
+  · rw [executeFrame_of_proof mode, executeFrame_of_proof mode, proveClaim_readMap]
+    cases proveClaim fork block env price precompiles index f run <;> rfl
+  · exact executeFrame_readMap_of_ne_proof r mode run
 
 end EthLib.Execution.Transactions

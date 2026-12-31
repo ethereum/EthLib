@@ -18,7 +18,7 @@ Not yet released.
   `ReadMap` (new, `Execution/Proofs/State/ReadMap.lean`) is a change to the recorded reads that commutes with recording further reads.
   `ReadMap.join` (new, same file) shows that two states that differ only in their reads coincide after `ReadMap.addReads` adds each one's reads to the other.
   `ReadMap.processMessage_state` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that such a change before a message call has the same effect as the change afterwards.
-  `executeFrame_readMap` (new, `Execution/Proofs/Transactions/FrameReads.lean`) proves the same for each frame outside proof verification.
+  `executeFrame_readMap` (new, `Execution/Proofs/Transactions/FrameReads.lean`) proves the same for every frame, proof frames included.
   `Base.map_mapError` (new, `Base/Proofs/Except.lean`) moves a relabelling of the error through a map.
 - In Lean on the PQ branch, prove a validator that has not started to exit keeps its exact Heze registration along a run without an owner request ([#7750](https://github.com/ethereum/EthLib/pull/7750)).
   An owner request is a parent PQ request with the validator's BLS key from its withdrawal address; `Validator.NoOwnerPqRequest` and `Run.NoOwnerPqRequest` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) exclude it.
