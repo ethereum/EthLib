@@ -43,7 +43,9 @@ def IsVoteRoot (config : Config) (payloadVote : Slot → UInt64) (state : Beacon
 
 /-- The conditions on a state for its honest proposer to carry the votes of the gap before it.
 
-The completion condition runs the block steps with the signature checks of the run.
+At Heze a proposer can specify the requests of a full parent.
+
+Completion uses the signature checks of the run for the parent and execution steps.
 
 From PQ they name no leanXMSS key, and they do not ask the proof of a block to verify.
 
@@ -56,8 +58,8 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
     (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64) (key : ValidatorIndex → Signatures.SecretKey)
     (vrfSeed : ValidatorIndex → Bytes32)
-    (budget scoreBound gap : Nat) (state : BeaconState preset fork) (proposer : ValidatorIndex) :
-    Prop where
+    (budget scoreBound gap : Nat) (state : BeaconState preset fork) (proposer : ValidatorIndex)
+    (parent : Option (ExecutionRequests preset fork) := none) : Prop where
   /-- Each honest validator is in the registry.
 
   Before PQ it holds the BLS public key of its secret key. -/
@@ -82,10 +84,11 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
       ∃ validator ∈ state.validators.data.toList, validator.pubkey = pubkey
   /-- The slot plus the length of the buffer of roots fits in 64 bits. -/
   slotRoom : state.slot.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat < 2 ^ 64
-  /-- Before PQ, the budget leaves room for the rewards of a full block of attestations.
+  /-- Without parent requests the budget leaves room for the rewards of a full block.
 
-  From PQ the completion condition asks for it with the deposits of the block added. -/
-  room : fork < .pq → budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
+  With a specified parent or from PQ, completion asks for room with parent deposits added. -/
+  room : fork < (if parent.isSome then .hegota else .pq) →
+    budget + (parameters preset fork).MAX_ATTESTATIONS.toNat *
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) +
     state.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64
   /-- From Gloas, the payload vote of each slot of the gap is 0 or 1.
@@ -101,17 +104,23 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
       payloadVote slot < 2 ∧ ∀ data : AttestationData, data.slot = slot →
         getBlockRootAtSlot state slot = .ok data.beaconBlockRoot →
         isAttestationSameSlot state data = .ok true → payloadVote slot = 0
-  /-- From Gloas to Heze, the weight of each pending payment of a builder has room for the budget.
+  /-- Without parent requests each pending payment has room for the budget.
 
   The votes of the block add their stake to the payment that they name.
 
-  From PQ the completion condition asks for it with the deposits of the block added. -/
-  paymentRoom : ∀ gloas : .glamsterdam ≤ fork, fork < .pq →
+  With a specified parent or from PQ, completion asks for room with parent deposits added. -/
+  paymentRoom : ∀ gloas : .glamsterdam ≤ fork, fork < (if parent.isSome then .hegota else .pq) →
     ∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
       payment.weight.toNat + budget < 2 ^ 64
-  /-- From PQ, the budget covers the least exit churn and one increment, as parent exits need. -/
-  requestsRoom : .pq ≤ fork → config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget ∧
-    preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget
+  /-- Parent requests need room for the least exit churn and one increment.
+
+  At Heze a switch to compounding also needs the activation balance within the Electra cap. -/
+  requestsRoom : match parent with
+    | none => .pq ≤ fork → config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget ∧
+        preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget
+    | some _ => config.MIN_PER_EPOCH_CHURN_LIMIT_ELECTRA.toNat ≤ budget ∧
+        preset.EFFECTIVE_BALANCE_INCREMENT.toNat ≤ budget ∧
+        preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA
   /-- The active validators times the committees of the current epoch fit in 64 bits. -/
   shuffleRoom : (getActiveValidatorIndices state (getCurrentEpoch state)).length *
     ((getCommitteeCountPerSlot config state (getCurrentEpoch state)).toNat *
@@ -176,15 +185,17 @@ structure ProposalConditions (config : Config) (checks : SignatureChecks)
   - The withdrawals pass after its parent payload and its header; only a full parent can fail them.
   - Every count of the state after it fits in 256 bits, an assumption, so that it has a root.
 
-  From PQ the block may carry the requests of the parent payload.
+  At Heze a specified full parent fixes the requests of every completion.
+
+  From PQ the proposer may carry the requests of any full parent.
 
   That payload must pass, with requests or not, and the budget raised by its deposits has room. -/
   complete : ∀ attestations : List (Attestation preset fork),
     attestations.length ≤ (parameters preset fork).MAX_ATTESTATIONS.toNat →
     ∀ proof : Since .pq fork (AttestationProof preset),
     ∃ (engine : ExecutionEngine preset fork) (block : BeaconBlock preset fork),
-      HonestBlock config state (key proposer) (vrfSeed proposer) block ∧
-      (∀ gloas : .glamsterdam ≤ fork, .pq ≤ fork →
+      HonestProposal config state (key proposer) (vrfSeed proposer) block parent ∧
+      (∀ gloas : .glamsterdam ≤ fork, (if parent.isSome then .hegota else .pq) ≤ fork →
         (∃ parented, processParentExecutionPayload config checks state gloas block.body =
           .ok parented) ∧
         (∀ payment ∈ (state.builderPendingPayments gloas).elements.toList,
@@ -293,19 +304,30 @@ theorem committees_exists_ok {state : BeaconState preset fork} {slot : Slot}
 
 /-! ## The signed block -/
 
-/-- A block of an honest proposer whose steps pass is signed into an honest step of a run. -/
+/-- Every proposal meets the common conditions on an honest block. -/
+private theorem HonestProposal.base {state : BeaconState preset fork}
+    {key : Signatures.SecretKey} {vrfSeed : Bytes32} {block : BeaconBlock preset fork}
+    {parent : Option (ExecutionRequests preset fork)}
+    (proposal : HonestProposal config state key vrfSeed block parent) :
+    HonestBlockWithRequests config state key vrfSeed block := by
+  cases parent with
+  | none => exact HonestBlock.toHonestBlockWithRequests proposal
+  | some _ => exact proposal.1
+
+/-- An honest proposal that passes its steps signs the same body and gathers the same votes. -/
 private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState preset fork)]
     {checks : SignatureChecks} (blsChecked : fork < .pq → checks.verify = Signatures.verify)
     {gap : Nat} {state after : BeaconState preset fork} {honest : Finset ValidatorIndex}
     {payloadVote : Slot → UInt64}
     {key : ValidatorIndex → Signatures.SecretKey} {vrfSeed : ValidatorIndex → Bytes32}
-    {block : BeaconBlock preset fork}
+    {block : BeaconBlock preset fork} {parent : Option (ExecutionRequests preset fork)}
     {engine : ExecutionEngine preset fork} (before : fork < .pq)
     -- The proposer of the block is honest.
     (honestProposer : block.proposerIndex ∈ honest)
     -- The block is one that an honest proposer builds with its secret key.
     (honestBlock :
-      HonestBlock config state (key block.proposerIndex) (vrfSeed block.proposerIndex) block)
+      HonestProposal config state (key block.proposerIndex) (vrfSeed block.proposerIndex) block
+        parent)
     -- The registry holds the proposer with the public key of its secret key.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk (key block.proposerIndex))
@@ -324,18 +346,26 @@ private theorem exists_signed_of_processBlock [LawfulSszProjection (BeaconState 
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config checks engine state signed true = .ok after),
-      -- The step of the signed block is a step of an honest continuation.
-      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
+      -- The signed step is honest for the same choice of parent.
+      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing
+        parent ∧
         -- The step gathers the votes of the gap.
         GathersVotes config honest gap state after := by
   obtain ⟨root, signature, -, -, applied⟩ :=
-    applySignedBlock_of_processBlock blsChecked before honestBlock.slot owned processed sized
+    applySignedBlock_of_processBlock blsChecked before honestBlock.base.slot owned processed sized
   -- The block steps read no state root, so the signed block is honest too.
-  have signedHonest : HonestBlock config state (key block.proposerIndex)
+  have same : HonestBlockWithRequests config state (key block.proposerIndex)
       (vrfSeed block.proposerIndex) { block with stateRoot := root } := by
-    obtain ⟨base, eth1, deposits, requests, beforePq⟩ := honestBlock
-    cases base
-    exact ⟨by constructor <;> assumption, eth1, deposits, requests, beforePq⟩
+    cases honestBlock.base
+    constructor <;> assumption
+  have signedHonest : HonestProposal config state (key block.proposerIndex)
+      (vrfSeed block.proposerIndex) { block with stateRoot := root } parent := by
+    cases parent with
+    | none =>
+      change HonestBlock .. at honestBlock
+      exact ⟨same, honestBlock.eth1, honestBlock.deposits, honestBlock.requests,
+        honestBlock.noParentRequestsBeforePq⟩
+    | some _ => exact ⟨same, honestBlock.2⟩
   exact ⟨after, engine, _, notDue, applied,
     ⟨honestProposer, signedHonest, votes, HonestXmssBlock.of_lt_pq before⟩, gathers⟩
 
@@ -381,16 +411,19 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
     (fresh : state.latestBlockHeader.slot < state.slot)
     -- No fork upgrade is due at the state.
     (notDue : upgradeDue config ⟨fork, state⟩ = false)
-    -- The state meets the conditions of a proposal, with more of them from Gloas.
+    -- At Heze the caller may fix the requests of a full parent.
+    {parent : Option (ExecutionRequests preset fork)}
+    -- The state meets the conditions of a proposal with that choice.
     (conditions :
       ProposalConditions config checks honest payloadVote key vrfSeed budget scoreBound gap state
-        proposer) :
+        proposer parent) :
     -- A signed block applies with its signature and state-root checks, to a state `after`.
     ∃ (after : BeaconState preset fork) (engine : ExecutionEngine preset fork)
       (signed : SignedBeaconBlock preset fork) (due : upgradeDue config ⟨fork, state⟩ = false)
       (ok : applySignedBlock config checks engine state signed true = .ok after),
-      -- The step of the signed block is a step of an honest continuation.
-      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing ∧
+      -- The signed step is honest for the same choice of parent.
+      (Step.block engine signed due ok).Honest config honest payloadVote key vrfSeed signing
+        parent ∧
         -- The step gathers the votes of the gap.
         GathersVotes config honest gap state after := by
   classical
@@ -520,9 +553,9 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       · simp only [electra, ↓reduceIte]
       · simp only [electra, ↓reduceIte, named electra]
   have proposerEq : ∀ block : BeaconBlock preset fork,
-      HonestBlock config state (key proposer) (vrfSeed proposer) block →
+      HonestProposal config state (key proposer) (vrfSeed proposer) block parent →
         block.proposerIndex = proposer :=
-    fun block honestBlock => Except.ok.inj (honestBlock.proposer.symm.trans proposed)
+    fun block honestBlock => Except.ok.inj (honestBlock.base.proposer.symm.trans proposed)
   have registered : ∀ index ∈ insert proposer honest, ∃ validator,
       getValidator state index = .ok validator ∧
         validator.pubkey = Signatures.skToPk (key index) := by
@@ -627,91 +660,145 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       have capacity := conditions.capacity
       rw [ite_eq_left electra, Nat.mul_one] at capacity
       exact datasLength.trans capacity
-    obtain ⟨engine, block, honestBlock, -, carried, -, executes, proven,
+    obtain ⟨engine, block, honestBlock, requested, carried, -, executes, proven,
       registryRoom, pendingRoom, -, bodySized, withdraws, afterSized⟩ :=
         conditions.complete attestations
         (by rw [attestationsLength]; exact lengthFits) (Since.absent beforePq)
     have proposerIs := proposerEq block honestBlock
-    have honestBlock' : HonestBlock config state (key block.proposerIndex)
-        (vrfSeed block.proposerIndex) block := by
+    have honestBlock' : HonestProposal config state (key block.proposerIndex)
+        (vrfSeed block.proposerIndex) block parent := by
       rw [proposerIs]
       exact honestBlock
-    have room := conditions.room beforePq
     have scaledLe := Nat.mul_le_mul_right
       (state.validators.data.size * (64 * preset.baseRewardCeiling) / 448) lengthFits
-    obtain ⟨after, processed, flagged⟩ := processBlock_honestBlock_honestSlotAggregate
-      (datas := datas) (sized := bodySized) (withdraws := withdraws)
-      (noParentRequests := fun _ pq => absurd pq notPq) (gloasRoots := gloasRoots)
-      (paymentRoom := fun gloas => conditions.paymentRoom gloas beforePq)
-      (checks := checks) (blsChecked := blsChecked)
-      (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
-      (earlyPq := fun _ _ pq => absurd pq notPq)
-      (aggregator := .zero) (merger := .zero) (proofs := [])
-      (keyPairs := fun pq => absurd pq notPq) (proves := fun pq => absurd pq notPq)
-      (merges := fun pq => absurd pq notPq) (aggregated := fun pq => absurd pq notPq)
-      (merged := fun pq => absurd pq notPq)
-      electra apart honestBlock'
-      (by
-        rw [proposerIs]
-        exact fun index member => (registered index member).imp fun _ found =>
-          ⟨found.1, fun _ => found.2⟩)
-      (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits proven
-      registryRoom (fun before => pendingRoom electra before) conditions.scores executes
-      conditions.syncKeys roots conditions.slotRoom increment scaled incrementLe
-      conditions.holds conditions.participation (by omega)
-      (fun data listed => by
-        obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq]
-        exact .inr rfl)
-      (fun data listed => by
-        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq]
-        exact ((windowMem slot).mp member).1.symm)
-      (fun data listed => by
-        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq]
-        exact UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1)
-      (fun data listed _ => by
-        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq]
-        have := UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1
-        dsimp only
-        omega)
-      (fun data listed => by
-        -- From Gloas the index of each aggregate is the payload vote of its slot.
-        obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
-        obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
-        rw [voteDataEq]
-        split
-        · rename_i gloas
-          obtain ⟨small, sameSlot⟩ :=
-            conditions.payloadVotes gloas slot sameEpoch before within
-          exact ⟨small, sameSlot _ rfl (headOk slot member)⟩
-        · simp)
-      (fun data listed => by
-        obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq]
-        exact conditions.shuffleRoom)
-      (fun data listed => by
-        obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq]
-        simp)
-      (fun data listed committees listedOk _ => by
-        obtain ⟨slot, member, ⟨committeeIndex, members, index, below, committeeOk, seated,
-          honestIndex⟩, rfl⟩ := (datasMem data).mp listed
-        rw [voteDataEq] at listedOk
-        obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
-        have someSigner : committees.flatMap (honestSigners honest) ≠ [] :=
-          List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨members,
-            mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
-              committeeOk, mem_honestSigners.mpr ⟨seated, honestIndex⟩⟩)
-        -- Signatures that do not cancel come from keys that do not sum to zero.
-        obtain ⟨domain, root, domained, rooted⟩ := rootOfVote slot 0
-        exact Signatures.sum_ne_zero_of_apart (by simpa using someSigner)
-          (conditions.slotKeys beforePq electra slot committees sameEpoch before within listedOk
-            someSigner root (voteRoot slot member 0 0 domain root (fun _ => rfl) domained rooted)))
-      (by rw [carried]; exact made)
-    refine exists_signed_of_processBlock (fun before => (blsChecked before).1) beforePq
+    have recent : ∀ data ∈ datas, data.target.epoch = getPreviousEpoch state ∨
+      data.target.epoch = getCurrentEpoch state := by
+      intro data listed
+      obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq]
+      exact .inr rfl
+    have slotEpoch : ∀ data ∈ datas, data.target.epoch = computeEpochAtSlot preset data.slot := by
+      intro data listed
+      obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq]
+      exact ((windowMem slot).mp member).1.symm
+    have past : ∀ data ∈ datas, data.slot.toNat < state.slot.toNat := by
+      intro data listed
+      obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq]
+      exact UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1
+    have early : ∀ data ∈ datas, fork < .pq →
+      data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat := by
+      intro data listed _
+      obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq]
+      have := UInt64.lt_iff_toNat_lt.mp ((windowMem slot).mp member).2.1
+      dsimp only
+      omega
+    have indexed : ∀ data ∈ datas, if .glamsterdam ≤ fork then
+        -- From Gloas the index is below 2.
+        data.index < 2 ∧
+          -- From Gloas a vote at its own slot has index 0.
+          (isAttestationSameSlot state data = .ok true → data.index = 0)
+        -- Before Gloas the index is 0.
+      else data.index = 0 := by
+      intro data listed
+      -- From Gloas the index of each aggregate is the payload vote of its slot.
+      obtain ⟨slot, member, -, rfl⟩ := (datasMem data).mp listed
+      obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
+      rw [voteDataEq]
+      split
+      · rename_i gloas
+        obtain ⟨small, sameSlot⟩ :=
+          conditions.payloadVotes gloas slot sameEpoch before within
+        exact ⟨small, sameSlot _ rfl (headOk slot member)⟩
+      · simp
+    have shuffleRoom : ∀ data ∈ datas, (getActiveValidatorIndices state data.target.epoch).length *
+      ((getCommitteeCountPerSlot config state data.target.epoch).toNat *
+        preset.SLOTS_PER_EPOCH.toNat) < 2 ^ 64 := by
+      intro data listed
+      obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq]
+      exact conditions.shuffleRoom
+    have source : ∀ data ∈ datas, data.source =
+      if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
+      else state.previousJustifiedCheckpoint := by
+      intro data listed
+      obtain ⟨slot, -, -, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq]
+      simp
+    have sum : ∀ data ∈ datas, ∀ committees, (List.range
+        (getCommitteeCountPerSlot config state data.target.epoch).toNat).mapM
+      (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
+        .ok committees → fork < .pq →
+        (((committees.flatMap (honestSigners honest)).map key).map (·.val)).sum ≠ 0 := by
+      intro data listed committees listedOk _
+      obtain ⟨slot, member, ⟨committeeIndex, members, index, below, committeeOk, seated,
+        honestIndex⟩, rfl⟩ := (datasMem data).mp listed
+      rw [voteDataEq] at listedOk
+      obtain ⟨sameEpoch, before, within⟩ := (windowMem slot).mp member
+      have someSigner : committees.flatMap (honestSigners honest) ≠ [] :=
+        List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨members,
+          mem_of_mapM_getBeaconCommittee listedOk (UInt64.lt_iff_toNat_lt.mp below)
+            committeeOk, mem_honestSigners.mpr ⟨seated, honestIndex⟩⟩)
+      -- Signatures that do not cancel come from keys that do not sum to zero.
+      obtain ⟨domain, root, domained, rooted⟩ := rootOfVote slot 0
+      exact Signatures.sum_ne_zero_of_apart (by simpa using someSigner)
+        (conditions.slotKeys beforePq electra slot committees sameEpoch before within listedOk
+          someSigner root (voteRoot slot member 0 0 domain root (fun _ => rfl) domained rooted))
+    -- Each completion carries these aggregates in the order in which the proposer made them.
+    have built := carried.symm ▸ made
+    -- Both parent choices give the flags on the committees of the proposal state.
+    have accepted :
+      ∃ after, processBlock config checks engine state block = .ok after ∧
+        ∀ data ∈ datas, getBlockRoot state data.target.epoch = .ok data.target.root →
+          ∀ committeeIndex committee,
+            committeeIndex < getCommitteeCountPerSlot config state data.target.epoch →
+            getBeaconCommittee config state data.slot committeeIndex = .ok committee →
+              ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
+                altair (data.target.epoch == getCurrentEpoch state)) index.toNat := by
+      cases parent with
+      | none =>
+        exact processBlock_honestBlock_honestSlotAggregate
+          (datas := datas) (sized := bodySized) (withdraws := withdraws)
+          (noParentRequests := fun _ pq => absurd pq notPq) (gloasRoots := gloasRoots)
+          (paymentRoom := fun gloas => conditions.paymentRoom gloas beforePq)
+          (checks := checks) (blsChecked := blsChecked)
+          (committed := fun pq => absurd pq notPq) (inTree := fun pq => absurd pq notPq)
+          (earlyPq := fun _ _ pq => absurd pq notPq)
+          (aggregator := .zero) (merger := .zero) (proofs := [])
+          (keyPairs := fun pq => absurd pq notPq) (proves := fun pq => absurd pq notPq)
+          (merges := fun pq => absurd pq notPq) (aggregated := fun pq => absurd pq notPq)
+          (merged := fun pq => absurd pq notPq)
+          electra apart honestBlock'
+          (by
+            rw [proposerIs]
+            exact fun index member => (registered index member).imp fun _ found =>
+              ⟨found.1, fun _ => found.2⟩)
+          (by rw [proposerIs]; exact conditions.unslashed) fresh conditions.votesRoom periodFits
+          proven registryRoom (fun before => pendingRoom electra before) conditions.scores executes
+          conditions.syncKeys roots conditions.slotRoom increment scaled incrementLe
+          conditions.holds conditions.participation (by have := conditions.room beforePq; omega)
+          recent slotEpoch past early indexed shuffleRoom source sum built
+      | some requests =>
+        -- The parent step can change exits and raise the budget by the deposits it processes.
+        obtain ⟨choice, heze, -⟩ := honestBlock'
+        have gloas : .glamsterdam ≤ fork := Nat.le_trans (by decide) heze.1
+        obtain ⟨⟨parented, paid⟩, payments, room⟩ := requested gloas heze.1
+        obtain ⟨churn, minimum, caps⟩ := conditions.requestsRoom
+        exact processBlock_honestBlock_honestSlotAggregate_of_heze (engine := engine)
+          (datas := datas) heze apart choice (blsChecked beforePq)
+          (by rw [proposerIs]; exact registered) (by rw [proposerIs]; exact conditions.unslashed)
+          (conditions.syncKeys ⟨altair, beforePq⟩) fresh (bodySized gloas) paid
+          (fun headed => withdraws gloas parented headed paid) roots (gloasRoots gloas)
+          conditions.slotRoom increment scaled caps churn minimum incrementLe
+          conditions.holds conditions.participation payments (by omega) recent slotEpoch past
+          (fun data listed => early data listed beforePq)
+          (fun data listed => by simpa only [gloas, ↓reduceIte] using indexed data listed)
+          shuffleRoom source (fun data listed cs ok => sum data listed cs ok beforePq) built
+    obtain ⟨after, processed, flagged⟩ := accepted
+    refine exists_signed_of_processBlock (parent := parent)
+      (fun before => (blsChecked before).1) beforePq
       (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed
       (fun gloas => afterSized gloas after processed) ?_ ?_
@@ -810,6 +897,11 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
       registryRoom, pendingRoom, depositRoom, -⟩ := conditions.complete attestations
         (by rw [attestationsLength]; exact lengthFits) (Since.absent beforePq)
     have proposerIs := proposerEq block honestBlock
+    have empty : parent = none := by
+      cases parent with
+      | none => rfl
+      | some _ => exact absurd (Nat.le_trans (by decide) honestBlock.2.1.1) electra
+    subst parent
     have honestBlock' : HonestBlock config state (key block.proposerIndex)
         (vrfSeed block.proposerIndex) block := by
       rw [proposerIs]
@@ -892,7 +984,8 @@ theorem exists_honestBlock_gathersVotes [LawfulSszType (BeaconBlockBody preset f
             (voteRoot slot member committeeIndex committeeIndex domain root (fun _ => rfl)
               domained rooted)))
       (by rw [carried]; exact made)
-    refine exists_signed_of_processBlock (fun before => (blsChecked before).1) beforePq
+    refine exists_signed_of_processBlock (parent := none)
+      (fun before => (blsChecked before).1) beforePq
       (by rw [proposerIs]; exact honestProposer) honestBlock'
       (registered _ (by rw [proposerIs]; exact Finset.mem_insert_self _ _)) notDue processed
       (fun gloas => absurd gloas beforeGloas) ?_ ?_

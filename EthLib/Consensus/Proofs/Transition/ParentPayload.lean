@@ -386,6 +386,23 @@ theorem processParentExecutionPayload_of_full {body : BeaconBlockBody preset for
   simp only [processParentExecutionPayload, notEmpty, ↓reduceIte, rooted, ensure, bind,
     Except.bind]
 
+/-- A full parent rejects requests whose root differs from the commitment in its bid. -/
+theorem processParentExecutionPayload_of_wrong_root {body : BeaconBlockBody preset fork}
+    -- The child builds on the parent payload.
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    {root : Root}
+    -- The requests have a root under the rules for the parent slot.
+    (rooted : parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+      (body.parentExecutionRequests gloas) = .ok root)
+    -- That root differs from the one in the parent bid.
+    (wrong : root ≠ (state.latestExecutionPayloadBid gloas).executionRequestsRoot) :
+    -- The step reports both roots before applying any request.
+    processParentExecutionPayload config checks state gloas body =
+      .error (.wrongParentRequestsRoot root
+        (state.latestExecutionPayloadBid gloas).executionRequestsRoot) := by
+  simp [processParentExecutionPayload, full, rooted, ensure, wrong, bind, Except.bind]
+
 /-- A full parent step that succeeds has passed the root check and applied the parent payload. -/
 theorem processParentExecutionPayload_ok_of_full {body : BeaconBlockBody preset fork}
     -- The bid of the block builds on the block hash of the parent bid.

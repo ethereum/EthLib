@@ -144,9 +144,27 @@ theorem HonestXmssBlock.of_lt_pq {honest : Finset ValidatorIndex}
     (before : fork < .pq) : HonestXmssBlock config honest key signing state signed :=
   fun pq => absurd pq (Nat.not_le_of_lt before)
 
+/-- An honest proposal, optionally on a specified full Heze parent.
+
+Without a choice the restrictions of the honest run apply, including no requests before PQ.
+
+With a choice the block must build on the parent and carry exactly its requests. -/
+abbrev HonestProposal (config : Config) {fork : Fork} (state : BeaconState preset fork)
+    (key : Signatures.SecretKey) (vrfSeed : Bytes32) (block : BeaconBlock preset fork)
+    (parent : Option (ExecutionRequests preset fork)) : Prop :=
+  match parent with
+  | none => HonestBlock config state key vrfSeed block
+  | some requests =>
+    HonestBlockWithRequests config state key vrfSeed block ∧
+      (.hegota ≤ fork ∧ fork < .pq) ∧
+      ∀ gloas : .glamsterdam ≤ fork,
+        (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (state.latestExecutionPayloadBid gloas).blockHash ∧
+        block.body.parentExecutionRequests gloas = requests
+
 /-- A step of an honest continuation: a slot, or the block of an honest proposer.
 
-The block is one that an honest proposer may build, with the secrets of its proposer.
+A block must meet the proposer rules for the chosen parent.
 
 From PQ the proposer signs it with leanXMSS, at the leaf that its signer draws for it.
 
@@ -155,12 +173,14 @@ Each vote that it carries is an honest vote on the state before it.
 It carries only honest votes of the epoch of the block, a restriction of the model. -/
 def Step.Honest (config : Config) (honest : Finset ValidatorIndex) (payloadVote : Slot → UInt64)
     (key : ValidatorIndex → Signatures.SecretKey) (vrfSeed : ValidatorIndex → Bytes32)
-    (signing : XmssSigning) {before after : ForkedBeaconState preset} :
-    Step config checks before after → Prop
+    (signing : XmssSigning) {before after : ForkedBeaconState preset}
+    (step : Step config checks before after)
+    (parent : Option (ExecutionRequests preset before.fork) := none) : Prop :=
+  match step with
   | .slot _ => True
   | .block _ signed _ _ => signed.message.proposerIndex ∈ honest ∧
-      HonestBlock config before.state (key signed.message.proposerIndex)
-        (vrfSeed signed.message.proposerIndex) signed.message ∧
+      HonestProposal config before.state (key signed.message.proposerIndex)
+        (vrfSeed signed.message.proposerIndex) signed.message parent ∧
       (∀ vote ∈ blockVotes config before.state signed.message,
         HonestVote config honest payloadVote before.state vote) ∧
       HonestXmssBlock config honest key signing before.state signed
@@ -178,7 +198,7 @@ theorem Run.Honest.nil {honest : Finset ValidatorIndex} {payloadVote : Slot → 
     {first : ForkedBeaconState preset} :
     (Run.nil : Run config checks first first).Honest config honest payloadVote key vrfSeed
       signing :=
-  Run.Meets.nil
+  Run.Meets.nil (good := fun step => step.Honest config honest payloadVote key vrfSeed signing)
 
 /-- A step that applies a block only at a slot of a set: a slot, or a block at such a slot. -/
 def Step.BlockAt (proposals : Set Slot) {before after : ForkedBeaconState preset} :
