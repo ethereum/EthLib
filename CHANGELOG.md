@@ -14,9 +14,7 @@ Not yet released.
   `processBlock_honestBlock_honestSlotAggregate_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) takes the BLS key, key sum and sync committee conditions.
   The parent step and the withdrawals must pass, two assumptions, and the payment and reward bounds include the parent deposits.
   When the state holds the target root, each honest member of every committee of the slot then holds the timely target flag.
-- In Lean on the PQ branch, a self-built Heze block can gather votes after a full parent with execution requests.
-  The parent step and withdrawals must pass, and the payment and reward bounds include the parent deposits.
-  `processParentExecutionPayload_of_wrong_root` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) gives the error when the computed root differs from the parent bid commitment.
+
 - In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes preserves every transaction effect except recorded reads ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
   It holds when both transactions complete, even if a contract verifier calls different precompiles.
   `processFrameTransaction_effects_of_proofReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) takes two completed runs in the same block, with the same validation, prices, starting state and precompile map.
@@ -8784,13 +8782,6 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean on the PQ branch, `exists_honestBlock_gathersVotes` (`Consensus/Proofs/LivenessBlock.lean`) takes an implicit parent choice from `ProposalConditions`.
-  Give `some requests` as the last argument of `ProposalConditions` at Heze to fix the full parent requests.
-  Each completion must carry them, pass the parent step and leave room with the budget raised by the deposit amounts.
-  Give the churn, increment and activation balance bounds in `requestsRoom`.
-  `Step.Honest` (`Consensus/Proofs/LivenessContinuation.lean`) takes the same optional argument after the step.
-  `HonestProposal` (new, same file) requires the signed block to build on that parent and carry those requests.
-  Omit the choice for the existing block restrictions, or pass `none` explicitly in partial applications and uses of the full argument list.
 - In Lean and Python on the PQ branch, versioned Beacon API responses at Hegotá carry `"version": "heze"`, including payload attestations and state fields ([#7752](https://github.com/ethereum/EthLib/pull/7752)).
   The Beacon API follows [commit `21bc2c8`](https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5).
   In Python, `consensus.consensus_version("hegota")` gives `"heze"` and `consensus.consensus_version_fork("heze")` gives `"hegota"`.
