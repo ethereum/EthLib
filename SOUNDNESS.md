@@ -4184,15 +4184,21 @@ From Gloas, the payload leaves the beacon block by EIP-7732, and builder balance
 
 The theorems on the supply cover only the sum of the balances.
 Alone, they would let a block move ether out of an account that signed nothing.
-`onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) rules that out for an account with a nonce of at least 1 and no code, at every fork.
+`onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) rules that out for an account with no code and a nonce of at least 1, at every fork.
+From Cancun, it also covers an account with no code and nonce 0, which a creation could take.
+There it assumes that no system call and no transaction of the block leaves the account among its created accounts (`NotCreatedInBlock`).
+A creation that starts at the address counts even when it reverts, since a revert keeps the created accounts.
 The account must send no transaction of the block.
 It must also sign no authorization in it that names this chain or chain ID 0, and its nonce.
 If the block makes the DAO transfer, the account must not be one that the transfer empties.
 Then the account has the same nonce and no code after the block, and at least the balance that it had.
 `ChainRunTo.onlyCredited` (same file) proves the same along a run of blocks.
+For nonce 0, it assumes the condition on each block where the blocks before it leave the chain.
+So ether sent to the planned address of a contract, such as one from CREATE2, stays there until a creation at that address starts, even one that reverts, or the address signs.
 The theorems take the sender of a transaction and the authority of an authorization as the specification recovers them from the signatures.
 They leave open two kinds of accounts that hold no contract.
 A creation can land on an account with nonce 0, and its code can then send the ether away.
+Before Cancun, the theorems do not cover such an account: the proof relies on EIP-6780 to show that it is never marked for deletion.
 From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
 
 ### Accounts in the block access list

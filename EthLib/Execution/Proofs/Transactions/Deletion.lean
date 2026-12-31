@@ -313,19 +313,16 @@ theorem sameOutside_deleteAccounts {state state' : State.TransactionState}
   obtain ⟨deleted, same, rfl⟩ := deleteAccounts_eq_ok h
   exact same.trans (State.TransactionState.sameOutside_destroyTouchedEmptyAccounts fork _ _)
 
-/-- The deletions at the end of a transaction keep an account that is not marked.
-
-The account must have a nonce above 0. -/
+/-- The deletions at the end of a transaction keep an account that is not marked. -/
 theorem getAccount_deleteAccounts {state state' : State.TransactionState} {output : CallOutput}
     {address : Address} (h : deleteAccounts fork state output = .ok state')
-    (nonce : 1 ≤ (state.getAccount address).nonce)
     (unmarked : address ∉ output.accountsToDelete) :
     state'.getAccount address = state.getAccount address := by
   obtain ⟨deleted, same, rfl⟩ := deleteAccounts_eq_ok h
   have kept : deleted.getAccount address = state.getAccount address := by
     unfold State.TransactionState.getAccount
     rw [(same address (by simpa using unmarked)).1]
-  rw [State.TransactionState.getAccount_destroyTouchedEmptyAccounts (kept ▸ nonce), kept]
+  rw [State.TransactionState.getAccount_destroyTouchedEmptyAccounts, kept]
 
 /-- A transaction starts with no account to delete. -/
 @[simp] theorem accountsToDelete_startSubstate (coinbase sender target : Address) :
