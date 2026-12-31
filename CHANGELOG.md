@@ -13,7 +13,7 @@ Not yet released.
   `length_eraseDups_le_of_constructSyncCommitteeContribution` (new, `Consensus/Proofs/HonestAggregation.lean`) bounds the messages of the slot and root of any list that gives a contribution below by the number of distinct keys at its set seats.
   `exists_sublist_constructSyncCommitteeContribution_append` (new, same file) gives a sublist of exactly that length with the same result after any appended messages.
   `find?_eraseDupsBy` (new, `Base/Proofs/List.lean`) shows that removing repeated keys keeps the first match of any test that reads only the key.
-  `length_ge_of_constructSyncCommitteeContribution` and `exists_sublist_constructSyncCommitteeContribution_append` (new, `Consensus/Proofs/HonestAggregation.lean`) match the minimum length to distinct set-seat keys and preserve every future append.
+
 - In Lean, from Gloas, prove that a store accepts any part of an accepted batch of signed execution payload envelopes, in any order, and say when it keeps the head ([#7772](https://github.com/ethereum/EthLib/pull/7772)).
   `Store.foldlM_onExecutionPayloadEnvelope_ok_of_subset` (new, `Consensus/Proofs/ForkChoice/EnvelopeReplay.lean`) shows that any list drawn from the batch is accepted from the same store, whatever envelopes it omits, repeats or reorders.
   `Store.getHead_foldlM_onExecutionPayloadEnvelope_iff` (new, same file) shows that such a list keeps the head after the batch exactly when that head is not full, or its payload was verified before or is in the list.
