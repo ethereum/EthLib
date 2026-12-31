@@ -17,14 +17,7 @@ Not yet released.
   `DirectSafety.unslashedVotingWeight` (new) must stay below 54 ETH times the offenders, less 4,096 sync seats and 8 exits per epoch.
   `processBlock_activationFloor` (new, `Consensus/Proofs/Transition/EffectiveFall.lean`) keeps a balance up to the activation balance through a block, less the initial penalty if the block slashes it.
   `PubkeysDistinct.listedPositions_card_le` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) counts the positions that hold a key of a list of committees; it was private in `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`.
-  `getPendingPartialWithdrawals_floor` (`Consensus/Proofs/Transition/EffectiveFall.lean`) is now public.
-- In Lean, prove a mass slashing on mainnet Electra or Fulu halts new checkpoint justification for a week ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
-  `DirectSafety.massSlashing_halts_justification` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint fixed for 1,575 epochs from attack start.
-  `DirectSafety.massSlashing_halts_finalization` (new, same file) keeps the finalized epoch at or below that justified epoch.
-  Both assume `DirectSafety.unslashedVotingStake` stays below 54 ETH per unseated, unexited offender.
-  `DirectSafety.massSlashing_halts_justification_mainnet` (new, same file) covers at least 450,000 offenders (`DirectSafety.MassSlashingOffender`) against at most 23.3 million ETH voting.
-  The theorems assume a mainnet genesis run through Electra and Fulu with at least 1,000,000 ETH active.
-  Each offender is active, unslashed, and non-compounding with no prior exit, at least 31 ETH balance, 32 ETH effective balance, and score at most 100.
+
 - In Lean, prove that from Dencun, independent transactions give the same results in any order ([#7744](https://github.com/ethereum/EthLib/pull/7744)).
   `processTransaction_perm` (new, `Execution/Proofs/Blocks/TransactionOrder.lean`) takes a chain of transactions where no transaction writes what another one reads or writes, the beneficiary apart, and none reads the beneficiary before its fee.
   Each transaction must pass its inclusion check in the first order.
@@ -9587,6 +9580,7 @@ Not yet released.
   It takes a floor `cap`, at most the effective balance or at most every largest effective balance of the fork, in place of the effective balance.
   It no longer takes that the validator stays unslashed, and adds its initial penalty when the operations slash it.
   Migration: drop the Electra argument, pass `.inl le_rfl` after `capped`, and remove the zero penalty with the unslashed fact.
+
 - In Lean, `serverClientHello_cases` (`Networking/Proofs/Quic/Tls/Agreement.lean`) also gives that the client offered the selected cipher suite ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   The new conjunct comes after the found key share.
   Migration: a caller that destructures the first case adds one pattern there.
