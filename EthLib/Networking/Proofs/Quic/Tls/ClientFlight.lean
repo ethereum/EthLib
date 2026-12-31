@@ -355,7 +355,7 @@ Both sides then complete with the same key schedule over the handshake's transcr
 The client reports the peer ID that it expected, and the server the client's peer ID. -/
 theorem clientFlight_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
-    {clientStarted serverAnswer clientAnswer clientFinal : Step}
+    {clientStarted serverAnswer clientFinal : Step}
     {afterEe afterCr afterCert afterCv : Step} {serverState : State}
     {clientHello serverHello ee cr cert cv fin : FlightMessage}
     {clientPeer : Libp2p.Tls.AuthenticatedPeer}
@@ -369,12 +369,10 @@ theorem clientFlight_accepted_of_start
     (serverAccepted : serverStep serverConfig serverState clientHello = .ok serverAnswer)
     -- The server sends exactly ServerHello through Finished.
     (serverOutput : serverAnswer.output = [serverHello, ee, cr, cert, cv, fin])
-    -- The client accepts `serverHello` with the result `clientAnswer`.
-    (clientAccepted :
-      clientStep clientConfig expected clientStarted.state serverHello = .ok clientAnswer)
-    -- The client accepts EncryptedExtensions after ServerHello.
-    (eeAccepted :
-      clientStep clientConfig expected clientAnswer.state ee = .ok afterEe)
+    -- The client accepts EncryptedExtensions after its step on `serverHello`.
+    (eeAccepted : ∀ clientAnswer,
+      clientStep clientConfig expected clientStarted.state serverHello = .ok clientAnswer →
+        clientStep clientConfig expected clientAnswer.state ee = .ok afterEe)
     -- The client accepts CertificateRequest after EncryptedExtensions.
     (crAccepted :
       clientStep clientConfig expected afterEe.state cr = .ok afterCr)
@@ -479,6 +477,10 @@ theorem clientFlight_accepted_of_start
   have serverNegotiatedState : serverAnswer.state.negotiated = some { serverNegotiated with
       serverTranscript := finishedState.transcript.bytes, secrets := serverSecrets } := by
     rw [stateEq, hboundaryEq]
+  -- The client accepts `serverHello`, and then EncryptedExtensions.
+  obtain ⟨clientAnswer, clientAccepted⟩ := serverHello_accepted_of_start (expected := expected)
+    clientStarted_ok clientSent serverStarted serverAccepted serverOutput
+  have eeAccepted := eeAccepted clientAnswer clientAccepted
   -- The client reads each server message, so each fits the input bound.
   have serverOutput_small : ∀ message ∈ serverAnswer.output,
       message.data.size ≤ maxMessageSize := by

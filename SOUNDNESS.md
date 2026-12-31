@@ -1590,13 +1590,14 @@ The bound of 64 KiB on each of these messages remains a hypothesis here.
 
 `serverHello_accepted_of_start` (same file) proves the client's step on the ServerHello alone, without the bound or the authentication.
 It assumes fresh starts, a server that accepts the ClientHello, and that the server sends exactly the six messages of its flight.
-By `serverHello_encodes`, the ServerHello has 58 bytes more than the server's key share of 32 or 65 bytes, so it fits the bound (RFC 9846 §§4, 4.2.3, 4.3.1 and 4.3.8).
+By `serverHello_encodes`, the ServerHello has 58 bytes more than the server's key share of 32 or 65 bytes, so it fits the bound (RFC 9846 §§4, 4.2.3, 4.3, 4.3.1 and 4.3.8).
 Its proof uses that the client's ECDHE, from its own key and the server's share, gives the server's secret (`sharedSecret_agree`).
 It does not cover a HelloRetryRequest round.
-`clientFlight_accepted_of_start` (below) still takes that step as a hypothesis, which this theorem fills.
+`serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` (below) derive that step from it.
 
 `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
-It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
+It assumes fresh starts, and a server that accepts the ClientHello and answers with exactly the six messages of its flight.
+The client must also accept each of the five messages after ServerHello, the server's Finished included.
 The client's step on that Finished signs its CertificateVerify and completes, so the hypothesis includes that signing succeeds.
 It also assumes that each message of the client's flight fits the handshake message bound, and that the server's policy authenticates the client's chain as `clientPeer`.
 It proves that the server accepts the client's Certificate, CertificateVerify and Finished in turn, with a transcript of every handshake message in order.

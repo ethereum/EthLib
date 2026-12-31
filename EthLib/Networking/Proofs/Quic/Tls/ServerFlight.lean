@@ -701,7 +701,7 @@ theorem encodeExtensions_ok_of_payloads {minimum : Nat} (sized : List (Payload �
 The layout is that of RFC 9846 §§4, 4.2.3, 4.3, 4.3.1 and 4.3.8. -/
 theorem serverHello_encodes (random : Vector UInt8 32) (suite : CodePoint)
     {share : KeyShareEntry}
-    -- The key share has 1 to 65 bytes, the size of an uncompressed P-256 point (§4.3.8.2).
+    -- The key share is nonempty (§4.3.8) and at most a 65-byte uncompressed P-256 point (§4.3.8.2).
     (size : 1 ≤ share.keyExchange.size ∧ share.keyExchange.size ≤ 65) :
     -- The selected version and the key share encode as `extensions`,
     ∃ extensions data,
