@@ -14,7 +14,9 @@ On mainnet at Fulu before Gloas, the head state goes through the empty slots to 
 
 It names a registered proposer, whose honest block with no attestation passes the block steps.
 
-Signed by the proposer's key, with its data available, the block is added by the proposer's node.
+That assumes that the withdrawals and the payload of the block pass.
+
+Signed by the proposer's key, with its data available, the block is added to the store.
 -/
 
 @[expose] public section
@@ -81,11 +83,7 @@ private instance : NeZero Preset.mainnet.MAX_COMMITTEES_PER_SLOT_PQ.toNat := ⟨
 
 /-- On mainnet at Fulu before Gloas, the proposer on duty can propose on the head.
 
-The head state goes through the empty slots to the current slot and names a registered proposer.
-
-The honest block of that proposer, with no attestation, passes the block steps.
-
-Once signed, with its data available, the proposer's own node adds it. -/
+Its honest block passes if its withdrawals and payload do, and the store adds it once signed. -/
 theorem Store.ForwardReachableWith.proposer_can_propose_mainnet
     -- The fork is Fulu or later, before Gloas.
     (fulu : .fusaka ≤ fork) (gloas : fork < .glamsterdam)
