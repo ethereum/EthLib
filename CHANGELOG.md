@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize replaying a subset of an accepted Gloas payload envelope batch ([#7772](https://github.com/ethereum/EthLib/pull/7772)).
-  `Store.envelopeBatch_replay_ok` and `Store.envelopeBatch_replay_getHead_iff` (new, `Consensus/Proofs/ForkChoice/EnvelopeReplay.lean`) show any replay from the batch succeeds and keeps the head exactly when a full head is verified.
+- In Lean, from Gloas, characterize replaying envelopes drawn from an accepted batch of signed execution payload envelopes, from the same store ([#7772](https://github.com/ethereum/EthLib/pull/7772)).
+  `Store.foldlM_onExecutionPayloadEnvelope_ok_of_subset` (new, `Consensus/Proofs/ForkChoice/EnvelopeReplay.lean`) shows that the replay is accepted, whatever envelopes it omits, repeats or reorders.
+  `Store.getHead_foldlM_onExecutionPayloadEnvelope_iff` (new, same file) shows that the replay keeps the head after the batch exactly when that head is not full, or its payload was verified before or is replayed.
+  It assumes that each held block built on a full parent finds that payload verified, as in a reachable store.
 
 - In Lean, prove that a compact `eth_simulateV1` reply is recovered from the full transaction reply by reading each transaction hash ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
   `simulate_returnFullTransactions` (new, `Execution/Proofs/Rpc/SimulateViews.lean`) pairs both runs of `ChainView.simulate`: either both return the same `RpcError`, or both return block arrays of the same length.

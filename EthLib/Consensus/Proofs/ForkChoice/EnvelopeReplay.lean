@@ -1,14 +1,20 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
-public import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
+public import EthLib.Consensus.ForkChoice.Handlers
+public import EthLib.Consensus.Proofs.ForkChoice.PayloadGhost
+import EthLib.Base.Proofs.MapM
+import EthLib.Consensus.Proofs.ForkChoice.Handlers
+import EthLib.Consensus.Proofs.ForkChoice.Head
+import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 
 /-!
 # Proofs: replaying a batch of execution payload envelopes
 
 From Gloas onward, any list drawn from an accepted batch of payload envelopes is also accepted.
 
-A replay recovers the batch head exactly when a full head is already verified or included.
+If every full parent of a held block has a verified payload, the replay keeps the batch head.
+
+It does so exactly when that head is not full, or its payload was verified before or is replayed.
 -/
 
 @[expose] public section
@@ -73,27 +79,6 @@ private theorem heaviestEntry_filter (p : WeightedNode → Bool) {l : List Weigh
         have short := ih before
         cases px : p x <;> simp [px, heaviestEntry_append, short, heavier, notLt]
 
--- An ancestor lookup reads only blocks, including when the lookup fails.
-private theorem getAncestor_setPayloads
-    (ps : Since .glamsterdam fork (Std.TreeMap Root (ExecutionPayloadEnvelope preset fork)))
-    (n : ForkChoiceNode) (u : Slot) :
-    {s with payloads := ps}.getAncestor n u = s.getAncestor n u := by
-  induction n using getAncestor.induct s u <;>
-    conv_lhs => rw [getAncestor]
-  all_goals conv_rhs => rw [getAncestor]
-  all_goals
-    dsimp only
-    -- Compare the continuations of the two block lookups at the same block and parent.
-    congr 1
-    funext block found
-    split
-    · rfl
-    congr 1
-    funext parent known
-    split
-    · grind only
-    · rfl
-
 private theorem weighNode_setPayloads (gloas : .glamsterdam ≤ fork)
     (ps : Since .glamsterdam fork (Std.TreeMap Root (ExecutionPayloadEnvelope preset fork)))
     (n : ForkChoiceNode) (keep : n.payloadStatus = .full → s.isPayloadVerified gloas n.root = true)
@@ -105,10 +90,7 @@ private theorem weighNode_setPayloads (gloas : .glamsterdam ≤ fork)
   have tally (a : BeaconState preset fork) : u.tallyVotes a = s.tallyVotes a := by
     rw [tallyVotes_eq, tallyVotes_eq (store := s)]
     rfl
-  have anc : u.isAncestor = s.isAncestor := by
-    funext a b
-    simp only [isAncestor, u, getAncestor_setPayloads]
-    rfl
+  have anc : u.isAncestor = s.isAncestor := funext₂ (isAncestor_congr_blocks rfl)
   have score (v : VoteTally) (a : ForkChoiceNode) :
       u.scoreFromTally v a = s.scoreFromTally v a := by
     unfold scoreFromTally
@@ -169,6 +151,8 @@ private theorem flatMapM_subset {α β ε : Type} {xs ys : List α} {zs : List �
     · exact (mem_of_flatMapM_ok ok y).mpr ⟨x, sub List.mem_cons_self, bs, b, inc m⟩
     · exact rest m
 
+section Frame
+
 variable (gloas : .glamsterdam ≤ fork) (frame : ∃ ps, t = {s with payloads := ps})
   (more : ∀ r, s.isPayloadVerified gloas r = true → t.isPayloadVerified gloas r = true)
 
@@ -179,9 +163,10 @@ private theorem nodeRank_eq : s.nodeRank = t.nodeRank := by
 
 include frame in
 private theorem isViableLeaf_eq : s.isViableLeaf cfg = t.isViableLeaf cfg := by
-  obtain ⟨_, rfl⟩ := frame
+  obtain ⟨ps, rfl⟩ := frame
   funext n
-  simp only [isViableLeaf, getCheckpointBlock, getAncestor_setPayloads]
+  simp only [isViableLeaf, getCheckpointBlock,
+    getAncestor_congr_blocks (store := {s with payloads := ps}) (after := s) rfl]
   rfl
 
 -- Removing the full child cannot turn a pending node into a leaf: the empty child remains.
@@ -215,9 +200,7 @@ private theorem filterNodeTree_subset {n : ForkChoiceNode} {ys : List ForkChoice
   obtain ⟨cs, read, tree⟩ := tree
   obtain ⟨csOk, nonempty⟩ := getNodeChildren_filter gloas frame more read
   rw [filterNodeTree, csOk]
-  have red {α β : Type} (a : α) (f : α → Except ForkChoiceError β) :
-      (Except.ok a >>= f) = f a := rfl
-  simp only [red]
+  simp only [ok_bind]
   by_cases nil : cs = []
   · subst cs
     refine ⟨ys, ?_, List.Subset.refl _⟩
@@ -372,10 +355,11 @@ private theorem getHead_of_retained {h : ForkChoiceNode} (parents : s.FullParent
     (filterNodeTree_self tree nil) held head).2 xs ok (List.Subset.refl _)
   rwa [ite_eq_right (List.ne_nil_of_mem m)]
 
-variable {checks : SignatureChecks} {sources : BlockSources preset fork}
-  {batch : List (SignedExecutionPayloadEnvelope preset fork)}
+end Frame
 
-private theorem envelopeBatch_verified (run : batch.foldlM
+private theorem foldlM_onExecutionPayloadEnvelope_verified (gloas : .glamsterdam ≤ fork)
+    {checks : SignatureChecks} {sources : BlockSources preset fork}
+    {batch : List (SignedExecutionPayloadEnvelope preset fork)} (run : batch.foldlM
     (fun u e => u.onExecutionPayloadEnvelope cfg checks sources gloas e) s = .ok t) :
     (∃ ps, t = {s with payloads := ps}) ∧ ∀ r, t.isPayloadVerified gloas r = true ↔
       s.isPayloadVerified gloas r = true ∨ ∃ e ∈ batch, r = e.message.beaconBlockRoot := by
@@ -392,7 +376,7 @@ private theorem envelopeBatch_verified (run : batch.foldlM
       or_assoc]⟩
 
 /-- Any list drawn from an accepted batch of payload envelopes is accepted from the same store. -/
-theorem envelopeBatch_replay_ok
+theorem foldlM_onExecutionPayloadEnvelope_ok_of_subset
     -- Both runs use the same fork from Gloas onward, checks and block sources.
     (gloas : .glamsterdam ≤ fork) {checks : SignatureChecks}
     {sources : BlockSources preset fork} {batch : List (SignedExecutionPayloadEnvelope preset fork)}
@@ -412,41 +396,38 @@ theorem envelopeBatch_replay_ok
     | nil => exact ⟨_, rfl⟩
     | cons e l ih =>
       obtain ⟨_, _, a, b, _, pre, step⟩ := foldlM_ok_of_mem (sub List.mem_cons_self) run
-      obtain ⟨_, rfl⟩ := (envelopeBatch_verified gloas pre).1
+      obtain ⟨_, rfl⟩ := (foldlM_onExecutionPayloadEnvelope_verified gloas pre).1
       obtain ⟨state, found, data, checked, -⟩ := onExecutionPayloadEnvelope_ok step
       rw [List.foldlM_cons,
         onExecutionPayloadEnvelope_of_ok (store := u) (same ▸ found) data checked]
       exact ih (fun _ m => sub (List.mem_cons_of_mem _ m)) _ same
   exact replay s rfl
 
-/-- A replay gives the batch head exactly when a full head is already verified or replayed. -/
-theorem envelopeBatch_replay_getHead_iff
+/-- A replay keeps the batch head exactly when a full head's payload was verified or is replayed. -/
+theorem getHead_foldlM_onExecutionPayloadEnvelope_iff
     -- Both runs use the same fork from Gloas onward, checks and block sources.
     (gloas : .glamsterdam ≤ fork) {checks : SignatureChecks}
     {sources : BlockSources preset fork} {batch : List (SignedExecutionPayloadEnvelope preset fork)}
-    {anchor : BeaconState preset fork} {block : BeaconBlock preset fork}
-    -- The handlers reach the initial store from the anchor.
-    (reach : Reachable cfg anchor block s)
-    -- The initial store holds no block at the parent root of the anchor.
-    (absent : s.blocks[block.parentRoot]? = none)
+    -- Each held block built on a full parent finds that payload verified.
+    (parents : s.FullParentsVerified gloas)
     -- The handler accepts the entire batch.
     (run : batch.foldlM (fun u e => u.onExecutionPayloadEnvelope cfg checks sources gloas e) s =
       .ok t)
-    -- Fork choice returns the node after the batch.
+    -- Fork choice returns the node `h` after the batch.
     {h : ForkChoiceNode} (head : t.getHead cfg = .ok h)
     -- The replay draws its envelopes from the batch.
     {xs : List (SignedExecutionPayloadEnvelope preset fork)} (sub : xs ⊆ batch)
+    -- The handler accepts the replay from the same initial store and returns the store `v`.
     {v : Store preset fork}
-    -- The handler accepts the replay from the same initial store.
     (replay : xs.foldlM (fun u e => u.onExecutionPayloadEnvelope cfg checks sources gloas e) s =
       .ok v) :
-    -- The replay selects the same head exactly when any required payload is verified.
+    -- The replay keeps the head exactly when a full head's payload is verified before or replayed.
     v.getHead cfg = .ok h ↔
       (h.payloadStatus = .full →
         s.isPayloadVerified gloas h.root = true ∨
           ∃ e ∈ xs, h.root = e.message.beaconBlockRoot) := by
-  obtain ⟨⟨ps, fr⟩, verified⟩ := envelopeBatch_verified gloas replay
-  obtain ⟨⟨qs, fr'⟩, verified'⟩ := envelopeBatch_verified gloas run
+  obtain ⟨⟨ps, fr⟩, verified⟩ := foldlM_onExecutionPayloadEnvelope_verified gloas replay
+  obtain ⟨⟨qs, fr'⟩, verified'⟩ := foldlM_onExecutionPayloadEnvelope_verified gloas run
   refine ⟨fun hh full => (verified _).mp (isPayloadVerified_of_getHead gloas hh full), ?_⟩
   intro held
   refine getHead_of_retained gloas ⟨qs, by rw [fr, fr']⟩ ?_ ?_ (decide_eq_true fun full =>
@@ -455,7 +436,7 @@ theorem envelopeBatch_replay_getHead_iff
     exact (verified' r).mpr (((verified r).mp yes).imp_right fun ⟨e, m, eq⟩ => ⟨e, sub m, eq⟩)
   · intro r b p found ok' full
     subst v
-    exact (verified _).mpr (.inl (reach.fullParentsVerified absent gloas r b p found ok' full))
+    exact (verified _).mpr (.inl (parents r b p found ok' full))
 
 end Store
 
