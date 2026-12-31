@@ -13,10 +13,7 @@ Not yet released.
   `specOn_iff_specUnder_and_reaches_child_mem` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) asks this of each running frame that the steps reach, under each runner whose frames meet the assumption, which may fail with any error.
   `StepBy.of_runner` and `AbortsBy.not_stepBy` (new, `Execution/Proofs/Evm/Logic/Message.lean`) lift a step to any runner that succeeds wherever the first one does, with the same frame, and prove that a frame whose runner fails on its message takes no step.
   `Reaches.of_final` (new, `Execution/Proofs/Evm/Logic/Reach.lean`) proves that a frame with no step of a deterministic relation, which the steps of a smaller relation reach, is reached by them from each frame on the way to it.
-- In Lean, prove that a named-failure EVM triple holds exactly when the assumption triple holds
-  and every reachable child request lies in the named set ([#7760](https://github.com/ethereum/EthLib/pull/7760)).
-  `SpecOn.iff_specUnder_and_child` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) characterizes
-  `SpecOn` by `SpecUnder` and the outgoing child calls of reachable running frames.
+
 - In Lean, prove that from Gloas, repeated PTC positions of one validator hold equal votes in every store that the handlers build ([#7763](https://github.com/ethereum/EthLib/pull/7763)).
   `Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator` and `Store.ReachableWithInvalidPayloads.payloadDataAvailabilityVote_eq_of_same_validator` (new, `Consensus/Proofs/ForkChoice/PtcSeats.lean`) take a block state that the store holds and two positions of one validator in the committee of that state's slot.
   Both positions hold the same timeliness vote and the same availability vote for the block.
