@@ -9,8 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove the multi-block Lindley reflection bound and attainment for EIP-7002/EIP-7251 request-queue excess ([#7777](https://github.com/ethereum/EthLib/pull/7777)).
-  `suffix_le_previousExcess_foldl_afterDequeue`, `exists_suffix_eq_previousExcess_foldl_afterDequeue` and `foldl_afterDequeue_zero_ne_inhibitor` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) bound every suffix by final excess plus `k * target`, exhibit an attaining reset suffix and show slot 0 leaves the inhibitor sentinel after any nonempty run.
+- In Lean, prove that the excess of the request contracts over many blocks is the largest, over the last blocks, of their counts less their targets ([#7777](https://github.com/ethereum/EthLib/pull/7777)).
+  `afterBlocks` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) runs the system call after each block of a list of request counts.
+  `previousExcess_afterBlocks` (new, same file) shows that the final excess follows the integer update of EIP-7002 and EIP-7251, for a positive target and while each previous excess plus count stays below `2^256`.
+  `suffix_le_previousExcess_afterBlocks` (new, same file) bounds each sum of the counts from a block on by the final excess plus their targets; from the first block, the sum also counts the excess at the start.
+  `exists_suffix_eq_previousExcess_afterBlocks` (new, same file) shows that one such sum reaches the bound.
+  `newExcess_eq_sub`, `afterDequeue_zero_ne_inhibitor` and `previousExcess_afterDequeue` (new, same file) give one block: the new excess is a truncated subtraction, and, for a positive target and without overflow, slot 0 holds it after the system call, never the inhibitor.
 
 - In Lean, prove one induction principle for the registry updates ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
   `processRegistryUpdates_induction` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) carries a reflexive, transitive relation across the registry updates, before and from Electra.
