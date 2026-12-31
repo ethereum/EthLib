@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Except
 public import EthLib.Base.Proofs.MapM
+import EthLib.Base.Proofs.List
 public import EthLib.Consensus.Gossip.Attestation
 public import EthLib.Consensus.HonestAggregation
 public import EthLib.Consensus.Proofs.Accessors
@@ -948,5 +949,359 @@ theorem constructSyncCommitteeContribution_spec {state : BeaconState preset fork
       subst step
       exact ⟨validator.pubkey, message, entryMember, owned⟩
   · simp [throw, throwThe, MonadExceptOf.throw] at built
+
+/-! ## Shortest sync contribution history -/
+
+private theorem nodup_length_le_of_subset {α : Type} [DecidableEq α] :
+    ∀ {xs ys : List α}, xs.Nodup → xs ⊆ ys → xs.length ≤ ys.length
+  | [], _, _, _ => Nat.zero_le _
+  | x :: xs, ys, nodup, sub => by
+    obtain ⟨notMem, tailNodup⟩ := List.nodup_cons.mp nodup
+    have mem : x ∈ ys := sub List.mem_cons_self
+    have restSub : xs ⊆ ys.erase x := fun y hy =>
+      (List.mem_erase_of_ne (fun eq => by subst eq; exact notMem hy)).mpr
+        (sub (List.mem_cons_of_mem _ hy))
+    have ih := nodup_length_le_of_subset tailNodup restSub
+    have len : (ys.erase x).length + 1 = ys.length := by
+      rw [List.length_erase_of_mem mem]
+      have pos : 0 < ys.length := List.length_pos_iff.mpr (List.ne_nil_of_mem mem)
+      omega
+    simp only [List.length_cons]
+    omega
+
+/-- Keep the first entry for each key while preserving every key lookup. -/
+private theorem compact_keyed_messages (xs : List (BLSPubkey × SyncCommitteeMessage)) :
+    ∃ ys : List (BLSPubkey × SyncCommitteeMessage), ys.Sublist xs ∧ (ys.map Prod.fst).Nodup ∧
+      ∀ k : BLSPubkey, ys.find? (·.1 = k) = xs.find? (·.1 = k) := by
+  induction xs with
+  | nil => exact ⟨[], .slnil, by simp, fun _ => rfl⟩
+  | cons x xs ih =>
+    obtain ⟨ys, sub, nodup, eq⟩ := ih
+    let keep := fun y : BLSPubkey × SyncCommitteeMessage => decide (y.1 ≠ x.1)
+    refine ⟨x :: ys.filter keep, (List.filter_sublist.trans sub).cons_cons x, ?_, ?_⟩
+    · rw [List.map_cons, List.nodup_cons]
+      refine ⟨?_, nodup.sublist (List.filter_sublist.map _)⟩
+      intro bad
+      obtain ⟨y, mem, same⟩ := List.mem_map.mp bad
+      exact of_decide_eq_true (List.mem_filter.mp mem).2 same
+    · intro k
+      rw [List.find?_cons, List.find?_cons]
+      by_cases same : x.1 = k
+      · simp [same]
+      · have pred : (fun a : BLSPubkey × SyncCommitteeMessage =>
+            decide (keep a = true ∧ decide (a.1 = k) = true)) =
+            (fun a : BLSPubkey × SyncCommitteeMessage => decide (a.1 = k)) := by
+          funext a
+          by_cases hit : a.1 = k <;> simp [keep, hit, Ne.symm same]
+        simp only [same, decide_false, List.find?_filter, pred, eq]
+
+private def takeSyncMessage {fork : Base.Fork} (state : BeaconState preset fork)
+    (blockRoot : Root) (message : SyncCommitteeMessage) : Bool :=
+  decide (message.slot = state.slot ∧ message.beaconBlockRoot = blockRoot)
+
+private def lookupSyncMessage {fork : Base.Fork} (state : BeaconState preset fork)
+    (message : SyncCommitteeMessage) :
+    Except ValidatorDutyError (BLSPubkey × SyncCommitteeMessage) := do
+  let validator ← (getValidator state message.validatorIndex).mapError .accessor
+  return (validator.pubkey, message)
+
+private def finishSyncContribution {fork : Base.Fork} (state : BeaconState preset fork)
+    (blockRoot : Root) (subcommitteeIndex : UInt64)
+    (seatKey : Fin (syncSubcommitteeSize preset) → BLSPubkey)
+    (xs : List (BLSPubkey × SyncCommitteeMessage)) :
+    Except ValidatorDutyError (SyncCommitteeContribution preset) := do
+  match xs.find? fun (key, _) => !(List.finRange _).any (seatKey · = key) with
+  | some (_, other) => throw (.notInCommittee other.validatorIndex)
+  | none =>
+    let signatures := (List.finRange _).filterMap fun i =>
+      (xs.find? (·.1 = seatKey i)).map fun (_, m) => m.signature
+    let some signature ← (blsAggregateSignatures signatures.toArray).mapError .bls
+      | throw .aggregateAtInfinity
+    return { slot := state.slot, beaconBlockRoot := blockRoot,
+             subcommitteeIndex := subcommitteeIndex,
+             aggregationBits := ⟨Vector.ofFn fun i => xs.any (·.1 = seatKey i)⟩,
+             signature }
+
+private theorem constructSyncCommitteeContribution_eq_finish {fork : Base.Fork}
+    (state : BeaconState preset fork) (committee : SyncCommittee preset)
+    (blockRoot : Root) (subcommitteeIndex : UInt64)
+    -- The subcommittee index is in range.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    (messages : List SyncCommitteeMessage) :
+    -- The contribution filters, reads keys, and finishes on the keyed list.
+    constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex messages =
+      if (messages.filter (takeSyncMessage state blockRoot)).isEmpty then
+        throw (.noMessages state.slot blockRoot)
+      else
+        (messages.filter (takeSyncMessage state blockRoot)).mapM (lookupSyncMessage state) >>=
+          finishSyncContribution state blockRoot subcommitteeIndex
+            (syncSubcommitteeKey committee subcommitteeIndex inRange) := by
+  unfold constructSyncCommitteeContribution
+  rw [dite_eq_left inRange]
+  rfl
+
+private def outsideSyncSeat (seatKey : Fin (syncSubcommitteeSize preset) → BLSPubkey)
+    (entry : BLSPubkey × SyncCommitteeMessage) : Bool :=
+  !(List.finRange _).any (seatKey · = entry.1)
+
+private theorem finishSyncContribution_no_outside {fork : Base.Fork}
+    {state : BeaconState preset fork} {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {seatKey : Fin (syncSubcommitteeSize preset) → BLSPubkey}
+    {xs : List (BLSPubkey × SyncCommitteeMessage)} {out : SyncCommitteeContribution preset}
+    (ok : finishSyncContribution state blockRoot subcommitteeIndex seatKey xs = .ok out) :
+    xs.find? (outsideSyncSeat seatKey) = none := by
+  delta finishSyncContribution at ok
+  cases h : xs.find? (outsideSyncSeat seatKey) with
+  | none => rfl
+  | some entry =>
+    unfold outsideSyncSeat at h
+    rw [h] at ok
+    cases entry
+    contradiction
+
+private theorem finishSyncContribution_keys_iff {fork : Base.Fork}
+    {state : BeaconState preset fork} {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {seatKey : Fin (syncSubcommitteeSize preset) → BLSPubkey}
+    {xs : List (BLSPubkey × SyncCommitteeMessage)} {out : SyncCommitteeContribution preset}
+    -- Finishing succeeds with the contribution.
+    (ok : finishSyncContribution state blockRoot subcommitteeIndex seatKey xs = .ok out)
+    (key : BLSPubkey) :
+    -- Keys in the list match keys at set aggregation bits.
+    key ∈ xs.map Prod.fst ↔
+      key ∈ ((List.finRange _).filter
+        (fun i => out.aggregationBits.bits[i.val]'i.isLt)).map seatKey := by
+  have clean := List.find?_eq_none.mp (finishSyncContribution_no_outside ok)
+  have no := finishSyncContribution_no_outside ok
+  delta finishSyncContribution at ok
+  unfold outsideSyncSeat at no
+  rw [no] at ok
+  obtain ⟨sig, -, ok⟩ := bind_ok_iff.mp ok
+  cases sig with
+  | none => contradiction
+  | some sig =>
+    simp only [pure, Except.pure, Except.ok.injEq] at ok
+    subst out
+    simp only [List.mem_map, List.mem_filter, Vector.getElem_ofFn, List.any_eq_true,
+      decide_eq_true_eq, List.mem_finRange, true_and]
+    constructor
+    · rintro ⟨entry, mem, rfl⟩
+      have hit := clean entry mem
+      simp [outsideSyncSeat] at hit
+      obtain ⟨i, hi⟩ := hit
+      exact ⟨i, ⟨entry, mem, hi.symm⟩, hi⟩
+    · rintro ⟨i, ⟨entry, mem, eq⟩, rfl⟩
+      exact ⟨entry, mem, eq⟩
+
+private theorem finishSyncContribution_append_congr {fork : Base.Fork}
+    {state : BeaconState preset fork} {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {seatKey : Fin (syncSubcommitteeSize preset) → BLSPubkey}
+    {xs ys : List (BLSPubkey × SyncCommitteeMessage)} {out : SyncCommitteeContribution preset}
+    -- Finishing succeeds on the original keyed list.
+    (ok : finishSyncContribution state blockRoot subcommitteeIndex seatKey xs = .ok out)
+    -- The compacted list is a sublist of the original.
+    (sub : ys.Sublist xs)
+    -- Both lists find the same first entry for every key.
+    (sameFind : ∀ k : BLSPubkey, ys.find? (·.1 = k) = xs.find? (·.1 = k))
+    (zs : List (BLSPubkey × SyncCommitteeMessage)) :
+    -- Appending any suffix gives the same result.
+    finishSyncContribution state blockRoot subcommitteeIndex seatKey (ys ++ zs) =
+      finishSyncContribution state blockRoot subcommitteeIndex seatKey (xs ++ zs) := by
+  have cleanXs := finishSyncContribution_no_outside ok
+  have cleanYs : ys.find? (outsideSyncSeat seatKey) = none :=
+    List.find?_eq_none.mpr (fun x hx => List.find?_eq_none.mp cleanXs x (sub.subset hx))
+  have find (k : BLSPubkey) :
+      (ys ++ zs).find? (·.1 = k) = (xs ++ zs).find? (·.1 = k) := by
+    rw [List.find?_append, List.find?_append, sameFind]
+  have any (k : BLSPubkey) :
+      (ys ++ zs).any (·.1 = k) = (xs ++ zs).any (·.1 = k) := by
+    apply Bool.eq_iff_iff.mpr
+    rw [List.any_eq_true, List.any_eq_true, ← List.find?_isSome, ← List.find?_isSome, find]
+  delta finishSyncContribution
+  have no : (ys ++ zs).find? (outsideSyncSeat seatKey) =
+      (xs ++ zs).find? (outsideSyncSeat seatKey) := by
+    rw [List.find?_append, List.find?_append, cleanXs, cleanYs]
+  unfold outsideSyncSeat at no
+  rw [no]
+  have sigs : (fun i => ((ys ++ zs).find? (·.1 = seatKey i)).map fun (_, m) => m.signature) =
+      (fun i => ((xs ++ zs).find? (·.1 = seatKey i)).map fun (_, m) => m.signature) := by
+    funext i
+    rw [find]
+  have bits : (fun i => (ys ++ zs).any (·.1 = seatKey i)) =
+      (fun i => (xs ++ zs).any (·.1 = seatKey i)) := funext fun i => any _
+  rw [sigs, bits]
+
+private theorem constructSyncCommitteeContribution_ok_finish {fork : Base.Fork}
+    {state : BeaconState preset fork} {committee : SyncCommittee preset}
+    {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {messages : List SyncCommitteeMessage} {out : SyncCommitteeContribution preset}
+    -- The subcommittee index is in range.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- Constructing the contribution succeeds.
+    (ok : constructSyncCommitteeContribution state committee blockRoot
+      subcommitteeIndex messages = .ok out) :
+    -- The filtered messages read to a non-empty keyed list that finishes with the output.
+    ∃ xs : List (BLSPubkey × SyncCommitteeMessage),
+      (messages.filter (takeSyncMessage state blockRoot)).mapM (lookupSyncMessage state) = .ok xs ∧
+      xs ≠ [] ∧
+      finishSyncContribution state blockRoot subcommitteeIndex
+        (syncSubcommitteeKey committee subcommitteeIndex inRange) xs = .ok out := by
+  rw [constructSyncCommitteeContribution_eq_finish state committee blockRoot
+    subcommitteeIndex inRange] at ok
+  split at ok
+  · contradiction
+  · rename_i nonEmpty
+    obtain ⟨xs, mapped, finished⟩ := bind_ok_iff.mp ok
+    refine ⟨xs, mapped, ?_, finished⟩
+    intro empty
+    have len := mapM_ok_length mapped
+    simp [empty] at len
+    exact nonEmpty (by rw [List.length_eq_zero_iff.mp len.symm]; rfl)
+
+private theorem recover_sync_sublist {fork : Base.Fork} {state : BeaconState preset fork}
+    {messages : List SyncCommitteeMessage} {xs ys : List (BLSPubkey × SyncCommitteeMessage)}
+    (mapped : messages.mapM (lookupSyncMessage state) = .ok xs) (sub : ys.Sublist xs) :
+    (ys.map Prod.snd).Sublist messages ∧
+      (ys.map Prod.snd).mapM (lookupSyncMessage state) = .ok ys := by
+  have proj : ∀ a b, lookupSyncMessage state a = .ok b → b.2 = a := by
+    intro a b ok
+    unfold lookupSyncMessage at ok
+    obtain ⟨_, -, eq⟩ := bind_ok_iff.mp ok
+    simp only [pure, Except.pure, Except.ok.injEq] at eq
+    exact congrArg Prod.snd eq.symm
+  have same := map_of_mapM_ok (p := Prod.snd) (q := id) proj mapped
+  rw [List.map_id] at same
+  refine ⟨same ▸ sub.map Prod.snd, ?_⟩
+  rw [List.mapM_map]
+  have ok : ∀ a ∈ ys, (lookupSyncMessage state ∘ Prod.snd) a = .ok (id a) := by
+    intro a mem
+    obtain ⟨b, -, hb⟩ := mapM_ok_mem mapped a (sub.subset mem)
+    change lookupSyncMessage state a.2 = .ok a
+    rw [proj b a hb, hb]
+  rw [mapM_eq_ok_map ok, List.map_id]
+
+private theorem constructSyncCommitteeContribution_append_congr {fork : Base.Fork}
+    {state : BeaconState preset fork} {committee : SyncCommittee preset}
+    {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {messages short : List SyncCommitteeMessage} {xs ys : List (BLSPubkey × SyncCommitteeMessage)}
+    -- The subcommittee index is in range.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- The original filtered messages read to the first keyed list.
+    (mapped : (messages.filter (takeSyncMessage state blockRoot)).mapM
+      (lookupSyncMessage state) = .ok xs)
+    -- The short filtered messages read to the second keyed list.
+    (mappedShort : (short.filter (takeSyncMessage state blockRoot)).mapM
+      (lookupSyncMessage state) = .ok ys)
+    -- Both keyed lists are non-empty.
+    (xsNonEmpty : xs ≠ []) (ysNonEmpty : ys ≠ [])
+    -- Finishing agrees on both lists after every appended suffix.
+    (same : ∀ zs,
+      finishSyncContribution state blockRoot subcommitteeIndex
+        (syncSubcommitteeKey committee subcommitteeIndex inRange) (ys ++ zs) =
+      finishSyncContribution state blockRoot subcommitteeIndex
+        (syncSubcommitteeKey committee subcommitteeIndex inRange) (xs ++ zs))
+    (tail : List SyncCommitteeMessage) :
+    -- Both message lists give the same contribution after any suffix.
+    constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+        (short ++ tail) =
+      constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+        (messages ++ tail) := by
+  have nonEmpty {l : List SyncCommitteeMessage} {a : List (BLSPubkey × SyncCommitteeMessage)}
+      (ok : l.mapM (lookupSyncMessage state) = .ok a) (ne : a ≠ [])
+      (rest : List SyncCommitteeMessage) : ¬(l ++ rest).isEmpty = true := by
+    cases l with
+    | nil => exact absurd (Except.ok.inj ok.symm) ne
+    | cons => simp
+  rw [constructSyncCommitteeContribution_eq_finish state committee blockRoot
+      subcommitteeIndex inRange,
+    constructSyncCommitteeContribution_eq_finish state committee blockRoot
+      subcommitteeIndex inRange,
+    List.filter_append, List.filter_append,
+    ite_eq_right (nonEmpty mappedShort ysNonEmpty _), ite_eq_right (nonEmpty mapped xsNonEmpty _),
+    List.mapM_append, List.mapM_append, mappedShort, mapped]
+  cases e : (tail.filter (takeSyncMessage state blockRoot)).mapM (lookupSyncMessage state) with
+  | error _ => rfl
+  | ok zs => exact same zs
+
+/-- A message list giving a sync contribution has at least one message per distinct set-seat key. -/
+theorem length_ge_of_constructSyncCommitteeContribution {fork : Base.Fork}
+    {state : BeaconState preset fork} {committee : SyncCommittee preset}
+    {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {messages : List SyncCommitteeMessage} {out : SyncCommitteeContribution preset}
+    -- The subcommittee index is in range.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- Constructing the contribution succeeds.
+    (ok : constructSyncCommitteeContribution state committee blockRoot
+      subcommitteeIndex messages = .ok out) :
+    -- The message count is at least the number of distinct public keys at set seats.
+    (((List.finRange (syncSubcommitteeSize preset)).filter
+      (fun i => out.aggregationBits.bits[i.val]'i.isLt)).map
+      (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups.length ≤
+      messages.length := by
+  obtain ⟨xs, mapped, -, finished⟩ := constructSyncCommitteeContribution_ok_finish inRange ok
+  have nodup : (((List.finRange (syncSubcommitteeSize preset)).filter
+      (fun i => out.aggregationBits.bits[i.val]'i.isLt)).map
+      (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups.Nodup :=
+    List.nodup_eraseDups
+  have sub : (((List.finRange (syncSubcommitteeSize preset)).filter
+      (fun i => out.aggregationBits.bits[i.val]'i.isLt)).map
+      (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups ⊆ xs.map Prod.fst :=
+    fun k hk => (finishSyncContribution_keys_iff finished k).mpr (List.mem_eraseDups.mp hk)
+  have le := nodup_length_le_of_subset nodup sub
+  rw [List.length_map, mapM_ok_length mapped] at le
+  exact le.trans (List.length_filter_le _ _)
+
+/-- A successful sync contribution has a shortest sublist preserving every future append. -/
+theorem exists_sublist_constructSyncCommitteeContribution_append {fork : Base.Fork}
+    {state : BeaconState preset fork} {committee : SyncCommittee preset}
+    {blockRoot : Root} {subcommitteeIndex : UInt64}
+    {messages : List SyncCommitteeMessage} {out : SyncCommitteeContribution preset}
+    -- The subcommittee index is in range.
+    (inRange : subcommitteeIndex < SYNC_COMMITTEE_SUBNET_COUNT)
+    -- Constructing the contribution succeeds.
+    (ok : constructSyncCommitteeContribution state committee blockRoot
+      subcommitteeIndex messages = .ok out) :
+    -- Some sublist of the messages achieves the minimum length and agrees after any suffix.
+    ∃ short : List SyncCommitteeMessage,
+      short.Sublist messages ∧
+      short.length =
+        (((List.finRange (syncSubcommitteeSize preset)).filter
+          (fun i => out.aggregationBits.bits[i.val]'i.isLt)).map
+          (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups.length ∧
+      ∀ tail,
+        constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+            (short ++ tail) =
+          constructSyncCommitteeContribution state committee blockRoot subcommitteeIndex
+            (messages ++ tail) := by
+  let keys := (((List.finRange (syncSubcommitteeSize preset)).filter
+    (fun i => out.aggregationBits.bits[i.val]'i.isLt)).map
+    (syncSubcommitteeKey committee subcommitteeIndex inRange)).eraseDups
+  obtain ⟨xs, mapped, xsNonEmpty, finished⟩ :=
+    constructSyncCommitteeContribution_ok_finish inRange ok
+  obtain ⟨ys, sub, nodupYs, sameFind⟩ := compact_keyed_messages xs
+  have ysNonEmpty : ys ≠ [] := by
+    intro empty
+    obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil xs xsNonEmpty
+    have found : (xs.find? (·.1 = x.1)).isSome = true :=
+      List.find?_isSome.mpr ⟨x, hx, by simp⟩
+    rw [← sameFind, empty] at found
+    contradiction
+  have equal := finishSyncContribution_append_congr finished sub sameFind
+  have finishedYs : finishSyncContribution state blockRoot subcommitteeIndex
+      (syncSubcommitteeKey committee subcommitteeIndex inRange) ys = .ok out := by
+    simpa using (equal []).trans (by simpa using finished)
+  obtain ⟨subFiltered, mappedYs⟩ := recover_sync_sublist mapped sub
+  have filtered : (ys.map Prod.snd).filter (takeSyncMessage state blockRoot) = ys.map Prod.snd :=
+    List.filter_eq_self.mpr (fun x hx => (List.mem_filter.mp (subFiltered.subset hx)).2)
+  refine ⟨ys.map Prod.snd, subFiltered.trans List.filter_sublist, ?_,
+    constructSyncCommitteeContribution_append_congr inRange mapped
+      (by rw [filtered, mappedYs]) xsNonEmpty ysNonEmpty equal⟩
+  have subKeys : ys.map Prod.fst ⊆ keys :=
+    fun k hk => List.mem_eraseDups.mpr ((finishSyncContribution_keys_iff finishedYs k).mp hk)
+  have keysSub : keys ⊆ ys.map Prod.fst :=
+    fun k hk => (finishSyncContribution_keys_iff finishedYs k).mpr (List.mem_eraseDups.mp hk)
+  have hi := nodup_length_le_of_subset nodupYs subKeys
+  have lo := nodup_length_le_of_subset List.nodup_eraseDups keysSub
+  rw [List.length_map] at hi lo ⊢
+  exact Nat.le_antisymm hi lo
 
 end EthLib.Consensus
