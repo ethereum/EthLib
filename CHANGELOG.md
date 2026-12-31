@@ -15,7 +15,8 @@ Not yet released.
   No transaction or EIP-7702 authorization may recover to it.
   No frame transaction may name it as sender or record it as payer in its receipt.
   Its balance cannot fall, its nonce stays the same and its code stays empty.
-  `stepRules_payer_kept` and `RunBurns.payer_kept` (new, `Execution/Proofs/Evm/Call/Escrow.lean`) show that no step and no run of a message replaces a payer that is already set.
+  `stepRules_payer_kept` (new, `Execution/Proofs/Evm/Call/Escrow.lean`) keeps a set payer through every step rule but APPROVE.
+  `RunBurns.payer_kept` (new, same file) shows that no run of a message replaces a payer that is already set.
   `validateFrameTransaction_value` (new, `Execution/Proofs/Transactions/FrameValidity.lean`) shows that only a SENDER frame of a valid frame transaction carries value.
 - In Lean on the PQ branch, a proposer can read both EIP-8483 registration lists from one successful Hegotá block body ([#7746](https://github.com/ethereum/EthLib/pull/7746)).
   `ApplyBodyRun.pqRegistrationQueues` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) gives the nonempty rows in order and the storage each registration call leaves.
@@ -1337,7 +1338,7 @@ Not yet released.
   The error is out of gas, or from Glamsterdam a write in a static context when the frame is static.
 
 - In Lean on the PQ branch, from Cancun on, an account that no block lets sign or pay keeps its ether ([#7095](https://github.com/ethereum/EthLib/pull/7095)).
-  `eoa_account_kept_of_reaches` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) takes an account with no code and a nonzero nonce, other than the EIP-8141 entry point.
+  `eoa_account_kept_of_reaches` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) takes an account with no code and a nonzero nonce.
   No transaction or EIP-7702 authorization recovers to it.
   No EIP-8141 frame transaction sends from it or names it as the target of a frame that may pay.
   Its balance at the end of the run is then at least its first balance, and its nonce and empty code stay the same.

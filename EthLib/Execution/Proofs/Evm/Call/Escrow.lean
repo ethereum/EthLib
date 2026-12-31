@@ -197,7 +197,7 @@ theorem frame_incorporateChild (caller child : Evm fork Meter) :
   unfold incorporateChild
   split <;> simp_all
 
-/-- No step of a message replaces a payer that an approval already set. -/
+/-- No step but APPROVE replaces a payer that is already set; APPROVE is treated apart. -/
 theorem stepRules_payer_kept (A : Address) :
     StepRules fork (fun a b : Evm fork Meter =>
       a.substate.frame.payer = some A → b.substate.frame.payer = some A) where

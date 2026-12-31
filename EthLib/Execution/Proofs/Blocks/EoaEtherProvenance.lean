@@ -1371,6 +1371,8 @@ theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     (notSigner : ∀ tx ∈ block.transactions, recoverSender fork tx ≠ .ok address ∧
       address ∉ tx.authorizations.filterMap recoverAuthority)
     -- No frame transaction names the account as its sender.
+    --
+    -- A frame transaction has no outer signature to recover, so its sender is excluded here.
     (notSender : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f → f.sender ≠ address)
     -- No frame transaction receipt names this account as the payer.
     (notPayer : ∀ since gas rs, (.frame, .frame since gas address rs) ∉ result.output.receipts) :
