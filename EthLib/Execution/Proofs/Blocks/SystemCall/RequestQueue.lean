@@ -664,6 +664,61 @@ open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage sloadPrice_
 variable {fork : EthLib.Base.Fork} {code : ByteArray} {message : Message fork}
   {memory : ByteArray} {substate : Substate} {returnData : ByteArray}
 
+/-- From Berlin, the storage write and its price bound hold over steps monotone in gas. -/
+theorem sstore_writesG
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The counter, the slot, the word, the rest of the stack, the gas and the state.
+    {pc : Nat}
+    {key new : U256} {rest : List U256} {gas : Nat} {S : State.TransactionState}
+    -- The counter `pc` is within the code.
+    (hlt : pc < code.size)
+    -- The byte at `pc` is SSTORE.
+    (hbyte : code[pc] = 0x55)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The account of the contract exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The budget is 25,000 gas before Glamsterdam and 125,000 from Glamsterdam.
+    (hgas : 25000 * storageGasScale fork ≤ gas) :
+    -- The write changes one slot and keeps all other storage, accounts and code.
+    ∃ S', WritesStorage message.currentTarget
+        (setSlot (storageOf S message.currentTarget) key new) S S' ∧
+      -- It keeps the words of storage from before the transaction.
+      S'.getStorageOriginal = S.getStorageOriginal ∧
+      -- The write keeps the pending code hashes.
+      S'.pendingCode = S.pendingCode ∧
+      -- From `pc`, with `key` and `new` above `rest`, the SSTORE step leads to a frame as below.
+      HoareG fork (At code message pc (key :: new :: rest) memory gas S substate returnData)
+        -- It pays at most 22,100 gas before Glamsterdam and 110,500 from it.
+        fun evm => ∃ g ss, gas ≤ g + 22100 * storageGasScale fork ∧
+          -- It keeps the logs.
+          ss.logs = substate.logs ∧
+          -- The frame is at `pc + 1` with `rest` on the stack and the state `S'`.
+          At code message (pc + 1) rest memory g S' ss returnData evm := by
+  have hscale := one_le_storageGasScale fork
+  have hcost := sstoreTotalCost_le hfork
+    (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+    (S.getStorage message.currentTarget (U256.toBeBytes key)) new
+    (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
+  -- In a frame transaction, the write also records its frame, which keeps the logs.
+  obtain ⟨S', hs, ho, horig, ha, hc, -, hp, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
+    (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
+    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
+    (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hacc
+  refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩, horig, hp,
+    Triple.consequence h (fun _ h => h) fun evm ⟨_, _, _, h⟩ => by
+      refine ⟨_, _, ?_, ?_, h⟩
+      · omega
+      · rfl⟩
+  unfold storageOf setSlot
+  by_cases hk : slot = key
+  · subst hk
+    simp only [ite_true]
+    exact hs
+  · simp only [hk, ite_false]
+    exact ho _ _ (.inr fun e => hk (U256.toBeBytes_inj e))
+
 /-- From Berlin, SSTORE writes `new` at the slot `key` with a conservative one-counter budget. -/
 theorem sstore_writes
     -- The fork is Berlin or later.
@@ -696,28 +751,9 @@ theorem sstore_writes
           ss.logs = substate.logs ∧
           -- The frame is at `pc + 1` with `rest` on the stack and the state `S'`.
           At code message (pc + 1) rest memory g S' ss returnData evm := by
-  have hscale := one_le_storageGasScale fork
-  have hcost := sstoreTotalCost_le hfork
-    (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-    (S.getStorage message.currentTarget (U256.toBeBytes key)) new
-    (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
-  -- In a frame transaction, the write also records its frame, which keeps the logs.
-  obtain ⟨S', hs, ho, horig, ha, hc, -, hp, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
-    (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
-    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
-    (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hacc
-  refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩, horig, hp,
-    Triple.consequence h.toHoare (fun _ h => h) fun evm ⟨_, _, _, h⟩ => by
-      refine ⟨_, _, ?_, ?_, h⟩
-      · omega
-      · rfl⟩
-  unfold storageOf setSlot
-  by_cases hk : slot = key
-  · subst hk
-    simp only [ite_true]
-    exact hs
-  · simp only [hk, ite_false]
-    exact ho _ _ (.inr fun e => hk (U256.toBeBytes_inj e))
+  obtain ⟨S', hw, ho, hp, steps⟩ := sstore_writesG (rest := rest) (memory := memory)
+    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
+  exact ⟨S', hw, ho, hp, steps.toHoare⟩
 
 /-- SSTORE of `new` at the slot `key`, followed by a specification from the frame after it.
 

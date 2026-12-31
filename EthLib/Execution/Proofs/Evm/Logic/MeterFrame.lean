@@ -10,7 +10,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterReach
 
 A gas-monotone counter specification on supported code carries to any lawful gas meter.
 
-From Hegotá, the code must also pass the gas monotonicity check, which excludes frame opcodes.
+From Hegotá, the code must exclude frame transaction opcodes.
 
 Each successful step under the meter is matched by a counter step for every large enough budget.
 
@@ -1064,8 +1064,28 @@ private theorem ordinaryUp {s : Evm fork M} {op : Op}
   simp only [hi]
   exact asStep sim
 
+/-- No opcode position dispatches to an instruction of a frame transaction.
+
+A gas-monotone segment can belong to code that reads GAS or calls elsewhere. -/
+def NoFrameOps (fork : Fork) (Meter : Type) [GasMeter Meter] (code : ByteArray) : Bool :=
+  (opcodePositions code).all fun pc =>
+    (Op.decode (byteAtOrZero code pc)).all fun op => (frameStep (Meter := Meter) fork op).isNone
+
+private theorem noFrameOps_of_checked {code : ByteArray}
+    (checked : .hegota ≤ fork → GasMonoCode code = true) : NoFrameOps fork M code = true := by
+  refine List.all_eq_true.mpr fun pc pos => ?_
+  by_cases late : .hegota ≤ fork
+  · have mono := List.all_eq_true.mp (checked late) pc pos
+    cases hd : Op.decode (byteAtOrZero code pc) with
+    | none => rfl
+    | some op =>
+      rw [hd, Option.all_some] at mono
+      rw [Option.all_some, frameStep_of_gasMonoOp mono]
+      rfl
+  · cases Op.decode (byteAtOrZero code pc) <;> simp [frameStep, late]
+
 private theorem stepUp {s : Evm fork M}
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork M s.code = true) (running : s.running = true)
     {g : Nat} (ready : MeterReady (asCounter s g))
     (large : 3 ≤ g) (mono : GasMono (asCounter s g)) :
     SimUp StepHit (step fork s) (fun n => step fork (asCounter s n)) := by
@@ -1090,6 +1110,10 @@ private theorem stepUp {s : Evm fork M}
       have atPc : Op.ofByte fork (byteAtOrZero s.code s.pc) = some op := by
         simpa only [byteAtOrZero, inside, ↓reduceDIte] using dec
       have since := since_le_of_ofByte_eq_some dec
+      have noFrame : frameStep (Meter := M) fork op = none := by
+        have h := List.all_eq_true.mp checked _ pos
+        rw [(Option.filter_eq_some_iff.mp atPc).1, Option.all_some] at h
+        exact Option.isNone_iff_eq_none.mp h
       rcases meterSupported_of_supportedCode ready.1 pos atPc with ok | rfl | ⟨rfl, _⟩
       · cases call : callKindOf op with
         | some kind =>
@@ -1099,18 +1123,10 @@ private theorem stepUp {s : Evm fork M}
           simp only [hi]
           exact callUp s kind
         | none =>
-          -- The fork excludes frame instructions before Hegotá, the code check thereafter.
-          have noFrame : frameStep (Meter := M) fork op = none := by
-            by_cases late : .hegota ≤ fork
-            · have monoOp := List.all_eq_true.mp (checked late) _ pos
-              rw [(Option.filter_eq_some_iff.mp atPc).1, Option.all_some] at monoOp
-              exact frameStep_of_gasMonoOp monoOp
-            · simp only [frameStep, late, ↓reduceIte]
           obtain ⟨l, r, hl, hr, sim⟩ := dispatchUp noFrame ok since call
           exact ordinaryUp inside dec hl hr admitted (sim s)
       · -- TXPARAM can read the state gas pool, but the code check excludes it.
-        exact (decode_ne_txparam_of_gasMonoCode (checked since) pos
-          (Option.filter_eq_some_iff.mp atPc).1).elim
+        simp [frameStep, show .hegota ≤ fork from since] at noFrame
       · intro r ok
         exact (gasImpossible running inside dec ok large mono).elim
   · have past := Nat.le_of_not_lt inside
@@ -1160,7 +1176,7 @@ private theorem traceMono {s : Evm fork M} (running : s.running = true) (tr : Tr
     · exact (free hit).elim
 
 private theorem noChild {s : Evm fork M}
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork M s.code = true) (running : s.running = true)
     (tr : Traces Q R s) (clear : Clear R s) {a m k}
     (child : step fork s = .ok (.child a m k)) : False := by
   obtain ⟨g, hg, ready, mono⟩ := traceMono running tr clear
@@ -1183,7 +1199,7 @@ private theorem noChild {s : Evm fork M}
 --
 -- The counter step is deterministic, so the rest of the counter run follows it.
 private theorem traceNext {s t : Evm fork M}
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork M s.code = true) (running : s.running = true)
     (tr : Traces Q R s) (clear : Clear R s) (next : step fork s = .ok (.next t))
     (live : Live t) : Traces Q R t := by
   intro b
@@ -1215,7 +1231,7 @@ variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound
 -- Only a step to a next frame calls for the induction hypothesis.
 private theorem runUntil {s after : Evm fork M}
     -- From Hegotá the code check excludes the instructions of frame transactions.
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true)
+    (checked : NoFrameOps fork M s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- The frame has counter traces for arbitrarily large budgets.
@@ -1284,6 +1300,33 @@ private theorem runUntil {s after : Evm fork M}
             exact .inl ⟨stopped, .inl ⟨fun ok => dead (.inr (.inl ok)),
               Classical.byContradiction fun data => dead (.inr (.inr data))⟩⟩
 
+/-- A successful run satisfies the gas-monotone specification of its remaining steps. -/
+theorem runFrame_of_specG {P : Evm fork Nat → Prop} {s after : Evm fork M}
+    -- The code excludes frame instructions but can contain GAS and calls outside these steps.
+    (checked : NoFrameOps fork M s.code = true)
+    -- The gas held by the frame fits the run bound.
+    {within : GasMeter.gasHeld s.gas ≤ bound}
+    -- The precondition holds under arbitrarily large counters.
+    (pre : ∀ b, ∃ g ≥ b, MeterReady (asCounter s g) ∧ P (asCounter s g))
+    -- The counter run from the precondition stops and meets `Q`.
+    (spec : SpecG fork P Q)
+    -- The interpreter returns this frame under the actual meter.
+    (run : runFrame (step fork) (step_decreases fork) bound runChild s within = .ok after)
+    -- The frame has no error.
+    (ok : after.error = none) :
+    -- The same frame meets `Q` under arbitrarily large counters.
+    ∀ b, ∃ g ≥ b, Q (asCounter after g) := by
+  have traces : Traces Q (fun _ => False) s := by
+    intro b
+    obtain ⟨g, hg, ready, hp⟩ := pre b
+    obtain ⟨z, steps, post⟩ := spec _ hp
+    exact ⟨g, hg, ready, z, steps, .inl post⟩
+  rcases runUntil checked traces run with ⟨_, failed | good⟩ | ⟨_, _, impossible, _⟩
+  · exact (failed.1 ok).elim
+  · exact good
+  · obtain ⟨_, _, h⟩ := impossible 0
+    exact h.elim
+
 /-- A gas-monotone counter triple carries to any lawful meter, up to a point `R`.
 
 The run under the meter stops, or it passes a frame in `R`.
@@ -1316,7 +1359,7 @@ theorem runFrame_of_hoareG_stops {P : Evm fork Nat → Prop} {s after : Evm fork
     ∃ m, Reaches (Step fork) s m ∧ (∀ b, ∃ g ≥ b, R (asCounter m g)) ∧
       ∃ within', runFrame (step fork) (step_decreases fork) bound runChild m within' =
         .ok after := by
-  refine runUntil checked (fun b => ?_) run
+  refine runUntil (noFrameOps_of_checked checked) (fun b => ?_) run
   obtain ⟨g, hg, ready, hp⟩ := pre b
   exact ⟨g, hg, ready, spec _ hp⟩
 

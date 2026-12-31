@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that a successful paid validator or builder registration on Hegotá devnet-1 appends one record under the state gas meter.
+  `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the paid call, prepared meter, direct verifier lookup and successful run.
+  It gives the exact tail increment, record, anonymous log and net charge of 97,920 gas per fresh slot without a separate gas bound after verification.
+  `Logic.runFrame_of_specG` and `Logic.NoFrameOps` (new, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) let a proof for the remaining instructions cover code that calls a verifier earlier.
+  `Logic.copyWithG` (new, `Copy.lean`) and `RequestQueue.sstore_writesG` (new, `SystemCall/RequestQueue.lean`) give gas-monotone rules for copies and storage writes.
+  `validator_responseG` and `builder_responseG` (new, `PqResponse.lean`) cover the reply checks, and `spec_append_validatorG` and `spec_append_builderG` (new, `PqAppend.lean`) cover the writes and log.
 - In Lean on the PQ branch, prove that an account keeps its ether even when a frame has unused permission to pay ([#7754](https://github.com/ethereum/EthLib/pull/7754)).
   From Cancun, `eoa_account_kept_of_stateTransitionWith` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) uses the receipts of a successful block transition.
   The account must have a nonzero nonce and no code.

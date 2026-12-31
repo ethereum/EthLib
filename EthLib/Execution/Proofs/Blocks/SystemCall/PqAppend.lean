@@ -93,12 +93,12 @@ variable {message : Message .hegota} {memory returnData : ByteArray} {gas : Nat}
 
 set_option hygiene false in
 /-- Run one opcode from the log block. -/
-local macro "log_step" : tactic => `(tactic| evm_step [hc.bytes, hl, pushData_one, ne_eq,
+local macro "log_step" : tactic => `(tactic| evm_stepG [hc.bytes, hl, pushData_one, ne_eq,
   Nat.reduceEqDiff, not_false_eq_true, ADD_LOG_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
 /-- Run the PUSH1 of the copy or log length. -/
-local macro "size_step" : tactic => `(tactic| evm_step [hc.bytes, hl, hc.copy, hc.size, ne_eq,
+local macro "size_step" : tactic => `(tactic| evm_stepG [hc.bytes, hl, hc.copy, hc.size, ne_eq,
   Nat.reduceEqDiff, not_false_eq_true, ADD_LOG_NUMBER, Nat.add_assoc])
 
 set_option hygiene false in
@@ -135,6 +135,46 @@ private theorem copy_prefix {input : ByteArray} {n : Nat} (hn : 0 < n) (h : n �
   rw [← memoryReadBytes_eq_bufferBytes (by omega)]
   simp [memoryReadBytes, Nat.ne_of_gt hn]
 
+/-- The read of the tail costs at most 2,100 gas and preserves the logs. -/
+private theorem read_tail {code : ByteArray} {pc : Nat} {key : U256} {rest : List U256}
+    -- The instruction at this position is SLOAD.
+    {Q : Evm .hegota Nat → Prop} (hlt : pc < code.size) (hbyte : code[pc] = 0x54)
+    -- The frame can afford a cold read and may read storage.
+    (hgas : 2100 ≤ gas) (hpure : message.txEnv.pure = false)
+    -- The continuation uses the price bound and the unchanged logs.
+    (next : ∀ g sub, gas ≤ g + 2100 → sub.logs = ss.logs →
+      SpecG .hegota (At code message (pc + 1) (storageOf S message.currentTarget key :: rest)
+        memory g (S.recordStorageRead message.currentTarget (U256.toBeBytes key)) sub returnData)
+        Q) :
+    -- Start at the read with the slot on top.
+    SpecG .hegota (At code message pc (key :: rest) memory gas S ss returnData) Q := by
+  refine Triple.seq (sloadG (by decide) hlt hbyte rfl (Nat.le_trans (sloadPrice_le _) hgas)
+    hpure) ?_
+  exact next _ _ (by split <;> omega) rfl
+
+/-- After a store, continue with the new slot and the logs from before the store. -/
+private theorem write_slot {code : ByteArray} {pc : Nat} {key new : U256} {rest : List U256}
+    -- The instruction at this position is SSTORE.
+    {Q : Evm .hegota Nat → Prop} (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
+    -- The call permits writes.
+    (hstatic : message.isStatic = false)
+    -- The account exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The counter covers even a fresh slot.
+    (hgas : 25000 * storageGasScale .hegota ≤ gas)
+    -- The continuation uses the new storage, price bound and unchanged logs.
+    (next : ∀ S', WritesStorage message.currentTarget
+        (setSlot (storageOf S message.currentTarget) key new) S S' →
+      (S'.getAccountOptional message.currentTarget).isSome = true → ∀ g sub,
+      gas ≤ g + 22100 * storageGasScale .hegota → sub.logs = ss.logs →
+      SpecG .hegota (At code message (pc + 1) rest memory g S' sub returnData) Q) :
+    -- Start at the write with the slot and its value on top.
+    SpecG .hegota (At code message pc (key :: new :: rest) memory gas S ss returnData) Q := by
+  obtain ⟨S', hw, -, -, h⟩ := sstore_writesG (rest := rest) (memory := memory)
+    (substate := ss) (returnData := returnData) (by decide) hlt hbyte hstatic hacc hgas
+  exact Triple.seq h (Triple.of_gas_logs fun g sub hg hl =>
+    next S' hw (by rw [hw.2.2.1]; exact hacc) g sub hg hl)
+
 /-- Both contracts log the record without topics and advance the tail by one. -/
 private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
     -- The bytecode has the log block at this position.
@@ -150,7 +190,7 @@ private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
     -- The budget includes the final store at Hegotá prices.
     (hgas : 130000 ≤ gas) :
     -- Only the tail remains on the stack.
-    Spec .hegota (At code message pc [tail] memory gas S ss returnData) fun evm =>
+    SpecG .hegota (At code message pc [tail] memory gas S ss returnData) fun evm =>
       -- The frame stops with no output.
       evm.error = none ∧ evm.output = .empty ∧
       -- The only write in this block is the increment of slot 3.
@@ -165,7 +205,7 @@ private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
   rw [← Nat.add_zero pc]
   iterate 4 log_step
   obtain ⟨a, b, x, y, hex, hex', hw, he, cost⟩ := log_growth hn hmem
-  refine Triple.seq (mstore (by log_code) (by log_code) (by simp only [hex]; omega)) ?_
+  refine Triple.seq (mstoreG (by log_code) (by log_code) (by simp only [hex]; omega)) ?_
   rw [hex]
   dsimp only
   rw [show BitVec.toNat (0 : U256) = 0 from rfl]
@@ -181,8 +221,9 @@ private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
       (wordBytes (bitwiseShl 96#256 message.caller.toU256))).size = memory.size + x := by
     rw [size_memoryWrite (by rw [size_wordBytes, size_memoryExtend]; omega), size_memoryExtend]
   have hwc : wordCount n ≤ 5 := wordCount_le (by omega)
-  refine Triple.seq (calldatacopy (by log_code) (by log_code)
-    (by simp only [hs, hex', hlen]; omega)) ?_
+  refine Triple.seq (copyWithG (base := 3) (by log_code) (by log_code)
+    (ofByte_of_decode (op := .calldatacopy) rfl (by decide)) instruction_calldatacopy
+    (fun _ => rfl) (fun _ _ hm => by rw [hm]) (by simp only [hs, hex', hlen]; omega)) ?_
   rw [hs, hex', hlen]
   dsimp only
   rw [show BitVec.toNat (0 : U256) = 0 from rfl,
@@ -201,7 +242,7 @@ private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
       size_memoryExtend, hs]
   have hex'' : extendMemory M.size [(0, BitVec.ofNat 256 (20 + n))] = ⟨0, 0⟩ :=
     extendMemory_of_le (by rw [hlog]; simp; omega)
-  refine Triple.seq (Logic.log (n := 0) (words := []) (rest := [tail]) rfl
+  refine Triple.seq (Logic.logG (n := 0) (words := []) (rest := [tail]) rfl
     (by log_code) (by log_code) (by decide) hstatic (by
       simp only [hex'', logCost, GasCosts.OPCODE_LOG_BASE, GasCosts.OPCODE_LOG_DATA_PER_BYTE,
         GasCosts.OPCODE_LOG_TOPIC, hlog]
@@ -213,10 +254,10 @@ private theorem spec_log {code payload : ByteArray} {pc n : Nat} {tail : U256}
     GasCosts.OPCODE_LOG_TOPIC, Nat.add_zero, Fin.val_zero, Nat.mul_zero, At.pc_add_add,
     Nat.reduceAdd]
   iterate 3 log_step
-  refine sstore_then (by decide) (by log_code) (by log_code) hstatic hacc
+  refine write_slot (by log_code) (by log_code) hstatic hacc
     (by rw [show storageGasScale .hegota = 5 by decide]; omega)
     fun S' hw _ g' ss' _ hl' => ?_
-  refine Spec.consequence (stop (by log_code) (by log_code)) (fun _ h => h) ?_
+  refine SpecG.consequence (stopG (by log_code) (by log_code)) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, hss⟩
   rw [show add 1#256 tail = tail + 1 from BitVec.add_comm _ _] at hw
   exact ⟨by simpa using herr, hout, hst ▸ hw, hss ▸ hl'⟩
@@ -227,11 +268,68 @@ private theorem increment (k : U256) : add 1#256 k = k + 1 :=
 
 /-- Run one step in the builder contract. -/
 local macro "builder_step" : tactic =>
-  `(tactic| evm_step [builderCode_eq_ofNat, builderCodeNumber_eq])
+  `(tactic| evm_stepG [builderCode_eq_ofNat, builderCodeNumber_eq])
 
 /-- Read a byte in the builder contract. -/
 local macro "builder_code" : tactic =>
   `(tactic| evm_code [builderCode_eq_ofNat, builderCodeNumber_eq])
+
+/-- After acceptance, the builder appends one request in steps monotone in gas. -/
+theorem spec_append_builderG
+    -- The call is writable and can read the caller and storage.
+    (hstatic : message.isStatic = false) (hpure : message.txEnv.pure = false)
+    -- The contract account exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The input is a builder registration.
+    (hsize : message.calldata.size = 2352)
+    -- The memory covers the record.
+    (hmem : 150 ≤ memory.size)
+    -- This budget includes five stores at Hegotá prices.
+    (hgas : 700000 ≤ gas) :
+    -- The frame starts at the instruction after the rejecting branch.
+    SpecG .hegota (At BUILDER_CODE message 263 [] memory gas S ss returnData) fun evm =>
+      -- The call stops with no error and returns no bytes.
+      evm.error = none ∧ evm.output = .empty ∧
+      -- The writes are the four record slots and the tail.
+      WritesStorage message.currentTarget
+        (builderAfterAdd message.caller message.calldata (storageOf S message.currentTarget))
+        S evm.state ∧
+      -- The anonymous log includes 88 bytes of call data after the address.
+      evm.substate.logs = ss.logs.push {
+        address := message.currentTarget, topics := [],
+        data := requestLog message.caller (message.calldata.extract 0 88) } := by
+  have hfork : Fork.shapella ≤ .hegota := by decide
+  have hscale : storageGasScale .hegota = 5 := by decide
+  -- Read the tail and store the caller at slot 4 + 4 * tail.
+  builder_step
+  refine read_tail (by builder_code) (by builder_code) (by omega)
+    hpure fun g0 ss0 hg0 hl0 => ?_
+  iterate 7 builder_step
+  refine write_slot (by builder_code) (by builder_code) hstatic hacc
+    (by rw [hscale]; omega) fun S1 hw1 ha1 g1 ss1 hg1 hl1 => ?_
+  rw [hscale] at hg1
+  have hw1 := WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) hw1
+  -- Write two complete words, then the last 24 key bytes followed by eight zeros.
+  iterate 5 builder_step
+  refine write_slot (by builder_code) (by builder_code) hstatic ha1
+    (by rw [hscale]; omega) fun S2 hw2 ha2 g2 ss2 hg2 hl2 => ?_
+  rw [hscale] at hg2
+  iterate 5 builder_step
+  refine write_slot (by builder_code) (by builder_code) hstatic ha2
+    (by rw [hscale]; omega) fun S3 hw3 ha3 g3 ss3 hg3 hl3 => ?_
+  rw [hscale] at hg3
+  iterate 9 builder_step
+  refine write_slot (by builder_code) (by builder_code) hstatic ha3
+    (by rw [hscale]; omega) fun S4 hw4 ha4 g4 ss4 hg4 hl4 => ?_
+  rw [hscale] at hg4
+  -- Log the record and advance the tail.
+  refine SpecG.consequence (spec_log builder_log hstatic hpure ha4 (by decide)
+    (copy_prefix (by decide) (by omega)) (.inl hmem) (by omega)) (fun _ h => h) ?_
+  rintro evm ⟨herr, hout, hw, hlog⟩
+  refine ⟨herr, hout, ?_, by rw [hlog, hl4, hl3, hl2, hl1, hl0]⟩
+  rw [funext hw4.1, funext hw3.1, funext hw2.1, funext hw1.1] at hw
+  simp only [storageOf_recordStorageRead, increment, BitVec.add_assoc, BitVec.reduceAdd] at hw
+  exact hw1.trans (hw2.trans (hw3.trans (hw4.trans hw)))
 
 /-- The builder code appends one request after the verifier test falls through. -/
 theorem spec_append_builder
@@ -256,47 +354,79 @@ theorem spec_append_builder
       -- The anonymous log includes 88 bytes of call data after the address.
       evm.substate.logs = ss.logs.push {
         address := message.currentTarget, topics := [],
-        data := requestLog message.caller (message.calldata.extract 0 88) } := by
-  have hfork : Fork.shapella ≤ .hegota := by decide
-  have hscale : storageGasScale .hegota = 5 := by decide
-  -- Read the tail and store the caller at slot 4 + 4 * tail.
-  builder_step
-  refine sload_then (by decide) (by builder_code) (by builder_code) (by omega)
-    hpure fun g0 ss0 hg0 hl0 => ?_
-  iterate 7 builder_step
-  refine sstore_then (by decide) (by builder_code) (by builder_code) hstatic hacc
-    (by rw [hscale]; omega) fun S1 hw1 ha1 g1 ss1 hg1 hl1 => ?_
-  rw [hscale] at hg1
-  have hw1 := WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) hw1
-  -- Write two complete words, then the last 24 key bytes followed by eight zeros.
-  iterate 5 builder_step
-  refine sstore_then (by decide) (by builder_code) (by builder_code) hstatic ha1
-    (by rw [hscale]; omega) fun S2 hw2 ha2 g2 ss2 hg2 hl2 => ?_
-  rw [hscale] at hg2
-  iterate 5 builder_step
-  refine sstore_then (by decide) (by builder_code) (by builder_code) hstatic ha2
-    (by rw [hscale]; omega) fun S3 hw3 ha3 g3 ss3 hg3 hl3 => ?_
-  rw [hscale] at hg3
-  iterate 9 builder_step
-  refine sstore_then (by decide) (by builder_code) (by builder_code) hstatic ha3
-    (by rw [hscale]; omega) fun S4 hw4 ha4 g4 ss4 hg4 hl4 => ?_
-  rw [hscale] at hg4
-  -- Log the record and advance the tail.
-  refine Spec.consequence (spec_log builder_log hstatic hpure ha4 (by decide)
-    (copy_prefix (by decide) (by omega)) (.inl hmem) (by omega)) (fun _ h => h) ?_
-  rintro evm ⟨herr, hout, hw, hlog⟩
-  refine ⟨herr, hout, ?_, by rw [hlog, hl4, hl3, hl2, hl1, hl0]⟩
-  rw [funext hw4.1, funext hw3.1, funext hw2.1, funext hw1.1] at hw
-  simp only [storageOf_recordStorageRead, increment, BitVec.add_assoc, BitVec.reduceAdd] at hw
-  exact hw1.trans (hw2.trans (hw3.trans (hw4.trans hw)))
+        data := requestLog message.caller (message.calldata.extract 0 88) } :=
+  (spec_append_builderG hstatic hpure hacc hsize hmem hgas).toSpec
 
 /-- Run one step in the validator contract. -/
 local macro "validator_step" : tactic =>
-  `(tactic| evm_step [validatorCode_eq_ofNat, validatorCodeNumber_eq])
+  `(tactic| evm_stepG [validatorCode_eq_ofNat, validatorCodeNumber_eq])
 
 /-- Read a byte in the validator contract. -/
 local macro "validator_code" : tactic =>
   `(tactic| evm_code [validatorCode_eq_ofNat, validatorCodeNumber_eq])
+
+/-- The shared validator enqueue block is monotone in gas. -/
+private theorem spec_enqueue_validatorG {payload : ByteArray}
+    -- The call is writable and can read the caller and storage.
+    (hstatic : message.isStatic = false) (hpure : message.txEnv.pure = false)
+    -- The contract account exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The 130-byte copy, zero-padded past the input, is the payload.
+    (hcopy : bufferBytes message.calldata 0 130 = payload)
+    -- Only the verifier path has already expanded memory.
+    (hmem : 150 ≤ memory.size ∨ memory.size = 0)
+    -- This budget includes six stores at Hegotá prices and the memory growth of a consolidation.
+    (hgas : 699900 ≤ gas) :
+    -- The two high bytes hold the threshold, zero for a consolidation.
+    SpecG .hegota (At VALIDATOR_CODE message 307
+      [bitwiseShl 240 (bitwiseShr 240 (loadWord message.calldata 128 32))]
+      memory gas S ss returnData) fun evm =>
+      -- The call stops with no error and returns no bytes.
+      evm.error = none ∧ evm.output = .empty ∧
+      -- The writes are the five record slots and the tail.
+      WritesStorage message.currentTarget
+        (validatorAfterAdd message.caller message.calldata (storageOf S message.currentTarget))
+        S evm.state ∧
+      -- The anonymous log includes 130 bytes after the address.
+      evm.substate.logs = ss.logs.push {
+        address := message.currentTarget, topics := [],
+        data := requestLog message.caller payload } := by
+  have hfork : Fork.shapella ≤ .hegota := by decide
+  have hscale : storageGasScale .hegota = 5 := by decide
+  iterate 2 validator_step
+  refine read_tail (by validator_code) (by validator_code) (by omega)
+    hpure fun g0 ss0 hg0 hl0 => ?_
+  -- Pack the caller below the threshold at slot 4 + 5 * tail.
+  iterate 9 validator_step
+  refine write_slot (by validator_code) (by validator_code) hstatic hacc
+    (by rw [hscale]; omega) fun S1 hw1 ha1 g1 ss1 hg1 hl1 => ?_
+  rw [hscale] at hg1
+  have hw1 := WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) hw1
+  -- Write the four words of the BLS key and PQ data.
+  iterate 6 validator_step
+  refine write_slot (by validator_code) (by validator_code) hstatic ha1
+    (by rw [hscale]; omega) fun S2 hw2 ha2 g2 ss2 hg2 hl2 => ?_
+  rw [hscale] at hg2
+  iterate 5 validator_step
+  refine write_slot (by validator_code) (by validator_code) hstatic ha2
+    (by rw [hscale]; omega) fun S3 hw3 ha3 g3 ss3 hg3 hl3 => ?_
+  rw [hscale] at hg3
+  iterate 5 validator_step
+  refine write_slot (by validator_code) (by validator_code) hstatic ha3
+    (by rw [hscale]; omega) fun S4 hw4 ha4 g4 ss4 hg4 hl4 => ?_
+  rw [hscale] at hg4
+  iterate 5 validator_step
+  refine write_slot (by validator_code) (by validator_code) hstatic ha4
+    (by rw [hscale]; omega) fun S5 hw5 ha5 g5 ss5 hg5 hl5 => ?_
+  rw [hscale] at hg5
+  -- Log the record and advance the tail.
+  refine SpecG.consequence (spec_log validator_log hstatic hpure ha5 (by decide) hcopy
+    (hmem.imp_right fun h => ⟨h, rfl⟩) (by omega)) (fun _ h => h) ?_
+  rintro evm ⟨herr, hout, hw, hlog⟩
+  refine ⟨herr, hout, ?_, by rw [hlog, hl5, hl4, hl3, hl2, hl1, hl0]⟩
+  rw [funext hw5.1, funext hw4.1, funext hw3.1, funext hw2.1, funext hw1.1] at hw
+  simp only [storageOf_recordStorageRead, increment, BitVec.add_assoc, BitVec.reduceAdd] at hw
+  exact hw1.trans (hw2.trans (hw3.trans (hw4.trans (hw5.trans hw))))
 
 /-- Both validator paths enter the same enqueue block with the threshold on the stack. -/
 theorem spec_enqueue_validator {payload : ByteArray}
@@ -323,43 +453,38 @@ theorem spec_enqueue_validator {payload : ByteArray}
       -- The anonymous log includes 130 bytes after the address.
       evm.substate.logs = ss.logs.push {
         address := message.currentTarget, topics := [],
-        data := requestLog message.caller payload } := by
+        data := requestLog message.caller payload } :=
+  (spec_enqueue_validatorG hstatic hpure hacc hcopy hmem hgas).toSpec
+
+/-- After acceptance, the validator appends one request in steps monotone in gas. -/
+theorem spec_append_validatorG
+    -- The call is writable and can read the caller and storage.
+    (hstatic : message.isStatic = false) (hpure : message.txEnv.pure = false)
+    -- The contract account exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The input is a validator registration.
+    (hsize : message.calldata.size = 2394)
+    -- The memory covers the record.
+    (hmem : 150 ≤ memory.size)
+    -- This budget includes six stores at Hegotá prices.
+    (hgas : 700000 ≤ gas) :
+    -- The frame starts at the instruction after the rejecting branch.
+    SpecG .hegota (At VALIDATOR_CODE message 279 [] memory gas S ss returnData) fun evm =>
+      -- The call stops with no error and returns no bytes.
+      evm.error = none ∧ evm.output = .empty ∧
+      -- The writes are the five record slots and the tail.
+      WritesStorage message.currentTarget
+        (validatorAfterAdd message.caller message.calldata (storageOf S message.currentTarget))
+        S evm.state ∧
+      -- The anonymous log includes 130 bytes of call data after the address.
+      evm.substate.logs = ss.logs.push {
+        address := message.currentTarget, topics := [],
+        data := requestLog message.caller (message.calldata.extract 0 130) } := by
   have hfork : Fork.shapella ≤ .hegota := by decide
-  have hscale : storageGasScale .hegota = 5 := by decide
-  iterate 2 validator_step
-  refine sload_then (by decide) (by validator_code) (by validator_code) (by omega)
-    hpure fun g0 ss0 hg0 hl0 => ?_
-  -- Pack the caller below the threshold at slot 4 + 5 * tail.
-  iterate 9 validator_step
-  refine sstore_then (by decide) (by validator_code) (by validator_code) hstatic hacc
-    (by rw [hscale]; omega) fun S1 hw1 ha1 g1 ss1 hg1 hl1 => ?_
-  rw [hscale] at hg1
-  have hw1 := WritesStorage.trans (WritesStorage.recordStorageRead _ _ _ _) hw1
-  -- Write the four words of the BLS key and PQ data.
-  iterate 6 validator_step
-  refine sstore_then (by decide) (by validator_code) (by validator_code) hstatic ha1
-    (by rw [hscale]; omega) fun S2 hw2 ha2 g2 ss2 hg2 hl2 => ?_
-  rw [hscale] at hg2
-  iterate 5 validator_step
-  refine sstore_then (by decide) (by validator_code) (by validator_code) hstatic ha2
-    (by rw [hscale]; omega) fun S3 hw3 ha3 g3 ss3 hg3 hl3 => ?_
-  rw [hscale] at hg3
-  iterate 5 validator_step
-  refine sstore_then (by decide) (by validator_code) (by validator_code) hstatic ha3
-    (by rw [hscale]; omega) fun S4 hw4 ha4 g4 ss4 hg4 hl4 => ?_
-  rw [hscale] at hg4
-  iterate 5 validator_step
-  refine sstore_then (by decide) (by validator_code) (by validator_code) hstatic ha4
-    (by rw [hscale]; omega) fun S5 hw5 ha5 g5 ss5 hg5 hl5 => ?_
-  rw [hscale] at hg5
-  -- Log the record and advance the tail.
-  refine Spec.consequence (spec_log validator_log hstatic hpure ha5 (by decide) hcopy
-    (hmem.imp_right fun h => ⟨h, rfl⟩) (by omega)) (fun _ h => h) ?_
-  rintro evm ⟨herr, hout, hw, hlog⟩
-  refine ⟨herr, hout, ?_, by rw [hlog, hl5, hl4, hl3, hl2, hl1, hl0]⟩
-  rw [funext hw5.1, funext hw4.1, funext hw3.1, funext hw2.1, funext hw1.1] at hw
-  simp only [storageOf_recordStorageRead, increment, BitVec.add_assoc, BitVec.reduceAdd] at hw
-  exact hw1.trans (hw2.trans (hw3.trans (hw4.trans (hw5.trans hw))))
+  -- Keep the two high bytes of the word at offset 128 and jump to the common enqueue block.
+  iterate 8 validator_step
+  exact spec_enqueue_validatorG hstatic hpure hacc (copy_prefix (by decide) (by omega))
+    (.inl hmem) (by omega)
 
 /-- The validator code appends one request after the verifier test falls through. -/
 theorem spec_append_validator
@@ -384,11 +509,7 @@ theorem spec_append_validator
       -- The anonymous log includes 130 bytes of call data after the address.
       evm.substate.logs = ss.logs.push {
         address := message.currentTarget, topics := [],
-        data := requestLog message.caller (message.calldata.extract 0 130) } := by
-  have hfork : Fork.shapella ≤ .hegota := by decide
-  -- Keep the two high bytes of the word at offset 128 and jump to the common enqueue block.
-  iterate 8 validator_step
-  exact spec_enqueue_validator hstatic hpure hacc (copy_prefix (by decide) (by omega))
-    (.inl hmem) (by omega)
+        data := requestLog message.caller (message.calldata.extract 0 130) } :=
+  (spec_append_validatorG hstatic hpure hacc hsize hmem hgas).toSpec
 
 end EthLib.Execution.Blocks.PqRegistrations
