@@ -10379,7 +10379,8 @@ The rest is as for `processBlock_honestBlock`: the attestations and the proof of
 At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`) covers a self-built block with honest attestations after a full or empty parent, and a full parent may carry execution requests.
 `HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) requires the request root committed by a full parent under its fork rules.
 An empty parent still requires empty requests.
-`stateBeforeOperations_honestBlockWithRequests` assumes the parent step succeeds and the withdrawals pass after the header.
+A parent from before Heze cannot supply PQ registrations and commits to the Gloas form of the requests.
+`stateBeforeOperations_honestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) assumes the parent step succeeds and the withdrawals pass after the header.
 The parent step checks the request root and the empty requests itself, so this assumption already covers both rules.
 `stateBeforeOperations_honestBlockWithRequests` follows from `stateBeforeOperations_of_bidStep` (same file), which takes a third assumption for a bid of any builder: the bid passes after the withdrawals.
 The block theorem takes both assumptions and the same churn and balance bounds as the PQ theorem.
@@ -10392,6 +10393,13 @@ The proof shows that the requests keep those keys at their indices and keep the 
 Each sync committee key must belong to the registry, the committee must be nonempty and one increment must fit the largest balance cap.
 The empty sync aggregate then passes.
 For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.
+
+At Heze, `processBlock_honestBlock_honestSlotAggregate_of_heze` (`Consensus/Proofs/HonestBlock.lean`) runs a block of honest aggregates of slots under the same parent, key, signature and sync conditions.
+The attestation steps accept them under the hypotheses of `foldlM_processAttestation_honestSlotAggregate` above.
+The requests keep the committees of each recent slot and their count, even when they change exit epochs or withdrawal credentials.
+Each aggregate needs a nonzero sum of the honest signers' keys across all the committees of its slot.
+When its target root matches, each honest member of every committee of that slot has the timely target flag after the sync step.
+The liveness proofs do not use this theorem.
 
 At Gloas a full parent with requests remains outside these block theorems.
 The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
