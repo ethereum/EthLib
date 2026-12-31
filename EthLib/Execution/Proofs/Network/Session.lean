@@ -17,6 +17,10 @@ After the peer's Status, a response must answer a pending request.
 Along any run of a session, a Transactions message sends no transaction that went out before.
 
 Nor does it send one that came from the peer, or one that the peer announced.
+
+Once the peer's Status has arrived, a run that receives first goes through as listed, to the same end.
+
+And a run that goes through as listed still does when it sends first, to the same end.
 -/
 
 @[expose] public section
@@ -471,220 +475,237 @@ theorem snapAllowed_iff (offsets : List (Capability × Nat)) :
 
 /-! ## Reordering sent and received events -/
 
-/-- Keep only the outgoing events of a session trace, in order. -/
-def sentEvents (es : List EthEvent) : List EthEvent :=
-  (es.filterMap fun e => match e with | .sent m => some m | .received _ => none).map EthEvent.sent
+/-- The events of a run that this node sends, in order. -/
+def sentEvents (events : List EthEvent) : List EthEvent :=
+  events.filter fun | .sent _ => true | .received _ => false
 
-/-- Keep only the incoming events of a session trace, in order. -/
-def receivedEvents (es : List EthEvent) : List EthEvent :=
-  (es.filterMap fun e => match e with | .sent _ => none | .received m => some m).map
-    EthEvent.received
+/-- The events of a run that the peer sends, in order. -/
+def receivedEvents (events : List EthEvent) : List EthEvent :=
+  events.filter fun | .sent _ => false | .received _ => true
 
-/-- Append outgoing pending requests and sent transaction hashes to a session. -/
-private def pushOutgoing (x : EthSession) (qs : List Message) (hs : List Hash32) : EthSession :=
-  { x with pendingRequests := x.pendingRequests ++ qs, sentTxs := x.sentTxs ++ hs }
+/-- The session with its own Status flag set, and outgoing requests and hashes appended. -/
+private def pushOutgoing (session : EthSession) (statusSent : Bool) (requests : List Message)
+    (hashes : List Hash32) : EthSession :=
+  { session with
+    statusSent
+    pendingRequests := session.pendingRequests ++ requests
+    sentTxs := session.sentTxs ++ hashes }
 
-/-- Erasing the first matching element from a prefix leaves a suffix untouched. -/
-private theorem eraseP_append_of_any {p : Message → Bool} {xs : List Message} (ys : List Message)
-    (h : xs.any p = true) : (xs ++ ys).eraseP p = xs.eraseP p ++ ys := by
-  induction xs with
-  | nil => contradiction
-  | cons a xs ih =>
-    cases he : p a <;> simp [he] at h ⊢
-    exact ih (List.any_eq_true.mpr h)
-
-/-- Receiving in an active session preserves both Status flags and commutes with trailing sends. -/
-private theorem receiveEth_active_commute {s : ForkSchedule} {n t : Nat} {x y : EthSession}
-    {a : Message} {st : Status} {v : EthVerdict}
-    (active : x.remoteStatus = some st)
-    (h : receiveEth s n t x a = .ok (y, v)) :
-    y.remoteStatus = some st ∧ y.statusSent = x.statusSent ∧
-      ∀ qs hs, receiveEth s n t (pushOutgoing x qs hs) a = .ok (pushOutgoing y qs hs, v) := by
-  obtain ⟨ver, rs, sent, qs, tx, rx, ann⟩ := x
-  change rs = some st at active
-  subst rs
-  cases a <;> simp only [receiveEth, Message.responseId?, bind, Except.bind,
+/-- In an active session, a receive keeps both Status fields and commutes with outgoing changes. -/
+private theorem receiveEth_pushOutgoing {s : ForkSchedule} {number timestamp : Nat}
+    {session next : EthSession} {m : Message} {st : Status} {verdict : EthVerdict}
+    (active : session.remoteStatus = some st)
+    (h : receiveEth s number timestamp session m = .ok (next, verdict)) :
+    next.remoteStatus = some st ∧ next.statusSent = session.statusSent ∧
+      ∀ statusSent requests hashes,
+        receiveEth s number timestamp (pushOutgoing session statusSent requests hashes) m =
+          .ok (pushOutgoing next statusSent requests hashes, verdict) := by
+  obtain ⟨version, remote, ownSent, pending, sentTxs, receivedTxs, announcedTxs⟩ := session
+  change remote = some st at active
+  subst remote
+  cases m <;> simp only [receiveEth, Message.responseId?, bind, Except.bind,
       pure, Except.pure] at h
   all_goals try contradiction
-  all_goals try (cases h; exact ⟨rfl, rfl, fun qs hs => rfl⟩)
+  all_goals try (cases h; exact ⟨rfl, rfl, fun _ _ _ => rfl⟩)
   all_goals
     split at h
-    · rename_i yes
+    · rename_i answered
       cases h
-      refine ⟨rfl, rfl, fun extra hs => ?_⟩
-      simp only [receiveEth, pushOutgoing, Message.responseId?, List.any_append,
-        yes, Bool.true_or, ↓reduceIte, bind, Except.bind, pure, Except.pure]
-      all_goals rw [eraseP_append_of_any extra yes]
+      refine ⟨rfl, rfl, fun statusSent requests hashes => ?_⟩
+      simp only [receiveEth, pushOutgoing, Message.responseId?, List.any_append, answered,
+        Bool.true_or, ↓reduceIte, bind, Except.bind, pure, Except.pure, List.eraseP_append]
     · contradiction
 
-/-- A send that succeeds after a receive also succeeds before it with the same additions. -/
-private theorem sendEth_before_receive {s : ForkSchedule} {n t : Nat} {x y z : EthSession}
-    {a b : Message} {st : Status} {v : EthVerdict}
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    (h : receiveEth s n t x a = .ok (y, v)) (g : sendEth y b = some z) :
-    ∃ qs hs, sendEth x b = some (pushOutgoing x qs hs) ∧ z = pushOutgoing y qs hs := by
-  obtain ⟨ay, sy, _⟩ := receiveEth_active_commute active h
-  have eq := sy.trans sent
-  obtain ⟨track, inc, ann⟩ := receiveEth_txs s n t x y v a h
-  refine ⟨(if b.isRequest then [b] else []), b.transactionHashes, ?_⟩
-  cases b <;> simp only [sendEth, eq, ay, sent, active, Option.isSome_some, Bool.and_self,
-    Message.isRequest, Bool.false_eq_true, ↓reduceIte] at g ⊢
-  all_goals try (solve | cases g; simp [pushOutgoing, eq, ay, sent, active,
-    Message.transactionHashes] <;> exact ⟨rfl, rfl⟩)
-  all_goals try (solve | cases g; simp [pushOutgoing, Message.transactionHashes])
+/-- A send that succeeds after a receive also succeeds before it, with the same changes. -/
+private theorem sendEth_before_receive {s : ForkSchedule} {number timestamp : Nat}
+    {session middle next : EthSession} {received sent : Message} {st : Status}
+    {verdict : EthVerdict} (active : session.remoteStatus = some st)
+    (h : receiveEth s number timestamp session received = .ok (middle, verdict))
+    (g : sendEth middle sent = some next) :
+    ∃ statusSent requests hashes,
+      sendEth session sent = some (pushOutgoing session statusSent requests hashes) ∧
+        next = pushOutgoing middle statusSent requests hashes := by
+  obtain ⟨middleActive, sameSent, -⟩ := receiveEth_pushOutgoing active h
+  obtain ⟨sameSentTxs, receivedTxs, announcedTxs⟩ := receiveEth_txs s number timestamp session
+    middle verdict received h
+  -- Every send that goes through leaves this node's Status flag set.
+  refine ⟨true, if sent.isRequest then [sent] else [], sent.transactionHashes, ?_⟩
+  cases ownSent : session.statusSent
+  -- Before this node's Status, only a Status goes through, on both sides of the receive.
+  · cases sent <;> simp_all [sendEth, pushOutgoing, Message.isRequest, Message.transactionHashes]
+  -- After it, every message passes the same gate on both sides of the receive.
+  cases sent <;> simp only [sendEth, sameSent, middleActive, ownSent, active, Option.isSome_some,
+    Bool.and_self, Message.isRequest, Bool.false_eq_true, ↓reduceIte] at g ⊢
+  all_goals try
+    (cases g
+     cases session
+     cases middle
+     simp_all [pushOutgoing, Message.transactionHashes]
+     done)
   rename_i txs
   split at g
-  · rename_i good
-    obtain ⟨hne, nd, fresh, legal⟩ := good
-    have smaller : (Message.transactionHashes (.transactions txs)).all
-        (fun q => !x.knownTxs.contains q) = true := by
+  · rename_i fresh
+    obtain ⟨nonempty, noRepeat, unknown, broadcast⟩ := fresh
+    -- Every hash unknown after the receive was unknown before it.
+    have unknownBefore : (Message.transactionHashes (.transactions txs)).all
+        (fun hash => !session.knownTxs.contains hash) = true := by
       apply List.all_eq_true.mpr
-      intro q mem
-      have absent := List.all_eq_true.mp fresh q mem
+      intro hash mem
+      have absent := List.all_eq_true.mp unknown hash mem
       simp only [EthSession.knownTxs, Std.TreeSet.contains_ofList, Bool.not_eq_true',
-        List.contains_eq_mem, decide_eq_false_iff_not, track, inc, ann, List.mem_append,
-        not_or] at absent ⊢
+        List.contains_eq_mem, decide_eq_false_iff_not, sameSentTxs, receivedTxs, announcedTxs,
+        List.mem_append, not_or] at absent ⊢
       exact ⟨⟨absent.1.1, absent.1.2.1⟩, absent.2.1⟩
     cases g
-    rw [ite_eq_left ⟨hne, nd, smaller, legal⟩]
-    simp [pushOutgoing, eq, ay, sent, active]
+    rw [ite_eq_left ⟨nonempty, noRepeat, unknownBefore, broadcast⟩]
+    simp_all [pushOutgoing]
   · contradiction
 
-/-- A successful receive step yields its verdict. -/
-private theorem receiveEth_of_step {s : ForkSchedule} {n t : Nat} {x y : EthSession} {a : Message}
-    (h : EthSession.step s n t x (.received a) = some y) :
-    ∃ v, receiveEth s n t x a = .ok (y, v) := by
-  cases eq : receiveEth s n t x a with
+/-- A successful receive step comes with the verdict of the receive. -/
+private theorem receiveEth_of_step {s : ForkSchedule} {number timestamp : Nat}
+    {session next : EthSession} {m : Message}
+    (h : EthSession.step s number timestamp session (.received m) = some next) :
+    ∃ verdict, receiveEth s number timestamp session m = .ok (next, verdict) := by
+  cases eq : receiveEth s number timestamp session m with
   | error e => simp [EthSession.step, eq, Except.toOption] at h
-  | ok p => cases p; simp [EthSession.step, eq, Except.toOption] at h; subst y; exact ⟨_, rfl⟩
+  | ok result =>
+    simp only [EthSession.step, eq, Except.toOption, Option.map_some, Option.some.injEq] at h
+    exact ⟨result.2, by rw [← h]⟩
 
-/-- Moving an outgoing message before an incoming one preserves the outcome of a run. -/
-private theorem run_swap_received_sent {s : ForkSchedule} {n t : Nat} {x z : EthSession}
-    {a b : Message} {st : Status} {es : List EthEvent}
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    (ok : x.run s n t (.received a :: .sent b :: es) = some z) :
-    x.run s n t (.sent b :: .received a :: es) = some z := by
-  rw [run_cons, Option.bind_eq_some_iff] at ok
-  obtain ⟨y, h, g⟩ := ok
-  obtain ⟨v, r⟩ := receiveEth_of_step h
-  rw [run_cons, Option.bind_eq_some_iff] at g
-  obtain ⟨w, l, m⟩ := g
-  have sw : sendEth y b = some w := l
-  obtain ⟨qs, hs, out, rfl⟩ := sendEth_before_receive active sent r sw
-  rw [run_cons, Option.bind_eq_some_iff]
-  refine ⟨_, out, ?_⟩
-  rw [run_cons, Option.bind_eq_some_iff]
-  have comm := (receiveEth_active_commute active r).2.2 qs hs
-  exact ⟨_, by simp [EthSession.step, Except.toOption, comm], m⟩
-
-/-- Every step in an active session keeps both Status flags. -/
-private theorem step_keeps_active {s : ForkSchedule} {n t : Nat} {x y : EthSession}
-    {st : Status} {e : EthEvent}
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    (ok : EthSession.step s n t x e = some y) :
-    y.remoteStatus = some st ∧ y.statusSent = true := by
-  cases e with
+/-- Every step of an active session keeps the peer's Status. -/
+private theorem step_remoteStatus {s : ForkSchedule} {number timestamp : Nat}
+    {session next : EthSession} {st : Status} {event : EthEvent}
+    (active : session.remoteStatus = some st)
+    (h : EthSession.step s number timestamp session event = some next) :
+    next.remoteStatus = some st := by
+  cases event with
   | received m =>
-    obtain ⟨v, r⟩ := receiveEth_of_step ok
-    exact ⟨(receiveEth_active_commute active r).1,
-      (receiveEth_active_commute active r).2.1.trans sent⟩
+    obtain ⟨verdict, received⟩ := receiveEth_of_step h
+    exact (receiveEth_pushOutgoing active received).1
   | sent m =>
-    cases m <;> simp [EthSession.step, sendEth, active, sent, Message.isRequest] at ok
-    all_goals first | (subst y; simp [active, sent]) | (obtain ⟨_, _, _, _, rfl⟩ := ok; simp)
+    cases m <;> cases hgate : session.statusSent && session.remoteStatus.isSome <;>
+      simp only [EthSession.step, sendEth, hgate] at h
+    all_goals first | cases h | (split at h <;> cases h)
+    all_goals exact active
 
-/-- Moving a send ahead of a block of receives preserves the outcome of a run. -/
-private theorem run_slide_sent {s : ForkSchedule} {n t : Nat} {x z : EthSession}
-    {b : Message} {st : Status} (rs : List Message) {es : List EthEvent}
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    (ok : x.run s n t (rs.map EthEvent.received ++ .sent b :: es) = some z) :
-    x.run s n t (.sent b :: (rs.map EthEvent.received ++ es)) = some z := by
-  induction rs generalizing x with
-  | nil => exact ok
-  | cons m rs ih =>
-    rw [List.map_cons, List.cons_append] at ok ⊢
-    rw [run_cons, Option.bind_eq_some_iff] at ok
-    obtain ⟨y, h, g⟩ := ok
-    obtain ⟨aa, ss⟩ := step_keeps_active active sent h
-    apply run_swap_received_sent active sent
-    rw [run_cons, Option.bind_eq_some_iff]
-    exact ⟨y, h, ih aa ss g⟩
+/-- In an active session, a send right after a receive can go first, to the same end. -/
+private theorem run_swap {s : ForkSchedule} {number timestamp : Nat} {session last : EthSession}
+    {received sent : Message} {st : Status} {events : List EthEvent}
+    (active : session.remoteStatus = some st)
+    (h : session.run s number timestamp (.received received :: .sent sent :: events) = some last) :
+    session.run s number timestamp (.sent sent :: .received received :: events) = some last := by
+  rw [run_cons, Option.bind_eq_some_iff] at h
+  obtain ⟨middle, receiveStep, h⟩ := h
+  obtain ⟨verdict, receive⟩ := receiveEth_of_step receiveStep
+  rw [run_cons, Option.bind_eq_some_iff] at h
+  obtain ⟨next, sendStep, rest⟩ := h
+  obtain ⟨statusSent, requests, hashes, send, rfl⟩ :=
+    sendEth_before_receive active receive sendStep
+  have commute := (receiveEth_pushOutgoing active receive).2.2 statusSent requests hashes
+  rw [run_cons, Option.bind_eq_some_iff]
+  refine ⟨_, send, ?_⟩
+  rw [run_cons, Option.bind_eq_some_iff]
+  exact ⟨_, by simp [EthSession.step, Except.toOption, commute], rest⟩
 
-/-- Delaying a receive past a block of sends preserves the outcome of a run. -/
-private theorem run_delay_received {s : ForkSchedule} {n t : Nat} {x z : EthSession}
-    {a : Message} {st : Status} (ms : List Message) {es : List EthEvent}
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    (ok : x.run s n t (.received a :: (ms.map EthEvent.sent ++ es)) = some z) :
-    x.run s n t (ms.map EthEvent.sent ++ .received a :: es) = some z := by
-  induction ms generalizing x with
-  | nil => exact ok
-  | cons m ms ih =>
-    rw [List.map_cons, List.cons_append] at ok ⊢
-    have swapped := run_swap_received_sent active sent ok
-    rw [run_cons, Option.bind_eq_some_iff] at swapped
-    obtain ⟨y, h, g⟩ := swapped
-    obtain ⟨aa, ss⟩ := step_keeps_active active sent h
-    rw [run_cons, Option.bind_eq_some_iff]
-    exact ⟨y, h, ih aa ss g⟩
+/-- In an active session, a send can move before the received events of a list, to the same end. -/
+private theorem run_send_first {s : ForkSchedule} {number timestamp : Nat}
+    {session last : EthSession} {sent : Message} {st : Status} (before : List EthEvent)
+    {events : List EthEvent} (active : session.remoteStatus = some st)
+    (h : session.run s number timestamp
+      (receivedEvents before ++ .sent sent :: events) = some last) :
+    session.run s number timestamp
+      (.sent sent :: (receivedEvents before ++ events)) = some last := by
+  induction before generalizing session with
+  | nil => exact h
+  | cons event before ih =>
+    cases event with
+    | sent m => exact ih active (by simpa [receivedEvents] using h)
+    | received m =>
+      simp only [receivedEvents, List.filter_cons, ↓reduceIte, List.cons_append] at h ⊢
+      rw [run_cons, Option.bind_eq_some_iff] at h
+      obtain ⟨middle, step, rest⟩ := h
+      apply run_swap active
+      rw [run_cons, Option.bind_eq_some_iff]
+      exact ⟨middle, step, ih (step_remoteStatus active step) rest⟩
 
-/-- Both serial schedules bound every interleaving in an active session. -/
-private theorem run_directional_bounds {s : ForkSchedule} {n t : Nat} {x z : EthSession}
-    {st : Status} (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    (es : List EthEvent) :
-    (x.run s n t (receivedEvents es ++ sentEvents es) = some z → x.run s n t es = some z) ∧
-      (x.run s n t es = some z → x.run s n t (sentEvents es ++ receivedEvents es) = some z) := by
-  induction es generalizing x with
+/-- In an active session, a receive can move past the sent events of a list, to the same end. -/
+private theorem run_receive_last {s : ForkSchedule} {number timestamp : Nat}
+    {session last : EthSession} {received : Message} {st : Status} (before : List EthEvent)
+    {events : List EthEvent} (active : session.remoteStatus = some st)
+    (h : session.run s number timestamp
+      (.received received :: (sentEvents before ++ events)) = some last) :
+    session.run s number timestamp
+      (sentEvents before ++ .received received :: events) = some last := by
+  induction before generalizing session with
+  | nil => exact h
+  | cons event before ih =>
+    cases event with
+    | received m => exact ih active (by simpa [sentEvents] using h)
+    | sent m =>
+      simp only [sentEvents, List.filter_cons, ↓reduceIte, List.cons_append] at h ⊢
+      have swapped := run_swap active h
+      rw [run_cons, Option.bind_eq_some_iff] at swapped
+      obtain ⟨middle, step, rest⟩ := swapped
+      rw [run_cons, Option.bind_eq_some_iff]
+      exact ⟨middle, step, ih (step_remoteStatus active step) rest⟩
+
+/-- In an active session, receiving first implies the listed order, which implies sending first. -/
+private theorem run_reorder {s : ForkSchedule} {number timestamp : Nat}
+    {session last : EthSession} {st : Status} (active : session.remoteStatus = some st)
+    (events : List EthEvent) :
+    (session.run s number timestamp (receivedEvents events ++ sentEvents events) = some last →
+        session.run s number timestamp events = some last) ∧
+      (session.run s number timestamp events = some last →
+        session.run s number timestamp (sentEvents events ++ receivedEvents events) =
+          some last) := by
+  induction events generalizing session with
   | nil => exact ⟨id, id⟩
-  | cons e es ih =>
-    cases e <;> simp only [sentEvents, receivedEvents, List.filterMap_cons, List.map_cons,
-      List.cons_append]
+  | cons event events ih =>
+    cases event <;> simp only [sentEvents, receivedEvents, List.filter_cons, ↓reduceIte,
+      Bool.false_eq_true, List.cons_append] at ih ⊢
     · constructor
       · intro h
-        have slid := run_slide_sent _ active sent h
+        have slid := run_send_first _ active h
         rw [run_cons, Option.bind_eq_some_iff] at slid ⊢
-        obtain ⟨y, a, b⟩ := slid
-        obtain ⟨aa, ss⟩ := step_keeps_active active sent a
-        exact ⟨y, a, (ih aa ss).1 b⟩
+        obtain ⟨middle, step, rest⟩ := slid
+        exact ⟨middle, step, (ih (step_remoteStatus active step)).1 rest⟩
       · intro h
         rw [run_cons, Option.bind_eq_some_iff] at h ⊢
-        obtain ⟨y, a, b⟩ := h
-        obtain ⟨aa, ss⟩ := step_keeps_active active sent a
-        exact ⟨y, a, (ih aa ss).2 b⟩
+        obtain ⟨middle, step, rest⟩ := h
+        exact ⟨middle, step, (ih (step_remoteStatus active step)).2 rest⟩
     · constructor
       · intro h
         rw [run_cons, Option.bind_eq_some_iff] at h ⊢
-        obtain ⟨y, a, b⟩ := h
-        obtain ⟨aa, ss⟩ := step_keeps_active active sent a
-        exact ⟨y, a, (ih aa ss).1 b⟩
+        obtain ⟨middle, step, rest⟩ := h
+        exact ⟨middle, step, (ih (step_remoteStatus active step)).1 rest⟩
       · intro h
         rw [run_cons, Option.bind_eq_some_iff] at h
-        obtain ⟨y, a, b⟩ := h
-        obtain ⟨aa, ss⟩ := step_keeps_active active sent a
-        apply run_delay_received _ active sent
+        obtain ⟨middle, step, rest⟩ := h
+        apply run_receive_last _ active
         rw [run_cons, Option.bind_eq_some_iff]
-        exact ⟨y, a, (ih aa ss).2 b⟩
+        exact ⟨middle, step, (ih (step_remoteStatus active step)).2 rest⟩
+/-- Once the peer's Status has arrived, receiving first reaches what the events as listed reach. -/
+theorem run_of_run_received_append_sent (s : ForkSchedule) (number timestamp : Nat)
+    (session next : EthSession) (events : List EthEvent)
+    -- The peer's Status has arrived.
+    (active : session.remoteStatus.isSome)
+    -- Receiving all the received messages first, then sending the others, reaches `next`.
+    (h : session.run s number timestamp (receivedEvents events ++ sentEvents events) = some next) :
+    -- Then the events as listed reach `next` too.
+    session.run s number timestamp events = some next := by
+  obtain ⟨st, remote⟩ := Option.isSome_iff_exists.mp active
+  exact (run_reorder remote events).1 h
 
-/-- In an active session, receiving everything before sending implies any interleaving succeeds. -/
-theorem run_of_receiveThenSend {s : ForkSchedule} {n t : Nat} {x z : EthSession} {st : Status}
-    -- Both Status messages have been exchanged.
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    -- Take any list of sent and received events.
-    (es : List EthEvent)
-    -- Receiving all incoming messages before sending all outgoing messages reaches `z`.
-    (h : x.run s n t (receivedEvents es ++ sentEvents es) = some z) :
-    -- Then the original interleaving reaches the same session.
-    x.run s n t es = some z :=
-  (run_directional_bounds active sent es).1 h
-
-/-- In an active session, any successful interleaving still succeeds when sends precede receives. -/
-theorem run_sendThenReceive_of_run {s : ForkSchedule} {n t : Nat} {x z : EthSession} {st : Status}
-    -- Both Status messages have been exchanged.
-    (active : x.remoteStatus = some st) (sent : x.statusSent = true)
-    -- Take any list of sent and received events.
-    (es : List EthEvent)
-    -- The interleaved run reaches `z`.
-    (h : x.run s n t es = some z) :
-    -- Then sending all outgoing messages before receiving all incoming ones reaches `z`.
-    x.run s n t (sentEvents es ++ receivedEvents es) = some z :=
-  (run_directional_bounds active sent es).2 h
+/-- Once the peer's Status has arrived, a run that goes through also goes through sending first. -/
+theorem run_sent_append_received_of_run (s : ForkSchedule) (number timestamp : Nat)
+    (session next : EthSession) (events : List EthEvent)
+    -- The peer's Status has arrived.
+    (active : session.remoteStatus.isSome)
+    -- The events as listed reach `next`.
+    (h : session.run s number timestamp events = some next) :
+    -- Then sending all the sent messages first, then receiving the others, reaches `next`.
+    session.run s number timestamp (sentEvents events ++ receivedEvents events) = some next := by
+  obtain ⟨st, remote⟩ := Option.isSome_iff_exists.mp active
+  exact (run_reorder remote events).2 h
 
 end EthLib.Execution.Network
