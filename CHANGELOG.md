@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the opcode trace with every optional field determines the trace under any choice of fields ([#7775](https://github.com/ethereum/EthLib/pull/7775)).
+  `traceTransaction_keepFields`, `traceTransactionAt_keepFields` and `traceBlock_keepFields` (new, `Execution/Proofs/Rpc/Trace.lean`) keep the chosen stack, storage, memory and return data fields of each entry.
+  The result is the trace under that choice at the same step limit, with the same error when the trace fails.
+  `traceBlockWith_map` and `traceTransactionAtWith_map` (new) take a map of each transaction trace from one tracer to another.
+  The same map then sends the block trace, or the trace at an index, of the first tracer to that of the second.
+  `TraceConfig.withAllFields`, `StructLog.keepFields` and `TransactionTrace.keepFields` (new) name the configuration with every field and the choice of fields.
+
 - In Lean, prove that the excess of the request contracts over many blocks is the largest, over the last blocks, of their counts less their targets ([#7777](https://github.com/ethereum/EthLib/pull/7777)).
   `afterBlocks` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) runs the system call after each block of a list of request counts.
   `previousExcess_afterBlocks` (new, same file) shows that the final excess follows the integer update of EIP-7002 and EIP-7251, for a positive target and while each previous excess plus count stays below `2^256`.
