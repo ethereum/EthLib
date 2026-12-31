@@ -122,7 +122,7 @@ abbrev SigningVersion.phase0 : SigningVersion := ⟨.phase0, by decide⟩
 /-- The Altair version of a request. -/
 abbrev SigningVersion.altair : SigningVersion := ⟨.altair, by decide⟩
 
-/-- The version Gloas, the only one of the five kinds of request that Gloas adds. -/
+/-- The Gloas version, the only version of the five kinds of request that Gloas adds. -/
 abbrev SigningVersion.gloas : SigningVersion := ⟨.gloas, by decide⟩
 
 /-- The name of a version in a request: the Beacon API name in upper case.

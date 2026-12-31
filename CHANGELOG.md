@@ -8783,6 +8783,7 @@ Not yet released.
   The upper bound in `Fork.consensusVersion?_isSome_iff` becomes `fork ≤ .hegota`.
   In Lean, the one field of `BuilderSubmitNewBlockRequest` at Hegotá is named `heze` instead of `hegota`.
   The Builder API still stops at Gloas, so `BuilderApi.isBuilderVersion_iff` adds the bound `version ≤ .gloas`.
+  `BuilderApi.builderVersion?` is now the consensus version filtered by `isBuilderVersion`; its values are unchanged.
   For remote signing, pass a `RemoteSigningApi.SigningVersion` to versioned requests and their proofs.
   It pairs a consensus version with a proof that it is at most Gloas.
   A block header version is now a `SigningVersion` with the existing proof that it is at least Bellatrix.
