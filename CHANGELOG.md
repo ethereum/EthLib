@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, characterize when an aggregator still meets its time budgets after some aggregators are lost ([#7779](https://github.com/ethereum/EthLib/pull/7779)).
+  `exists_timely_aggregator_iff` (new, `Consensus/Proofs/Time.lean`) takes vote, work and relay budgets that the caller chooses.
+  After a loss of at most `maxLost` positions, some remaining position meets them exactly when three conditions hold.
+  The votes reach some position, the work fits between the first cutoff and the first time due, and the earliest position that the votes reach and `maxLost` more fit in the aggregation committee and in the slot.
+  `exists_timely_aggregator_mainnet_iff` (new) gives the closed form on mainnet.
+  For example, with a vote budget of at most 1800 ms, four aggregators tolerate the loss of three only when the relay budget is at most 3000 ms.
+
 - In Lean on the PQ branch, prove that a sender uses each nonce at most once in a chain of ordinary and EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
   `processFrameTransaction_nonce_lt` (new, `Execution/Proofs/Transactions/FrameNonceLe.lean`) proves that an included frame transaction that runs leaves its sender's nonce above the transaction nonce.
   This holds even if a sponsor pays or a later frame reverts.

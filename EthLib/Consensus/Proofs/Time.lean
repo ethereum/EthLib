@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Base.Proofs.Nat
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Time
 
@@ -761,6 +762,218 @@ theorem gloas_deadlines_ordered_of_named {fork : Fork}
   exact ⟨attestation, payload, payloadAttestation, attestationOk, payloadOk, payloadAttestationOk,
     gloas_deadlines_ordered gloas first second room attestationOk payloadOk
       payloadAttestationOk⟩
+
+/-! ## From PQ: aggregators that meet their budgets after some are lost -/
+
+/-- A list of at most `count` positions misses one of the `count + 1` positions from `first`. -/
+private theorem exists_not_mem_of_length_le (first count : Nat) (lost : List Nat)
+    (short : lost.length ≤ count) :
+    ∃ position, first ≤ position ∧ position ≤ first + count ∧ position ∉ lost := by
+  apply Classical.byContradiction
+  intro covered
+  -- Otherwise the list holds the `count + 1` distinct positions.
+  have inside : List.range' first (count + 1) ⊆ lost := fun position mem => by
+    obtain ⟨low, high⟩ := List.mem_range'_1.mp mem
+    exact Classical.byContradiction fun free => covered ⟨position, low, by omega, free⟩
+  have longer := (List.nodup_range' (s := first) (n := count + 1)).length_le_of_subset inside
+  rw [List.length_range'] at longer
+  omega
+
+/-- A time reaches a staggered deadline exactly when the position covers the gap in delays. -/
+private theorem le_add_mul_iff_ceilDiv_le (arrival base step position : Nat) :
+    arrival ≤ base + position * step ↔
+      (arrival ≤ base ∨ 0 < step) ∧ (arrival - base).ceilDiv step ≤ position := by
+  rcases Nat.eq_zero_or_pos step with zero | pos
+  · subst zero
+    simp only [Nat.mul_zero, Nat.add_zero, Nat.lt_irrefl, or_false, Nat.ceilDiv, Nat.div_zero,
+      Nat.zero_le, and_true]
+  · rw [Nat.ceilDiv_le_iff pos, Nat.mul_comm step]
+    omega
+
+/-- From PQ, the budgets of one position are inequalities on the parts of the slot. -/
+private theorem budgets_iff_parts {fork : Fork} (pq : .pq ≤ fork) (position : UInt64)
+    (voteMs workMs relayMs : Nat) :
+    -- The deadlines of the position exist and leave the three budgets.
+    (∃ attestationDue cutoff aggregateDue : UInt64,
+      getAttestationDueMs config fork = .ok attestationDue ∧
+      getAggregationCutoffMs config position = .ok cutoff ∧
+      getAggregateDueMs config fork position = .ok aggregateDue ∧
+      attestationDue.toNat + voteMs ≤ cutoff.toNat ∧ cutoff.toNat + workMs ≤ aggregateDue.toNat ∧
+      aggregateDue.toNat + relayMs ≤ config.SLOT_DURATION_MS.toNat) ↔
+    -- Equivalently, the parts of the slot exist and leave the budgets once staggered.
+    ∃ attestationDue cutoffPart duePart delayPart : UInt64,
+      getAttestationDueMs config fork = .ok attestationDue ∧
+      getSlotComponentDurationMs config config.AGGREGATION_CUTOFF_BPS = .ok cutoffPart ∧
+      getSlotComponentDurationMs config config.AGGREGATE_DUE_BPS_PQ = .ok duePart ∧
+      getSlotComponentDurationMs config config.AGGREGATOR_DELAY_BPS = .ok delayPart ∧
+      attestationDue.toNat + voteMs ≤ cutoffPart.toNat + position.toNat * delayPart.toNat ∧
+      cutoffPart.toNat + workMs ≤ duePart.toNat ∧
+      duePart.toNat + position.toNat * delayPart.toNat + relayMs ≤
+        config.SLOT_DURATION_MS.toNat := by
+  rw [getAggregateDueMs_of_pq_le pq]
+  unfold getAggregationCutoffMs
+  constructor
+  · rintro ⟨attestationDue, cutoff, aggregateDue, attested, cut, due, arrive, finish, sent⟩
+    -- The cutoff and the time due add the same delay to their parts.
+    obtain ⟨delay, delayed, cut⟩ := bind_ok_iff.mp cut
+    obtain ⟨delay', delayed', due⟩ := bind_ok_iff.mp due
+    rw [delayed, Except.ok.injEq] at delayed'
+    subst delayed'
+    obtain ⟨cutoffPart, cutoffOk, cut⟩ := bind_ok_iff.mp cut
+    obtain ⟨duePart, dueOk, due⟩ := bind_ok_iff.mp due
+    unfold getAggregatorDelayMs at delayed
+    obtain ⟨delayPart, delayOk, product⟩ := bind_ok_iff.mp delayed
+    have delayNat := (mulChecked_ok_iff.mp product).2
+    rw [(addChecked_ok_iff.mp cut).2, delayNat] at arrive finish
+    rw [(addChecked_ok_iff.mp due).2, delayNat] at finish sent
+    exact ⟨attestationDue, cutoffPart, duePart, delayPart, attested, cutoffOk, dueOk, delayOk,
+      arrive, by omega, sent⟩
+  · rintro ⟨attestationDue, cutoffPart, duePart, delayPart, attested, cutoffOk, dueOk, delayOk,
+      arrive, finish, sent⟩
+    -- The budgets keep every sum below the slot, so no step overflows.
+    have slotFits := config.SLOT_DURATION_MS.toNat_lt
+    have room : position.toNat * delayPart.toNat < 2 ^ 64 := by omega
+    obtain ⟨delay, delayNat⟩ := exists_toNat_eq room
+    have delayed : getAggregatorDelayMs config position = .ok delay := by
+      unfold getAggregatorDelayMs
+      exact bind_ok_iff.mpr ⟨delayPart, delayOk, mulChecked_ok_iff.mpr ⟨room, delayNat⟩⟩
+    have cutRoom : cutoffPart.toNat + delay.toNat < 2 ^ 64 := by omega
+    have dueRoom : duePart.toNat + delay.toNat < 2 ^ 64 := by omega
+    refine ⟨attestationDue, cutoffPart + delay, duePart + delay, attested, ?_, ?_, ?_⟩
+    · exact bind_ok_iff.mpr ⟨delay, delayed, bind_ok_iff.mpr
+        ⟨cutoffPart, cutoffOk, addChecked_of_lt cutRoom⟩⟩
+    · exact bind_ok_iff.mpr ⟨delay, delayed, bind_ok_iff.mpr
+        ⟨duePart, dueOk, addChecked_of_lt dueRoom⟩⟩
+    · rw [toNat_add_of_lt cutRoom, toNat_add_of_lt dueRoom, delayNat]
+      omega
+
+/-- From PQ, after a loss of at most `maxLost` aggregators, a remaining one meets three budgets.
+
+The caller chooses the vote, work and relay budgets in milliseconds; the specification sets none.
+
+This holds exactly when the earliest position that the votes reach and `maxLost` more fit. -/
+theorem exists_timely_aggregator_iff {fork : Fork} (pq : .pq ≤ fork)
+    (committeeSize maxLost voteMs workMs relayMs : Nat) :
+    -- After any loss of at most `maxLost` positions,
+    (∀ lost : List Nat, lost.length ≤ maxLost →
+      -- some remaining position of the aggregation committee, at most 4 members of the beacon one,
+      ∃ position : Nat, position < min committeeSize AGGREGATORS_PER_COMMITTEE.toNat ∧
+        position ∉ lost ∧
+        -- receives the votes in time, finishes its aggregate in time and relays it in the slot.
+        ∃ attestationDue cutoff aggregateDue : UInt64,
+          getAttestationDueMs config fork = .ok attestationDue ∧
+          getAggregationCutoffMs config position.toUInt64 = .ok cutoff ∧
+          getAggregateDueMs config fork position.toUInt64 = .ok aggregateDue ∧
+          attestationDue.toNat + voteMs ≤ cutoff.toNat ∧
+          cutoff.toNat + workMs ≤ aggregateDue.toNat ∧
+          aggregateDue.toNat + relayMs ≤ config.SLOT_DURATION_MS.toNat) ↔
+    -- Equivalently, the parts of the slot exist,
+    ∃ attestationDue cutoffPart duePart delayPart : UInt64,
+      getAttestationDueMs config fork = .ok attestationDue ∧
+      getSlotComponentDurationMs config config.AGGREGATION_CUTOFF_BPS = .ok cutoffPart ∧
+      getSlotComponentDurationMs config config.AGGREGATE_DUE_BPS_PQ = .ok duePart ∧
+      getSlotComponentDurationMs config config.AGGREGATOR_DELAY_BPS = .ok delayPart ∧
+      (let earliest :=
+        (attestationDue.toNat + voteMs - cutoffPart.toNat).ceilDiv delayPart.toNat
+       -- the votes reach some position in time,
+       (attestationDue.toNat + voteMs ≤ cutoffPart.toNat ∨ 0 < delayPart.toNat) ∧
+       -- the position `maxLost` after the earliest one is in the aggregation committee,
+       earliest + maxLost < min committeeSize AGGREGATORS_PER_COMMITTEE.toNat ∧
+       -- the work fits between the first cutoff and the first time due,
+       cutoffPart.toNat + workMs ≤ duePart.toNat ∧
+       -- and that position relays its aggregate before the slot ends.
+       duePart.toNat + (earliest + maxLost) * delayPart.toNat + relayMs ≤
+         config.SLOT_DURATION_MS.toNat) := by
+  -- A position of the aggregation committee keeps its value as a 64-bit integer.
+  have exact64 {position : Nat}
+      (inside : position < min committeeSize AGGREGATORS_PER_COMMITTEE.toNat) :
+      position.toUInt64.toNat = position :=
+    toNat_toUInt64 (Nat.lt_trans (Nat.lt_of_lt_of_le inside (Nat.min_le_right _ _))
+      AGGREGATORS_PER_COMMITTEE.toNat_lt)
+  constructor
+  · intro survives
+    -- With nothing lost, some position gives the parts of the slot.
+    obtain ⟨anyPosition, _, _, fits⟩ := survives [] (Nat.zero_le _)
+    obtain ⟨attestationDue, cutoffPart, duePart, delayPart, attested, cutoffOk, dueOk, delayOk,
+      _⟩ := (budgets_iff_parts pq anyPosition.toUInt64 voteMs workMs relayMs).mp fits
+    refine ⟨attestationDue, cutoffPart, duePart, delayPart, attested, cutoffOk, dueOk, delayOk, ?_⟩
+    let earliest := (attestationDue.toNat + voteMs - cutoffPart.toNat).ceilDiv delayPart.toNat
+    -- Losing the `maxLost` positions from the earliest leaves one at least `maxLost` later.
+    obtain ⟨position, inside, free, ok⟩ := survives (List.range' earliest maxLost) (by simp)
+    rw [budgets_iff_parts pq, attested, cutoffOk, dueOk, delayOk, exact64 inside] at ok
+    simp only [Except.ok.injEq] at ok
+    obtain ⟨_, _, _, _, rfl, rfl, rfl, rfl, arrive, finish, sent⟩ := ok
+    obtain ⟨reached, afterEarliest⟩ := (le_add_mul_iff_ceilDiv_le _ _ _ _).mp arrive
+    have last : earliest + maxLost ≤ position := Nat.le_of_not_gt fun before =>
+      free (List.mem_range'_1.mpr ⟨afterEarliest, before⟩)
+    have delay := Nat.mul_le_mul_right delayPart.toNat last
+    exact ⟨reached, Nat.lt_of_le_of_lt last inside, finish,
+      Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_left delay _) _) sent⟩
+  · rintro ⟨attestationDue, cutoffPart, duePart, delayPart, attested, cutoffOk, dueOk, delayOk,
+      reached, room, finish, sent⟩ lost short
+    let earliest := (attestationDue.toNat + voteMs - cutoffPart.toNat).ceilDiv delayPart.toNat
+    -- Some position from the earliest to `maxLost` later is not lost.
+    obtain ⟨position, afterEarliest, last, free⟩ :=
+      exists_not_mem_of_length_le earliest maxLost lost short
+    have inside := Nat.lt_of_le_of_lt last room
+    refine ⟨position, inside, free, ?_⟩
+    rw [budgets_iff_parts pq, exact64 inside]
+    have delay := Nat.mul_le_mul_right delayPart.toNat last
+    exact ⟨attestationDue, cutoffPart, duePart, delayPart, attested, cutoffOk, dueOk, delayOk,
+      (le_add_mul_iff_ceilDiv_le _ _ _ _).mpr ⟨reached, afterEarliest⟩, finish,
+      Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_left delay _) _) sent⟩
+
+/-- From PQ on mainnet, a remaining aggregator meets the budgets exactly under this condition. -/
+theorem exists_timely_aggregator_mainnet_iff {fork : Fork} (pq : .pq ≤ fork)
+    (committeeSize maxLost voteMs workMs relayMs : Nat) :
+    -- After any loss of at most `maxLost` positions on mainnet,
+    (∀ lost : List Nat, lost.length ≤ maxLost →
+      -- some remaining position of the aggregation committee, at most 4 members of the beacon one,
+      ∃ position : Nat, position < min committeeSize AGGREGATORS_PER_COMMITTEE.toNat ∧
+        position ∉ lost ∧
+        -- receives the votes in time, finishes its aggregate in time and relays it in the slot.
+        ∃ attestationDue cutoff aggregateDue : UInt64,
+          getAttestationDueMs Config.mainnet fork = .ok attestationDue ∧
+          getAggregationCutoffMs Config.mainnet position.toUInt64 = .ok cutoff ∧
+          getAggregateDueMs Config.mainnet fork position.toUInt64 = .ok aggregateDue ∧
+          attestationDue.toNat + voteMs ≤ cutoff.toNat ∧
+          cutoff.toNat + workMs ≤ aggregateDue.toNat ∧
+          aggregateDue.toNat + relayMs ≤ Config.mainnet.SLOT_DURATION_MS.toNat) ↔
+    -- Mainnet: attestations due at 3000 ms, first cutoff 4800 ms, due 7200 ms, delay 600 ms.
+    let earliest := (voteMs - 1800).ceilDiv 600
+    -- The position `maxLost` after the earliest one is in the aggregation committee,
+    earliest + maxLost < min committeeSize 4 ∧
+    -- the work takes at most 2400 ms,
+    workMs ≤ 2400 ∧
+    -- and that position relays its aggregate before the slot of 12000 ms ends.
+    (earliest + maxLost) * 600 + relayMs ≤ 4800 := by
+  rw [exists_timely_aggregator_iff pq]
+  have attested : getAttestationDueMs Config.mainnet fork = .ok 3000 := by
+    simp only [getAttestationDueMs, show fork ≥ .glamsterdam from Nat.le_trans (by decide) pq,
+      ↓reduceIte]
+    rfl
+  have cutoffOk : getSlotComponentDurationMs Config.mainnet
+      Config.mainnet.AGGREGATION_CUTOFF_BPS = .ok 4800 := rfl
+  have dueOk : getSlotComponentDurationMs Config.mainnet
+      Config.mainnet.AGGREGATE_DUE_BPS_PQ = .ok 7200 := rfl
+  have delayOk : getSlotComponentDurationMs Config.mainnet
+      Config.mainnet.AGGREGATOR_DELAY_BPS = .ok 600 := rfl
+  rw [attested, cutoffOk, dueOk, delayOk]
+  simp only [Except.ok.injEq]
+  -- The general condition, with the parts of the slot in milliseconds.
+  have reduced :
+      ((let earliest := (3000 + voteMs - 4800).ceilDiv 600
+        (3000 + voteMs ≤ 4800 ∨ 0 < (600 : Nat)) ∧ earliest + maxLost < min committeeSize 4 ∧
+        4800 + workMs ≤ 7200 ∧ 7200 + (earliest + maxLost) * 600 + relayMs ≤ 12000) ↔
+       (let earliest := (voteMs - 1800).ceilDiv 600
+        earliest + maxLost < min committeeSize 4 ∧ workMs ≤ 2400 ∧
+          (earliest + maxLost) * 600 + relayMs ≤ 4800)) := by
+    simp only [Nat.ceilDiv]
+    omega
+  constructor
+  · rintro ⟨_, _, _, _, rfl, rfl, rfl, rfl, ok⟩
+    exact reduced.mp ok
+  · exact fun ok => ⟨3000, 4800, 7200, 600, rfl, rfl, rfl, rfl, reduced.mpr ok⟩
 
 /-! ## The slots of an epoch -/
 
