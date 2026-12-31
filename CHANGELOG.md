@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove a validator that has not started to exit keeps its exact Heze registration along a run without an owner request ([#7750](https://github.com/ethereum/EthLib/pull/7750)).
+  An owner request is a parent PQ request with the validator's BLS key from its withdrawal address; `Validator.NoOwnerPqRequest` and `Run.NoOwnerPqRequest` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) exclude it.
+  `Run.mem_validatorPqRegistrations` (new, same file) assumes a positive withdrawability delay and a registration that names a position of the registry.
+  `Run.validatorPqRegistration_at_upgrade` (new, same file) follows a registration from a state reached from genesis through the last slot advance before the upgrade.
+  It also assumes at least two slots per epoch and a positive withdrawability delay.
+  If the validator has not started to exit by then, the registration reaches the upgrade input.
+  For a self-registration, the upgrade selects its 80 bytes of data if its key is the legacy key of no validator.
+  `EpochStage.Edge.builders_pqRegistrations_eq` (new, `Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean`) shows that each epoch stage other than registry and pending deposit updates keeps the builders and both PQ registration lists.
+
 - In Lean on the PQ branch, prove that a successful paid validator or builder registration appends one record under the state gas meter ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
   `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the contract kind, the paid call, the verifier lookup, the assumption that the verifier code is no delegation indicator, and a run that ends with no error.
   It gives the tail increment, the record and its anonymous log, and a change in state gas used of 97,920 times the net change in fresh slots, with no gas bound after verification.

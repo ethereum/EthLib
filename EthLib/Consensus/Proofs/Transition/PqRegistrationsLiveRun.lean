@@ -9,6 +9,7 @@ import EthLib.Consensus.Proofs.Transition.EpochDecomposition
 import EthLib.Consensus.Proofs.Transition.EpochJustification
 import EthLib.Consensus.Proofs.Transition.EpochRewards
 import EthLib.Consensus.Proofs.Transition.EpochUpdates
+import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.Requests
 
 /-!
@@ -147,108 +148,133 @@ private theorem passes_applyPendingDeposit {deposit : PendingDeposit}
   · exact passes_increaseBalance raised
   · exact passes_addValidatorToRegistry added
 
-private theorem passes_processPendingConsolidations {electra : .pectra ≤ fork}
-    (computed : processPendingConsolidations state electra = .ok after) : Passes state after := by
-  obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq computed
-  have moved := (passPendingConsolidations_of Passes Passes.refl
-    (fun one two => one.trans two) (fun _ => True)
-    (fun _ _ _ lowered raised => (passes_decreaseBalance lowered).trans
-      (passes_increaseBalance raised)) (fun _ _ => trivial) passed).2
-  exact fun live => live_of_same (moved live)
-
-/-- Each stage of an epoch passes the property on. -/
-private theorem passes_edge {stage : EpochStage} {s t : BeaconState preset fork}
-    (edge : EpochStage.Edge config checks stage s t) : Passes s t := by
+/-- Outside two epoch stages, the builders and both PQ registration lists stay unchanged. -/
+theorem EpochStage.Edge.builders_pqRegistrations_eq {stage : EpochStage}
+    {s t : BeaconState preset fork}
+    -- An epoch stage takes the state from s to t.
+    (edge : EpochStage.Edge config checks stage s t)
+    -- It updates no registry entry and processes no pending deposits.
+    (other : stage ≠ .registry ∧ stage ≠ .pendingDeposits) :
+    -- The builders stay unchanged.
+    t.builders = s.builders ∧
+    -- So do both lists of PQ registrations.
+    t.validatorPqRegistrations = s.validatorPqRegistrations ∧
+    t.builderPqRegistrations = s.builderPqRegistrations := by
   cases stage <;> simp only [EpochStage.Edge] at edge
   case justification =>
     rw [processJustificationAndFinalization_eq edge]
-    exact fun live => live_of_same live
+    exact ⟨rfl, rfl, rfl⟩
   case inactivity =>
     split at edge
     · rw [processInactivityUpdates_frame edge]
-      exact fun live => live_of_same live
-    · exact edge ▸ Passes.refl _
+      exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
+  case effectiveBalances =>
+    rw [processEffectiveBalanceUpdates_frame edge]
+    exact ⟨rfl, rfl, rfl⟩
   case rewards =>
     rw [processRewardsAndPenalties_frame edge]
-    exact fun live => live_of_same live
-  case registry => exact passes_processRegistryUpdates edge
+    exact ⟨rfl, rfl, rfl⟩
   case slashings =>
     rw [processSlashings_frame edge]
-    exact fun live => live_of_same live
+    exact ⟨rfl, rfl, rfl⟩
   case eth1Reset =>
     split at edge
     · rw [processEth1DataReset_frame edge]
-      exact fun live => live_of_same live
-    · exact edge ▸ Passes.refl _
-  case pendingDeposits =>
-    split at edge
-    · exact processPendingDeposits_of Passes Passes.refl (fun one two => one.trans two)
-        passes_applyPendingDeposit (fun _ _ _ live => live_of_same live) edge
-    · exact edge ▸ Passes.refl _
-  case pendingConsolidations =>
-    split at edge
-    · exact passes_processPendingConsolidations edge
-    · exact edge ▸ Passes.refl _
+      exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
   case payments =>
     split at edge
     · rw [processBuilderPendingPayments_eq edge]
-      exact fun live => live_of_same live
-    · exact edge ▸ Passes.refl _
-  case effectiveBalances => exact passes_processEffectiveBalanceUpdates edge
+      exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
   case slashingsReset =>
     obtain ⟨_, _, _, _, rfl⟩ := processSlashingsReset_eq edge
-    exact fun live => live_of_same live
+    exact ⟨rfl, rfl, rfl⟩
   case randaoReset =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := processRandaoMixesReset_eq edge
-    exact fun live => live_of_same live
+    exact ⟨rfl, rfl, rfl⟩
   case history =>
     split at edge
     · unfold processHistoricalSummariesUpdate at edge
       simp only [bind, Except.bind, pure, Except.pure] at edge
       repeat' (split at edge <;> try cases edge)
-      all_goals exact fun live => live_of_same live
+      all_goals exact ⟨rfl, rfl, rfl⟩
     · unfold processHistoricalRootsUpdate at edge
       simp only [bind, Except.bind, pure, Except.pure] at edge
       repeat' (split at edge <;> try cases edge)
-      all_goals exact fun live => live_of_same live
+      all_goals exact ⟨rfl, rfl, rfl⟩
   case participation =>
     split at edge
     · subst edge
-      exact fun live => live_of_same live
+      exact ⟨rfl, rfl, rfl⟩
     · rename_i early
       obtain ⟨u, computed, _, _, restored⟩ :=
         processParticipationRecordUpdates_eq (state := s) (Nat.lt_of_not_le early)
       obtain rfl := Except.ok.inj (computed.symm.trans edge)
-      exact fun live => live_of_same live (congrArg (·.validators) restored)
-        (congrArg (·.builders) restored) (congrArg (·.validatorPqRegistrations) restored)
-        (congrArg (·.builderPqRegistrations) restored)
+      exact ⟨congrArg (·.builders) restored, congrArg (·.validatorPqRegistrations) restored,
+        congrArg (·.builderPqRegistrations) restored⟩
   case syncCommittees =>
     split at edge
     · unfold processSyncCommitteeUpdates at edge
       simp only [bind, Except.bind, pure, Except.pure] at edge
       repeat' (split at edge <;> try cases edge)
-      all_goals exact fun live => live_of_same live
-    · exact edge ▸ Passes.refl _
+      all_goals exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
   case proposerLookahead =>
     split at edge
     · simp only [processProposerLookahead, bind_ok_iff, pure, Except.pure,
         Except.ok.injEq] at edge
       obtain ⟨_, _, _, _, rfl⟩ := edge
-      exact fun live => live_of_same live
-    · exact edge ▸ Passes.refl _
+      exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
   case ptcWindow =>
     split at edge
     · simp only [processPtcWindow, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at edge
       obtain ⟨_, _, _, _, rfl⟩ := edge
-      exact fun live => live_of_same live
-    · exact edge ▸ Passes.refl _
+      exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
   case aggregationWindow =>
     split at edge
     · simp only [processAggregationCommitteeWindow, bind_ok_iff, pure, Except.pure,
         Except.ok.injEq] at edge
       obtain ⟨_, _, rfl⟩ := edge
-      exact fun live => live_of_same live
+      exact ⟨rfl, rfl, rfl⟩
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
+  case pendingConsolidations =>
+    split at edge
+    · obtain ⟨-, _, _, _, passed, -, rfl⟩ := processPendingConsolidations_eq edge
+      -- A transfer changes only the two balances.
+      let fields := fun u : BeaconState preset fork =>
+        (u.builders, u.validatorPqRegistrations, u.builderPqRegistrations)
+      have moved := (passPendingConsolidations_of (fun a b => fields b = fields a)
+        (fun _ => rfl) (fun one two => two.trans one) (fun _ => True)
+        (fun _ _ _ lowered raised => by
+          obtain ⟨_, one⟩ := decreaseBalance_ok lowered
+          obtain ⟨_, two⟩ := increaseBalance_ok raised
+          obtain ⟨_, rfl⟩ := setBalance_ok two
+          obtain ⟨_, rfl⟩ := setBalance_ok one
+          rfl) (fun _ _ => trivial) passed).2
+      simp only [fields, Prod.mk.injEq] at moved
+      exact moved
+    · exact edge ▸ ⟨rfl, rfl, rfl⟩
+  all_goals simp at other
+
+/-- Each stage of an epoch passes the property on. -/
+private theorem passes_edge {stage : EpochStage} {s t : BeaconState preset fork}
+    (edge : EpochStage.Edge config checks stage s t) : Passes s t := by
+  cases stage
+  case registry => exact passes_processRegistryUpdates edge
+  case pendingDeposits =>
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · exact processPendingDeposits_of Passes Passes.refl (fun one two => one.trans two)
+        passes_applyPendingDeposit (fun _ _ _ live => live_of_same live) edge
     · exact edge ▸ Passes.refl _
+  case effectiveBalances => exact passes_processEffectiveBalanceUpdates edge
+  all_goals
+    obtain ⟨bs, vr, br⟩ := edge.builders_pqRegistrations_eq ⟨nofun, nofun⟩
+    exact fun live => live_of_same live (edge.validators_eq ⟨nofun, nofun, nofun⟩) bs vr br
 
 /-! ## Blocks -/
 
