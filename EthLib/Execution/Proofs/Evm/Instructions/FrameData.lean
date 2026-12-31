@@ -324,7 +324,7 @@ theorem rel_of_approved {P : TransactionState → TransactionState → Prop}
 
 /-- APPROVE changes only the records of the frame transaction in the substate.
 
-It keeps the state and the payer, or writes them by an approval from the state of the frame.
+A revert keeps the state and the substate; otherwise an approval from the frame writes them.
 
 That approval reads the frame view of the message.
 
@@ -332,8 +332,8 @@ Its frame resolves to the account that runs the code. -/
 theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     -- Only the frame records of the substate change.
     after.substate = { evm.substate with frame := after.substate.frame } ∧
-      -- Each revert keeps the state and the payer.
-      ((after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer) ∨
+      -- Each revert keeps the state and the substate.
+      ((after.state = evm.state ∧ after.substate = evm.substate) ∨
         -- Otherwise an approval writes them.
         ∃ view frame pool scope pool',
         -- The approval reads the frame view of the message.
@@ -356,14 +356,14 @@ theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep ev
   · cases h
   split at h
   · cases h
-    exact ⟨by simp only [c.substate], .inl ⟨c.state, by rw [c.substate]⟩⟩
+    exact ⟨by simp only [c.substate], .inl ⟨c.state, c.substate⟩⟩
   rename_i target
   split at h
   · cases h
-    exact ⟨by simp only [c.substate], .inl ⟨c.state, by rw [c.substate]⟩⟩
+    exact ⟨by simp only [c.substate], .inl ⟨c.state, c.substate⟩⟩
   split at h
   · cases h
-    exact ⟨by simp only [c.substate], .inl ⟨c.state, by rw [c.substate]⟩⟩
+    exact ⟨by simp only [c.substate], .inl ⟨c.state, c.substate⟩⟩
   · cases h
   · cases h
   · rename_i happ
@@ -486,8 +486,8 @@ theorem approveStep_of_keeps {evm after : Evm fork Meter}
     after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
       after.substate = { evm.substate with frame := after.substate.frame } := by
   obtain ⟨hs, hw⟩ := approveStep_writes_view h
-  rcases hw with ⟨state, payer⟩ | ⟨_, _, _, _, _, view, -, -, approval⟩
-  · exact ⟨state, payer, hs⟩
+  rcases hw with ⟨state, substate⟩ | ⟨_, _, _, _, _, view, -, -, approval⟩
+  · exact ⟨state, by rw [substate], hs⟩
   obtain ⟨state, payer⟩ := keeps view approval
   exact ⟨state, payer, hs⟩
 

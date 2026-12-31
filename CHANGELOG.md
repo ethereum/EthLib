@@ -8814,7 +8814,7 @@ Not yet released.
   A caller with a recovered sender `hs` passes `.regular hs`.
   `ChainRun.eq_of_nonce_eq` also drops its `nonce` argument, since both hypotheses share one nonce: a caller passes `.regular hs` and `nonce ▸ .regular hs'`.
   `ChainRun.eq_of_transactionAt` (changed, same file) no longer takes the `RunRegular` hypothesis.
-  `approveStep_writes_view` (changed, `Execution/Proofs/Evm/Instructions/FrameData.lean`) also states that each revert keeps the payer along with the state, so callers that destructure that case gain one pattern.
+  `approveStep_writes_view` (changed, `Execution/Proofs/Evm/Instructions/FrameData.lean`) also states that each revert keeps the substate along with the state, so callers that destructure that case gain one pattern.
 - In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.
 

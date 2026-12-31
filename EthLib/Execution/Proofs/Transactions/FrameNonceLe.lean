@@ -157,7 +157,7 @@ private theorem paymentStep_approve {a b : Evm fork Meter} {view : FrameView}
     PaymentStep view.env.tx.sender a b := by
   refine ⟨⟨nonceLe_approveStep h, blockState_approveStep h⟩, ?_⟩
   rcases (approveStep_writes_view h).2 with ⟨-, same⟩ | ⟨_, _, _, _, _, hv', -, -, approved⟩
-  · exact fun ne => absurd same ne
+  · exact fun ne => absurd (by rw [same]) ne
   obtain rfl := Option.some.inj (hv.symm.trans hv')
   exact paymentNonce_approved approved
 
@@ -436,7 +436,7 @@ private theorem runNonce_runFrames {start : TransactionState} :
 
 /-- An included frame transaction that runs leaves the sender above its transaction nonce. -/
 theorem processFrameTransaction_nonce_lt
-    -- The block, its gas use and the state before inclusion.
+    -- The chain ID, the block gas used and the state before inclusion.
     {chainId : UInt64} {used : BlockGas} {state : TransactionState}
     -- The frame transaction and the results of its checks and execution.
     {tx : FrameTransaction} {included : FrameIncluded fork} {out : FrameTxOutput}
