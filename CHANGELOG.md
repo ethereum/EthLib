@@ -9042,6 +9042,12 @@ Not yet released.
 
 ### Additions
 
+- In Lean, define the update that a full node derives its latest finality and optimistic updates from ([#7740](https://github.com/ethereum/EthLib/pull/7740)).
+  `latestUpdate` (new, `Consensus/LightClient/FullNode.lean`) keeps the first candidate with the highest attested slot, and of those the highest signature slot, as `isLaterUpdate` (new, same file) orders them.
+  `latestUpdate_eq_some_iff` (new, `Consensus/Proofs/LightClient/LatestUpdate.lean`) characterizes the result: it is later than each candidate before it, and no candidate after it is later than it.
+  `latestUpdate_not_isLaterUpdate`, `latestUpdate_attestedSlot_max` and `latestUpdate_mem` (new, same file) show that no candidate is later, that none has a higher attested slot, and that the result is a candidate.
+  `latestUpdate_eq_none_iff` (new, same file) shows that only an empty list of candidates gives no update.
+
 - In Lean, the first slot of the window over which a Fulu node keeps and serves data column sidecars ([#7737](https://github.com/ethereum/EthLib/pull/7737)).
   `columnRequestWindowStart` (new, `Consensus/ReqResp/ColumnServing.lean`) is the first slot of epoch `max(e - MIN_EPOCHS_FOR_DATA_COLUMN_SIDECARS_REQUESTS, FULU_FORK_EPOCH)`.
   `columnRequestWindowStart_ok_iff` (new, `Consensus/Proofs/ReqResp/ColumnServing.lean`) gives it in closed form.

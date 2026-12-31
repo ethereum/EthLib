@@ -271,7 +271,9 @@ def noLatestUpdate (kind : String) : ErrorMessage :=
   -- The source: code 404 when no update is available; the message is EthLib's.
   { code := 404, message := s!"No {kind} update is available" }
 
-/-- The response of the finality update endpoint, from the latest update that the node knows. -/
+/-- The response of the finality update endpoint, from the latest update that the node knows.
+
+The caller's latest update is the one that the rules of a full node select. -/
 def finalityUpdateResponse (latest : Option (LightClientUpdate preset fork)) :
     Except ErrorMessage ApiEnvelope :=
   match latest with
@@ -280,7 +282,9 @@ def finalityUpdateResponse (latest : Option (LightClientUpdate preset fork)) :
   -- The source: a node that knows none gives code 404.
   | none => .error (noLatestUpdate "finality")
 
-/-- The response of the optimistic update endpoint, from the latest update that the node knows. -/
+/-- The response of the optimistic update endpoint, from the latest update that the node knows.
+
+The caller's latest update is the one that the rules of a full node select. -/
 def optimisticUpdateResponse (latest : Option (LightClientUpdate preset fork)) :
     Except ErrorMessage ApiEnvelope :=
   match latest with
@@ -295,7 +299,9 @@ def optimisticUpdateResponse (latest : Option (LightClientUpdate preset fork)) :
 
 A view is the finality or the optimistic update that an update gives, and the answer its endpoint's.
 
-The latest update before and after are each of their own fork, as a fork can pass between them. -/
+The latest update before and after are each of their own fork, as a fork can pass between them.
+
+The caller's latest updates are the ones that the rules of a full node select. -/
 def latestUpdateEvent {View : Fork → Type} [∀ fork, DecidableEq (View fork)]
     (topic : EventTopic) (view : {fork : Fork} → LightClientUpdate preset fork → View fork)
     (answer : {fork : Fork} → Option (LightClientUpdate preset fork) →
