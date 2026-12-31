@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that once the peer's Status of an `eth` session has arrived, the listed run reaches what the receive-first run reaches, and the send-first run reaches what the listed run reaches ([#7765](https://github.com/ethereum/EthLib/pull/7765)).
+  `run_of_run_received_append_sent` (new, `Execution/Proofs/Network/Session.lean`) proves that the run as listed reaches the session that the receive-first run reaches.
+  `run_sent_append_received_of_run` (new, same file) proves that a run that goes through reaches the same session when it sends first.
+  `sentEvents` and `receivedEvents` (new, same file) keep the sent or the received events of a run, in order.
+
 - In Lean, prove that a read of a longer framed Snappy stream, for at least as many bytes, keeps the output of a read that succeeded and reads on from where it stopped ([#7764](https://github.com/ethereum/EthLib/pull/7764)).
   `readFrames_resume` (new, `Networking/Proofs/Snappy/Read.lean`) keeps the first output when it holds the bytes needed.
   Otherwise the reader reads the bytes still needed from the unread bytes and the bytes after them.
