@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove the multi-block Lindley reflection bound and attainment for EIP-7002/EIP-7251 request-queue excess ([#7777](https://github.com/ethereum/EthLib/pull/7777)).
+  `suffix_le_previousExcess_foldl_afterDequeue`, `exists_suffix_eq_previousExcess_foldl_afterDequeue` and `foldl_afterDequeue_zero_ne_inhibitor` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) bound every suffix by final excess plus `k * target`, exhibit an attaining reset suffix and show slot 0 leaves the inhibitor sentinel after any nonempty run.
+
 - In Lean, prove one induction principle for the registry updates ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
   `processRegistryUpdates_induction` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) carries a reflexive, transitive relation across the registry updates, before and from Electra.
   The relation must hold across three steps, each under a condition with which the registry updates take it.
