@@ -9042,6 +9042,15 @@ Not yet released.
 
 ### Additions
 
+- In Lean, what a node serves to a request for blob sidecars by range, and the window over which it keeps them ([#7742](https://github.com/ethereum/EthLib/pull/7742)).
+  `serveBlobsByRange` (new, `Consensus/ReqResp/BlobServing.lean`) answers ResourceUnavailable below the earliest available slot, and otherwise every blob sidecar of the blocks in the range, in whole blocks within `compute_max_request_blob_sidecars()`.
+  `wholeRowsWithin` (new, `Consensus/ReqResp/Serving.lean`) keeps the whole rows at the start of a list that fit within a cap; `wholeRowsWithin_prefix` and `length_wholeRowsWithin_le` (new, `Consensus/Proofs/ReqResp/Serving.lean`) bound it.
+  `blobRequestWindowStart` (new, `Consensus/ReqResp/BlobServing.lean`) is the first slot of epoch `max(e - MIN_EPOCHS_FOR_BLOB_SIDECARS_REQUESTS, DENEB_FORK_EPOCH)`, and `blobRequestWindowStart_ok_iff` (new, `Consensus/Proofs/ReqResp/BlobServing.lean`) gives it in closed form.
+  The answer is ResourceUnavailable exactly when the range starts below the earliest available slot (`serveBlobsByRange_eq_resourceUnavailable_iff`, new, same file).
+  Every by-range request from a slot avoids ResourceUnavailable exactly when the earliest available slot is at most that slot (`serveBlobsByRange_ne_resourceUnavailable_from_iff`, new, same file).
+  The answer holds every blob sidecar of the first block in the range that has blobs (`blobRow_prefix_serveBlobsByRange`, new, same file).
+  The answer passes `isValidBlobSidecarsByRangeResponse` when the held slots increase and each block has at most the blobs of the fork (`isValidBlobSidecarsByRangeResponse_of_serveBlobsByRange`, new, same file).
+
 - In Lean, define the update that a full node derives its latest finality and optimistic updates from ([#7740](https://github.com/ethereum/EthLib/pull/7740)).
   `latestUpdate` (new, `Consensus/LightClient/FullNode.lean`) keeps the first candidate with the highest attested slot, and of those the highest signature slot, as `isLaterUpdate` (new, same file) orders them.
   `latestUpdate_eq_some_iff` (new, `Consensus/Proofs/LightClient/LatestUpdate.lean`) characterizes the result: it is later than each candidate before it, and no candidate after it is later than it.

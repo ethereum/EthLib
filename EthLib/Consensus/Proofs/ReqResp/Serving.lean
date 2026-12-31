@@ -166,6 +166,28 @@ theorem itemsInRange_eq_filter_take_limit {items : List α}
   rw [itemsInRange_eq_filter ordered, Nat.min_comm, ← List.take_take,
     List.take_of_length_le (length_filter_inCountRange_le ordered)]
 
+/-- The rows that fit within a cap on items start the joined rows. -/
+theorem wholeRowsWithin_prefix :
+    ∀ (cap : Nat) (rows : List (List α)), wholeRowsWithin cap rows <+: rows.flatten
+  | _, [] => List.prefix_refl _
+  | cap, row :: rest => by
+    unfold wholeRowsWithin
+    split
+    · exact (List.prefix_append_right_inj row).mpr (wholeRowsWithin_prefix _ rest)
+    · exact List.nil_prefix
+
+/-- The rows that fit within a cap on items have at most that many items. -/
+theorem length_wholeRowsWithin_le :
+    ∀ (cap : Nat) (rows : List (List α)), (wholeRowsWithin cap rows).length ≤ cap
+  | _, [] => Nat.zero_le _
+  | cap, row :: rest => by
+    unfold wholeRowsWithin
+    split
+    · have := length_wholeRowsWithin_le (cap - row.length) rest
+      rw [List.length_append]
+      omega
+    · exact Nat.zero_le _
+
 end ItemsInRange
 
 /-! ## Serving blocks by range -/
