@@ -319,7 +319,7 @@ open EthLib.Base (Fork)
 open EthLib.Execution.Evm
 
 private def preserveView (r : ReadMap) : ViewReadMap where
-  map := _root_.id
+  map := id
   index_map _ := rfl
   mode_target_map w := by
     cases h : w.frame? with
@@ -354,7 +354,7 @@ theorem processMessage_state (r : ReadMap) {fork : Fork} {Meter : Type} [GasMete
   rw [f] at h
   refine Eq.trans ?_ h
   simp only [ViewReadMap.message, ViewMap.message, preserveView]
-  have frames : m.txEnv.frame.map _root_.id = m.txEnv.frame := by
+  have frames : m.txEnv.frame.map id = m.txEnv.frame := by
     cases m.txEnv.frame <;> rfl
   let call : Option FrameView →
       Except EvmError { e : Evm fork Meter // GasMeter.gasHeld e.gas ≤ m.gas } :=

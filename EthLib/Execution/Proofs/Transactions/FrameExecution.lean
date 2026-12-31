@@ -442,38 +442,40 @@ private theorem credit_effects {s t u v : TransactionState} {address : Address} 
   exact eq
 
 /-- Replacing proof bytes in two completed runs preserves all effects except recorded reads. -/
-theorem processFrameTransaction_effects_of_proofReplacements {out other : FrameTxOutput}
+theorem processFrameTransaction_effects_of_proofReplacements
+    {output replacedOutput : FrameTxOutput}
     -- Each changed proof keeps the encoded claim and the proof length.
     (changes : List.Forall₂ ProofReplacement env.tx.frames frames)
     -- Both transactions use the same validation, prices, state and precompile map.
     {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
     {state : TransactionState} {precompiles : Address → Option Address}
     -- The original transaction completes.
-    (left : processFrameTransaction fork block validation env fees baseFee blobBaseFee state
-      precompiles = .ok out)
+    (original : processFrameTransaction fork block validation env fees baseFee blobBaseFee state
+      precompiles = .ok output)
     -- The replacement transaction also completes.
-    (right : processFrameTransaction fork block validation { env with tx := { env.tx with frames } }
-      fees baseFee blobBaseFee state precompiles = .ok other) :
+    (replaced : processFrameTransaction fork block validation
+      { env with tx := { env.tx with frames } } fees baseFee blobBaseFee state precompiles =
+        .ok replacedOutput) :
     -- Only the recorded reads can differ after both fee credits.
-    other = { out with state := out.state.withReadsOf other.state } := by
-  unfold processFrameTransaction at left right
-  obtain ⟨x, hx, left⟩ := bind_ok_iff.mp left
-  obtain ⟨y, hy, right⟩ := bind_ok_iff.mp right
+    replacedOutput = { output with state := output.state.withReadsOf replacedOutput.state } := by
+  unfold processFrameTransaction at original replaced
+  obtain ⟨x, hx, original⟩ := bind_ok_iff.mp original
+  obtain ⟨y, hy, replaced⟩ := bind_ok_iff.mp replaced
   have paired := runFrames_effects (frames := frames) changes changes
     (l := .start env.tx state) (l' := .start { env.tx with frames } state) rfl hx hy
   -- The receipt at each position is paired with the same limits in both transactions.
-  rw [sameRun paired] at right
-  simp only [unusedGas_eq changes, frameDisbursement_withFrames] at left right
-  split at left <;> rename_i payerEq <;> try cases left
-  rw [payerEq] at right
-  obtain ⟨paid, hp, left⟩ := bind_ok_iff.mp left
-  obtain ⟨paid', hp', right⟩ := bind_ok_iff.mp right
+  rw [sameRun paired] at replaced
+  simp only [unusedGas_eq changes, frameDisbursement_withFrames] at original replaced
+  split at original <;> rename_i payerEq <;> try cases original
+  rw [payerEq] at replaced
+  obtain ⟨paid, hp, original⟩ := bind_ok_iff.mp original
+  obtain ⟨paid', hp', replaced⟩ := bind_ok_iff.mp replaced
   have paidEq := credit_effects rfl (mapError_ok_iff.mp hp) (mapError_ok_iff.mp hp')
-  obtain ⟨tipped, ht, left⟩ := bind_ok_iff.mp left
-  obtain ⟨tipped', ht', right⟩ := bind_ok_iff.mp right
+  obtain ⟨tipped, ht, original⟩ := bind_ok_iff.mp original
+  obtain ⟨tipped', ht', replaced⟩ := bind_ok_iff.mp replaced
   have tipEq := credit_effects paidEq (mapError_ok_iff.mp ht) (mapError_ok_iff.mp ht')
-  cases left
-  cases right
+  cases original
+  cases replaced
   rw [tipEq]
   rfl
 

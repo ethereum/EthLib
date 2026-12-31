@@ -16,6 +16,7 @@ Not yet released.
   Both runs agree on all writes, payer, receipts, ordered logs and settlement.
   Only recorded reads may differ.
   `ReadMap` (new, `Execution/Proofs/State/ReadMap.lean`) is a change to the recorded reads that commutes with recording further reads.
+  The same file and `Execution/Proofs/Evm/ApprovalReads.lean` (new) prove that each state operation and APPROVE commute with such a change.
   `ReadMap.join` (new, same file) shows that two states that differ only in their reads coincide after `ReadMap.addReads` adds each one's reads to the other.
   `ReadMap.processMessage_state` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that such a change before a message call has the same effect as the change afterwards.
   `executeFrame_readMap` (new, `Execution/Proofs/Transactions/FrameReads.lean`) proves the same for every frame, proof frames included.

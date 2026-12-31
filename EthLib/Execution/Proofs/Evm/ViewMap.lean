@@ -74,7 +74,7 @@ structure ViewReadMap extends ViewMap where
 /-- A change of view alone preserves the record of reads. -/
 def ViewMap.toViewReadMap (v : ViewMap) : ViewReadMap where
   toViewMap := v
-  reads := .id
+  reads := .keep
 
 namespace ViewReadMap
 

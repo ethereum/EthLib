@@ -35,7 +35,7 @@ structure ReadMap where
 namespace ReadMap
 
 /-- Leave both sets of reads unchanged. -/
-def id : ReadMap where
+def keep : ReadMap where
   accounts := fun t => t
   storage := fun t => t
   accounts_insert _ _ := rfl
