@@ -3,17 +3,13 @@ module
 public import EthLib.Execution.Proofs.Blocks.Reaches
 public import EthLib.Execution.Proofs.Blocks.Replay
 import EthLib.Execution.Proofs.Blocks.StorageInvariant
-import EthLib.Execution.Proofs.Evm.Call.AccessesRun
-import EthLib.Execution.Proofs.Evm.Call.Escrow
-import EthLib.Execution.Proofs.Transactions.Deletion
-import EthLib.Execution.Proofs.Transactions.FrameNonceLe
 
 /-!
 # Proofs: a codeless account that neither signs, sends nor pays keeps its ether
 
 From Cancun on, take an account with no code and a nonzero nonce.
 
-Exclude the entry point, senders and signers of [EIP-7702 authorizations][auth].
+Exclude the entry point, frame senders, and signers of transactions or [authorizations][auth].
 
 For one block, the [receipts][receipts] identify the payers after [rollback][rollback].
 
@@ -34,6 +30,7 @@ open EthLib.Execution.Evm
 open EthLib.Execution.State (TransactionState EMPTY_CODE_HASH)
 open EthLib.Execution.State.TransactionState
 open EthLib.Execution.Transactions
+open EthLib.Execution.FrameTransactions (Frame FrameTransaction)
 
 /-! ## What stays safe for an account -/
 
@@ -219,12 +216,13 @@ private theorem attemptApproval_payer {state state' : TransactionState} {view : 
        obtain ⟨rfl, -, rfl⟩ := h
        exact ⟨_, _, _, by assumption, by simp_all, rfl, by assumption, by assumption⟩)
 
+/-- An approval keeps the account at `A` when `A` neither sends the transaction nor pays. -/
 private theorem safe_attemptApproval {A : Address} {state state' : TransactionState}
     {view : FrameView} {pool pool' : Nat} {st st' : FrameTxState} {scope : Nat}
     -- The sender differs from `A`.
     (hsend : view.env.tx.sender ≠ A)
     -- If the frame pays, its target differs from `A`.
-    (away : ∀ f, view.frame? = some f → f.flags.approvePayment = true →
+    (payerAway : ∀ f, view.frame? = some f → f.flags.approvePayment = true →
       st'.payer = some (view.env.tx.resolveTarget f) → view.env.tx.resolveTarget f ≠ A)
     -- Approval succeeds.
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st') :
@@ -235,7 +233,7 @@ private theorem safe_attemptApproval {A : Address} {state state' : TransactionSt
   exact (Safe.of_sameOutside (sameOutside_incrementNonce hc)
     (by simpa using Ne.symm hsend)).trans
     (.of_sameOutside (sameOutside_setAccountBalance hb)
-      (by simpa using Ne.symm (away frame hf flag payer)))
+      (by simpa using Ne.symm (payerAway frame hf flag payer)))
 
 -- The instruction can collect the escrow only from the account running the code.
 private theorem approve_safe {A : Address} {evm : Evm fork Meter}
@@ -244,88 +242,14 @@ private theorem approve_safe {A : Address} {evm : Evm fork Meter}
       (evm.message.currentTarget ≠ A → Safe A evm.state after.state) := by
   intro after h
   refine ⟨(approveStep_eq_ok h).2.1, fun ne => ?_⟩
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := bind_ok_iff.mp h
-  obtain ⟨e4, h4, h⟩ := bind_ok_iff.mp h
-  have c := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
-  obtain ⟨view, hv, h⟩ := bind_ok_iff.mp h
-  obtain ⟨frame, hf, h⟩ := bind_ok_iff.mp h
-  have same : Safe A evm.state e4.state := by rw [c.state]; exact Safe.refl _ _
-  dsimp only at h
-  split at h
-  · cases h
-  split at h
-  · cases h; exact same
-  · rename_i target
-    split at h
-    · cases h; exact same
-    split at h
-    · cases h; exact same
-    · cases h
-    · cases h
-    · rename_i approved
-      obtain ⟨_, h5, h⟩ := bind_ok_iff.mp h
-      cases h
-      dsimp only
-      rw [(chargeStateGas_sameContext h5).state]
-      refine same.trans (safe_attemptApproval (fo view (c.message ▸ available_eq_ok hv)) ?_
-        approved)
-      intro f found _ _
-      rw [available_eq_ok hf] at found
-      cases found
-      rw [← not_ne_iff.mp target, c.message]
-      exact ne
-
--- No instruction can replace an existing payer.
-private theorem stepRules_payer (A : Address) :
-    StepRules fork (fun a b : Evm fork Meter =>
-      a.substate.frame.payer = some A → b.substate.frame.payer = some A) where
-  trans hab hbc hp := hbc (hab hp)
-  static h hp := h.payer.trans hp
-  sstore _ _ _ _ _ _ hp := hp
-  tstore _ _ _ hp := hp
-  vouch _ _ _ hp := hp
-  log _ _ hs _ _ hp := by rw [hs]; exact hp
-  selfdestruct _ _ h hp := by
-    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
-    exact hp
-  incrementNonce _ _ _ _ hp := hp
-  selfDelegate _ _ _ _ _ _ _ hp := hp
-  incorporate h hp := by
-    rw [frame_incorporateChild]
-    split
-    · exact h hp
-    · exact hp
-
-private theorem RunBurns.payer {A : Address} {start : BurnStart fork Meter}
-    {ended : Evm fork Meter} {log : BurnLog} (h : RunBurns fork Meter start ended log)
-    (hp : start.substate.frame.payer = some A) : ended.substate.frame.payer = some A := by
-  have keeps := fun {evm : Evm fork Meter} {result} (stepOk : step fork evm = .ok result) =>
-    (stepRules_payer A).step_of_approve (fun _ ha paid =>
-      (approveStep_of_payer (by rw [paid]; rfl) ha).2.1.trans paid) stepOk
-  induction h with
-  | stopped | halt | failedResume | skipPrecompile | verifierSkip | verifierHalt => exact hp
-  | precompile _ _ _ hr => exact (staticStep_runPrecompile hr).payer.trans hp
-  | next _ hs _ ih => exact ih (keeps hs hp)
-  | @child evm caller child after ended message resume middle rest _ hs _ resumed _ ihRun ihTail =>
-    apply ihTail
-    refine (keeps hs).2 _ _ resumed ?_ hp
-    intro hc
-    apply ihRun
-    unfold BurnStart.child
-    split <;> exact hc
-  | bodyFrame _ _ _ ih => exact ih hp
-  | call entered _ _ ih =>
-    have paid := ih (by
-      simp only [BurnStart.substate, startFrame, frame_entered entered]
-      exact hp)
-    unfold rollbackOnError
-    split <;> exact paid
-  | createRollback _ _ deposit _ _ ih | createKeep _ _ deposit _ ih =>
-    rw [(depositCode_cases deposit).1]
-    exact ih hp
+  rcases (approveStep_writes_view h).2 with same | ⟨view, frame, _, _, _, hv, hf, target, approved⟩
+  · rw [same]; exact Safe.refl _ _
+  refine safe_attemptApproval (fo view hv) ?_ approved
+  intro f found _ _
+  rw [hf] at found
+  cases found
+  rw [target]
+  exact ne
 
 private theorem approve_nopend {A : Address} {evm : Evm fork Meter} :
     ∀ after, approveStep evm = .ok after → after.message = evm.message ∧
@@ -908,12 +832,12 @@ private theorem nopend_writePendingCode {A : Address} {s : TransactionState}
 private def FrameGood (A : Address) (s0 s : TransactionState) : Prop :=
   Safe A s0 s ∧ A ∉ s.pendingCode ∧ s.blockState = s0.blockState
 
-open EthLib.Execution.FrameTransactions (Frame FrameTransaction)
-
 -- If `A` is the payer, require the chain theorem's exclusion of all payment targets at `A`.
 --
 -- A receipt naming another account satisfies this implication for any flags.
-private def PayerOk (A : Address) (tx : FrameTransaction) (payer : Option Address) : Prop :=
+--
+-- A payer at `A` never meets the exclusion, so in a run it means a payer other than `A`.
+private def PayerExclusion (A : Address) (tx : FrameTransaction) (payer : Option Address) : Prop :=
   payer = some A → ∀ f ∈ tx.frames, f.flags.approvePayment = true → tx.resolveTarget f ≠ A
 
 private theorem FrameGood.restore {A : Address} {s0 state point : TransactionState}
@@ -936,18 +860,18 @@ private theorem FrameGood.approve {A : Address} {s0 state state' : TransactionSt
     -- An approval succeeds.
     (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
     -- The account is safe if the previous payer meets the exclusion.
-    (good : PayerOk A view.env.tx st.payer → FrameGood A s0 state)
+    (keptBefore : PayerExclusion A view.env.tx st.payer → FrameGood A s0 state)
     -- The payer after approval meets the exclusion.
-    (ok : PayerOk A view.env.tx st'.payer) :
+    (excluded : PayerExclusion A view.env.tx st'.payer) :
     -- The account is safe after approval.
     FrameGood A s0 state' := by
-  have before := good fun paid => ok (by
+  have before := keptBefore fun paid => excluded (by
     rcases attemptApproval_pool h with ⟨-, -, same⟩ | ⟨_, _, _, -, -, -, -, none, -⟩
     · exact same.trans paid
     · rw [none] at paid; cases paid)
   have safe := safe_attemptApproval hsend (fun f found flag payer eq =>
-    ok (by rw [payer, eq]) f (List.mem_of_getElem? found) flag eq) h
-  rcases attemptApproval_approved h with same | ⟨_, _, _, hc, hb, -⟩
+    excluded (by rw [payer, eq]) f (List.mem_of_getElem? found) flag eq) h
+  rcases attemptApproval_payer h with same | ⟨_, _, _, -, -, -, hc, hb⟩
   · rw [same]; exact before
   refine ⟨before.1.trans safe, ?_, ?_⟩
   · rw [TransactionState.pendingCode_modifyState hb, TransactionState.pendingCode_modifyState hc]
@@ -966,7 +890,7 @@ variable {A : Address} {s0 : TransactionState}
 
 include codeless0 nonce0 hsend hentry
 
-private theorem good_call {index : Nat} {frame : Frame} {run : FrameRun}
+private theorem frameGood_call {index : Nat} {frame : Frame} {run : FrameRun}
     {state : TransactionState} {first : FirstFrame fork FrameGasMeter} {ended}
     -- The account is safe before the call.
     (hP : FrameGood A s0 state)
@@ -1018,14 +942,14 @@ private theorem good_call {index : Nat} {frame : Frame} {run : FrameRun}
   exact ⟨hP.1.trans (hs1.trans hsafe), hpend,
     (blockState_processMessage hrun).trans (hpar1.trans hP.2.2)⟩
 
-private theorem good_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
+private theorem frameGood_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
     {outcome : FrameOutcome}
     -- The frame returns an outcome, including a possible revert.
     (h : executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome)
     -- The account is safe if the payer at entry meets the exclusion.
-    (good : PayerOk A env.tx run.st.payer → FrameGood A s0 run.state)
+    (keptBefore : PayerExclusion A env.tx run.st.payer → FrameGood A s0 run.state)
     -- The payer after the frame meets the exclusion.
-    (ok : PayerOk A env.tx outcome.run.st.payer) :
+    (excluded : PayerExclusion A env.tx outcome.run.st.payer) :
     -- The account is safe in the state that survives the frame.
     FrameGood A s0 outcome.run.state := by
   unfold executeFrame at h
@@ -1034,15 +958,15 @@ private theorem good_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
   generalize frameOrigin env frame = origin at h
   generalize hs2 : (if frame.value ≠ 0 then (run.state.recordAccountRead target).recordAccountRead
     origin else run.state.recordAccountRead target) = s2 at h
-  have g2 : PayerOk A env.tx run.st.payer → FrameGood A s0 s2 := by
+  have keptReads : PayerExclusion A env.tx run.st.payer → FrameGood A s0 s2 := by
     subst hs2
-    split <;> exact good
+    split <;> exact keptBefore
   by_cases proof : frame.mode = .proof
   · rw [ite_eq_left proof] at h
     obtain ⟨⟨holds, state⟩, hc, h⟩ := bind_ok_iff.mp h
     cases h
     obtain ⟨hw, hp, -⟩ := proveClaim_sameWrites hc
-    have before := good ok
+    have before := keptBefore excluded
     refine ⟨before.1.trans (Safe.of_getAccount_eq (hw.getAccount hp A)), ?_,
       hp.trans before.2.2⟩
     dsimp only
@@ -1053,7 +977,7 @@ private theorem good_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
       accountAccessCost fork (AccessKind.of target (frameWarm fork blockEnv run))
   · rw [ite_eq_left short] at h
     cases h
-    exact good ok
+    exact keptBefore excluded
   rw [ite_eq_right short] at h
   -- Native VERIFY can collect the escrow even at an account with empty code.
   rcases frameResult_cases h with ⟨-, h⟩ | ⟨-, h⟩
@@ -1061,33 +985,33 @@ private theorem good_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
     · rename_i hd
       cases h
       obtain ⟨scope, ha⟩ := verifyApproval_approved hd
-      have approved := FrameGood.approve (A := A) (s0 := s0) (h := ha) hsend good ok
+      have approved := FrameGood.approve (A := A) (s0 := s0) (h := ha) hsend keptBefore excluded
       exact approved
-    · cases h; exact good ok
-    · cases h; exact good ok
+    · cases h; exact keptBefore excluded
+    · cases h; exact keptBefore excluded
     · cases h
   split at h
-  · cases h; exact g2 ok
+  · cases h; exact keptReads excluded
   split at h
   · unfold executeVouch at h
     dsimp only at h
     repeat' split at h
-    all_goals cases h; exact g2 ok
+    all_goals cases h; exact keptReads excluded
   split at h
   · split at h
-    · cases h; exact g2 ok
-    · cases h; exact g2 ok
+    · cases h; exact keptReads excluded
+    · cases h; exact keptReads excluded
     · cases h
     · rename_i hw
       cases h
       obtain ⟨_, -, hset⟩ := keyedSetDelegateOperation_eq_written hw
-      have kept := (g2 ok).code hsend hset
+      have kept := (keptReads excluded).code hsend hset
       exact kept
   split at h
   · cases h
-    rw [executeSetKey_payer] at ok
+    rw [executeSetKey_payer] at excluded
     refine executeSetKey_preserves (P := FrameGood A s0) (fun _ g => g)
-      (fun g => g.code hsend) ?_ (g2 ok)
+      (fun g => g.code hsend) ?_ (keptReads excluded)
     intro s t slot value _ _ g hset
     exact ⟨g.1.trans (.of_sameOutside (sameOutside_setStorage hset)
       (by simpa using Ne.symm hsend)), by rw [pendingCode_setStorage hset]; exact g.2.1,
@@ -1095,18 +1019,18 @@ private theorem good_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
   split at h
   · split at h
     · cases h
-    · cases h; exact g2 ok
+    · cases h; exact keptReads excluded
   · rename_i first hprep
     obtain ⟨⟨evm, used⟩, hrun, h⟩ := bind_ok_iff.mp h
-    have call := fun hp => good_call codeless0 nonce0 hsend hentry (g2 hp) hprep hrun
+    have call := fun hp => frameGood_call codeless0 nonce0 hsend hentry (keptReads hp) hprep hrun
     -- A successful call carries any earlier payer through all its child calls.
-    have written : PayerOk A env.tx evm.substate.frame.payer →
+    have written : PayerExclusion A env.tx evm.substate.frame.payer →
         FrameGood A s0 (evm.state.writePendingCode fork) := by
       intro paid
       have g := call fun hp => paid (by
         obtain ⟨_, cert⟩ := (processMessage_runBurns first.message.gas).1 _ _ _ _ first.held
           rfl _ hrun
-        apply RunBurns.payer cert
+        apply RunBurns.payer_kept cert
         rw [BurnStart.substate, frame_prepareFirstFrame hprep]
         exact hp)
       exact ⟨g.1.trans (safe_writePendingCode g.2.1), nopend_writePendingCode g.2.1,
@@ -1114,76 +1038,78 @@ private theorem good_executeFrame {index : Nat} {frame : Frame} {run : FrameRun}
     split at h
     · split at h
       · split at h
-        · cases h; exact (g2 ok).restore (call ok).2.2
-        · cases h; exact (g2 ok).restore (call ok).2.2
+        · cases h; exact (keptReads excluded).restore (call excluded).2.2
+        · cases h; exact (keptReads excluded).restore (call excluded).2.2
         · cases h
         · rename_i hw
           cases h
           obtain ⟨_, _, _, _, _, _, _, _, hset⟩ := setDelegateOperation_eq_written hw
-          exact (written ok).code hsend hset
-      · cases h; exact written ok
+          exact (written excluded).code hsend hset
+      · cases h; exact written excluded
     -- A failed call restores the writes and leaves the old payer in the loop.
-    · cases h; exact call ok
+    · cases h; exact call excluded
 
-private def RunGood (A : Address) (s0 : TransactionState) (tx : FrameTransaction)
+private def RunKeeps (A : Address) (s0 : TransactionState) (tx : FrameTransaction)
     (r : FrameRun) : Prop :=
-  r.state.blockState = s0.blockState ∧ (PayerOk A tx r.st.payer → FrameGood A s0 r.state)
+  r.state.blockState = s0.blockState ∧ (PayerExclusion A tx r.st.payer → FrameGood A s0 r.state)
 
-private def LoopGood (A : Address) (s0 : TransactionState) (tx : FrameTransaction)
+private def LoopKeeps (A : Address) (s0 : TransactionState) (tx : FrameTransaction)
     (loop : FrameLoop) : Prop :=
-  RunGood A s0 tx loop.run ∧ ∀ point, loop.batch = some point → RunGood A s0 tx point.run
+  RunKeeps A s0 tx loop.run ∧ ∀ point, loop.batch = some point → RunKeeps A s0 tx point.run
 
 -- The checkpoint saves the payer together with the account.
-private theorem good_runFrames :
+private theorem runKeeps_runFrames :
     ∀ (frames : List Frame) (index : Nat) (loop : FrameLoop) (run : FrameRun),
       runFrames fork blockEnv env gasPrice precompiles frames index loop = .ok run →
-      LoopGood A s0 env.tx loop → RunGood A s0 env.tx run
+      LoopKeeps A s0 env.tx loop → RunKeeps A s0 env.tx run
   | [], _, _, _, h, valid => by cases h; exact valid.1
   | frame :: rest, index, loop, run, h, valid => by
     rw [runFrames] at h
-    have v1 : LoopGood A s0 env.tx (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true
-        then { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
+    have batchKept : LoopKeeps A s0 env.tx
+        (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true
+          then { loop with batch := some ⟨index, loop.run⟩ } else loop) := by
       split
       · exact ⟨valid.1, fun _ e => by cases e; exact valid.1⟩
       · exact valid
     generalize (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
-      { loop with batch := some ⟨index, loop.run⟩ } else loop) = loop at h v1
+      { loop with batch := some ⟨index, loop.run⟩ } else loop) = loop at h batchKept
     clear valid
     by_cases skip : loop.skip = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true skip)] at h
-      refine good_runFrames rest (index + 1) _ run h ?_
+      refine runKeeps_runFrames rest (index + 1) _ run h ?_
       split
-      · exact ⟨v1.1, v1.2⟩
-      · exact ⟨v1.1, fun _ e => nomatch e⟩
+      · exact ⟨batchKept.1, batchKept.2⟩
+      · exact ⟨batchKept.1, fun _ e => nomatch e⟩
     rw [ite_eq_right_of_eq_false _ _ (eq_false skip)] at h
     extract_lets r0 src run0 ends jp at h
     split at h
     · cases h
     obtain ⟨outcome, hout, h⟩ := bind_ok_iff.mp h
-    have hex := EthLib.Base.mapError_ok_iff.mp hout
+    have executed := EthLib.Base.mapError_ok_iff.mp hout
     extract_lets receipt r1 st1 journal1 r2 l1 l2 jp2 jp3 at h
-    have step : RunGood A s0 env.tx r2 := by
-      have par := (frameSteps_nonceLe run0.state).executeFrame hex ⟨NonceLe.refl _, rfl⟩
-      exact ⟨par.2.trans v1.1.1, good_executeFrame codeless0 nonce0 hsend hentry hex v1.1.2⟩
+    have step : RunKeeps A s0 env.tx r2 := by
+      have par := (frameSteps_nonceLe run0.state).executeFrame executed ⟨NonceLe.refl _, rfl⟩
+      exact ⟨par.2.trans batchKept.1.1,
+        frameGood_executeFrame codeless0 nonce0 hsend hentry executed batchKept.1.2⟩
     split at h
     · cases h
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    refine good_runFrames rest (index + 1) l2 run h ?_
+    refine runKeeps_runFrames rest (index + 1) l2 run h ?_
     dsimp only [l2, l1]
     split
     · rename_i point saved
-      have back : RunGood A s0 env.tx (r2.rollback point) :=
-        ⟨step.1, fun ok => ((v1.2 point saved).2 ok).restore step.1⟩
+      have back : RunKeeps A s0 env.tx (r2.rollback point) :=
+        ⟨step.1, fun excluded => ((batchKept.2 point saved).2 excluded).restore step.1⟩
       split
       · split
         · exact ⟨back, fun _ e => nomatch e⟩
-        · exact ⟨back, v1.2⟩
+        · exact ⟨back, batchKept.2⟩
       · split
         · exact ⟨step, fun _ e => nomatch e⟩
-        · exact ⟨step, v1.2⟩
-    · exact ⟨step, v1.2⟩
+        · exact ⟨step, batchKept.2⟩
+    · exact ⟨step, batchKept.2⟩
 
 end Frames
 
@@ -1198,7 +1124,7 @@ private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionStat
     -- `A` does not send the frame transaction.
     (hsend : env.tx.sender ≠ A)
     -- The payer in the output meets the exclusion.
-    (hframes : PayerOk A env.tx (some out.payer))
+    (payerExcluded : PayerExclusion A env.tx (some out.payer))
     -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A)
     -- Processing the frame transaction succeeds.
@@ -1209,9 +1135,9 @@ private theorem safe_processFrameTransaction {A : Address} {s0 : TransactionStat
     -- The same holds after the frame transaction.
     FrameGood A s0 out.state := by
   obtain ⟨run, hrun, paid, ⟨mid, h1, h2⟩⟩ := processFrameTransaction_eq_ok (h := h)
-  have kept := good_runFrames codeless0 nonce0 hsend hentry _ _ _ run hrun
+  have kept := runKeeps_runFrames codeless0 nonce0 hsend hentry _ _ _ run hrun
     ⟨⟨valid.2.2, fun _ => valid⟩, fun _ e => nomatch e⟩
-  have g := kept.2 (by rw [paid]; exact hframes)
+  have g := kept.2 (by rw [paid]; exact payerExcluded)
   -- Settlement credits the refund and then the tip, even when both go to the same account.
   refine ⟨g.1.trans ((safe_createEther h1).trans (safe_createEther h2)), ?_, ?_⟩
   · rw [TransactionState.pendingCode_modifyState h2, TransactionState.pendingCode_modifyState h1]
@@ -1264,10 +1190,10 @@ private theorem safe_applyBody {A : Address}
     {output : BlockOutput fork}
     -- `A` is not the EIP-8141 entry point.
     (hentry : ENTRY_POINT ≠ A)
-    -- Each frame transaction has another sender and meets the payer exclusion.
+    -- Each frame transaction has another sender, and each frame receipt meets the payer exclusion.
     (frames : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f →
       f.sender ≠ A ∧ ∀ since gas payer rs,
-        (.frame, .frame since gas payer rs) ∈ output.receipts → PayerOk A f (some payer))
+        (.frame, .frame since gas payer rs) ∈ output.receipts → PayerExclusion A f (some payer))
     -- No transaction or authorization recovers to `A`.
     (signed : ∀ tx ∈ block.transactions,
       recoverSender fork tx ≠ .ok A ∧ A ∉ tx.authorizations.filterMap recoverAuthority)
@@ -1419,7 +1345,11 @@ private theorem safe_stateTransition {A : Address}
 
 /-! ## Blocks and chains -/
 
-/-- From Cancun, a codeless account that neither signs, sends nor pays keeps its ether. -/
+/-- From Cancun, a codeless account that no receipt names as payer keeps its ether, nonce and code.
+
+No transaction or authorization recovers to it, and no frame transaction sends from it.
+
+It has a nonzero nonce and is not the entry point. -/
 theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
     {verifiers : ProofVerifiers} {result : BodyResult fork}
@@ -1427,7 +1357,7 @@ theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     (hfork : .dencun ≤ fork)
     -- The transition returns the state and the receipts of this block.
     (h : stateTransitionWith .none chain block checkSeal (verifiers := verifiers) = .ok result)
-    -- The account differs from the caller of DEFAULT and VERIFY frames.
+    -- The account is not the entry point, which calls every frame other than a SENDER frame.
     (notEntry : ENTRY_POINT ≠ address)
     -- The account has no code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
@@ -1436,7 +1366,7 @@ theorem eoa_account_kept_of_stateTransitionWith {address : Address}
     -- No transaction or EIP-7702 authorization recovers to the account.
     (notSigner : ∀ tx ∈ block.transactions, recoverSender fork tx ≠ .ok address ∧
       address ∉ tx.authorizations.filterMap recoverAuthority)
-    -- Frame transactions name their sender explicitly.
+    -- No frame transaction names the account as its sender.
     (notSender : ∀ tx ∈ block.transactions, ∀ f, tx = .frame f → f.sender ≠ address)
     -- No frame transaction receipt names this account as the payer.
     (notPayer : ∀ since gas rs, (.frame, .frame since gas address rs) ∉ result.output.receipts) :

@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Evm.Call.AccessesRun
 public import EthLib.Execution.Proofs.Evm.Call.Supply
 
 /-!
@@ -195,6 +196,60 @@ theorem frame_incorporateChild (caller child : Evm fork Meter) :
       if child.error.isNone then child.substate.frame else caller.substate.frame := by
   unfold incorporateChild
   split <;> simp_all
+
+/-- No step of a message replaces a payer that an approval already set. -/
+theorem stepRules_payer_kept (A : Address) :
+    StepRules fork (fun a b : Evm fork Meter =>
+      a.substate.frame.payer = some A → b.substate.frame.payer = some A) where
+  trans hab hbc hp := hbc (hab hp)
+  static h hp := h.payer.trans hp
+  sstore _ _ _ _ _ _ hp := hp
+  tstore _ _ _ hp := hp
+  vouch _ _ _ hp := hp
+  log _ _ hs _ _ hp := by rw [hs]; exact hp
+  selfdestruct _ _ h hp := by
+    obtain ⟨_, rfl⟩ := finishSelfdestruct_steps h
+    exact hp
+  incrementNonce _ _ _ _ hp := hp
+  selfDelegate _ _ _ _ _ _ _ hp := hp
+  incorporate h hp := by
+    rw [frame_incorporateChild]
+    split
+    · exact h hp
+    · exact hp
+
+/-- A run of a message keeps the payer that its start already holds, through every rollback. -/
+theorem RunBurns.payer_kept {A : Address} {start : BurnStart fork Meter}
+    {ended : Evm fork Meter} {log : BurnLog} (h : RunBurns fork Meter start ended log)
+    -- The approval context at the start already names `A` as the payer.
+    (hp : start.substate.frame.payer = some A) :
+    -- The run ends with the same payer.
+    ended.substate.frame.payer = some A := by
+  -- A step keeps the payer, since APPROVE refuses once a payer is set.
+  have keeps := fun {evm : Evm fork Meter} {result} (stepOk : step fork evm = .ok result) =>
+    (stepRules_payer_kept A).step_of_approve (fun _ ha paid =>
+      (approveStep_of_payer (by rw [paid]; rfl) ha).2.1.trans paid) stepOk
+  induction h with
+  | stopped | halt | failedResume | skipPrecompile | verifierSkip | verifierHalt => exact hp
+  | precompile _ _ _ hr => exact (staticStep_runPrecompile hr).payer.trans hp
+  | next _ hs _ ih => exact ih (keeps hs hp)
+  | @child evm caller child after ended message resume middle rest _ hs _ resumed _ ihRun ihTail =>
+    apply ihTail
+    refine (keeps hs).2 _ _ resumed ?_ hp
+    intro hc
+    apply ihRun
+    unfold BurnStart.child
+    split <;> exact hc
+  | bodyFrame _ _ _ ih => exact ih hp
+  | call entered _ _ ih =>
+    have paid := ih (by
+      simp only [BurnStart.substate, startFrame, frame_entered entered]
+      exact hp)
+    unfold rollbackOnError
+    split <;> exact paid
+  | createRollback _ _ deposit _ _ ih | createKeep _ _ deposit _ ih =>
+    rw [(depositCode_cases deposit).1]
+    exact ih hp
 
 /-- A successful deposit of code puts back the snapshot and fails.
 
