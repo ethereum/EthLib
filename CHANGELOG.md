@@ -18,10 +18,7 @@ Not yet released.
   The execution part of the block passes, and each key of the current sync committee is in the registry, both by assumption.
   `syncParticipantReward_exists` and `processSyncAggregate_none` (same file) are now public, and `WithinBudget.effectiveBalanceSum_le_largest` (new, same file) caps the sum of effective balances.
   The first takes the registry within its limit, that cap, and room in 64 bits for the sum plus 64 base reward bounds per validator.
-  `syncParticipantReward_exists` and `processSyncAggregate_none` (`Consensus/Proofs/HonestBlock.lean`) are now public.
-  The first takes the registry limit, a cap on the sum of effective balances and room for that sum in 64 bits, instead of a budget.
-- In Lean, prove an honest proposer at Electra or Fulu can include a valid attester slashing that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
-  The signed block carrying that single attester slashing passes `applySignedBlock`, sets the offender's slashed flag, and leaves every other validator's slashed flag unchanged.
+
 - In Lean, state EIP-2124 fork identifier rules 2 and 3 for any peer fork identifier ([#7739](https://github.com/ethereum/EthLib/pull/7739)).
   `ForkSchedule.validatePeerForkId_past` (new, `Networking/Proofs/Devp2p/ForkId.lean`) accepts a hash of fewer passed forks exactly when its next fork is the following local fork, and otherwise refuses it as `remoteStale`.
   `ForkSchedule.validatePeerForkId_future` (new, same file) accepts a hash of more passed forks, whatever its next fork.
