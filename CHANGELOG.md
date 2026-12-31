@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the RFC 5952 text of an IPv6 address is at most one character longer than any accepted text ([#7769](https://github.com/ethereum/EthLib/pull/7769)).
+  `length_compressIpv6_le_succ_of_parseIpv6` and `exists_parseIpv6_length_succ_eq_compressIpv6_iff` (new, `Networking/Proofs/Encoding/IpAddress.lean`) bound `compressIpv6 false` against any text accepted by `parseIpv6`.
+  A shorter text exists exactly when an inner zero run ties an end run, or when all zero runs have length one.
 - In Lean, characterize the shortest message history for a sync committee contribution ([#7771](https://github.com/ethereum/EthLib/pull/7771)).
   `length_eraseDups_le_of_constructSyncCommitteeContribution` (new, `Consensus/Proofs/HonestAggregation.lean`) bounds the messages of the slot and root of any list that gives a contribution below by the number of distinct keys at its set seats.
   `exists_sublist_constructSyncCommitteeContribution_append` (new, same file) gives a sublist of exactly that length with the same result after any appended messages.
