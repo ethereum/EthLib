@@ -128,6 +128,14 @@ theorem hexValue?_eq_some {c : Char} {upper : Bool} {n : UInt8}
         split <;> omega
       · cases read
 
+/-- A hex digit has a value below 16. -/
+theorem toNat_lt_of_hexValue? {c : Char} {upper : Bool} {v : UInt8}
+    (read : hexValue? c upper = some v) : v.toNat < 16 := by
+  obtain ⟨digit, rfl, -⟩ := hexValue?_eq_some read
+  have := digit.isLt
+  simp only [Nat.toUInt8_eq, UInt8.toNat_ofNat']
+  omega
+
 /-- A hex digit has the same value in uppercase, and a character that is not a digit stays one. -/
 theorem hexValue?_toUpper (c : Char) : hexValue? c.toUpper = hexValue? c := by
   by_cases h : 'a'.val.toNat ≤ c.val.toNat ∧ c.val.toNat ≤ 'z'.val.toNat

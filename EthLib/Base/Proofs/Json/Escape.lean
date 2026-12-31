@@ -30,14 +30,6 @@ open EthLib.Base.Models
 The reader accepts a digit from three ranges, and each digit carries a value below 16.
 -/
 
-/-- A hex digit has a value below 16. -/
-private theorem toNat_lt_of_hexValue? {c : Char} {v : UInt8} (h : hexValue? c = some v) :
-    v.toNat < 16 := by
-  obtain ⟨digit, rfl, -⟩ := hexValue?_eq_some h
-  have := digit.isLt
-  simp only [Nat.toUInt8_eq, UInt8.toNat_ofNat']
-  omega
-
 variable {text : String}
 
 /-- One hex digit is read when it comes next, with the value that the hex digits give. -/

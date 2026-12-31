@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the RFC 5952 text of an IPv6 address without a dotted tail is at most one character longer than any accepted text ([#7769](https://github.com/ethereum/EthLib/pull/7769)).
+  `length_compressIpv6_le_succ_of_parseIpv6` and `exists_parseIpv6_length_lt_compressIpv6_iff` (new, `Networking/Proofs/Encoding/IpAddress.lean`) compare `compressIpv6 false` with every text that `parseIpv6` accepts.
+  A shorter accepted text exists exactly when an inner zero run ties the first longest run, and the first longest run starts the address.
+  It also exists when no two zero groups are adjacent and some zero group is neither first nor last.
+  `toNat_lt_of_hexValue?` (moved from `Base/Proofs/Json/Escape.lean`, now public and for either letter case, `Base/Proofs/Hex.lean`), `sum_map_length_add_one_intercalate` and `sum_map_length_add_one_splitOn` (new, `Base/Proofs/List.lean`) give the digit and length bounds.
+
 - In Lean, characterize the shortest message history for a sync committee contribution ([#7771](https://github.com/ethereum/EthLib/pull/7771)).
   `length_eraseDups_le_of_constructSyncCommitteeContribution` (new, `Consensus/Proofs/HonestAggregation.lean`) bounds the messages of the slot and root of any list that gives a contribution below by the number of distinct keys at its set seats.
   `exists_sublist_constructSyncCommitteeContribution_append` (new, same file) gives a sublist of exactly that length with the same result after any appended messages.
