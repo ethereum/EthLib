@@ -1,16 +1,19 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.Reachable
+public import EthLib.Consensus.Proofs.ForkChoice.InvalidPayloadRuns
+import EthLib.Consensus.Proofs.ForkChoice.Optimistic
 import EthLib.Consensus.Proofs.ForkChoice.StoreReads
 
 /-!
-# Proofs: equal PTC votes at repeated seats
+# Proofs: equal PTC votes at repeated positions
 
 The committee samples its members by balance, so one validator can hold several positions.
 
 A vote of the committee sets both votes of its validator at every position it holds.
 
-So in a reachable store from Gloas, repeated positions of one validator hold equal votes.
+So from Gloas, a store that the handlers build holds equal votes at repeated positions.
+
+Removals of invalid payloads drop the states and the votes of a block together, and keep this.
 
 The handler is that of [EIP-7732, Fork-Choice changes][epbs].
 
@@ -180,11 +183,24 @@ private theorem PtcSeatsUniform.of_onBlock {checks : SignatureChecks}
   · rw [d3, boosted, recorded]
     split <;> simp [updateCheckpoints_eq]
 
-/-- Every reachable store from Gloas keeps equal votes at repeated PTC seats. -/
-private theorem Reachable.ptcSeatsUniform {anchorState : BeaconState preset fork}
+/-- Removing blocks drops their states and votes together, and keeps seat uniformity. -/
+private theorem PtcSeatsUniform.removeBlocks {gloas : .glamsterdam ≤ fork}
+    (held : PtcSeatsUniform config gloas a) (roots : List Root) :
+    PtcSeatsUniform config gloas (a.removeBlocks roots) := by
+  intro r s c found got i j eq
+  rw [removeBlocks_blockStates] at found
+  rw [removeBlocks_payloadTimelinessVote, removeBlocks_payloadDataAvailabilityVote]
+  split at found
+  · cases found
+  · simp only [*]
+    exact held r s c found got i j eq
+
+/-- Every store from Gloas that the handlers build keeps equal votes at repeated PTC seats. -/
+private theorem Store.ReachableWithInvalidPayloads.ptcSeatsUniform
+    {anchorState : BeaconState preset fork}
     {anchorBlock : BeaconBlock preset fork} {store : Store preset fork}
     (gloas : .glamsterdam ≤ fork)
-    (reachable : Store.Reachable config anchorState anchorBlock store) :
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store) :
     PtcSeatsUniform config gloas store := by
   induction reachable with
   | anchor made =>
@@ -223,15 +239,24 @@ private theorem Reachable.ptcSeatsUniform {anchorState : BeaconState preset fork
   | envelope _ h ih =>
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes h
     exact ih
+  | invalidPayload _ invalidated ih =>
+    rcases onInvalidPayload_eq invalidated with rfl | ⟨-, _, removed⟩ | ⟨_, _, removed⟩
+    · exact ih
+    · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
+      · exact ih
+      · exact ih.removeBlocks roots
+    · rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+      · exact ih
+      · exact (ih.removeBlocks roots).of_eq rfl rfl rfl
 
 /-- Repeated PTC positions of one validator hold equal payload timeliness votes. -/
-theorem Store.Reachable.payloadTimelinessVote_eq_of_same_validator
+theorem Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- The store is reachable from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers build the store from the anchor, perhaps with invalid payloads removed.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root : Root} {state : BeaconState preset fork}
     {ptc : PayloadTimelinessCommittee preset}
     {votes : Vector (Option Bool) preset.PTC_SIZE.toNat}
@@ -245,17 +270,17 @@ theorem Store.Reachable.payloadTimelinessVote_eq_of_same_validator
     {i j : Fin preset.PTC_SIZE.toNat} (same : ptc[i] = ptc[j]) :
     -- Their payload timeliness votes agree.
     votes[i] = votes[j] := by
-  have seats := (Reachable.ptcSeatsUniform gloas reachable root state ptc found got i j same).1
+  have seats := (reachable.ptcSeatsUniform gloas root state ptc found got i j same).1
   simpa only [voted, Option.map_some, Option.some.injEq] using seats
 
 /-- Repeated PTC positions of one validator hold equal payload data availability votes. -/
-theorem Store.Reachable.payloadDataAvailabilityVote_eq_of_same_validator
+theorem Store.ReachableWithInvalidPayloads.payloadDataAvailabilityVote_eq_of_same_validator
     {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     {store : Store preset fork}
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
-    -- The store is reachable from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The handlers build the store from the anchor, perhaps with invalid payloads removed.
+    (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root : Root} {state : BeaconState preset fork}
     {ptc : PayloadTimelinessCommittee preset}
     {votes : Vector (Option Bool) preset.PTC_SIZE.toNat}
@@ -269,7 +294,7 @@ theorem Store.Reachable.payloadDataAvailabilityVote_eq_of_same_validator
     {i j : Fin preset.PTC_SIZE.toNat} (same : ptc[i] = ptc[j]) :
     -- Their payload data availability votes agree.
     votes[i] = votes[j] := by
-  have seats := (Reachable.ptcSeatsUniform gloas reachable root state ptc found got i j same).2
+  have seats := (reachable.ptcSeatsUniform gloas root state ptc found got i j same).2
   simpa only [voted, Option.map_some, Option.some.injEq] using seats
 
 end EthLib.Consensus

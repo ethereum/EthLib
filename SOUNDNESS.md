@@ -9532,10 +9532,10 @@ No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
 A validator can hold several positions in the payload timeliness committee of a slot.
-From Gloas, a store that the handlers build holds equal votes for a block at two such positions (`Store.Reachable.payloadTimelinessVote_eq_of_same_validator`, `Store.Reachable.payloadDataAvailabilityVote_eq_of_same_validator`, `Consensus/Proofs/ForkChoice/PtcSeats.lean`).
+From Gloas, a store that the handlers build holds equal votes for a block at two such positions (`Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator`, `Store.ReachableWithInvalidPayloads.payloadDataAvailabilityVote_eq_of_same_validator`, `Consensus/Proofs/ForkChoice/PtcSeats.lean`).
 This holds for the timeliness votes and for the availability votes.
 The committee is the one that the state stored for the block gives its slot.
-These theorems do not cover runs that remove blocks with an invalid payload.
+The store may have removed blocks with an invalid payload.
 
 `Execution.payloadAttestation_reaches_peer_seats` (`Consensus/Proofs/PtcDelivery.lean`) carries a payload vote from one honest node to another.
 The sender signs the vote under the state of its duty and sends it.
