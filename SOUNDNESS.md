@@ -10342,6 +10342,14 @@ Both need that file to hold one or more votes of the key.
 `checkAttestationSigning_of_importAndSignAttestations_of_importFile` concludes that such a vote meets conditions 3, 4 and 5 of each file imported before it.
 Since `importFile_of_data_eq_nil` makes a prune the import of an empty file, the theorems on `importAndSignAttestations` also cover a signer of votes that prunes its record with the minimal strategy as it goes.
 
+A complete record may instead drop only its older messages, as the [advice for complete databases](https://github.com/ethereum/EIPs/blob/46976b2a9bf99f727fb87dc8c809e3a3cdc6b445/EIPS/eip-3076.md#advice-for-complete-databases) of the EIP suggests.
+`checkBlockSigning_of_prune` shows that a block that passes the kept records of a key passes all its records.
+It needs kept records that come from the full record, one or more kept records, and each dropped record at a slot below every kept one.
+`checkAttestationSigning_of_prune` shows the same for a vote, with kept votes that come from the full record.
+It also needs one or more kept votes, and each dropped vote to have a source at most, and a target below, those of every kept vote.
+So such a prune refuses every message that the full record refuses.
+No theorem shows that a given pruning rule of a client meets these premises.
+
 `readUInt64_uint64Json` and `readBytes_bytesJson` show that each integer and each byte string of a file reads back as written.
 `ofJson_toJson` shows that a whole file reads back as itself from the document that `toJson` writes, whatever its records.
 
