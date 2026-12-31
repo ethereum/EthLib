@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that from eth/70, an accepted Receipts reply that fits in 10 MiB holds no complete block from the block that an accepted flagged reply cuts ([#7762](https://github.com/ethereum/EthLib/pull/7762)).
+  `Message.receiptsResponse_complete_prefix_of_cut` (new, `Execution/Proofs/Network/Message.lean`) takes a competing reply for the same range whose encoded request ID is no shorter.
+  `joinEncodings_cons_size_le`, `encode_list_size_le_of_joinEncodings` and `joinEncodings_sublist_size_le` (new, `Serialization/Proofs/Rlp/Bound.lean`) bound RLP sizes by shorter items and by sublists.
+
 - In Lean, prove that the fees of the receipt objects of a block bound its drop in supply, exactly from Glamsterdam ([#7761](https://github.com/ethereum/EthLib/pull/7761)).
   `ChainView.Valid.supply_add_receiptBurnedWei` (new, `Execution/Proofs/Rpc/ReceiptSupply.lean`) takes a canonical block after the lowest in a valid view.
   The supply after it plus `BlockRecord.receiptBurnedWei` (new, same file) is at most the supply before plus the created wei.

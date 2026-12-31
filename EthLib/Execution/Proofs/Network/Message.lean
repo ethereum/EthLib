@@ -1077,6 +1077,95 @@ decreasing_by
 
 end BoundedReceipts
 
+section CutBarrier
+
+/-- A fitting reply, flag clear, cannot extend an overflowing one whose ID is at most as long. -/
+private theorem overflows_false_of_prefix {i j : UInt64} {x y : ByteArray}
+    {xs ys : List (List Item)}
+    (left : Serialization.Rlp.encode (Codec.toItem i) = .ok x)
+    (right : Serialization.Rlp.encode (Codec.toItem j) = .ok y)
+    (width : x.size ≤ y.size)
+    (large : overflows (receipts i (some false) xs) = true)
+    (fits : overflows (receipts j (some false) ys) = false) (sub : xs <+: ys) : False := by
+  have smaller : ∀ b, Serialization.Rlp.encode (receipts j (some false) ys).toItem = .ok b →
+      ∃ a, Serialization.Rlp.encode (receipts i (some false) xs).toItem = .ok a ∧
+        a.size ≤ b.size := by
+    simp only [toItem, withPart]
+    apply encode_list_size_le_of_joinEncodings
+    apply joinEncodings_cons_size_le
+    · intro b ok
+      rw [right] at ok
+      cases ok
+      exact ⟨x, left, width⟩
+    apply joinEncodings_cons_size_le (fun c h => ⟨c, h, Nat.le_refl _⟩)
+    exact joinEncodings_cons_size_le
+      (encode_list_size_le_of_joinEncodings (joinEncodings_sublist_size_le (sub.sublist.map _)))
+      (fun c h => ⟨c, h, Nat.le_refl _⟩)
+  unfold overflows Message.encode at large fits
+  cases h : Serialization.Rlp.encode (receipts j (some false) ys).toItem with
+  | error => simp [h, Except.mapError] at fits
+  | ok b =>
+    obtain ⟨a, ha, le⟩ := smaller b h
+    simp only [ha, h, Except.mapError, decide_eq_true_eq, decide_eq_false_iff_not] at large fits
+    omega
+
+/-- From eth/70, an accepted fitting reply with a no-shorter ID has no whole block from a cut on. -/
+theorem receiptsResponse_complete_prefix_of_cut {v : EthVersion}
+    -- The protocol version is eth/70 or later.
+    (hv : .eth70 ≤ v)
+    -- The two request IDs, their encodings and the flag of the competing reply.
+    {i j : UInt64} {x y : ByteArray} {flag : Bool}
+    -- The stored receipts, the requested range, and the lists of both replies.
+    {stored : Hash32 → Option (List Item)} {n : Nat} {hs : List Hash32}
+    {before lists : List (List Item)} {cut : List Item}
+    -- The encoded request ID of the flagged reply.
+    (left : Serialization.Rlp.encode (Codec.toItem i) = .ok x)
+    -- The encoded request ID of the competing reply.
+    (right : Serialization.Rlp.encode (Codec.toItem j) = .ok y)
+    -- The competing ID encodes to at least as many bytes, since the size test counts it.
+    (width : x.size ≤ y.size)
+    -- The flagged reply is accepted, so it cuts the block after `before`.
+    (first : receiptsResponse v stored (getReceipts i (some n) hs)
+      (receipts i (some true) (before ++ [cut])) = true)
+    -- The competing reply is accepted for the same range.
+    (second : receiptsResponse v stored (getReceipts j (some n) hs)
+      (receipts j (some flag) lists) = true)
+    -- The competing reply fits within the 10 MiB limit.
+    (fits : overflows (receipts j (some flag) lists) = false) :
+    -- Its complete blocks, all but a flagged last one, are a prefix of the blocks before the cut.
+    (if flag then lists.dropLast else lists) <+: before := by
+  have accepted := (receiptsResponse_eq_true_iff.mp first).2
+  have large := accepted.2 rfl
+  obtain ⟨_, _, tail, eq, _, answered⟩ := (servesReceipts_true_iff hv).mp accepted.1
+  obtain ⟨rfl, rfl⟩ := List.append_singleton_inj.mp eq
+  -- The flagged reply with its cut block complete overflows.
+  have cover := List.prefix_iff_eq_take.mp answered
+  rw [serveReceipts_take, show (before ++ [cut]).length = (before ++ [cut ++ tail]).length by simp,
+    ← cover] at large
+  -- Both flag values encode to one byte, so the competing reply fits with the flag clear too.
+  replace fits : overflows (receipts j (some false) lists) = false := by
+    cases flag
+    · exact fits
+    · rwa [overflows_receipts_flag] at fits
+  have served := (receiptsResponse_eq_true_iff.mp second).2.1
+  -- The complete blocks of the competing reply are a prefix of its lists and of the answer.
+  have complete : (if flag then lists.dropLast else lists) <+: lists ∧
+      (if flag then lists.dropLast else lists) <+: serveReceipts stored n hs := by
+    cases flag
+    · exact ⟨List.prefix_refl _, (servesReceipts_false_iff hv).mp served⟩
+    · obtain ⟨_, _, _, eq, _, front⟩ := (servesReceipts_true_iff hv).mp served
+      subst eq
+      simpa using (List.prefix_append _ _).trans front
+  apply List.prefix_of_prefix_length_le complete.2 ((List.prefix_append _ _).trans answered)
+  -- Holding the cut block complete would make the competing reply overflow too.
+  apply Nat.le_of_not_lt
+  intro longer
+  apply overflows_false_of_prefix left right width large fits
+  exact (List.prefix_of_prefix_length_le answered complete.2
+    (by simpa using Nat.succ_le_of_lt longer)).trans complete.1
+
+end CutBarrier
+
 end Message
 
 /-- Two errors with one code come from one constructor. -/

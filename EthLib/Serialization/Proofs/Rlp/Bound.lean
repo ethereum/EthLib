@@ -432,6 +432,51 @@ theorem encode_list_size_congr {xs ys : List Item}
     cases lengthPrefix .list px.size <;>
       simp [pure, Except.pure, Except.map, ByteArray.size_append, hj]
 
+/-- A head and a tail that encode to no more bytes than another pair join to no more bytes. -/
+theorem joinEncodings_cons_size_le {x y : Item} {xs ys : List Item}
+    -- Whenever `y` encodes, `x` encodes to no more bytes.
+    (head : ∀ b, encode y = .ok b → ∃ a, encode x = .ok a ∧ a.size ≤ b.size)
+    -- Whenever `ys` joins, `xs` joins to no more bytes.
+    (tail : ∀ b, joinEncodings ys = .ok b → ∃ a, joinEncodings xs = .ok a ∧ a.size ≤ b.size)
+    -- The other pair joins to `b`.
+    (b : ByteArray) (ok : joinEncodings (y :: ys) = .ok b) :
+    -- The pair joins to no more bytes.
+    ∃ a, joinEncodings (x :: xs) = .ok a ∧ a.size ≤ b.size := by
+  obtain ⟨c, d, hc, hd, rfl⟩ := joinEncodings_cons_ok _ _ _ ok
+  obtain ⟨p, hp, lp⟩ := head c hc
+  obtain ⟨q, hq, lq⟩ := tail d hd
+  refine ⟨p ++ q, ?_, by simpa only [ByteArray.size_append] using Nat.add_le_add lp lq⟩
+  rw [joinEncodings_cons, hp, hq]
+  rfl
+
+/-- Items that join to no more bytes encode as a list to no more bytes. -/
+theorem encode_list_size_le_of_joinEncodings {xs ys : List Item}
+    -- Whenever `ys` joins, `xs` joins to no more bytes.
+    (sub : ∀ b, joinEncodings ys = .ok b → ∃ a, joinEncodings xs = .ok a ∧ a.size ≤ b.size)
+    (b : ByteArray) (ok : encode (.list ys) = .ok b) :
+    ∃ a, encode (.list xs) = .ok a ∧ a.size ≤ b.size := by
+  obtain ⟨large, _, big, _, _⟩ := encode_list_ok _ _ ok
+  obtain ⟨small, little, le⟩ := sub large big
+  have fits := (encode_list_succeeds_iff _ _ big).mp ⟨b, ok⟩
+  obtain ⟨a, ha⟩ := (encode_list_succeeds_iff _ _ little).mpr (Nat.lt_of_le_of_lt le fits)
+  refine ⟨a, ha, ?_⟩
+  rw [encode_list_size _ _ _ little ha, encode_list_size _ _ _ big ok]
+  have width := Base.ByteOrder.byteLength_le_of_lt
+    (Nat.lt_of_le_of_lt le (Base.ByteOrder.lt_byteLength large.size))
+  split <;> split <;> omega
+
+/-- A sublist of a list of items joins to no more bytes than the list. -/
+theorem joinEncodings_sublist_size_le {xs ys : List Item} (sub : xs.Sublist ys)
+    (b : ByteArray) (ok : joinEncodings ys = .ok b) :
+    ∃ a, joinEncodings xs = .ok a ∧ a.size ≤ b.size := by
+  induction sub generalizing b with
+  | slnil => exact ⟨b, ok, Nat.le_refl _⟩
+  | cons y _ ih =>
+    obtain ⟨c, d, hc, hd, rfl⟩ := joinEncodings_cons_ok _ _ _ ok
+    obtain ⟨a, ha, le⟩ := ih d hd
+    exact ⟨a, ha, by simp only [ByteArray.size_append]; omega⟩
+  | cons_cons y _ ih => exact joinEncodings_cons_size_le (fun c h => ⟨c, h, Nat.le_refl _⟩) ih b ok
+
 /-! ## The size of the encoding of a whole tree -/
 
 mutual
