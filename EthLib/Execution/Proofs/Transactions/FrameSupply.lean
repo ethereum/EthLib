@@ -38,19 +38,6 @@ variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {ga
 
 /-! ## One frame -/
 
-/-- The call of a frame starts with the approval context of the loop and a view of the frame. -/
-private theorem framePrepare_frame {index : Nat} {frame : Frame} {run : FrameRun}
-    {state : TransactionState} {first : FirstFrame fork FrameGasMeter}
-    (h : framePrepare fork blockEnv env gasPrice precompiles index frame run state = .ok first) :
-    first.substate.frame = run.st ∧
-      first.message.txEnv.frame = some ⟨env, index, run.receipts⟩ := by
-  refine ⟨?_, by rw [txEnv_prepareFirstFrame h]; rfl⟩
-  have htarget : (frameCall fork blockEnv env gasPrice precompiles index frame run).1.target =
-      some (env.tx.resolveTarget frame) := rfl
-  obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
-    prepareFirstFrame_call_eq_ok htarget h <;>
-  rfl
-
 /-- From Glamsterdam, one frame keeps the supply plus the escrow, and the block of the state. -/
 theorem executeFrame_escrow (hfork : .glamsterdam ≤ fork) {index : Nat} {frame : Frame}
     {run : FrameRun} {outcome : FrameOutcome}

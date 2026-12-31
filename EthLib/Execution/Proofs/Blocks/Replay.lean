@@ -13,14 +13,13 @@ public import EthLib.Execution.Proofs.Blocks.Unfold
 /-!
 # Proofs: no transaction runs twice in a chain
 
-A signed transaction is public, so anyone can put it in a block again.
+The nonces of transactions from one sender rise strictly, including frame transactions.
 
-The nonce check stops the second copy.
+This concerns one chain. EIP-155 addresses replay across chains.
 
-Replay across chains is out of scope: EIP-155 binds a transaction to its chain.
+See [Yellow Paper, section 6][yp] and [EIP-8141, Behavior][frames].
 
-Section 6 of the [Yellow Paper][yp], Shanghai version, gives the nonce check.
-
+[frames]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
 
@@ -150,18 +149,70 @@ private theorem applyTransactions_keepsNonces_steps {env : BlockEnvironment fork
   applyTransactions_steps (fun a b : BodyOutput fork => KeepsNonces fork a.block b.block)
     (fun _ => KeepsNonces.refl _ _) (fun h h' => h.trans h') applyBodyTransaction_keepsNonces h
 
-/-- A transaction of a block whose signature names a sender runs as a regular transaction. -/
-private theorem applyTransactions_step_of_recoverSender {env : BlockEnvironment fork}
-    {body : BodyState} {transactions : List Transaction} {output : BodyOutput fork}
-    (h : applyTransactions env body transactions = .ok output) {i : Nat}
-    (hi : i < transactions.length) {sender : Address}
-    (hs : recoverSender fork transactions[i] = .ok sender) : ∃ before next,
-      applyTransactions env body (transactions.take i) = .ok before ∧
-      applyTransaction env i before transactions[i] = .ok next ∧
-      KeepsNonces fork next.block output.block := by
-  obtain ⟨before, next, hBefore, hNext, hEnd⟩ := (applyTransactions_keepsNonces_steps h).2 i hi
-  exact ⟨before, next, hBefore,
-    (applyBodyTransaction_regular hNext (.inr (recoverSender_not_frame hs))).2, hEnd⟩
+/-- The sender and nonce that a transaction uses at inclusion. -/
+inductive SendsAtNonce (fork : Fork) : Transaction → Address → Nat → Prop
+  /-- The signature recovers the sender of an ordinary transaction. -/
+  | regular {tx : Transaction} {sender : Address} (h : recoverSender fork tx = .ok sender) :
+      SendsAtNonce fork tx sender tx.nonce.toNat
+  /-- A frame transaction carries its sender and nonce directly. -/
+  | frame (tx : FrameTransactions.FrameTransaction) :
+      SendsAtNonce fork (.frame tx) tx.sender tx.nonce.toNat
+
+/-- The sender and nonce agree even if the two occurrences are at different forks. -/
+private theorem SendsAtNonce.unique {f : Fork} {tx : Transaction} {a b : Address} {m n : Nat}
+    (h : SendsAtNonce fork tx a m) (h' : SendsAtNonce f tx b n) : a = b ∧ m = n := by
+  cases h with
+  | regular hs =>
+    cases h' with
+    | regular hs' => exact ⟨recoverSender_eq_of_ok hs hs', rfl⟩
+    | frame => cases recoverSender_not_frame hs
+  | frame =>
+    cases h' with
+    | regular hs' => cases recoverSender_not_frame hs'
+    | frame => exact ⟨rfl, rfl⟩
+
+/-- A transaction of either kind consumes its sender's current nonce. -/
+private theorem applyBodyTransaction_sender_nonce {env : BlockEnvironment fork} {index : Nat}
+    {before after : BodyOutput fork} {tx : Transaction}
+    (h : applyBodyTransaction env index before tx = .ok after) :
+    ∃ sender n, SendsAtNonce fork tx sender n ∧
+      n = ((TransactionState.ofBlock before.block).getAccount sender).nonce.toNat ∧
+      NonceAbove fork n ((TransactionState.ofBlock after.block).getAccount sender) := by
+  rcases applyBodyTransaction_cases h with ⟨-, regular⟩ | ⟨frame, rfl, since, frames⟩
+  · obtain ⟨step, rfl⟩ := applyTransaction_steps regular
+    obtain ⟨run, included⟩ := checkInclusion_steps step.includedOk
+    refine ⟨_, _, .regular run.senderOk, run.nonceOk, ?_⟩
+    show NonceAbove fork _ ((TransactionState.ofBlock step.body.blockState).getAccount _)
+    rw [BodyState.getAccount_joinCall step.bodyOk]
+    have above := processTransaction_sender_nonceAbove step.includedOk step.outOk
+    rw [included] at above
+    exact above
+  · obtain ⟨included, out, check, exec, join, -⟩ := applyFrameTransaction_eq_ok frames
+    have nonce := (checkFrameNonce_eq_ok_iff _ _).mp (checkFrameInclusion_checkFrameNonce check)
+    refine ⟨_, _, .frame frame, nonce.symm, ?_⟩
+    show NonceAbove fork _ ((TransactionState.ofBlock after.body.blockState).getAccount _)
+    rw [BodyState.getAccount_joinCall join]
+    exact ⟨processFrameTransaction_nonce_lt check exec,
+      fun hd => absurd (Nat.lt_of_lt_of_le hd (by decide)) (Nat.not_lt.mpr since)⟩
+
+/-- The sender holds the transaction nonce before its turn and a higher nonce at the end. -/
+private theorem applyTransactions_position
+    {env : BlockEnvironment fork} {body : BodyState} {txs : List Transaction}
+    -- The transactions run from the body state to the output.
+    {output : BodyOutput fork} (h : applyTransactions env body txs = .ok output)
+    -- The selected transaction lies in that list.
+    {i : Nat} (hi : i < txs.length) :
+    -- That transaction has a sender and nonce.
+    ∃ sender n before, SendsAtNonce fork txs[i] sender n ∧
+      -- The preceding transactions run from the same state.
+      applyTransactions env body (txs.take i) = .ok before ∧
+      -- Their output gives the nonce at inclusion.
+      n = ((TransactionState.ofBlock before.block).getAccount sender).nonce.toNat ∧
+      -- The sender ends above that nonce.
+      NonceAbove fork n ((TransactionState.ofBlock output.block).getAccount sender) := by
+  obtain ⟨before, _, earlierRun, step, suffix⟩ := (applyTransactions_keepsNonces_steps h).2 i hi
+  obtain ⟨sender, n, sent, nonce, above⟩ := applyBodyTransaction_sender_nonce step
+  exact ⟨sender, n, before, sent, earlierRun, nonce, suffix sender n above⟩
 
 /-- The transactions of a block keep every account above a nonce. -/
 theorem applyTransactions_keepsNonces {env : BlockEnvironment fork} {body : BodyState}
@@ -169,6 +220,37 @@ theorem applyTransactions_keepsNonces {env : BlockEnvironment fork} {body : Body
     (h : applyTransactions env body transactions = .ok output) :
     KeepsNonces fork body.blockState output.block :=
   (applyTransactions_keepsNonces_steps h).1
+
+/-- A position with a given sender and nonce leaves the sender above that nonce. -/
+private theorem applyTransactions_above {env : BlockEnvironment fork} {body : BodyState}
+    {txs : List Transaction} {output : BodyOutput fork} {sender : Address} {n : Nat}
+    (h : applyTransactions env body txs = .ok output) {i : Nat} (hi : i < txs.length)
+    (sent : SendsAtNonce fork txs[i] sender n) :
+    NonceAbove fork n ((TransactionState.ofBlock output.block).getAccount sender) := by
+  obtain ⟨_, _, _, actual, -, -, above⟩ := applyTransactions_position h hi
+  obtain ⟨rfl, rfl⟩ := actual.unique sent
+  exact above
+
+/-- Earlier positions of this sender have lower nonces, as does any bound at the start. -/
+private theorem applyTransactions_before
+    {env : BlockEnvironment fork} {body : BodyState} {txs : List Transaction}
+    -- The transactions run to completion.
+    {output : BodyOutput fork} (h : applyTransactions env body txs = .ok output)
+    -- The selected transaction has sender and nonce as given.
+    {sender : Address} {n m j : Nat} (hj : j < txs.length)
+    (sent : SendsAtNonce fork txs[j] sender n)
+    -- The sender starts above m or sends at m at an earlier position.
+    (lower : NonceAbove fork m ((TransactionState.ofBlock body.blockState).getAccount sender) ∨
+      ∃ i, ∃ lt : i < j, SendsAtNonce fork (txs[i]'(Nat.lt_trans lt hj)) sender m) :
+    -- The selected nonce exceeds m.
+    m < n := by
+  obtain ⟨_, _, before, actual, earlierRun, nonce, -⟩ := applyTransactions_position h hj
+  obtain ⟨rfl, rfl⟩ := sent.unique actual
+  rw [nonce]
+  rcases lower with above | ⟨i, lt, earlier⟩
+  · exact (applyTransactions_keepsNonces earlierRun _ _ above).1
+  · have hi : i < (txs.take j).length := by simp [lt, Nat.lt_trans lt hj]
+    exact (applyTransactions_above earlierRun hi (by rw [List.getElem_take]; exact earlier)).1
 
 /-- Each transaction of a block from an account above `n` at the start has a nonce above `n`. -/
 theorem applyTransactions_nonce_gt {env : BlockEnvironment fork} {body : BodyState}
@@ -178,11 +260,7 @@ theorem applyTransactions_nonce_gt {env : BlockEnvironment fork} {body : BodySta
     {tx : Transaction} (mem : tx ∈ transactions) (hs : recoverSender fork tx = .ok sender) :
     n < tx.nonce.toNat := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
-  obtain ⟨before, next, hBefore, hNext, -⟩ := applyTransactions_step_of_recoverSender h hi hs
-  obtain ⟨txRun, -⟩ := applyTransaction_steps hNext
-  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
-  rw [run.nonceOk, show run.sender = sender from Except.ok.inj (run.senderOk.symm.trans hs)]
-  exact (applyTransactions_keepsNonces hBefore sender n above).1
+  exact applyTransactions_before h hi (.regular hs) (.inl above)
 
 /-- After the transactions of a block, the sender of each is above the nonce of that one. -/
 theorem applyTransactions_sender_nonceAbove {env : BlockEnvironment fork} {body : BodyState}
@@ -190,17 +268,8 @@ theorem applyTransactions_sender_nonceAbove {env : BlockEnvironment fork} {body 
     (h : applyTransactions env body transactions = .ok output) {i : Nat}
     (hi : i < transactions.length) (hs : recoverSender fork transactions[i] = .ok sender) :
     NonceAbove fork transactions[i].nonce.toNat
-      ((TransactionState.ofBlock output.block).getAccount sender) := by
-  obtain ⟨before, next, -, hNext, hEnd⟩ := applyTransactions_step_of_recoverSender h hi hs
-  obtain ⟨txRun, rfl⟩ := applyTransaction_steps hNext
-  obtain rfl : sender = txRun.included.sender := by
-    obtain ⟨run, hrun⟩ := checkInclusion_steps txRun.includedOk
-    rw [hrun]
-    exact Except.ok.inj (hs.symm.trans run.senderOk)
-  apply hEnd
-  show NonceAbove fork _ ((TransactionState.ofBlock txRun.body.blockState).getAccount _)
-  rw [BodyState.getAccount_joinCall txRun.bodyOk]
-  exact processTransaction_sender_nonceAbove txRun.includedOk txRun.outOk
+      ((TransactionState.ofBlock output.block).getAccount sender) :=
+  applyTransactions_above h hi (.regular hs)
 
 /-- Of two transactions of one sender in a block, the later one has the higher nonce. -/
 theorem applyTransactions_nonce_lt {env : BlockEnvironment fork} {body : BodyState}
@@ -209,18 +278,8 @@ theorem applyTransactions_nonce_lt {env : BlockEnvironment fork} {body : BodySta
     (hi' : i' < transactions.length)
     (hs : recoverSender fork (transactions[i]'(Nat.lt_trans lt hi')) = .ok sender)
     (hs' : recoverSender fork transactions[i'] = .ok sender) :
-    (transactions[i]'(Nat.lt_trans lt hi')).nonce.toNat < transactions[i'].nonce.toNat := by
-  obtain ⟨before, next, hBefore, hNext, -⟩ := applyTransactions_step_of_recoverSender h hi' hs'
-  obtain ⟨txRun, -⟩ := applyTransaction_steps hNext
-  obtain ⟨run, -⟩ := checkInclusion_steps txRun.includedOk
-  have hnonce := run.nonceOk
-  rw [show run.sender = sender from Except.ok.inj (run.senderOk.symm.trans hs')] at hnonce
-  have hlen : i < (transactions.take i').length := by simp [lt, Nat.lt_trans lt hi']
-  have above := applyTransactions_sender_nonceAbove hBefore hlen
-    (by rw [List.getElem_take]; exact hs)
-  rw [List.getElem_take] at above
-  rw [hnonce]
-  exact above.1
+    (transactions[i]'(Nat.lt_trans lt hi')).nonce.toNat < transactions[i'].nonce.toNat :=
+  applyTransactions_before h hi' (.regular hs') (.inr ⟨i, lt, .regular hs⟩)
 
 /-! ## The other steps of a block -/
 
@@ -576,10 +635,10 @@ private theorem ChainRun.nonce_gt {chain : BlockChain}
     {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
     {parent : RecentBlock} (hlast : chain.recent.getLast? = some parent) {sender : Address}
     {n : Nat} (above : NonceAbove parent.fork n (chain.account sender)) {i j : Nat} {f : Fork}
-    {tx : Transaction} (at₁ : transactionAt blocks i j = some (f, tx))
-    (hs : recoverSender f tx = .ok sender) : n < tx.nonce.toNat := by
+    {tx : Transaction} {m : Nat} (at1 : transactionAt blocks i j = some (f, tx))
+    (hs : SendsAtNonce f tx sender m) : n < m := by
   induction run generalizing parent i with
-  | nil => simp [transactionAt] at at₁
+  | nil => simp [transactionAt] at at1
   | cons checkSeal transition tail ih =>
     -- The fork of a block is never below the fork of its parent.
     obtain ⟨p, hp, hle⟩ := stateTransition_parent transition
@@ -589,30 +648,102 @@ private theorem ChainRun.nonce_gt {chain : BlockChain}
     obtain ⟨env, output, hbody, hread⟩ := stateTransition_body transition
     cases i with
     | zero =>
-      obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at₁
-      exact applyBody_nonce_gt hbody above' (List.getElem_mem hj) hs
+      obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at1
+      obtain ⟨_, _, before, txs, -⟩ := applyBody_split hbody
+      exact applyTransactions_before txs hj hs (.inl (before sender n above'))
     | succ i =>
-      refine ih BlockChain.addBlock_getLast? ?_ at₁
+      refine ih BlockChain.addBlock_getLast? ?_ at1
       unfold BlockChain.account
       rw [BlockChain.addBlock_state, hread]
       exact applyBody_keepsNonces hbody sender n above'
 
-/-- Each transaction of a run of blocks has a sender that its signature names. -/
-private theorem ChainRun.exists_recoverSender {chain : BlockChain}
+/-- Each position of a chain run has a sender and a nonce, including a frame position. -/
+theorem ChainRun.exists_sendsAtNonce {chain : BlockChain}
     {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
-    (regular : RunRegular blocks)
-    {i j : Nat} {f : Fork} {tx : Transaction} (at₁ : transactionAt blocks i j = some (f, tx)) :
-    ∃ sender, recoverSender f tx = .ok sender := by
+    {i j : Nat} {f : Fork} {tx : Transaction} (at1 : transactionAt blocks i j = some (f, tx)) :
+    ∃ sender n, SendsAtNonce f tx sender n := by
   induction run generalizing i with
-  | nil => simp [transactionAt] at at₁
-  | cons checkSeal transition tail ih =>
+  | nil => simp [transactionAt] at at1
+  | cons _ transition _ ih =>
     cases i with
     | zero =>
-      obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at₁
-      obtain ⟨env, output, hbody, -⟩ := stateTransition_body transition
-      exact applyBody_exists_recoverSender (regular _ List.mem_cons_self) hbody
-        (List.getElem_mem hj)
-    | succ i => exact ih (fun entry h => regular entry (List.mem_cons_of_mem _ h)) at₁
+      obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at1
+      obtain ⟨_, _, hbody, -⟩ := stateTransition_body transition
+      obtain ⟨_, _, -, txs, -⟩ := applyBody_split hbody
+      obtain ⟨_, _, _, sent, -⟩ := applyTransactions_position txs hj
+      exact ⟨_, _, sent⟩
+    | succ i => exact ih at1
+
+/-- A sender's nonces rise strictly in a run of ordinary and frame transactions. -/
+theorem ChainRun.nonce_lt_of_sendsAtNonce {chain : BlockChain}
+    -- Each block passes its transition on the chain left by its predecessors.
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    -- The positions, transactions, forks, sender and nonces.
+    {i j i' j' : Nat} {f f' : Fork} {tx tx' : Transaction} {sender : Address} {n n' : Nat}
+    -- The first lookup gives the transaction and its fork.
+    (at1 : transactionAt blocks i j = some (f, tx))
+    -- The second lookup does the same.
+    (at2 : transactionAt blocks i' j' = some (f', tx'))
+    -- Both transactions have the same sender.
+    (hs : SendsAtNonce f tx sender n) (hs' : SendsAtNonce f' tx' sender n')
+    -- The first comes earlier in the chain or in the same block.
+    (before : i < i' ∨ (i = i' ∧ j < j')) :
+    -- The second has the higher nonce.
+    n < n' := by
+  induction run generalizing i i' with
+  | nil => simp [transactionAt] at at1
+  | cons checkSeal transition tail ih =>
+    obtain ⟨env, output, hbody, hread⟩ := stateTransition_body transition
+    cases i with
+    | zero =>
+      obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at1
+      obtain ⟨_, _, -, txs, after⟩ := applyBody_split hbody
+      cases i' with
+      | zero =>
+        obtain ⟨rfl, hj', rfl⟩ := transactionAt_zero at2
+        have lt : j < j' := by omega
+        exact applyTransactions_before txs hj' hs' (.inr ⟨j, lt, hs⟩)
+      | succ i' =>
+        -- The first transaction leaves the sender above its nonce.
+        --
+        -- That nonce never drops again, through the rest of the block and every later block.
+        refine ChainRun.nonce_gt tail BlockChain.addBlock_getLast? ?_ at2 hs'
+        unfold BlockChain.account
+        rw [BlockChain.addBlock_state, hread]
+        exact after sender n (applyTransactions_above txs hj hs)
+    | succ i =>
+      cases i' with
+      | zero => omega
+      | succ i' => exact ih at1 at2 (by omega)
+
+/-- A sender can use a given nonce at only one position of a run. -/
+theorem ChainRun.eq_of_sendsAtNonce {chain : BlockChain}
+    -- The run can include both ordinary and frame transactions.
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    -- The positions, transactions, forks, sender and nonce.
+    {i j i' j' : Nat} {f f' : Fork} {tx tx' : Transaction} {sender : Address} {n : Nat}
+    -- The first lookup gives the transaction and its fork.
+    (at1 : transactionAt blocks i j = some (f, tx))
+    -- The second lookup does the same.
+    (at2 : transactionAt blocks i' j' = some (f', tx'))
+    -- Both transactions use the same sender and nonce.
+    (hs : SendsAtNonce f tx sender n) (hs' : SendsAtNonce f' tx' sender n) :
+    -- Both indices agree.
+    i = i' ∧ j = j' := by
+  have forward := run.nonce_lt_of_sendsAtNonce at1 at2 hs hs'
+  have backward := run.nonce_lt_of_sendsAtNonce at2 at1 hs' hs
+  omega
+
+/-- One transaction occurs at most once, even when the run includes frame transactions. -/
+theorem ChainRun.eq_of_same_transaction {chain : BlockChain}
+    {blocks : List ((fork : Fork) × Block fork Transaction)} (run : ChainRun chain blocks)
+    {i j i' j' : Nat} {f f' : Fork} {tx : Transaction}
+    (at1 : transactionAt blocks i j = some (f, tx))
+    (at2 : transactionAt blocks i' j' = some (f', tx)) : i = i' ∧ j = j' := by
+  obtain ⟨_, _, hs⟩ := run.exists_sendsAtNonce at1
+  obtain ⟨_, _, hs'⟩ := run.exists_sendsAtNonce at2
+  obtain ⟨rfl, rfl⟩ := hs.unique hs'
+  exact run.eq_of_sendsAtNonce at1 at2 hs hs'
 
 /-- Of two transactions of one sender in a run of blocks, the later one has the higher nonce.
 
@@ -623,31 +754,8 @@ theorem ChainRun.nonce_lt {chain : BlockChain}
     (at₁ : transactionAt blocks i j = some (f, tx))
     (at₂ : transactionAt blocks i' j' = some (f', tx'))
     (hs : recoverSender f tx = .ok sender) (hs' : recoverSender f' tx' = .ok sender)
-    (before : i < i' ∨ (i = i' ∧ j < j')) : tx.nonce.toNat < tx'.nonce.toNat := by
-  induction run generalizing i i' with
-  | nil => simp [transactionAt] at at₁
-  | cons checkSeal transition tail ih =>
-    obtain ⟨env, output, hbody, hread⟩ := stateTransition_body transition
-    cases i with
-    | zero =>
-      obtain ⟨rfl, hj, rfl⟩ := transactionAt_zero at₁
-      cases i' with
-      | zero =>
-        obtain ⟨rfl, hj', rfl⟩ := transactionAt_zero at₂
-        have lt : j < j' := by omega
-        exact applyBody_nonce_lt hbody lt hj' hs hs'
-      | succ i' =>
-        -- After the first copy runs, the nonce of its sender is above the nonce of the copy.
-        --
-        -- That nonce never drops again, through the rest of the block and every later block.
-        refine ChainRun.nonce_gt tail BlockChain.addBlock_getLast? ?_ at₂ hs'
-        unfold BlockChain.account
-        rw [BlockChain.addBlock_state, hread]
-        exact applyBody_sender_nonceAbove hbody hj hs
-    | succ i =>
-      cases i' with
-      | zero => omega
-      | succ i' => exact ih at₁ at₂ (by omega)
+    (before : i < i' ∨ (i = i' ∧ j < j')) : tx.nonce.toNat < tx'.nonce.toNat :=
+  run.nonce_lt_of_sendsAtNonce at₁ at₂ (.regular hs) (.regular hs') before
 
 /-- Two positions of a run that hold transactions of one sender with one nonce are one position. -/
 theorem ChainRun.eq_of_nonce_eq {chain : BlockChain}
@@ -658,13 +766,7 @@ theorem ChainRun.eq_of_nonce_eq {chain : BlockChain}
     (hs : recoverSender f tx = .ok sender) (hs' : recoverSender f' tx' = .ok sender)
     (nonce : tx.nonce = tx'.nonce) : i = i' ∧ j = j' := by
   have same : tx.nonce.toNat = tx'.nonce.toNat := by rw [nonce]
-  rcases Nat.lt_trichotomy i i' with lt | rfl | lt
-  · exact absurd (run.nonce_lt at₁ at₂ hs hs' (.inl lt)) (by omega)
-  · rcases Nat.lt_trichotomy j j' with lt | rfl | lt
-    · exact absurd (run.nonce_lt at₁ at₂ hs hs' (.inr ⟨rfl, lt⟩)) (by omega)
-    · exact ⟨rfl, rfl⟩
-    · exact absurd (run.nonce_lt at₂ at₁ hs' hs (.inr ⟨rfl, lt⟩)) (by omega)
-  · exact absurd (run.nonce_lt at₂ at₁ hs' hs (.inl lt)) (by omega)
+  exact run.eq_of_sendsAtNonce at₁ at₂ (.regular hs) (same.symm ▸ SendsAtNonce.regular hs')
 
 /-- Two positions of a run of blocks that hold one transaction are one position.
 
@@ -675,9 +777,8 @@ theorem ChainRun.eq_of_transactionAt {chain : BlockChain}
     {i j i' j' : Nat} {f f' : Fork} {tx : Transaction}
     (at₁ : transactionAt blocks i j = some (f, tx))
     (at₂ : transactionAt blocks i' j' = some (f', tx)) : i = i' ∧ j = j' := by
-  obtain ⟨sender, hs⟩ := run.exists_recoverSender regular at₁
-  obtain ⟨sender', hs'⟩ := run.exists_recoverSender regular at₂
-  obtain rfl := recoverSender_eq_of_ok hs hs'
-  exact run.eq_of_nonce_eq at₁ at₂ hs hs' rfl
+  -- Keep the named argument for callers of the theorem about ordinary transactions.
+  have _ := regular
+  exact run.eq_of_same_transaction at₁ at₂
 
 end EthLib.Execution.Blocks
