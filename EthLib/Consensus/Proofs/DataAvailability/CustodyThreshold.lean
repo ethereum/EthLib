@@ -4,7 +4,7 @@ public import EthLib.Consensus.Proofs.DataAvailability.Custody
 import EthLib.Base.Proofs.List
 
 /-!
-# Proofs: custody groups that many of `k` nodes hold or share
+# Proofs: custody groups that several of `k` nodes hold or share
 
 Two bounds limit how many of `G` custody groups at least `t` of `k` nodes hold.
 
@@ -12,7 +12,7 @@ They see the assignment only through the sum of the nodes' group counts.
 
 When `0 < t ≤ k` and each node holds `c` groups, some assignment reaches each count between them.
 
-Summed over all pairs of nodes, the shared groups are at least those of an even spread.
+Summed over all pairs of nodes, the shared groups number at least those of an even spread.
 
 A node whose groups come from a successful selection holds the number of groups it asked for.
 -/
@@ -274,9 +274,7 @@ private theorem pairCount_countP (k : Nat) (test : Nat → Bool) :
         pairCount_succ]
       omega
 
-/-- Count, for each pair of the first `k` nodes, the groups below `G` that both hold.
-
-The total is the sum, over the groups, of the pairs of holders of each group. -/
+/-- The groups that each pair of nodes shares add up to the pairs of holders of each group. -/
 theorem sum_pairwise_shared_custodyGroups_eq (G k : Nat) (assigned : Nat → Nat → Bool) :
     -- For each node `i < k` and each node `j < i`, the groups below `G` that both hold.
     ((List.range k).map fun i =>
@@ -340,7 +338,7 @@ private theorem getCustodyGroups_toNat {id : NodeID} {count : UInt64} {fuel : Na
   · obtain ⟨group, hg, rfl⟩ := List.mem_map.mp member
     exact UInt64.lt_iff_toNat_lt.mp (inRange group hg)
 
--- Distinct numbers below `G` that pass a test are the numbers below `G` among them that pass it.
+-- Held numbers, distinct and below `G`, that pass a test count alike over all numbers below `G`.
 private theorem countP_range_contains_and {G : Nat} {held : List Nat} (distinct : held.Nodup)
     (inRange : ∀ g ∈ held, g < G) (test : Nat → Bool) :
     (List.range G).countP (fun g => held.contains g && test g) = held.countP test := by
@@ -369,7 +367,7 @@ Let `q = S / G` and `r = S % G`, for `G` custody groups.
 
 Over all pairs of nodes, the shared groups number at least `G * (q * (q - 1) / 2) + r * q`. -/
 theorem balanced_residue_le_sum_pairwise_shared_getCustodyGroups {k : Nat}
-    -- The identity, the custody group count and the bound on the steps of each node.
+    -- The node ID, the custody group count and the bound on the steps of each node.
     {nodeIds : Nat → NodeID} {counts : Nat → UInt64} {fuels : Nat → Nat}
     -- The custody groups of each node.
     {groups : Nat → List CustodyIndex}
@@ -405,13 +403,13 @@ theorem balanced_residue_le_sum_pairwise_shared_getCustodyGroups {k : Nat}
   exact Nat.le_trans bound (Nat.le_of_eq (congrArg List.sum (List.map_congr_left fun i hi =>
     congrArg List.sum (List.map_congr_left fun _ _ => shared (List.mem_range.mp hi)))))
 
-/-- Let the first `k` nodes compute their custody columns, asking for more groups than exist.
+/-- Let the first `k` nodes compute their custody columns, asking for more groups in all than exist.
 
 Then two of them share at least the columns of one group.
 
 A group has `floor(C / N)` columns, for `C` columns and `N` groups, which is 0 when `C < N`. -/
 theorem exists_shared_getCustodyColumns_ge {preset : Preset} {k : Nat}
-    -- The identity, the custody group count and the bound on the steps of each node.
+    -- The node ID, the custody group count and the bound on the steps of each node.
     {nodeIds : Nat → NodeID} {counts : Nat → UInt64} {fuels : Nat → Nat}
     -- The custody columns of each node.
     {columns : Nat → List ColumnIndex}
@@ -457,6 +455,7 @@ theorem exists_shared_getCustodyColumns_ge {preset : Preset} {k : Nat}
     · have pair : 1 ≤ (q + 2) * (q + 2 - 1) / 2 := by grind
       have := Nat.mul_le_mul_left G pair
       grind
+  -- A positive sum has a positive term, first over `i`, then over `j < i`.
   obtain ⟨i, hi, inner⟩ : ∃ i ∈ List.range k, 0 < ((List.range i).map fun j =>
       ((groups i).filter fun g => (groups j).contains g).length).sum := by
     refine Classical.byContradiction fun noPair => ?_
@@ -473,6 +472,5 @@ theorem exists_shared_getCustodyColumns_ge {preset : Preset} {k : Nat}
   rw [getCustodyColumns_filter_shared_length (computed i hik) (chosen i hik)
     (computed j (Nat.lt_trans hji hik)) (chosen j (Nat.lt_trans hji hik))]
   exact Nat.le_mul_of_pos_left _ sharing
-
 
 end EthLib.Consensus.DataAvailability
