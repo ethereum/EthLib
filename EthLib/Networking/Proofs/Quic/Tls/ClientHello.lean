@@ -110,43 +110,6 @@ private theorem serverStep_eq_serverFlight {clientConfig serverConfig : Config}
 
 /-! ## The messages of the server -/
 
-/-- Payloads without a repeated type encode as one block when its length is within bounds.
-
-Each payload comes with the length of its body, and its extension adds four bytes. -/
-private theorem encodeExtensions_ok_of_payloads {minimum : Nat} (sized : List (Payload × Nat))
-    -- Each body encodes, with the given length.
-    (written : ∀ entry ∈ sized, ∃ data, encodePayloadBody entry.1 = .ok data ∧
-      data.length = entry.2)
-    -- No extension type repeats.
-    (distinct : (sized.map (·.1.form.type)).Nodup)
-    -- The extensions take at least the minimum.
-    (lower : minimum ≤ (sized.map (4 + ·.2)).sum)
-    -- They take at most `2 ^ 16 - 1` bytes.
-    (upper : (sized.map (4 + ·.2)).sum ≤ 65535) :
-    -- The payloads encode as extensions, and the extensions as one block.
-    ∃ extensions block, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
-      encodeExtensions minimum extensions = .ok block ∧
-      -- The block is its two-byte length and the extensions.
-      block.length = 2 + (sized.map (4 + ·.2)).sum := by
-  have encoded : ∃ extensions, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
-      extensions.map (4 + ·.data.size) = sized.map (4 + ·.2) := by
-    clear distinct lower
-    induction sized with
-    | nil => exact ⟨[], rfl, rfl⟩
-    | cons entry rest ih =>
-      rw [List.map_cons, List.sum_cons] at upper
-      obtain ⟨data, hdata, length⟩ := written entry List.mem_cons_self
-      obtain ⟨extensions, hrest, sizes⟩ :=
-        ih (fun other member => written other (List.mem_cons_of_mem _ member)) (by omega)
-      exact ⟨_, mapM_cons_ok.mpr ⟨_, _, mapError_ok_iff.mpr
-        (encodePayload_eq_ok hdata (by omega)), hrest, rfl⟩, by simp [sizes, length]⟩
-  obtain ⟨extensions, made, sizes⟩ := encoded
-  have kinds : extensions.map (·.kind) = sized.map (·.1.form.type) := by
-    simpa [Function.comp_def] using map_of_mapM_ok (fun _ _ => encodedPayload_kind) made
-  obtain ⟨block, hblock, length⟩ :=
-    encodeExtensions_ok (kinds ▸ distinct) (sizes ▸ lower) (sizes ▸ upper)
-  exact ⟨extensions, block, made, hblock, sizes ▸ length⟩
-
 /-- A secret gives a key share of a supported group, for P-256 when it is in `[1, n - 1]`. -/
 private theorem keyShare_of_supportedGroup {group : CodePoint} {secret : Vector UInt8 32}
     (supported : supportedGroup group = true)
@@ -162,28 +125,6 @@ private theorem keyShare_of_supportedGroup {group : CodePoint} {secret : Vector 
     obtain ⟨_, _, _, made⟩ := keyShare_p256_eq_ok_of_valid (privateKey := secret)
       (d := ⟨_, range.2⟩) (by simp [readScalar, range])
     exact ⟨_, made⟩
-
-/-- ServerHello encodes with a key share of 1 to 65 bytes. -/
-private theorem serverHello_encodes (random : Vector UInt8 32) (suite : CodePoint)
-    {share : KeyShareEntry} (size : 1 ≤ share.keyExchange.size ∧ share.keyExchange.size ≤ 65) :
-    ∃ extensions data,
-      [Payload.selectedVersion 0x0304, .serverKeyShare share].mapM encodedPayload =
-        .ok extensions ∧
-      encode 32 (.serverHello { random, legacySessionIdEcho := .empty, cipherSuite := suite,
-                                extensions }) = .ok data := by
-  obtain ⟨extensions, block, made, hblock, length⟩ := encodeExtensions_ok_of_payloads (minimum := 6)
-    [(.selectedVersion 0x0304, 2), (.serverKeyShare share, 4 + share.keyExchange.size)]
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-      refine ⟨⟨_, rfl, by simp⟩, _, bind_ok_iff.mpr ⟨_, (encodeBlob_eq_ok_iff ..).mpr
-        ⟨by simp; omega, by simp; omega, by simp; omega, rfl⟩, rfl⟩, ?_⟩
-      simp
-      omega)
-    (by simp [Payload.form, PayloadForm.type]) (by simp) (by simp; omega)
-  obtain ⟨data, hdata, _⟩ := encode_ok (hashLength := 32) (message := .serverHello
-    { random, legacySessionIdEcho := .empty, cipherSuite := suite, extensions })
-    (bind_ok_iff.mpr ⟨[0], rfl, bind_ok_iff.mpr ⟨block, hblock, rfl⟩⟩) (by simp at length ⊢; omega)
-  exact ⟨extensions, data, made, hdata⟩
 
 /-- EncryptedExtensions encodes when its block has room for the transport parameters.
 
@@ -365,7 +306,7 @@ theorem clientHello_accepted_of_start
   obtain ⟨shared, _, hshared⟩ := Crypto.sharedSecret_agree hclientBytes hbytes
   -- The first four messages encode, and the key schedule never fails.
   obtain ⟨certificate, key, chain, nonempty, hkey⟩ := validateConfig_credentials serverValid
-  obtain ⟨helloExtensions, serverHello, hhelloExtensions, hserverHello⟩ :=
+  obtain ⟨helloExtensions, serverHello, hhelloExtensions, hserverHello, -⟩ :=
     serverHello_encodes serverConfig.random suite (share := { group, keyExchange := bytes })
       (by simp only [size_keyShare hbytes]; split <;> decide)
   obtain ⟨eeExtensions, ee, heeExtensions, hee⟩ := encryptedExtensions_encodes parameters_fit
