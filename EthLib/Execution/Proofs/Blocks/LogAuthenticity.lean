@@ -44,7 +44,7 @@ def WritesLog (frame : Evm fork Meter) (log : Log) : Prop :=
     ∃ after, step fork frame = .ok (.next after) ∧
       after.substate.logs = frame.substate.logs.push log
 
-/-- From Glamsterdam, the log is a transfer log of [EIP-7708][e7708].
+/-- From Glamsterdam, the log has the form of a transfer log of [EIP-7708][e7708].
 
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification -/
 def IsTransferLog (fork : Fork) (log : Log) : Prop :=
@@ -257,25 +257,20 @@ private theorem runTransaction_written {env : BlockEnvironment fork} {block : Bl
 
 omit [LawfulGasMeter Meter]
 
-/-- A frame of the run of the transaction, with the gas meter of the fork, writes the log. -/
-private def TransactionWritesLog (log : Log) (env : BlockEnvironment fork) (block : BlockState)
-    (included : Included) (tx : Transaction) (out : TransactionOutput) : Prop :=
-  (fork < .glamsterdam ∧
-    ¬TransactionAll Nat (fun frame => ¬WritesLog frame log) env block included tx out) ∨
-  (.glamsterdam ≤ fork ∧
-    ¬TransactionAll StateGasMeter (fun frame => ¬WritesLog frame log) env block included tx out)
-
 /-- Each log of a transaction is a transfer log, or a frame of its run writes it. -/
 private theorem processTransaction_written {env : BlockEnvironment fork} {block : BlockState}
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : processTransaction env block included tx = .ok out) {log : Log} (mem : log ∈ out.logs) :
-    IsTransferLog fork log ∨ TransactionWritesLog log env block included tx out := by
+    IsTransferLog fork log ∨ withForkMeter fork fun Meter =>
+      ¬TransactionAll Meter (fun frame => ¬WritesLog frame log) env block included tx out := by
+  unfold withForkMeter
   by_cases late : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam late] at h
-    exact (runTransaction_written h mem).imp_right fun written => .inr ⟨late, written⟩
+    rw [ite_eq_left late]
+    exact runTransaction_written h mem
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le late)] at h
-    exact (runTransaction_written h mem).imp_right fun written =>
-      .inl ⟨Nat.lt_of_not_le late, written⟩
+    rw [ite_eq_right late]
+    exact runTransaction_written h mem
 
 /-! ## A block -/
 
@@ -297,7 +292,9 @@ private theorem applyTransactions_written {env : BlockEnvironment fork} {body : 
         -- and `out` holds the log,
         log ∈ out.logs.toList ∧
         -- and it is a transfer log, or a frame of its run writes it.
-        (IsTransferLog fork log ∨ TransactionWritesLog log env before.block included tx out) := by
+        (IsTransferLog fork log ∨ withForkMeter fork fun Meter =>
+          ¬TransactionAll Meter (fun frame => ¬WritesLog frame log) env before.block included tx
+            out) := by
   intro i receipt log at_ mem
   obtain ⟨hi, found⟩ := List.getElem?_eq_some_iff.mp at_
   have ht : i < transactions.length := by
@@ -325,11 +322,9 @@ private theorem applyTransactions_written {env : BlockEnvironment fork} {body : 
     run.includedOk, run.outOk, mem,
     processTransaction_written run.outOk (Array.mem_toList_iff.mp mem)⟩
 
-/-- Each receipt log of an accepted block is a transfer log, or has its writer.
+/-- Each receipt log of an accepted block has the form of a transfer log, or has a writing frame.
 
-That writer is a frame of the transaction of the receipt, at the address that the log names.
-
-The frame writes a log equal to it by a LOG instruction, and may belong to a call that reverts. -/
+That frame, at the address that the log names, writes an equal log by LOG0 to LOG4. -/
 theorem stateTransition_receipt_log_written {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State}
     -- The chain accepts the block.
@@ -359,13 +354,12 @@ theorem stateTransition_receipt_log_written {chain : BlockChain} {block : Block 
             processTransaction env before.block included tx = .ok out ∧
             -- and `out` holds the log,
             log ∈ out.logs.toList ∧
-            -- and, from Glamsterdam, it is a transfer log of EIP-7708,
+            -- and, from Glamsterdam, it has the form of a transfer log of EIP-7708,
             (IsTransferLog fork log ∨
               -- or, with the gas meter of the fork, some frame of its run writes it.
-              (fork < .glamsterdam ∧ ¬TransactionAll Nat (fun frame => ¬WritesLog frame log)
-                  env before.block included tx out) ∨
-                (.glamsterdam ≤ fork ∧ ¬TransactionAll StateGasMeter
-                  (fun frame => ¬WritesLog frame log) env before.block included tx out)) := by
+              withForkMeter fork fun Meter =>
+                ¬TransactionAll Meter (fun frame => ¬WritesLog frame log) env before.block
+                  included tx out) := by
   obtain ⟨-, -, hashes, output, roots, hHashes, hbody, hroots, checks, -⟩ :=
     stateTransition_eq_ok accepted
   obtain ⟨state, body, txs, hState, hBody, hTxs, receipts⟩ := applyBody_receipts hbody

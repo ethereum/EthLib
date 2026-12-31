@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, prove that each receipt log of an accepted block is an EIP-7708 transfer log or was written by a LOG instruction at the account that it names ([#7745](https://github.com/ethereum/EthLib/pull/7745)).
   `stateTransition_receipt_log_written` (new, `Execution/Proofs/Blocks/LogAuthenticity.lean`) holds at every fork.
-  From Glamsterdam, a receipt log may be a transfer log of EIP-7708.
+  From Glamsterdam, a receipt log may have the form of a transfer log of EIP-7708.
   Otherwise the transaction of that receipt has a frame at the named address whose next opcode is LOG0 to LOG4, and whose step appends that log.
   `WritesLog` and `IsTransferLog` (new, same file) state these two cases.
   `logs_instruction` and `logs_messageInstruction` (`Execution/Proofs/Evm/Call/LoggedMoves.lean`) are now public.
