@@ -10,11 +10,11 @@ import EthLib.Execution.Proofs.Transactions.LoggedMoves
 
 A LOG writes a log with the address of its frame's account ([Yellow Paper, Appendix H.2][yp]).
 
-The only other logs are the transfer logs of [EIP-7708][e7708], at the system address.
+From Glamsterdam, the only other logs are the transfer logs of [EIP-7708][e7708].
 
-Take a block that passes its transition, and a receipt log that names another address.
+Take a block that passes its transition, and a receipt log that is no transfer log.
 
-A frame of the transaction of that receipt wrote it, by a LOG at that address.
+A frame of the transaction of that receipt wrote it, by a LOG at the address that it names.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
@@ -44,14 +44,19 @@ def WritesLog (frame : Evm fork Meter) (log : Log) : Prop :=
     ∃ after, step fork frame = .ok (.next after) ∧
       after.substate.logs = frame.substate.logs.push log
 
+/-- From Glamsterdam, the log is a transfer log of [EIP-7708][e7708].
+
+[e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification -/
+def IsTransferLog (fork : Fork) (log : Log) : Prop :=
+  .glamsterdam ≤ fork ∧ ∃ sender recipient amount, log = transferLog sender recipient amount
+
 /-! ## A step and a run -/
 
 /-- A step that sends no message keeps the logs, adds a transfer log, or writes a log by LOG. -/
 private theorem logs_of_step_next_written {evm after : Evm fork Meter}
     (h : step fork evm = .ok (.next after)) :
     after.substate.logs = evm.substate.logs ∨
-      (∃ log : Log, log.address = SYSTEM_ADDRESS ∧
-        after.substate.logs = evm.substate.logs.push log) ∨
+      (∃ log, IsTransferLog fork log ∧ after.substate.logs = evm.substate.logs.push log) ∨
       ∃ log, WritesLog evm log ∧ after.substate.logs = evm.substate.logs.push log := by
   rcases step_eq_ok_iff.mp h with ⟨-, eq⟩ |
     ⟨within, op, decoded, ⟨_, _, hop, hr, eq⟩ | ⟨_, -, hcall, hr⟩⟩
@@ -64,8 +69,8 @@ private theorem logs_of_step_next_written {evm after : Evm fork Meter}
     · obtain ⟨_, -, _, -, paid, -, -, ⟨_, finished⟩ | ⟨_, rfl⟩⟩ := selfdestructStep_eq_ok hd
       · rw [finishSelfdestruct_logs finished, pushTransferLog_default, paid.logs]
         split
-        · exact .inr (.inl ⟨_, transferLog_address _ _ _, rfl⟩)
-        · exact .inl rfl
+        next moved => exact .inr (.inl ⟨_, ⟨moved.1, _, _, _, rfl⟩, rfl⟩)
+        next => exact .inl rfl
       · exact .inl paid.logs
   · exact .inl (logs_messageInstruction hcall hr)
 
@@ -76,7 +81,7 @@ private def startLogs : BurnStart fork Meter → Array Log
 
 /-- The log is a start log, a transfer log, or written by a frame that the run reaches. -/
 private def WrittenInRun (start : BurnStart fork Meter) (log : Log) : Prop :=
-  log ∈ startLogs start ∨ log.address = SYSTEM_ADDRESS ∨
+  log ∈ startLogs start ∨ IsTransferLog fork log ∨
     ∃ reached, RunReaches fork Meter start reached ∧ WritesLog reached log
 
 omit [GasMeter Meter] in
@@ -148,10 +153,11 @@ private theorem writtenInRun_of_runBurns {start : BurnStart fork Meter} {ended :
       · dsimp only at old
         rw [pushTransferLog_default] at old
         split at old
-        · rcases Array.mem_push.mp old with old | rfl
+        next moved =>
+          rcases Array.mem_push.mp old with old | rfl
           · exact .inl old
-          · exact .inr (.inl (transferLog_address _ _ _))
-        · exact .inl old
+          · exact .inr (.inl ⟨moved.1, _, _, _, rfl⟩)
+        next => exact .inl old
     · exact .inr (.inl sys)
     · exact .inr (.inr ⟨reached, .call entered reach, writes⟩)
   | createRollback preparation _ deposit _ _ ih =>
@@ -181,7 +187,7 @@ private theorem processMessageCall_written {chainId : Nat} {message : Message fo
     -- The message starts with no log.
     (empty : substate.logs = #[]) {log : Log} (mem : log ∈ output.logs) :
     -- The log is a transfer log, or not every frame of the message fails to write it.
-    log.address = SYSTEM_ADDRESS ∨
+    IsTransferLog fork log ∨
       ¬CallAll (Meter := Meter) (fun frame => ¬WritesLog frame log) chainId message state
         substate auths paid := by
   rw [processMessageCall_unfold] at h
@@ -210,7 +216,7 @@ private theorem processMessageCall_written {chainId : Nat} {message : Message fo
     cases first.message.target <;> exact firstLogs.trans empty
   have fromRun : ∀ {ended : Evm fork Meter} {burns : BurnLog},
       RunBurns fork Meter first.start ended burns → log ∈ ended.substate.logs →
-      log.address = SYSTEM_ADDRESS ∨
+      IsTransferLog fork log ∨
         ¬CallAll (Meter := Meter) (fun frame => ¬WritesLog frame log) chainId message state
           substate auths paid := by
     intro ended burns run mem
@@ -241,7 +247,7 @@ private theorem processMessageCall_written {chainId : Nat} {message : Message fo
 private theorem runTransaction_written {env : BlockEnvironment fork} {block : BlockState}
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     (h : runTransaction Meter env block included tx = .ok out) {log : Log} (mem : log ∈ out.logs) :
-    log.address = SYSTEM_ADDRESS ∨
+    IsTransferLog fork log ∨
       ¬TransactionAll Meter (fun frame => ¬WritesLog frame log) env block included tx out := by
   obtain ⟨target, bought, message, output, settled, used, final, hTarget, hBought, hMessage,
     hOutput, hSettle, hFinal, rfl⟩ := runTransaction_eq_ok_iff.mp h
@@ -259,37 +265,40 @@ private def TransactionWritesLog (log : Log) (env : BlockEnvironment fork) (bloc
   (.glamsterdam ≤ fork ∧
     ¬TransactionAll StateGasMeter (fun frame => ¬WritesLog frame log) env block included tx out)
 
-/-- Each log of a transaction that names no system address is written by a frame of its run. -/
+/-- Each log of a transaction is a transfer log, or a frame of its run writes it. -/
 private theorem processTransaction_written {env : BlockEnvironment fork} {block : BlockState}
     {included : Included} {tx : Transaction} {out : TransactionOutput}
-    (h : processTransaction env block included tx = .ok out) {log : Log} (mem : log ∈ out.logs)
-    (user : log.address ≠ SYSTEM_ADDRESS) :
-    TransactionWritesLog log env block included tx out := by
+    (h : processTransaction env block included tx = .ok out) {log : Log} (mem : log ∈ out.logs) :
+    IsTransferLog fork log ∨ TransactionWritesLog log env block included tx out := by
   by_cases late : .glamsterdam ≤ fork
   · rw [processTransaction_of_glamsterdam late] at h
-    exact .inr ⟨late, (runTransaction_written h mem).resolve_left user⟩
+    exact (runTransaction_written h mem).imp_right fun written => .inr ⟨late, written⟩
   · rw [processTransaction_of_lt_glamsterdam (Nat.lt_of_not_le late)] at h
-    exact .inl ⟨Nat.lt_of_not_le late, (runTransaction_written h mem).resolve_left user⟩
+    exact (runTransaction_written h mem).imp_right fun written =>
+      .inl ⟨Nat.lt_of_not_le late, written⟩
 
 /-! ## A block -/
 
-/-- Each receipt log that names no system address is written in the run of its transaction. -/
+/-- Each receipt log is a transfer log, or is written in the run of its transaction. -/
 private theorem applyTransactions_written {env : BlockEnvironment fork} {body : BodyState}
     {transactions : List Transaction} {txs : BodyOutput fork}
     -- The transactions run on the body to `txs`.
     (h : applyTransactions env body transactions = .ok txs) :
-    -- Take a log of the receipt at position `i` that names no system address.
+    -- Take a log of the receipt at position `i`, counted from 0.
     ∀ i receipt log, txs.receipts[i]? = some receipt → log ∈ receipt.2.logs →
-      log.address ≠ SYSTEM_ADDRESS →
-      -- The transaction at `i` runs after those before it, and gives the log,
+      -- The transaction at position `i` is `tx`.
       ∃ tx before included out, transactions[i]? = some tx ∧
+        -- The transactions before it run to `before`.
         applyTransactions env body (transactions.take i) = .ok before ∧
+        -- The transaction passes its inclusion check there,
         checkInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok included ∧
+        -- runs to `out`,
         processTransaction env before.block included tx = .ok out ∧
+        -- and `out` holds the log,
         log ∈ out.logs.toList ∧
-        -- and a frame of its run writes the log.
-        TransactionWritesLog log env before.block included tx out := by
-  intro i receipt log at_ mem user
+        -- and it is a transfer log, or a frame of its run writes it.
+        (IsTransferLog fork log ∨ TransactionWritesLog log env before.block included tx out) := by
+  intro i receipt log at_ mem
   obtain ⟨hi, found⟩ := List.getElem?_eq_some_iff.mp at_
   have ht : i < transactions.length := by
     rw [← applyTransactions_receipts_length h]
@@ -314,13 +323,13 @@ private theorem applyTransactions_written {env : BlockEnvironment fork} {body : 
   rw [← found, ← last, logs] at mem
   exact ⟨transactions[i], before, run.included, run.out, List.getElem?_eq_getElem ht, hBefore,
     run.includedOk, run.outOk, mem,
-    processTransaction_written run.outOk (Array.mem_toList_iff.mp mem) user⟩
+    processTransaction_written run.outOk (Array.mem_toList_iff.mp mem)⟩
 
-/-- Each receipt log of an accepted block that names no system address has its writer.
+/-- Each receipt log of an accepted block is a transfer log, or has its writer.
 
 That writer is a frame of the transaction of the receipt, at the address that the log names.
 
-The frame writes the log by a LOG instruction. -/
+The frame writes a log equal to it by a LOG instruction, and may belong to a call that reverts. -/
 theorem stateTransition_receipt_log_written {chain : BlockChain} {block : Block fork Transaction}
     {checkSeal : Bool} {post : State}
     -- The chain accepts the block.
@@ -337,21 +346,26 @@ theorem stateTransition_receipt_log_written {chain : BlockChain} {block : Block 
       -- The DAO transfer and the system calls give the body before the transactions.
       ∃ state body, daoTransfer chain.config fork block.header.number first = .ok state ∧
         startSystemCalls env block.header.parentHash (.init state) = .ok body ∧
-        -- Take any log of the receipt at position `i` that names no system address.
+        -- Take any log of the receipt at position `i`, counted from 0.
         ∀ (i : Nat) receipt log, output.receipts[i]? = some receipt → log ∈ receipt.2.logs →
-          log.address ≠ SYSTEM_ADDRESS →
-          -- The transaction at `i` runs after those before it, and gives the log,
+          -- The transaction at position `i` is `tx`.
           ∃ tx before included out, block.transactions[i]? = some tx ∧
+            -- The transactions before it run to `before`.
             applyTransactions env body (block.transactions.take i) = .ok before ∧
+            -- The transaction passes its inclusion check there,
             checkInclusion env.chainId env before.gas (.ofBlock before.block) tx =
               .ok included ∧
+            -- runs to `out`,
             processTransaction env before.block included tx = .ok out ∧
+            -- and `out` holds the log,
             log ∈ out.logs.toList ∧
-            -- and, with the gas meter of the fork, some frame of its run writes the log.
-            ((fork < .glamsterdam ∧ ¬TransactionAll Nat (fun frame => ¬WritesLog frame log)
-                env before.block included tx out) ∨
-              (.glamsterdam ≤ fork ∧ ¬TransactionAll StateGasMeter
-                (fun frame => ¬WritesLog frame log) env before.block included tx out)) := by
+            -- and, from Glamsterdam, it is a transfer log of EIP-7708,
+            (IsTransferLog fork log ∨
+              -- or, with the gas meter of the fork, some frame of its run writes it.
+              (fork < .glamsterdam ∧ ¬TransactionAll Nat (fun frame => ¬WritesLog frame log)
+                  env before.block included tx out) ∨
+                (.glamsterdam ≤ fork ∧ ¬TransactionAll StateGasMeter
+                  (fun frame => ¬WritesLog frame log) env before.block included tx out)) := by
   obtain ⟨-, -, hashes, output, roots, hHashes, hbody, hroots, checks, -⟩ :=
     stateTransition_eq_ok accepted
   obtain ⟨state, body, txs, hState, hBody, hTxs, receipts⟩ := applyBody_receipts hbody
