@@ -15,7 +15,7 @@ import EthLib.Execution.Proofs.Transactions.HasClaim
 
 For protocol proofs, acceptance of each replacement suffices to replay a completed run.
 
-For contract proofs, compare two completed runs and allow different records of reads.
+At any verifier, two completed runs agree except in their records of reads.
 
 Source: [EIP-8141, Unsigned proof bytes][proofs].
 
@@ -251,7 +251,7 @@ private theorem sameRun {x y : FrameRun} (h : runEffects x = runEffects y) :
     y = { x with state := x.state.withReadsOf y.state } := by
   exact congrArg (fun a => { a with state := a.state.withReadsOf y.state }) h.symm
 
--- A proof frame in a successful run kept only its reads and paid the whole execution limit.
+-- A proof frame that does not fail changes only its reads and uses its whole execution limit.
 private theorem proof_effects {o : FrameOutcome} (mode : f.mode = .proof)
     (h : executeFrame fork block env gasPrice precompiles index f run = .ok o)
     (ok : o.receipt.status ≠ .failure) :
@@ -267,7 +267,7 @@ private theorem proof_effects {o : FrameOutcome} (mode : f.mode = .proof)
   rfl
 
 private theorem executeFrame_effects {other : FrameRun} {a b : FrameOutcome}
-    -- The transaction views come from the original and replacement frames.
+    -- Each frame of the replacement transaction changes at most the unsigned proof bytes.
     (changes : List.Forall₂ ProofReplacement env.tx.frames frames)
     -- The frames at the current position agree except for unsigned proof bytes.
     (change : ProofReplacement f g)
@@ -307,7 +307,7 @@ private theorem executeFrame_effects {other : FrameRun} {a b : FrameOutcome}
   have paired := congrArg outcomeEffects (Except.ok.inj eq)
   exact paired
 
--- A rollback reads the saved writes and receipts, but keeps the reads made since the checkpoint.
+-- A rollback restores the saved writes but keeps the reads made since the checkpoint.
 private theorem loopEffects_after (l : FrameLoop) (x : FrameRun)
     -- The receipt determines failure and the frame flags determine the end of the batch.
     (failed ends : Prop) [Decidable failed] [Decidable ends] :

@@ -9,7 +9,8 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes preserves every transaction effect except recorded reads when both transactions complete, even when a contract verifier calls different precompiles ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
+- In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes preserves every transaction effect except recorded reads ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
+  It holds when both transactions complete, even if a contract verifier calls different precompiles.
   `processFrameTransaction_effects_of_proofReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) takes two completed runs in the same block, with the same validation, prices, starting state and precompile map.
   Each replacement keeps the encoded claim and proof length.
   Both runs agree on all writes, payer, receipts, ordered logs and settlement.
@@ -8776,6 +8777,7 @@ Not yet released.
 - In Lean on the PQ branch, the frame view lemmas of EVM execution also change the recorded reads ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
   `ViewReadMap` (new, `Execution/Proofs/Evm/ViewMap.lean`) pairs a change of frame view with a `ReadMap`, and `ViewMap.toViewReadMap` (new) keeps the reads.
   `ViewMap.popWord_evm`, `pushWord_evm`, `chargeGas_evm`, `chargeStateGas_evm`, `chargeGasAndMemory_evm`, `accessAddress_evm`, `recordAccountRead_evm`, `instruction_evm` and `step_related` (removed) now live under `ViewReadMap` with the same names; apply them to `v.toViewReadMap`.
+  Their statements mention `v.toViewReadMap.evm`, which equals `v.evm` by definition.
   `ViewMap.Step` and `ViewMap.Steps` (removed) become `ViewReadMap.Step` and `ViewReadMap.Steps`.
   `ViewMap.processMessage_message` keeps its statement, and `ViewReadMap.processMessage_map` (new) is its general form.
 - In Lean on the PQ branch, the run of a frame under any meter needs no frame instruction in its code instead of the gas monotonicity check ([#7749](https://github.com/ethereum/EthLib/pull/7749)).

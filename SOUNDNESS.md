@@ -3870,7 +3870,7 @@ The runs agree on approvals, refunds, atomic batch rollbacks and skipped frames 
 They give the same final state, payer, receipts, ordered logs, gas use and fee credits (`processFrameTransaction_ok_of_acceptedReplacements` in `Execution/Proofs/Transactions/FrameExecution.lean`).
 
 A replacement can also change the proof bytes sent to a contract verifier.
-Keep the same encoded claim and proof length at each position, as `ProofReplacement` requires.
+Each position keeps the same encoded claim and proof length, as `ProofReplacement` requires.
 Suppose both transactions complete in the same block, with the same validation, prices, starting state and precompiles.
 Then the runs agree on the payer, receipts, ordered logs and gas settlement (`processFrameTransaction_effects_of_proofReplacements` in the same file).
 After the payer refund and the tip to the block producer, all account, storage and code writes agree.
@@ -3878,7 +3878,7 @@ After the payer refund and the tip to the block producer, all account, storage a
 Only the recorded account and storage reads may differ.
 For example, a verifier can accept both `00` and `01` but call the identity precompile only for `01`.
 [EIP-7928][proofReads7928] includes the precompile access in the block access list.
-Later frames can write storage without consulting that record.
+Frames outside proof verification never consult that record (`executeFrame_readMap` in `Execution/Proofs/Transactions/FrameReads.lean`).
 
 A proof of the right length can still fail.
 Suppose a transaction passes the inclusion checks and all frames before a protocol proof at index `i` succeed.

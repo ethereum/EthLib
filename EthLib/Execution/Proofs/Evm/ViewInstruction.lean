@@ -130,8 +130,9 @@ private theorem available_eq (e : Evm fork Meter) :
 omit [GasMeter Meter] in
 private theorem transfer_eq (r : ReadMap) (s : TransactionState) (a b : Address) :
     selfdestructTransfer fork (r.state s) a b = r.state <$> selfdestructTransfer fork s a b := by
-  simp only [selfdestructTransfer, ReadMap.moveEther_state, ReadMap.createEther_state, bind_map_left,
-    ReadMap.setAccountBalance_state, map_bind, map_pure, apply_ite (Functor.map _)]
+  simp only [selfdestructTransfer, ReadMap.moveEther_state, ReadMap.createEther_state,
+    bind_map_left, ReadMap.setAccountBalance_state, map_bind, map_pure,
+    apply_ite (Functor.map _)]
   rfl
 
 -- Push the view through the stack and gas operations, then compare the two continuations.

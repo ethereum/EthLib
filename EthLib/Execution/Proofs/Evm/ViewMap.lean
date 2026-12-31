@@ -9,7 +9,7 @@ public import EthLib.Execution.Evm.Call.MessageCall
 
 A change must preserve introspection, approval and the index used for state gas.
 
-An execution can also change the record of earlier reads.
+A second change can alter the record of earlier reads at the same time.
 
 Source: [EIP-8141, Introspection][view].
 

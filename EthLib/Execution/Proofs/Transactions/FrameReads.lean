@@ -6,9 +6,9 @@ import EthLib.Execution.Proofs.Evm.ApprovalReads
 import EthLib.Execution.Proofs.Evm.ViewRun
 
 /-!
-# The effect of recorded reads on later frames
+# The effect of recorded reads on frames
 
-The [default code][default] and calls of later frames do not inspect the record of reads.
+Outside proof verification, the [default code][default] and calls ignore the record of reads.
 
 [default]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#default-code
 -/

@@ -7,6 +7,8 @@ public import EthLib.Execution.State.Tracker
 
 A change that commutes with recording [reads][bal] also commutes with writes.
 
+Two states that differ only in their reads coincide once each takes the other's reads.
+
 [bal]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
 -/
 
@@ -112,7 +114,7 @@ theorem setCode_state (fork : Fork) (a : Address) (code : ByteArray) :
     (r.state s).setCode fork a code = r.state <$> s.setCode fork a code := by
   simp only [TransactionState.setCode, storeCode_state, modifyState_state]
 
-/-- Adopting one pending code hash preserves the change to recorded reads. -/
+/-- Adopting one pending code hash commutes with changing the reads. -/
 theorem adoptCode_state (a : Address) (hash : Hash32) :
     (r.state s).adoptCode a hash = r.state (s.adoptCode a hash) := by
   have account : (r.state s).getAccountOptional a = s.getAccountOptional a := rfl
