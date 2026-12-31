@@ -7,7 +7,9 @@ public import EthLib.Execution.Proofs.Transactions.Deletion
 /-!
 # Proofs: a transaction only credits an account that signs nothing in it
 
-The account has a nonce of at least 1 and no code.
+The account has no code.
+
+Its nonce is at least 1, or, from Cancun, the transaction does not create it.
 
 It neither sends the transaction nor accepts one of its authorizations.
 
@@ -78,7 +80,7 @@ private theorem prepareFirstFrame_codeless {chainId : Nat} {message : Message fo
     rw [empty, delegatedAddress_empty] at named
     cases named
 
-/-- A message call only credits an account with a nonce of at least 1 and no code.
+/-- A message call only credits an account with no code that it does not create.
 
 It does not mark the account for deletion either.
 
@@ -95,8 +97,13 @@ theorem onlyCredited_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     (recipient : ∀ target, message.target = some target → target = message.currentTarget)
     -- The message moves no value from the account.
     (funds : MovesNoneFrom address message)
-    -- The account has a nonce of at least 1 and no code, and its transaction has not created it.
-    (plain : PlainAccount address state)
+    -- The account has no code.
+    (code : (state.getAccount address).codeHash = EMPTY_CODE_HASH)
+    -- Its transaction has not created it.
+    (fresh : address ∉ state.createdAccounts)
+    -- It has a nonce of at least 1, or, from Cancun, nothing marked at the start and no creation.
+    (kept : 1 ≤ (state.getAccount address).nonce ∨ .dencun ≤ fork ∧
+      (∀ other, other ∉ substate.accountsToDelete) ∧ address ∉ output.state.createdAccounts)
     -- The account accepts none of the authorizations.
     (refuses : acceptedBy chainId address (state.getAccount address).nonce auths = [])
     -- The account is not marked for deletion at the start.
@@ -105,14 +112,19 @@ theorem onlyCredited_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
     (state.getAccount address).OnlyCredited (output.state.getAccount address) ∧
       -- The account is not marked for deletion at the end.
       address ∉ output.accountsToDelete := by
+  -- From Cancun, SELFDESTRUCT marks only accounts created in the transaction, by EIP-6780.
+  have marks : .dencun ≤ fork ∧ (∀ other, other ∉ substate.accountsToDelete) ∧
+      address ∉ output.state.createdAccounts → address ∉ output.accountsToDelete :=
+    fun ⟨hd, empty, made⟩ marked => made (accountsToDelete_processMessageCall hd h empty _ marked)
   rcases processMessageCall_ok_cases h with ⟨_, _, _, _, rfl⟩ | ⟨first, hfirst, hcase⟩
   -- A halt before the first frame keeps the state, up to its reads.
   · exact ⟨.of_eq rfl, by simp [CallOutput.ofHalt]⟩
-  obtain ⟨same, runsNone⟩ := prepareFirstFrame_codeless hfirst plain.2.2 refuses
-  obtain ⟨marks, -, -, current⟩ := substate_prepareFirstFrame hfirst
-  have plain₁ : PlainAccount address first.state :=
-    ⟨same ▸ plain.1, createdAccounts_prepareFirstFrame hfirst ▸ plain.2.1, same ▸ plain.2.2⟩
-  have unmarked₁ : address ∉ first.substate.accountsToDelete := marks ▸ unmarked
+  obtain ⟨same, runsNone⟩ := prepareFirstFrame_codeless hfirst code refuses
+  obtain ⟨marksStart, -, -, current⟩ := substate_prepareFirstFrame hfirst
+  have code₁ : (first.state.getAccount address).codeHash = EMPTY_CODE_HASH := same ▸ code
+  have fresh₁ : address ∉ first.state.createdAccounts :=
+    createdAccounts_prepareFirstFrame hfirst ▸ fresh
+  have unmarked₁ : address ∉ first.substate.accountsToDelete := marksStart ▸ unmarked
   have funds₁ : MovesNoneFrom address first.message := by
     obtain ⟨⟨_, _, _, fields⟩, -⟩ := prepareFirstFrame_fields hfirst
     rw [fields]
@@ -120,24 +132,32 @@ theorem onlyCredited_processMessageCall [LawfulGasMeter Meter] {chainId : Nat}
   rcases hcase with ⟨create, evm, _, hrun, rfl⟩ | ⟨target, call, evm, _, hrun, rfl⟩ <;>
     rw [state_ofFrame, ← same]
   · have zero := prepareFirstFrame_create_nonce create hfirst
-    -- The nonce of a new address is 0, so that address is not the account.
-    have ne : first.message.currentTarget ≠ address := by
-      rintro rfl
-      exact absurd (zero ▸ plain₁.1) (by decide)
     have guard : (first.state.getAccount first.message.currentTarget).nonce ≠ State.MAX_NONCE := by
       rw [zero]
       decide
-    have after := PlainAccount.of_createsFresh (createsFresh_processCreateMessage guard hrun) plain₁
-      ne.symm
-    exact ⟨creditsCodeless_processCreateMessage guard hrun funds₁ plain₁.2.2 after.2.1,
-      fun marked => unmarked_processCreateMessage guard hrun ne plain₁ unmarked₁
-        (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
+    rcases kept with nonce | late
+    · have plain₁ : PlainAccount address first.state := ⟨same ▸ nonce, fresh₁, code₁⟩
+      -- The nonce of a new address is 0, so that address is not the account.
+      have ne : first.message.currentTarget ≠ address := by
+        rintro rfl
+        exact absurd (zero ▸ plain₁.1) (by decide)
+      have after := PlainAccount.of_createsFresh (createsFresh_processCreateMessage guard hrun)
+        plain₁ ne.symm
+      exact ⟨creditsCodeless_processCreateMessage guard hrun funds₁ code₁ after.2.1,
+        fun marked => unmarked_processCreateMessage guard hrun ne plain₁ unmarked₁
+          (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
+    · exact ⟨creditsCodeless_processCreateMessage guard hrun funds₁ code₁
+        (by simpa only [state_ofFrame] using late.2.2), marks late⟩
   · have empty : first.message.currentTarget = address → first.message.code.size = 0 :=
       fun at_ => runsNone (by rw [call, recipient target call, ← current, at_])
-    have after := PlainAccount.of_createsFresh (createsFresh_processMessage hrun) plain₁ id
-    exact ⟨creditsCodeless_processMessage hrun empty funds₁ plain₁.2.2 after.2.1, fun marked =>
-      unmarked_processMessage hrun empty plain₁ unmarked₁
-        (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
+    rcases kept with nonce | late
+    · have plain₁ : PlainAccount address first.state := ⟨same ▸ nonce, fresh₁, code₁⟩
+      have after := PlainAccount.of_createsFresh (createsFresh_processMessage hrun) plain₁ id
+      exact ⟨creditsCodeless_processMessage hrun empty funds₁ code₁ after.2.1, fun marked =>
+        unmarked_processMessage hrun empty plain₁ unmarked₁
+          (accountsToDelete_ofFrame_subset _ _ _ address marked)⟩
+    · exact ⟨creditsCodeless_processMessage hrun empty funds₁ code₁
+        (by simpa only [state_ofFrame] using late.2.2), marks late⟩
 
 end Meter
 
@@ -147,15 +167,16 @@ end Meter
 
 That holds at every fork, whether or not the transaction ends with an error.
 
-The nonce must be at least 1.
+The nonce must be at least 1, or, from Cancun, the transaction must not create the account.
 
 The account must not send the transaction, and must accept none of its authorizations. -/
 theorem onlyCredited_processTransaction {env : BlockEnvironment fork} {block : State.BlockState}
     {included : Included} {tx : Transaction} {out : TransactionOutput}
     -- The transaction runs to `out`.
     (h : processTransaction env block included tx = .ok out)
-    -- The account has a nonce of at least 1.
-    (nonce : 1 ≤ ((TransactionState.ofBlock block).getAccount address).nonce)
+    -- The account has a nonce of at least 1, or, from Cancun, the transaction does not create it.
+    (kept : 1 ≤ ((TransactionState.ofBlock block).getAccount address).nonce ∨
+      .dencun ≤ fork ∧ address ∉ out.state.createdAccounts)
     -- The account has no code.
     (code : ((TransactionState.ofBlock block).getAccount address).codeHash = EMPTY_CODE_HASH)
     -- The account does not send the transaction.
@@ -178,16 +199,18 @@ theorem onlyCredited_processTransaction {env : BlockEnvironment fork} {block : S
       obtain ⟨mid, hnonce, hfee⟩ := bind_ok_iff.mp hbought
       rw [createdAccounts_modifyState hfee, createdAccounts_modifyState hnonce]
       rfl
-    rw [← same] at nonce code refuses ⊢
+    rw [← same] at kept code refuses ⊢
+    -- The settlement of gas and the deletions keep the created accounts of the message.
+    rw [createdAccounts_deleteAccounts hdelete, createdAccounts_settleGas hsettle] at kept
     -- The message moves value only from the sender of the transaction.
     obtain ⟨credited, unmarked⟩ := onlyCredited_processMessageCall houtput
       (recipient_of_transactionMessage (message := message) htarget hmessage)
       (fun _ _ caller => sender ((caller_transactionMessage hmessage).symm.trans caller))
-      ⟨nonce, by simp [created], code⟩ refuses (by simp)
+      code (by simp [created]) (kept.imp_right fun ⟨hd, made⟩ => ⟨hd, by simp, made⟩) refuses
+      (by simp)
     obtain ⟨-, settledNonce, settledCode, settledBalance, -⟩ := settleGas_accounts hsettle address
-    -- An account with a nonce of at least 1 that is not marked stays after the deletions.
-    rw [getAccount_deleteAccounts hdelete (by rw [settledNonce, credited.nonce]; exact nonce)
-      unmarked]
+    -- An account that is not marked stays after the deletions.
+    rw [getAccount_deleteAccounts hdelete unmarked]
     -- The settlement of gas only adds to balances.
     exact credited.trans
       { nonce := settledNonce, codeHash := settledCode, balance := BitVec.le_def.mpr (by omega) }

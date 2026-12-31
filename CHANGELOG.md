@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that ether at a counterfactual CREATE2 address stays untouched until creation runs ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
-  `ChainRunTo.create2_untouched_or_created` (new, `Execution/Proofs/Blocks/Create2Safety.lean`) covers any chain run from Dencun on.
-  Starting with no code and nonce 0, the address keeps no code, nonce 0, and at least its initial balance.
-  That holds unless a block signs for it or runs a creation targeting it.
+- In Lean, from Cancun, a block takes no ether from an account with no code and nonce 0, if no call or transaction of the block creates it and the account signs nothing in it ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
+  `onlyCredited_stateTransition` and `ChainRunTo.onlyCredited` (`Execution/Proofs/Blocks/Credited.lean`) now cover that account as well as one with a nonce of at least 1.
+  `NotCreatedIn` and `NotCreatedInBlock` (new, same file) say that no system call and no transaction of a body or a block leaves the account among its created accounts.
+  So ether sent to the planned address of a contract stays there until a creation at that address starts, even one that reverts, or until the address signs.
+  See Changes that break callers for the new hypotheses.
 
 - In Lean, prove an honest proposer at Electra or Fulu can put an attester slashing in a valid block that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
   `HonestBlock.applySignedBlock_withAttesterSlashing` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes that each name only one slashable validator, each signed by its key.
@@ -9502,6 +9503,12 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, the theorems that an account is only credited take a nonce of at least 1 or, from Cancun, an account that is not created ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
+  `onlyCredited_processMessageCall` (`Execution/Proofs/Transactions/Credited.lean`) takes the absence of code, the absence of a creation before the call, and that alternative, in place of `PlainAccount`.
+  `onlyCredited_processTransaction` (same file), `onlyCredited_systemCall`, `onlyCredited_applyBody`, `onlyCredited_stateTransition` and `ChainRunTo.onlyCredited` (`Execution/Proofs/Blocks/Credited.lean`) take the alternative in place of the nonce bound.
+  `getAccount_destroyTouchedEmptyAccounts` (`Execution/Proofs/State/Tracker.lean`) and `getAccount_deleteAccounts` (`Execution/Proofs/Transactions/Deletion.lean`) no longer take a nonce bound.
+  Migration: pass `.inl nonce` for the old nonce bound, split `PlainAccount` into its three parts, and drop the nonce argument of the two deletion lemmas.
 
 - In Lean, the operations lemmas of the honest block take a list of attester slashings ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
   `stateBeforeOperations_honestBlock_deposits` (changed, `Consensus/Proofs/HonestBlockInput.lean`) takes the running block as the honest block with a given list of attester slashings, and also keeps the earliest exit epoch.

@@ -361,9 +361,11 @@ theorem accountExists_destroyTouchedEmptyAccounts {fork : Fork} {tx : Transactio
       · rw [accountExists_destroyAccount_of_ne _ hne]
         exact hs
 
-/-- The removal of the empty touched accounts keeps an account with a nonce above 0. -/
+/-- The removal of the empty touched accounts keeps every account as it reads.
+
+A removed account was empty, and an address with no account reads as the empty account. -/
 theorem getAccount_destroyTouchedEmptyAccounts {fork : Fork} {tx : TransactionState}
-    {touched : List Address} {address : Address} (nonce : 1 ≤ (tx.getAccount address).nonce) :
+    {touched : List Address} {address : Address} :
     (tx.destroyTouchedEmptyAccounts fork touched).getAccount address = tx.getAccount address :=
   destroyTouchedEmptyAccounts_invariant (fun s => s.getAccount address = tx.getAccount address)
     rfl fun s hs a _ hempty => by
@@ -371,9 +373,7 @@ theorem getAccount_destroyTouchedEmptyAccounts {fork : Fork} {tx : TransactionSt
       split
       · rename_i heq
         subst heq
-        rw [eq_empty_of_accountExistsAndIsEmpty hempty] at hs
-        rw [← hs] at nonce
-        simp [EMPTY_ACCOUNT] at nonce
+        rw [← hs, eq_empty_of_accountExistsAndIsEmpty hempty]
       · exact hs
 
 /-- A contract may be deployed at an address exactly when its account has nonce 0 and no code. -/

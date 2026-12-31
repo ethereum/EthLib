@@ -262,8 +262,7 @@ private theorem runTransaction_nonce_le {Meter : Type} [GasMeter Meter] [LawfulG
   -- From Glamsterdam, each keeps its balance, but loses its nonce, code and storage.
   --
   -- From Spurious Dragon, the empty touched accounts go too, by EIP-161.
-  rw [getAccount_deleteAccounts hdeleted
-    (by rw [settledNonce]; exact UInt64.le_trans nonce keeps.1) keeps.2.1]
+  rw [getAccount_deleteAccounts hdeleted keeps.2.1]
   exact ⟨by rw [settledNonce]; exact keeps.1, fun hd => settledCode.trans (keeps.2.2 hd)⟩
 
 /-- A transaction that runs keeps or raises each nonce above 0 after its purchase of gas. -/
