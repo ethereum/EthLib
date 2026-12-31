@@ -16,15 +16,7 @@ Not yet released.
   It uses signature recovery for an ordinary transaction and the explicit fields of a frame transaction.
   `SendsAtNonce.unique` (new, same file) proves that the sender and nonce are unique, and `ChainRun.exists_sendsAtNonce` (new) supplies them for each transaction of a run.
   `framePrepare_frame` (new, `Execution/Proofs/Transactions/FrameSteps.lean`, formerly private in `FrameSupply.lean`) shows that a frame call starts with the approval context of the loop and the frame view.
-  It uses the explicit fields for frames and signature recovery for ordinary transactions.
-  `ChainRun.exists_sendsAtNonce` (new, same file) supplies a sender and nonce for each transaction in the run.
-  `ChainRun.nonce_lt_of_sendsAtNonce` and `ChainRun.eq_of_sendsAtNonce` (new) give strict order and uniqueness for that sender.
-  `ChainRun.eq_of_same_transaction` (new) proves that two occurrences of one transaction have the same block and transaction indices without the `RunRegular` premise of `ChainRun.eq_of_transactionAt`.
-  `approveStep_state_payer` (new, `Execution/Proofs/Evm/Instructions/FrameData.lean`) ties a change of payer to an approval in the current frame.
-- In Lean on the PQ branch, prove that a successful paid validator or builder registration appends one record under the state gas meter ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
-  `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the contract kind, the paid call, the verifier lookup, the assumption that the verifier code is no delegation indicator, and a run that ends with no error.
-  It gives the tail increment, the record and its anonymous log, and a change in state gas used of 97,920 times the net change in fresh slots, with no gas bound after verification.
-  `sstore_writesG`, `sload_thenG` and `sstore_thenG` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`), `Logic.copyWithG` and `Logic.calldatacopyG` (new, `Execution/Proofs/Evm/Logic/Copy.lean`) and `PqRegistrations.validator_responseG` and `PqRegistrations.builder_responseG` (new, `Execution/Proofs/Blocks/SystemCall/PqResponse.lean`) give the gas-monotone rules that the proof uses.
+
 - In Lean on the PQ branch, prove a queued consolidation leaves the queue at its source's withdrawable epoch, through PQ ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `Run.pendingConsolidation_mem_iff_lt_withdrawableEpoch` (new, `Consensus/Proofs/Transition/ConsolidationOnTime.lean`) takes a run from a genesis chain, from Electra, with a positive withdrawal delay.
   From PQ it assumes the two withdrawal delays in order and at least two slots per epoch.
@@ -8815,6 +8807,7 @@ Not yet released.
   `ChainRun.eq_of_nonce_eq` also drops its `nonce` argument, since both hypotheses share one nonce: a caller passes `.regular hs` and `nonce ▸ .regular hs'`.
   `ChainRun.eq_of_transactionAt` (changed, same file) no longer takes the `RunRegular` hypothesis.
   `approveStep_writes_view` (changed, `Execution/Proofs/Evm/Instructions/FrameData.lean`) also states that each revert keeps the substate along with the state, so callers that destructure that case gain one pattern.
+
 - In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.
 
