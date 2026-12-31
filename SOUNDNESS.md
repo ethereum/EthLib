@@ -4150,6 +4150,19 @@ They leave open two kinds of accounts that hold no contract.
 A creation can land on an account with nonce 0, and its code can then send the ether away.
 From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
 
+From Cancun, `eoa_account_kept_of_stateTransitionWith` (`Execution/Proofs/Blocks/EoaEtherProvenance.lean`) proves a related guarantee.
+It covers blocks with frame transactions from Hegotá.
+It uses the [EIP-8141 receipts](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#receipt-encoding) that `stateTransitionWith .none` returns on success.
+The account must have no code, a nonzero nonce and an address other than the entry point.
+No transaction or EIP-7702 authorization may recover to the account, even an authorization for another nonce or chain.
+No frame transaction may name it as sender or record it as payer in its receipt.
+Then its balance cannot fall, its nonce stays the same and its code stays empty.
+
+A frame may have permission to approve payment at the account.
+If a call or frame reverts or halts exceptionally, it discards its approval and debit together.
+The receipt names the payer after rollback, and settlement credits the refund to that payer and the tip to the fee recipient.
+Along a chain, `eoa_account_kept_of_reaches` (same file) still excludes every frame with permission to approve payment at the account.
+
 ### Accounts and storage keys in the block access list
 
 From Glamsterdam until Hegotá, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.

@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that an account keeps its ether even when a frame has unused permission to pay.
+  From Cancun, `eoa_account_kept_of_stateTransitionWith` (new, `Execution/Proofs/Blocks/EoaEtherProvenance.lean`) uses the receipts of a successful block transition.
+  The account must have a nonzero nonce and no code, and must differ from the EIP-8141 entry point.
+  No transaction or EIP-7702 authorization may recover to it.
+  No frame transaction may name it as sender or record it as payer in its receipt.
+  Its balance cannot fall, its nonce stays the same and its code stays empty.
 - In Lean on the PQ branch, a proposer can read both EIP-8483 registration lists from one successful Hegotá block body ([#7746](https://github.com/ethereum/EthLib/pull/7746)).
   `ApplyBodyRun.pqRegistrationQueues` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) gives the nonempty rows in order and the storage each registration call leaves.
   It requires all six request contracts to hold their code after withdrawals, bounded counters in the first four queues, and each registration queue head at or before its tail.
