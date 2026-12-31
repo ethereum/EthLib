@@ -246,7 +246,7 @@ def checkInBlockExport (args : PyValue) : Result PyValue :=
 
 /-- The arguments of the check of a frame transaction against its block.
 
-They follow those of the other check, with the gas used split into execution and state gas. -/
+They follow those of the check of other transactions, with execution and state gas used apart. -/
 abbrev FrameInBlockArgs :=
   String × UInt64 × ByteArray × ByteArray × Nat × Nat × Nat × Nat × Nat × Nat
 

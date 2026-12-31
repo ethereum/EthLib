@@ -3817,8 +3817,10 @@ If the frame can pay the entry charge, the instruction halts the call exceptiona
 
 ### Frame transaction inclusion
 
-At Hegotá, Python's `check_frame_in_block` calls `checkFrameInclusion` with the state and gas counts the caller supplies.
+From Hegotá, and at the provisional fork, Python's `check_frame_in_block` calls `checkFrameInclusion` with the state and gas counts the caller supplies.
 The caller must give the state after the preceding transactions and their execution, state and blob gas totals.
+Each total must be at most its block limit.
+For a larger total the check takes the gas left as 0, so a transaction that needs none of that gas still passes.
 The check uses the fork's default blob schedule.
 
 After decoding, the Lean check tests the fork and the static rules.
