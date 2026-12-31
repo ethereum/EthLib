@@ -9,8 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that a successful framed Snappy preview suffices for any larger byte demand on any extension of the stream ([#7764](https://github.com/ethereum/EthLib/pull/7764)).
-  `readFrames_resume` (new, `Networking/Proofs/Snappy/Read.lean`) keeps the saved output when it already covers the larger demand, and otherwise reads only the remaining deficit from the saved tail followed by the new bytes.
+- In Lean, prove that reading a longer framed Snappy stream for at least as many bytes goes on from a read that succeeded ([#7764](https://github.com/ethereum/EthLib/pull/7764)).
+  `readFrames_resume` (new, `Networking/Proofs/Snappy/Read.lean`) keeps the first output when it holds the bytes needed.
+  Otherwise the reader reads the bytes still needed from the unread bytes and the bytes after them.
+  `readChunks_fuel_congr` (new, same file) proves that any two fuels at least the stream's length give the same result, errors included.
 
 - In Lean, prove that a triple whose runner may fail on a named set of messages is exactly a triple under the same assumption whose frames send only messages of that set ([#7760](https://github.com/ethereum/EthLib/pull/7760)).
   `specOn_iff_specUnder_and_reaches_child_mem` (new, `Execution/Proofs/Evm/Logic/FailsOn.lean`) asks this of each running frame that the steps reach, under each runner whose frames meet the assumption, which may fail with any error.

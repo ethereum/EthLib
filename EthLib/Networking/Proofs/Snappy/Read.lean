@@ -12,6 +12,8 @@ The chunks it reads form a stream on their own, and that stream decodes to its o
 
 When those chunks hold the bytes it needs, bytes after them are left unread.
 
+On a longer stream, a read for at least as many bytes goes on from a read that succeeded.
+
 The encoders write a stream that the reader reads whole, with no bytes left after it.
 
 It reads valid chunks after the identifier until their output completes its need, or to the end.
@@ -122,6 +124,28 @@ theorem readChunks_of_le {need f g : Nat} {bs : List UInt8} {r : ByteArray × Li
             simp only [hr, hn, hd, ite_false, Except.map] at h
             simp only [hn, ih (g := g) hd (by omega), ite_false, Except.map]
             exact h
+
+/-- Any two fuels at least the stream's length give the reader the same result, errors included. -/
+theorem readChunks_fuel_congr {f g : Nat} (need : Nat) (bs : List UInt8)
+    (hf : bs.length ≤ f) (hg : bs.length ≤ g) :
+    readChunks need bs f = readChunks need bs g := by
+  induction f generalizing g bs need with
+  | zero =>
+    have : bs = [] := by simpa using hf
+    simp [this]
+  | succ f ih =>
+    cases bs with
+    | nil => simp
+    | cons b l =>
+      obtain ⟨k, rfl⟩ : ∃ k, g = k + 1 := ⟨g - 1, by simp only [List.length_cons] at hg; omega⟩
+      rw [readChunks_cons_succ, readChunks_cons_succ]
+      cases hr : readChunk (b :: l) with
+      | error e => rfl
+      | ok v =>
+        obtain ⟨o, s⟩ := v
+        obtain ⟨a, ha, hlen, -⟩ := readChunk_ok_split hr
+        rw [ha, List.length_append] at hf hg
+        simp only [ih (g := k) (need - o.length) s (by omega) (by omega)]
 
 /-! ## The chunks read form a stream -/
 
@@ -234,48 +258,10 @@ theorem readChunks_append {need fuel : Nat} {a b : List UInt8} {out : ByteArray}
             rw [List.cons_append, readChunks_cons_succ, ← List.cons_append, hra]
             simp [hno, this, Except.map]
 
-/-- A stream that the reader reads whole, with the bytes it needs, leaves the bytes after it. -/
-theorem readFrames_append {n : Nat} {a b : List UInt8} {out : ByteArray}
-    (h : readFrames n a = .ok (out, [])) (hn : n ≤ out.size) :
-    readFrames n (a ++ b) = .ok (out, b) := by
-  match a with
-  | [] => simp [readFrames] at h
-  | type :: tail =>
-    simp only [readFrames] at h
-    split at h
-    · rename_i htype
-      have happ := readChunks_append (b := b) (List.cons_ne_nil _ _) h hn
-      simp only [List.cons_append, readFrames, htype, ite_true]
-      -- The longer stream gives the reader more fuel than it needs.
-      exact readChunks_of_le happ (by simp)
-    · simp at h
-
-/-- With fuel at least the input length, chunk reading does not depend on the fuel. -/
-private theorem readChunks_fuel_eq {f g : Nat} (n : Nat) (bs : List UInt8)
-    (hf : bs.length ≤ f) (hg : bs.length ≤ g) :
-    readChunks n bs f = readChunks n bs g := by
-  induction f generalizing g bs n with
-  | zero =>
-    have : bs = [] := by simpa using hf
-    simp [this]
-  | succ f ih =>
-    cases bs with
-    | nil => simp
-    | cons b l =>
-      obtain ⟨k, rfl⟩ : ∃ k, g = k + 1 := ⟨g - 1, by simp only [List.length_cons] at hg; omega⟩
-      rw [readChunks_cons_succ, readChunks_cons_succ]
-      cases hr : readChunk (b :: l) with
-      | error e => rfl
-      | ok v =>
-        obtain ⟨o, s⟩ := v
-        obtain ⟨a, ha, hlen, -⟩ := readChunk_ok_split hr
-        rw [ha, List.length_append] at hf hg
-        simp only [ih (g := k) (n - o.length) s (by omega) (by omega)]
-
-/-- Resuming a chunk read under a larger demand and extended input reuses the saved output. -/
+/-- A read on a longer stream, for at least as many bytes, goes on from a read that succeeded. -/
 private theorem readChunks_resume {f g n m : Nat} {bs rest : List UInt8} {out : ByteArray}
-    (extra : List UInt8) (h : readChunks n bs f = .ok (out, rest))
-    (active : bs ≠ [] ∨ 0 < n) (le : n ≤ m) (fuel : (bs ++ extra).length ≤ g) :
+    (h : readChunks n bs f = .ok (out, rest)) (hnm : n ≤ m) (extra : List UInt8)
+    (hactive : bs ≠ [] ∨ 0 < n) (hfuel : (bs ++ extra).length ≤ g) :
     readChunks m (bs ++ extra) g =
       if m ≤ out.size then .ok (out, rest ++ extra)
       else (readChunks (m - out.size) (rest ++ extra) (rest ++ extra).length).map
@@ -285,66 +271,75 @@ private theorem readChunks_resume {f g n m : Nat} {bs rest : List UInt8} {out : 
   case zero.nil | succ.nil =>
     simp only [readChunks_nil, Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    have pos : 0 < n := active.resolve_left (fun hn => hn rfl)
-    simp only [List.nil_append, show ByteArray.empty.size = 0 from rfl,
-      ite_eq_right (show ¬ m ≤ 0 by omega), Nat.sub_zero] at fuel ⊢
-    rw [readChunks_fuel_eq m extra fuel (Nat.le_refl _)]
+    have hpos : 0 < n := hactive.resolve_left (fun hn => hn rfl)
+    simp only [List.nil_append, ByteArray.size_empty, ite_eq_right (show ¬ m ≤ 0 by omega),
+      Nat.sub_zero] at hfuel ⊢
+    rw [readChunks_fuel_congr m extra hfuel (Nat.le_refl _)]
     cases readChunks m extra extra.length <;> simp [Except.map, ByteArray.empty_append]
   case succ.cons f ih b l =>
     obtain ⟨k, rfl⟩ : ∃ k, g = k + 1 :=
-      ⟨g - 1, by simp only [List.length_append, List.length_cons] at fuel; omega⟩
+      ⟨g - 1, by simp only [List.length_append, List.length_cons] at hfuel; omega⟩
     rw [readChunks_cons_succ] at h
     cases hr : readChunk (b :: l) with
     | error e => simp [hr] at h
     | ok v =>
       obtain ⟨o, s⟩ := v
       obtain ⟨a, ha, hlen, -⟩ := readChunk_ok_split hr
-      rw [ha, List.append_assoc, List.length_append] at fuel
+      rw [ha, List.append_assoc, List.length_append] at hfuel
       have hs : (s ++ extra).length ≤ k := by omega
-      have sz : (ByteArray.mk o.toArray).size = o.length := by simp [ByteArray.size]
+      have hsz : (ByteArray.mk o.toArray).size = o.length := List.size_toArray
       rw [List.cons_append, readChunks_cons_succ, ← List.cons_append, readChunk_append extra hr]
       by_cases hn : n ≤ o.length
       · simp only [hr, hn, ite_true, Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
-        simp only [sz, readChunks_fuel_eq (m - o.length) (s ++ extra) hs (Nat.le_refl _)]
+        simp only [hsz, readChunks_fuel_congr (m - o.length) (s ++ extra) hs (Nat.le_refl _)]
       · cases hd : readChunks (n - o.length) s f with
         | error e => simp [hr, hn, hd, Except.map] at h
         | ok p =>
           obtain ⟨y, r⟩ := p
           simp only [hr, hn, ite_false, hd, Except.map, Except.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl⟩ := h
-          have recStep := ih (m := m - o.length) hd (.inr (by omega)) (by omega) hs
-          have eq : m - o.length ≤ y.size ↔ m ≤ o.length + y.size := by omega
-          simp only [ite_eq_right (show ¬ m ≤ o.length by omega), recStep, eq,
-            ByteArray.size_append, sz, Nat.sub_sub]
+          have hrec := ih (m := m - o.length) hd (by omega) (.inr (by omega)) hs
+          have hsize : m - o.length ≤ y.size ↔ m ≤ o.length + y.size := by omega
+          simp only [ite_eq_right (show ¬ m ≤ o.length by omega), hrec, hsize,
+            ByteArray.size_append, hsz, Nat.sub_sub]
           by_cases hem : m ≤ o.length + y.size
           · simp [hem, Except.map]
           · simp only [hem, ite_false]
             cases readChunks (m - (o.length + y.size)) (r ++ extra) (r ++ extra).length <;>
               simp [Except.map, ByteArray.append_assoc]
 
-/-- A successful preview suffices for a larger request on any extension of the stream.
+/-- A read on a longer stream, for at least as many bytes, goes on from a read that succeeded.
 
-Keep the preview when it already covers the demand, or read only the deficit from the rest. -/
+Its output stands when it holds the bytes needed, else the reader reads on after it. -/
 theorem readFrames_resume {n m : Nat} {bs rest : List UInt8} {out : ByteArray}
-    -- The first read succeeds on the prefix with output and unread tail.
+    -- The read of `n` bytes from `bs` gives `out` and leaves `rest`.
     (h : readFrames n bs = .ok (out, rest))
-    -- The later request asks for at least as many bytes.
-    (le : n ≤ m)
-    -- Any trailing bytes may follow the prefix.
+    -- The later read needs at least as many bytes.
+    (hnm : n ≤ m)
+    -- Any bytes may follow `bs`.
     (extra : List UInt8) :
-    -- Either the saved output meets the demand, or reading the deficit from the tail suffices.
+    -- When `out` holds `m` bytes, the reader stops there, and leaves `rest` and the bytes after.
     readFrames m (bs ++ extra) =
       if m ≤ out.size then .ok (out, rest ++ extra)
+      -- Else it reads the bytes still needed from `rest` and the bytes after, as `readFrames` does.
       else (readChunks (m - out.size) (rest ++ extra) (rest ++ extra).length).map
         fun r => (out ++ r.1, r.2) := by
-  cases bs with
-  | nil => simp [readFrames] at h
-  | cons b l =>
-    by_cases ht : (b == streamIdentifierType) = true
-    · simp only [readFrames, ht, ite_true, List.cons_append] at h ⊢
-      exact readChunks_resume extra h (.inl (List.cons_ne_nil _ _)) le (Nat.le_refl _)
-    · simp [readFrames, ht] at h
+  match bs with
+  | [] => simp [readFrames] at h
+  | type :: tail =>
+    simp only [readFrames] at h
+    split at h
+    · rename_i htype
+      simp only [List.cons_append, readFrames, htype, ite_true]
+      exact readChunks_resume h hnm extra (.inl (List.cons_ne_nil _ _)) (Nat.le_refl _)
+    · simp at h
+
+/-- A stream that the reader reads whole, with the bytes it needs, leaves the bytes after it. -/
+theorem readFrames_append {n : Nat} {a b : List UInt8} {out : ByteArray}
+    (h : readFrames n a = .ok (out, [])) (hn : n ≤ out.size) :
+    readFrames n (a ++ b) = .ok (out, b) := by
+  simpa [hn] using readFrames_resume h (Nat.le_refl n) b
 
 /-! ## The bytes that the reader reads -/
 
@@ -353,35 +348,8 @@ theorem readFrames_resume {n m : Nat} {bs rest : List UInt8} {out : ByteArray}
 Each chunk holds at least four bytes, so that fuel is never short. -/
 theorem readChunks_of_length_le {need f g : Nat} {bs : List UInt8} {r : ByteArray × List UInt8}
     (h : readChunks need bs f = .ok r) (hg : bs.length ≤ g) : readChunks need bs g = .ok r := by
-  induction f generalizing need bs r g with
-  | zero =>
-    match bs with
-    | [] => simpa using h
-    | _ :: _ => simp at h
-  | succ f ih =>
-    match bs with
-    | [] => simpa using h
-    | b :: l =>
-      obtain ⟨g, rfl⟩ : ∃ g', g = g' + 1 := ⟨g - 1, by simp at hg; omega⟩
-      rw [readChunks_cons_succ] at h ⊢
-      cases hr : readChunk (b :: l) with
-      | error e => simp [hr] at h
-      | ok c =>
-        obtain ⟨o, rest⟩ := c
-        obtain ⟨chunk, hbs, hlen, -⟩ := readChunk_ok_split hr
-        by_cases hn : need ≤ o.length
-        · simpa [hr, hn] using h
-        · cases hd : readChunks (need - o.length) rest f with
-          | error e => simp [hr, hn, hd, Except.map] at h
-          | ok v =>
-            -- The rest of the stream is shorter than the stream by the first chunk.
-            have hrest : rest.length ≤ g := by
-              have := congrArg List.length hbs
-              simp only [List.length_append] at this
-              omega
-            simp only [hr, hn, hd, ite_false, Except.map] at h
-            simp only [hn, ih hd hrest, ite_false, Except.map]
-            exact h
+  rw [readChunks_fuel_congr need bs hg (Nat.le_max_right f bs.length)]
+  exact readChunks_of_le h (Nat.le_max_left _ _)
 
 /-- The bytes that the reader takes give the same output read alone, and the rest follows them.
 
