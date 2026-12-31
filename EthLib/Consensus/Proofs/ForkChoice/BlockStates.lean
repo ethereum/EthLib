@@ -394,6 +394,46 @@ theorem Store.Reachable.blockState_header
   · simpa [message] using run.block.rootOk rfl
   · simpa [message] using latestBlockHeader_processBlock run.block.processedOk
 
+/-- From Capella to Fulu, a transition writes the hash of its payload in the latest header.
+
+The parent hash of that payload is the hash in the latest header of the state before. -/
+theorem stateTransition_payloadHashes
+    -- The fork is Capella or later, and before Gloas.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    {checks : SignatureChecks}
+    {engine : ExecutionEngine preset fork} {pre state : BeaconState preset fork}
+    {signed : SignedBeaconBlock preset fork} {validate : Bool}
+    -- The transition takes the block from the state `pre` to the state `state`.
+    (transitioned : stateTransition config checks engine pre signed validate = .ok state) :
+    -- The latest header holds the block hash of the payload.
+    (state.latestExecutionPayloadHeader range).blockHash =
+        (signed.message.body.executionPayload range).blockHash ∧
+      -- The payload extends the latest payload of the state before.
+      (signed.message.body.executionPayload range).parentHash =
+        (pre.latestExecutionPayloadHeader range).blockHash := by
+  obtain ⟨transition, rfl⟩ := stateTransition_steps transitioned
+  obtain ⟨run, result⟩ := processBlock_ok transition.block.processedOk
+  obtain ⟨execution, -, revealed⟩ := run.exists_execution range.1
+  have paid := execution.payloadOk range (.inl capella)
+  constructor
+  · -- The reveal, vote, operations and sync aggregate keep the header the payload wrote.
+    have rest := (payloadInputs_processEth1Data run.input.votedOk).trans <|
+      (payloadInputs_processOperations run.operatedOk).trans <|
+        run.syncedStep_of PayloadInputs PayloadInputs.refl fun _ ok =>
+          payloadInputsLaws.processSyncAggregate ok
+    have kept := rest.latestExecutionPayloadHeader.trans
+      (payloadInputs_processRandao revealed).latestExecutionPayloadHeader
+    rw [StateTransitionRun.result, ApplySignedBlockRun.result, result, kept]
+    exact processExecutionPayload_blockHash paid
+  · -- The payload check reads the header left by the parent, even after missed slots.
+    have headed := run.input.headedOk
+    rw [run.input.parentedBefore range.2] at headed
+    have withdrawn := payloadInputs_processWithdrawals (execution.withdrawnOk capella)
+    have kept := withdrawn.latestExecutionPayloadHeader.trans
+      (payloadInputs_processBlockHeader headed).latestExecutionPayloadHeader
+    rw [processExecutionPayload_parentHash paid (.inl capella), kept,
+      processSlots_latestExecutionPayloadHeader transition.advancedOk]
+
 /-- From Capella to Fulu, the payload links the latest execution hashes of two block states. -/
 theorem Store.Reachable.blockState_payloadHashes
     -- The handlers build the store from the anchor block and the anchor state.
@@ -419,29 +459,8 @@ theorem Store.Reachable.blockState_payloadHashes
   rw [stored, Option.some.injEq] at postOk
   subst post
   obtain ⟨parent, checks, engine, signed, -, rfl, held, transitioned⟩ := produced other
-  obtain ⟨transition, rfl⟩ := stateTransition_steps transitioned
-  obtain ⟨run, result⟩ := processBlock_ok transition.block.processedOk
-  obtain ⟨execution, -, revealed⟩ := run.exists_execution range.1
-  have paid := execution.payloadOk range (.inl capella)
-  constructor
-  · -- The reveal, vote, operations and sync aggregate keep the header the payload wrote.
-    have rest := (payloadInputs_processEth1Data run.input.votedOk).trans <|
-      (payloadInputs_processOperations run.operatedOk).trans <|
-        run.syncedStep_of PayloadInputs PayloadInputs.refl fun _ ok =>
-          payloadInputsLaws.processSyncAggregate ok
-    have kept := rest.latestExecutionPayloadHeader.trans
-      (payloadInputs_processRandao revealed).latestExecutionPayloadHeader
-    rw [StateTransitionRun.result, ApplySignedBlockRun.result, result, kept]
-    exact processExecutionPayload_blockHash paid
-  · refine ⟨parent, held, ?_⟩
-    -- The payload check reads the header left by the parent, even after missed slots.
-    have headed := run.input.headedOk
-    rw [run.input.parentedBefore range.2] at headed
-    have withdrawn := payloadInputs_processWithdrawals (execution.withdrawnOk capella)
-    have kept := withdrawn.latestExecutionPayloadHeader.trans
-      (payloadInputs_processBlockHeader headed).latestExecutionPayloadHeader
-    rw [processExecutionPayload_parentHash paid (.inl capella), kept,
-      processSlots_latestExecutionPayloadHeader transition.advancedOk]
+  have hashes := stateTransition_payloadHashes capella (range := range) transitioned
+  exact ⟨hashes.1, parent, held, hashes.2⟩
 
 /-- From Gloas, a non-anchor block state holds the bid of its block as the latest bid. -/
 theorem Store.Reachable.blockState_latestBid

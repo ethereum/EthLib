@@ -662,6 +662,12 @@ private structure Pair (root : Hash32) (start one two : Node) : Prop where
   oneBlock : ∀ (hash : Hash32) b c, one.blocks[hash]? = some b → two.blocks[hash]? = some c →
     b.full = c.full
 
+/-- The pair read from the second node, which must be consistent too. -/
+private theorem Pair.symm (p : Pair root start one two) (consistent : two.Consistent) :
+    Pair root start two one :=
+  ⟨p.parents, p.right, p.left, consistent, p.config.symm, p.transition.symm, p.unknownTwo,
+    p.unknownOne, fun hash b c hb hc => (p.oneBlock hash c b hc hb).symm⟩
+
 /-- A block of the start is the same valid block in both nodes. -/
 private theorem Pair.anchored (p : Pair root start one two) {b : KnownBlock}
     {s : Execution.State.State} (hb : start.blocks[hash]? = some b) (hv : b.validity = .valid s) :
@@ -1016,6 +1022,30 @@ private theorem one_block (left : Sound root start one) (right : Sound root star
 
 /-! ## Two nodes never disagree on a block -/
 
+/-- Two nodes from one start hold one block at each hash both know, or Keccak-256 collides. -/
+theorem Reachable.full_eq_or_collision {config : ChainConfig}
+    {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
+    {total : Nat} {start one two : Node}
+    -- Both nodes start from one block.
+    (starts : Node.ofAnchor config transition anchor post total = some start)
+    -- Both nodes are reached from the start by the steps of a node.
+    (reachedOne : Reachable start one) (reachedTwo : Reachable start two) :
+    -- Every hash that both nodes know holds one block in both,
+    (∀ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b →
+      two.blocks[hash]? = some c → b.full = c.full) ∨
+    -- or the two nodes hold two colliding blocks under one hash.
+    ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c := by
+  have sound := sound_of_ofAnchor starts
+  have named := consistent_of_ofAnchor starts
+  by_cases clash : ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c
+  · exact .inr clash
+  exact .inl fun hash b c hb hd =>
+    (one_block (sound.reach reachedOne) (sound.reach reachedTwo) (reachedOne.consistent named)
+      (reachedTwo.consistent named) (reachedTwo.config.trans reachedOne.config.symm) hb
+      hd).resolve_right fun h => clash ⟨hash, b, c, hb, hd, h⟩
+
 /-- Two nodes from one starting block either agree or hold colliding blocks under one hash. -/
 private theorem pair_or_collision {config : ChainConfig} {transition : TransitionConfiguration}
     {anchor : RecentBlock} {post : Execution.State.State} {total : Nat}
@@ -1037,18 +1067,11 @@ private theorem pair_or_collision {config : ChainConfig} {transition : Transitio
         two.blocks[hash]? = some c ∧ BlockCollision b c := by
   have sound := sound_of_ofAnchor starts
   have named := consistent_of_ofAnchor starts
-  have left := sound.reach reachedOne
-  have right := sound.reach reachedTwo
-  have cOne := reachedOne.consistent named
-  have cTwo := reachedTwo.consistent named
-  have hc : two.config = one.config := reachedTwo.config.trans reachedOne.config.symm
-  by_cases clash : ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
-      two.blocks[hash]? = some c ∧ BlockCollision b c
+  rcases Reachable.full_eq_or_collision starts reachedOne reachedTwo with full | clash
+  · exact .inl ⟨sound.parents, sound.reach reachedOne, sound.reach reachedTwo,
+      reachedOne.consistent named, reachedTwo.config.trans reachedOne.config.symm,
+      reachedTwo.transition.trans reachedOne.transition.symm, unknownOne, unknownTwo, full⟩
   · exact .inr clash
-  exact .inl ⟨sound.parents, left, right, cOne, hc,
-    reachedTwo.transition.trans reachedOne.transition.symm, unknownOne, unknownTwo,
-    fun hash b c hb hd => (one_block left right cOne cTwo hc hb hd).resolve_right
-      fun h => clash ⟨hash, b, c, hb, hd, h⟩⟩
 
 /-- Each block valid in one node and judged in another is identical, or Keccak-256 collides. -/
 theorem Reachable.valid_eq_or_collision {config : ChainConfig}
@@ -1190,6 +1213,40 @@ theorem Reachable.forkchoiceUpdatedStep_validPostState_eq_or_collision {config :
     have entry := pair.update grown hKnown hParams hHead
     rw [hb] at entry
     exact validPostState_eq_some_iff.mpr ⟨b, entry, hv⟩
+  · exact .inr clash
+
+/-- A block invalid in one node has no valid state in another, or Keccak-256 collides. -/
+theorem Reachable.validPostState_eq_none_or_collision {config : ChainConfig}
+    {transition : TransitionConfiguration} {anchor : RecentBlock} {post : Execution.State.State}
+    {total : Nat} {start one two : Node}
+    -- Both nodes start from one block.
+    (starts : Node.ofAnchor config transition anchor post total = some start)
+    -- Both nodes are reached from the start by the steps of a node.
+    (reachedOne : Reachable start one) (reachedTwo : Reachable start two)
+    -- Assumed: the first node knows no block under the parent hash of the starting block.
+    (unknownOne : one.blocks[anchor.header.parentHash]? = none)
+    -- Assumed: the second node knows no block under the parent hash of the starting block.
+    (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
+    -- Every block that the first node knows as invalid has no valid state in the second,
+    (∀ (hash : Hash32) (c : KnownBlock), one.blocks[hash]? = some c → c.validity = .invalid →
+      two.validPostState hash = none) ∨
+    -- or the two nodes hold two colliding blocks under one hash.
+    ∃ (hash : Hash32) (b c : KnownBlock), one.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c := by
+  rcases pair_or_collision starts reachedOne reachedTwo unknownOne unknownTwo with pair | clash
+  · refine .inl fun hash c hc hi => ?_
+    cases hs : two.validPostState hash with
+    | none => rfl
+    | some s =>
+      -- The block is valid in the second node, so the first cannot hold it as invalid.
+      obtain ⟨b, hb, hv⟩ := validPostState_eq_some_iff.mp hs
+      obtain ⟨l, grown⟩ := pair.right.valid hash b s hb hv
+      obtain ⟨d, _, -, h₂, hd, _⟩ := (pair.symm (reachedTwo.consistent
+        (consistent_of_ofAnchor starts))).agree grown c hc (by simp [hi, Validity.isAccepted])
+      rw [hc] at h₂
+      cases h₂
+      rw [hi] at hd
+      cases hd
   · exact .inr clash
 
 end EthLib.Engine.Node

@@ -1,0 +1,394 @@
+module
+
+public import EthLib.Consensus.Proofs.ForkChoice.OptimisticInterleave
+public import EthLib.Engine.Proofs.Node.Agreement
+import EthLib.Engine.Proofs.Node.LatestValid
+import all EthLib.Engine.Proofs.Node.Grounded
+import EthLib.Engine.Proofs.Node.Proposal
+
+/-!
+# Proofs: an invalid payload removes no block that an execution node knows as valid
+
+From Capella to Fulu, an execution node may answer `INVALID` for the payload of a held block.
+
+The beacon node removes from the block, or from a block whose held parent has the named hash.
+
+That removal succeeds, and keeps every block valid at this node or another from the same start.
+
+Otherwise the two execution nodes hold two blocks under one hash, a collision of Keccak-256.
+
+The latest valid hash follows step 3 of the [payload validation][validation] of Paris.
+
+[validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
+-/
+
+public section
+
+namespace EthLib.Engine.Node
+
+open EthLib EthLib.Base
+open EthLib.Consensus.Store
+
+variable {preset : Consensus.Preset} {fork : Fork} {store : Consensus.Store preset fork}
+
+/-- The walk back from a block whose payload starts a path of invalid blocks stops on that path.
+
+It stops at a held block whose payload the node knows as invalid, or it leaves the store. -/
+private theorem firstInvalidBlock_on_descent {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- Each known parent sits below its child.
+    (lower : store.ParentsBelow)
+    -- The payload of each held block builds on the payload of its held parent.
+    (link : ∀ (r : Consensus.Root) (block parent : Consensus.BeaconBlock preset fork),
+      store.blocks[r]? = some block → store.blocks[block.parentRoot]? = some parent →
+      (block.body.executionPayload range).parentHash =
+        (parent.body.executionPayload range).blockHash)
+    {node : Node}
+    -- The node knows the payload of each held block, with the parent hash of that payload.
+    (known : ∀ (r : Consensus.Root) (block : Consensus.BeaconBlock preset fork),
+      store.blocks[r]? = some block →
+      ∃ b, node.blocks[(block.body.executionPayload range).blockHash]? = some b ∧
+        b.toRecentBlock.header.parentHash = (block.body.executionPayload range).parentHash)
+    {latest v : Hash32}
+    -- The hash `latest` names each held block whose payload has the hash `v`.
+    (marked : ∀ (r : Consensus.Root) (block : Consensus.BeaconBlock preset fork),
+      store.blocks[r]? = some block → (block.body.executionPayload range).blockHash = v →
+      Consensus.marksLatestValid latest block = true) :
+    -- A held block at `child`, below `root`, whose payload starts a path of invalid blocks.
+    ∀ (child root : Consensus.Root) (block : Consensus.BeaconBlock preset fork)
+      (rest : List Hash32), store.blocks[child]? = some block → block.parentRoot = root →
+      node.InvalidDescent ((block.body.executionPayload range).blockHash :: rest) v →
+      -- The walk from `root` succeeds,
+      ∃ found, store.firstInvalidBlock latest child root = .ok found ∧
+        -- and a root it finds is `child` or an ancestor, with a payload known as invalid,
+        ∀ first, found = some first →
+          (blockTree lower).Ancestor (some first) (some child) ∧
+          ∃ value : Consensus.BeaconBlock preset fork, store.blocks[first]? = some value ∧
+            (∃ c, node.blocks[(value.body.executionPayload range).blockHash]? = some c ∧
+              c.validity = .invalid) ∧
+            -- and a held parent that the hash `latest` names.
+            ∃ p, store.blocks[value.parentRoot]? = some p ∧
+              Consensus.marksLatestValid latest p = true := by
+  intro child root
+  induction child, root using firstInvalidBlock.induct (store := store)
+    (latestValidHash := latest) with
+  | case1 child root rootFound =>
+    exact fun _ _ _ _ _ => ⟨none, firstInvalidBlock_of_unknown rootFound, fun _ h => by cases h⟩
+  | case2 child root b rootFound marks =>
+    intro block rest found parent descent
+    obtain ⟨c, hc, hi, -⟩ := descent
+    exact ⟨some child, firstInvalidBlock_of_named rootFound marks,
+      fun first h => by cases h; exact ⟨.refl _, block, found, ⟨c, hc, hi⟩, b, parent ▸ rootFound,
+        marks⟩⟩
+  | case3 child root b rootFound unmarked orphan =>
+    exact fun _ _ _ _ _ => ⟨none, firstInvalidBlock_of_orphan rootFound (by simpa using unmarked)
+      orphan, fun _ h => by cases h⟩
+  | case4 child root value rootFound unmarked p parentFound parentLower ih =>
+    intro block rest found parent descent
+    subst parent
+    -- The payload of the parent is the next block of the path, and it is not its valid end.
+    obtain ⟨c, hc, -, hp, hr⟩ := descent
+    obtain ⟨c', hc', same⟩ := known child block found
+    rw [hc] at hc'
+    cases hc'
+    have next : rest.headD v = (value.body.executionPayload range).blockHash := by
+      rw [← link child block value found rootFound, ← same]
+      exact hp.symm
+    cases rest with
+    | nil => exact absurd (marked _ value rootFound next.symm) (by simpa using unmarked)
+    | cons x rest =>
+      simp only [List.headD_cons] at next
+      subst next
+      obtain ⟨out, walked, spec⟩ := ih value rest rootFound rfl hr
+      refine ⟨out, ?_, fun first h => ?_⟩
+      · rw [firstInvalidBlock_of_parent rootFound (by simpa using unmarked) parentFound
+          parentLower]
+        exact walked
+      · obtain ⟨above, spec⟩ := spec first h
+        exact ⟨ancestor_of_parent lower found above, spec⟩
+  | case5 child root b rootFound unmarked p parentFound notLower =>
+    exact absurd (lower root b p rootFound parentFound) notLower
+
+/-- A property that passes from each known parent to its child holds at each known block above. -/
+private theorem descendant_induction (lower : store.ParentsBelow) (holds : Consensus.Root → Prop)
+    (step : ∀ (r : Consensus.Root) b p, store.blocks[r]? = some b →
+      store.blocks[b.parentRoot]? = some p → holds b.parentRoot → holds r)
+    {first : Consensus.Root} {firstBlock : Consensus.BeaconBlock preset fork}
+    (firstFound : store.blocks[first]? = some firstBlock) (start : holds first)
+    {r : Consensus.Root} {b : Consensus.BeaconBlock preset fork} (found : store.blocks[r]? = some b)
+    (above : (blockTree lower).Ancestor (some first) (some r)) : holds r := by
+  obtain ⟨n, path⟩ := above
+  induction n generalizing r b with
+  | zero =>
+    cases path
+    exact start
+  | succ n ih =>
+    rw [Function.iterate_succ_apply, blockTree_parent_of found] at path
+    obtain ⟨p, parentFound⟩ := known_of_ancestor lower firstFound ⟨n, path⟩
+    exact step r b p found parentFound (ih parentFound path)
+
+/-- A block whose parent has no valid post-state has none either, unless that parent is the root. -/
+private theorem validPostState_eq_none_of_parent {node : Node} {root hash : Hash32}
+    {b : KnownBlock} (parents : node.ValidParents root) (hb : node.blocks[hash]? = some b)
+    (ne : b.toRecentBlock.header.parentHash ≠ root)
+    (bad : node.validPostState b.toRecentBlock.header.parentHash = none) :
+    node.validPostState hash = none := by
+  cases hs : node.validPostState hash with
+  | none => rfl
+  | some s =>
+    obtain ⟨c, hc, hv⟩ := validPostState_eq_some_iff.mp hs
+    rw [hb] at hc
+    cases hc
+    rcases parents.parent hash b s hb hv with ⟨t, ht⟩ | same
+    · rw [bad] at ht
+      cases ht
+    · exact absurd same ne
+
+/-- From Capella to Fulu, the removal for an invalid payload keeps each block known as valid.
+
+A block valid at this execution node, or another from the same start, stays, or Keccak-256 collides.
+
+The answer is to a request under a held payload hash; a new block and an update are not covered.
+
+The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
+
+The answering node must hold each held payload with its parent hash; a syncing node is not covered.
+
+The anchor block must sit at or before the anchor slot.
+
+Neither execution node may know a block under the parent hash of the start. -/
+theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
+    {anchorState : Consensus.BeaconState preset fork}
+    {anchorBlock block : Consensus.BeaconBlock preset fork}
+    {optimistic : Consensus.OptimisticStore preset fork} {root : Consensus.Root}
+    {chain : ChainConfig} {transition : TransitionConfiguration}
+    {anchor : Execution.Blocks.RecentBlock} {post : Execution.State.State} {total : Nat}
+    {start one next two : Node} {version : Nat} {params : Lean.Json}
+    {checked : CheckedBlock version} {status : PayloadStatus} {reason : Option PayloadError}
+    -- The fork is from Capella to Fulu.
+    (capella : .shapella ≤ fork) {range : .bellatrix ≤ fork ∧ fork < .glamsterdam}
+    -- The beacon node took any interleaved steps of its two stores from its anchor.
+    (steps : Consensus.OptimisticStore.Interleaved config anchorState anchorBlock optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Assume that the anchor state holds the hash of the payload of the anchor block.
+    (genuine : (anchorState.latestExecutionPayloadHeader range).blockHash =
+      (anchorBlock.body.executionPayload range).blockHash)
+    -- The execution node `one` of the beacon node and any other node `two` start from one block.
+    (starts : Node.ofAnchor chain transition anchor post total = some start)
+    (reachedOne : Reachable start one) (reachedTwo : Reachable start two)
+    -- The beacon node holds the block at the root.
+    (held : store.blocks[root]? = some block)
+    -- The payload request of the block passes the checks before execution, as `checked`.
+    (passes : checkNewPayload one.config version params = .ok (.ok checked))
+    -- The checked block has the hash of the payload.
+    (hashed : checked.block.header.hash = .ok (block.body.executionPayload range).blockHash)
+    -- The execution node answers the request with the status `status`, and becomes `next`.
+    (answer : one.newPayloadStep version params =
+      (.ok { payloadStatus := status, reason := reason }, next))
+    -- That status is invalid.
+    (invalid : status.status = .invalid)
+    -- Assume `next` holds each held payload from Paris on, with a nonzero hash and its parent hash.
+    (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
+      store.blocks[r]? = some b →
+      (b.body.executionPayload range).blockHash ≠ Vector.replicate 32 0 ∧
+      ∃ k, next.blocks[(b.body.executionPayload range).blockHash]? = some k ∧
+        .paris ≤ k.toRecentBlock.fork ∧
+        k.toRecentBlock.header.parentHash = (b.body.executionPayload range).parentHash)
+    -- Assume that the node `next` knows no block under the parent hash of the start.
+    (unknownOne : next.blocks[anchor.header.parentHash]? = none)
+    -- Assume that the node `two` knows no block under the parent hash of the start.
+    (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
+    -- With the latest valid hash of the answer, the handler removes from a root `first`,
+    (∃ first after kept, store.onInvalidPayload block status.latestValidHash =
+        store.removeDescendants first ∧
+      -- and that removal succeeds with the store `after`.
+      store.removeDescendants first = .ok after ∧
+      -- The root `first` is the root of the block, or its parent is named by the hash.
+      (first = root ∨ ∃ (value parent : Consensus.BeaconBlock preset fork),
+        store.blocks[first]? = some value ∧ store.blocks[value.parentRoot]? = some parent ∧
+        status.latestValidHash = some (parent.body.executionPayload range).blockHash) ∧
+      -- The node `next` knows the payload of the block at `first` as invalid.
+      (∃ (value : Consensus.BeaconBlock preset fork) (d : KnownBlock),
+        store.blocks[first]? = some value ∧
+        next.blocks[(value.body.executionPayload range).blockHash]? = some d ∧
+        d.validity = .invalid) ∧
+      -- The optimistic store removes from the same root, with the store `kept`.
+      optimistic.onInvalidatedPayload first = .ok kept ∧
+      -- Both stores can take further steps together.
+      Consensus.OptimisticStore.Interleaved config anchorState anchorBlock kept after ∧
+      -- The block of the invalid payload is gone, and no block that is left has it as parent.
+      after.blocks[root]? = none ∧
+      (∀ (r : Consensus.Root) b, after.blocks[r]? = some b →
+        store.blocks[r]? = some b ∧ b.parentRoot ≠ root) ∧
+      -- Each block whose payload is valid at either execution node is still there.
+      ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
+        store.blocks[r]? = some b →
+        next.validPostState (b.body.executionPayload range).blockHash ≠ none ∨
+          two.validPostState (b.body.executionPayload range).blockHash ≠ none →
+        after.blocks[r]? = some b) ∨
+    -- Or the two execution nodes hold two colliding blocks under one hash.
+    ∃ (hash : Hash32) (b c : KnownBlock), next.blocks[hash]? = some b ∧
+      two.blocks[hash]? = some c ∧ BlockCollision b c := by
+  have named := consistent_of_ofAnchor starts
+  have rOne : Reachable start next := by
+    have := Reachable.newPayload version params reachedOne
+    rw [answer] at this
+    exact this
+  rcases Reachable.full_eq_or_collision starts rOne reachedTwo with full | clash
+  swap
+  · exact .inr clash
+  rcases Reachable.validPostState_eq_none_or_collision starts rOne reachedTwo unknownOne
+    unknownTwo with notValid | clash
+  swap
+  · exact .inr clash
+  refine .inl ?_
+  have before : fork < .glamsterdam := range.2
+  -- The beacon store: parents below their children, each block at its root, linked payloads.
+  have lower := (steps.premises anchorSlot fun gloas => absurd gloas
+    (Nat.not_le_of_lt before)).2.2.1
+  have rooted := steps.root held
+  have link : ∀ (r : Consensus.Root) (b p : Consensus.BeaconBlock preset fork),
+      store.blocks[r]? = some b → store.blocks[b.parentRoot]? = some p →
+      (b.body.executionPayload range).parentHash = (p.body.executionPayload range).blockHash :=
+    fun _ _ _ found parentFound => steps.payload_parentHash capella anchorSlot genuine found
+      parentFound
+  -- The execution node: the payload is invalid, with a path of invalid blocks to a valid one.
+  have grounded := reachedOne.grounded (grounded_of_ofAnchor starts) named
+  have groundedNext := rOne.grounded (grounded_of_ofAnchor starts) named
+  obtain ⟨entry, hEntry, bad⟩ := newPayloadStep_invalid_known passes hashed answer invalid
+  obtain ⟨rest, v, descent, distinct⟩ := groundedNext.descent _ entry hEntry bad
+  obtain ⟨c, hc, latestOfDescent⟩ := descent.latestValidHash groundedNext distinct
+  -- The answer carries the latest valid hash of the payload: the valid end, or zero before Paris.
+  have latest : status.latestValidHash =
+      some (if c.toRecentBlock.fork < .paris then ZERO_HASH else v) := by
+    obtain ⟨st, lv⟩ := status
+    simp only at invalid
+    subst invalid
+    exact (newPayloadStep_latestValidHash grounded passes hashed answer).trans latestOfDescent
+  have nonzero := (known root block held).1
+  have notEnd : (block.body.executionPayload range).blockHash ≠ v := fun same => by
+    simp [same] at distinct
+  -- The hash names no block with the invalid payload, and every held block with the valid end.
+  have unmarked : Consensus.marksLatestValid
+      (if c.toRecentBlock.fork < .paris then ZERO_HASH else v) block = false := by
+    rw [Bool.eq_false_iff]
+    intro marks
+    split at marks
+    · exact nonzero (by rw [(Consensus.marksLatestValid_zero range).mp marks]; rfl)
+    · by_cases zero : v = Vector.replicate 32 0
+      · rw [zero, Consensus.marksLatestValid_zero range] at marks
+        exact nonzero (by rw [marks]; rfl)
+      · exact notEnd ((Consensus.marksLatestValid_of_ne_zero range zero).mp marks)
+  have names : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
+      store.blocks[r]? = some b → (b.body.executionPayload range).blockHash = v →
+      Consensus.marksLatestValid
+        (if c.toRecentBlock.fork < .paris then ZERO_HASH else v) b = true := by
+    intro r b found same
+    obtain ⟨ne, k, hk, paris, -⟩ := known r b found
+    rw [same, hc, Option.some.injEq] at hk
+    subst hk
+    have recent : ¬ c.toRecentBlock.fork < Fork.paris := Nat.not_lt.mpr paris
+    simp only [recent, ↓reduceIte]
+    rw [← same]
+    exact (Consensus.marksLatestValid_of_ne_zero range ne).mpr rfl
+  -- The first invalid block is the block or one of its ancestors, and its payload is invalid.
+  obtain ⟨first, removal, above, value, firstFound, ⟨d, hFirst, hi⟩, rule⟩ :
+      ∃ first, store.onInvalidPayload block status.latestValidHash =
+        store.removeDescendants first ∧
+        (blockTree lower).Ancestor (some first) (some root) ∧
+        ∃ value : Consensus.BeaconBlock preset fork, store.blocks[first]? = some value ∧
+          (∃ d, next.blocks[(value.body.executionPayload range).blockHash]? = some d ∧
+            d.validity = .invalid) ∧
+          (first = root ∨ ∃ p, store.blocks[value.parentRoot]? = some p ∧
+            status.latestValidHash = some (p.body.executionPayload range).blockHash) := by
+    obtain ⟨found, walked, spec⟩ := firstInvalidBlock_on_descent lower link
+      (fun r b hb => by obtain ⟨-, k, hk, -, hp⟩ := known r b hb; exact ⟨k, hk, hp⟩)
+      names root block.parentRoot block rest held rfl descent
+    rw [latest, onInvalidPayload_of_unnamed before rooted unmarked, walked]
+    cases found with
+    | none => exact ⟨root, rfl, .refl _, block, held, ⟨entry, hEntry, bad⟩, .inl rfl⟩
+    | some first =>
+      obtain ⟨above, value, firstFound, invalidThere, p, parentFound, marks⟩ := spec first rfl
+      refine ⟨first, rfl, above, value, firstFound, invalidThere, .inr ⟨p, parentFound, ?_⟩⟩
+      -- A nonzero payload hash is named only by itself, and the hash is not zero here.
+      have nonzeroParent := (known _ p parentFound).1
+      split at marks
+      · exact absurd (by rw [(Consensus.marksLatestValid_zero range).mp marks]; rfl)
+          nonzeroParent
+      · rename_i notOld
+        by_cases zero : v = Vector.replicate 32 0
+        · rw [zero, Consensus.marksLatestValid_zero range] at marks
+          exact absurd (by rw [marks]; rfl) nonzeroParent
+        · simp only [notOld, ↓reduceIte, Option.some.injEq]
+          exact ((Consensus.marksLatestValid_of_ne_zero range zero).mp marks).symm
+  obtain ⟨kept, after, optimisticOk, removed⟩ :=
+    steps.removals_ok_of_lt_glamsterdam before anchorSlot first
+  have gone := fun {r} {b} (found : store.blocks[r]? = some b) =>
+    blocks_removeDescendants_eq_none_iff lower removed firstFound found
+  have rootGone : after.blocks[root]? = none := (gone held).mpr above
+  refine ⟨first, after, kept, removal, removed,
+    rule.imp_right (fun ⟨p, parentFound, named⟩ => ⟨value, p, firstFound, parentFound, named⟩),
+    ⟨value, d, firstFound, hFirst, hi⟩, optimisticOk,
+    .invalidatedBefore before steps optimisticOk removed, rootGone,
+    fun r b found => ⟨blocks_of_removeDescendants removed found, fun same => ?_⟩, ?_⟩
+  · have := parent_of_removeDescendants lower removed found (parent := block)
+      (by rw [same]; exact held)
+    rw [same, rootGone] at this
+    cases this
+  intro r b hb valid
+  cases stays : after.blocks[r]? with
+  | some b' => rw [← blocks_of_removeDescendants removed stays, hb]
+  | none =>
+  exfalso
+  -- No block above the first invalid one has a payload valid at either execution node.
+  have spread := descendant_induction lower
+    (fun r => ∀ b : Consensus.BeaconBlock preset fork, store.blocks[r]? = some b →
+      next.validPostState (b.body.executionPayload range).blockHash = none ∧
+        two.validPostState (b.body.executionPayload range).blockHash = none)
+    (by
+      intro r b p found parentFound up b' found'
+      rw [found] at found'
+      cases found'
+      obtain ⟨upOne, upTwo⟩ := up p parentFound
+      obtain ⟨-, k, hk, -, hp⟩ := known r b found
+      obtain ⟨-, q, hq, -, -⟩ := known _ p parentFound
+      rw [link r b p found parentFound] at hp
+      -- The parent payload is known, so it is not the parent of the starting block.
+      have ne : k.toRecentBlock.header.parentHash ≠ anchor.header.parentHash := by
+        rw [hp]
+        intro same
+        rw [same, unknownOne] at hq
+        cases hq
+      refine ⟨validPostState_eq_none_of_parent (rOne.validParents
+        (validParents_of_ofAnchor starts)) hk ne (by rw [hp]; exact upOne), ?_⟩
+      cases hs : two.validPostState (b.body.executionPayload range).blockHash with
+      | none => rfl
+      | some s =>
+        -- The other node holds the same block under that hash, with the same parent.
+        obtain ⟨e, he, -⟩ := validPostState_eq_some_iff.mp hs
+        have same : k.toRecentBlock = e.toRecentBlock := by
+          rw [KnownBlock.toRecentBlock, KnownBlock.toRecentBlock, full _ k e hk he]
+        rw [← hs]
+        exact validPostState_eq_none_of_parent (reachedTwo.validParents
+          (validParents_of_ofAnchor starts)) he (by rw [← same]; exact ne)
+          (by rw [← same, hp]; exact upTwo))
+    firstFound
+    (by
+      intro b' found'
+      rw [firstFound, Option.some.injEq] at found'
+      subst found'
+      refine ⟨?_, notValid _ d hFirst hi⟩
+      cases hs : next.validPostState (value.body.executionPayload range).blockHash with
+      | none => rfl
+      | some s =>
+        obtain ⟨e, he, hv⟩ := validPostState_eq_some_iff.mp hs
+        rw [hFirst, Option.some.injEq] at he
+        subst he
+        rw [hi] at hv
+        cases hv)
+    hb ((gone hb).mp stays) b hb
+  rcases valid with h | h
+  · exact h spread.1
+  · exact h spread.2
+
+end EthLib.Engine.Node
