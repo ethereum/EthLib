@@ -479,7 +479,7 @@ private def queuePaidOf {f : Fork} (s : BeaconState preset f) (v : ValidatorInde
   if electra : .pectra ≤ f then queuePaidAt s electra v else 0
 
 /-- Queued partial withdrawals pay a validator only above the activation balance. -/
-private theorem partials_floor {f : Fork} {s : BeaconState preset f}
+theorem getPendingPartialWithdrawals_floor {f : Fork} {s : BeaconState preset f}
     -- The fork is Electra or later.
     {electra : .pectra ≤ f}
     {start : WithdrawalIndex} {prior partials : Array Withdrawal} {next : WithdrawalIndex}
@@ -689,7 +689,7 @@ private theorem withdrawals_floor {f : Fork} {s t : BeaconState preset f}
         · obtain ⟨rfl, -⟩ := partialsEmpty (Nat.lt_of_not_le electra)
           simp [withdrawnFrom] at positive
         obtain ⟨floor, effective⟩ :=
-          partials_floor (partialsOk electra) zeros.1 found read positive
+          getPendingPartialWithdrawals_floor (partialsOk electra) zeros.1 found read positive
         have := UInt64.le_iff_toNat_le.mp effective
         omega
       · omega

@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove a mass slashing on mainnet Electra or Fulu keeps the justified checkpoint for a week ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
+  `DirectSafety.currentJustified_eq_of_massSlashing` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint of the end of the attack up to 1,575 epochs after its start.
+  `DirectSafety.finalizedEpoch_le_of_massSlashing` (new, same file) keeps the finalized epoch at or below that justified epoch.
+  Both take a mainnet genesis run, an attack from Electra, a suffix before Gloas, and at least 1,000,000 ETH active.
+  Each offender (`DirectSafety.MassSlashingOffender`, new) is active, unslashed, with no exit, 31 ETH balance, 32 ETH effective balance and score at most 100, and is slashed in the attack without compounding credentials.
+  `DirectSafety.unslashedVotingWeight` (new) must stay below 54 ETH times the offenders, less 4,096 sync seats and 8 exits per epoch.
+  `getPendingPartialWithdrawals_floor` (`Consensus/Proofs/Transition/EffectiveFall.lean`) is now public.
 - In Lean, prove a mass slashing on mainnet Electra or Fulu halts new checkpoint justification for a week ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
   `DirectSafety.massSlashing_halts_justification` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint fixed for 1,575 epochs from attack start.
   `DirectSafety.massSlashing_halts_finalization` (new, same file) keeps the finalized epoch at or below that justified epoch.
