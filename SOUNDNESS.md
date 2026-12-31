@@ -4239,6 +4239,11 @@ It signs no EIP-7702 authorization in any block of the run, whatever its chain I
 Then the `k` transactions that it sends carry, in chain order, the nonces `n`, `n + 1`, ..., `n + k - 1`, and its nonce at the end is `n + k`.
 An account that starts with nonce 0, holds code (a delegation of EIP-7702 included), or signs an authorization is not covered.
 
+`ChainRunTo.receipt_log_written_by_contract` (`Execution/Proofs/Blocks/LogAuthenticity.lean`) proves log authenticity for any non-system contract from Dencun on.
+Take any chain run and one accepted block.
+Every log in the committed receipts naming the contract was written by a LOG at that contract in that transaction.
+If the contract starts with non-empty, non-delegating code with a unique hash and no CALLCODE or DELEGATECALL bytes, that frame ran its own code.
+
 ### Accounts in the block access list
 
 From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.

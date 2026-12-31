@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that receipt logs naming a contract come from a LOG instruction at that contract from Dencun on ([#7745](https://github.com/ethereum/EthLib/pull/7745)).
+  `ChainRunTo.receipt_log_written_by_contract` (new, `Execution/Proofs/Blocks/LogAuthenticity.lean`) covers any chain run and accepted block from Dencun on for any non-system contract.
+  Every receipt log naming the contract was emitted by a LOG instruction at that contract in that transaction.
+  When the contract holds non-empty, non-delegating code with a unique hash and no CALLCODE or DELEGATECALL bytes, the frame ran that code.
 - In Lean, a fresh libp2p QUIC TLS server accepts the ClientHello of a fresh client and answers with its six messages, ServerHello through Finished ([#7759](https://github.com/ethereum/EthLib/pull/7759)).
   `clientHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) assumes that both endpoints start and that the ClientHello fits the handshake message bound, 64 KiB by EthLib's choice.
   The policies share a cipher suite and a group.
