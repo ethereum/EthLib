@@ -2053,7 +2053,7 @@ private theorem operationsInput_of_parentRequests [LawfulSszType (BeaconBlockBod
         rw [newOk]
         exact congrArg some keyEq
 
-/-- The last step of a self-built block keeps the flags set by its attestations. -/
+/-- A self-built block passes after its attestations, and its last step keeps their flags. -/
 private theorem processBlock_of_parentAttestations [LawfulSszType (BeaconBlockBody preset fork)]
     -- The states before and after the parent step, before operations and after attestations.
     {state parented input attested : BeaconState preset fork} {checks : SignatureChecks}
@@ -2073,9 +2073,9 @@ private theorem processBlock_of_parentAttestations [LawfulSszType (BeaconBlockBo
     (scaled : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- The steps before the operations pass.
     (computed : stateBeforeOperations config checks engine state block = .ok input)
-    -- Those steps keep the sync committee and the registry after requests.
+    -- Those steps keep every value that the attestations and the sync step read.
     (kept : AttestationReadsKept config parented input)
-    -- The registry is nonempty and the state meets the raised budget.
+    -- The state meets the budget and the registry is nonempty.
     (holds : WithinBudget budget scoreBound input) (positive : 0 < input.validators.data.size)
     -- The raised budget leaves room for the sync reward.
     (room : budget + input.validators.data.size * (64 * preset.baseRewardCeiling) < 2 ^ 64)
@@ -2655,7 +2655,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
     exact processStark_of_groups pq merges stated proved filled same
       (by rw [proofsOf]; exact merged)
 
-/-- From Heze the slot aggregates pass on the state after the parent requests. -/
+/-- From Heze a block of honest slot aggregates passes after the parent step and sets the flags. -/
 private theorem processBlock_of_parentSlotAggregates [LawfulSszType (BeaconBlockBody preset fork)]
     -- The fork is Heze or later, so it also has participation flags.
     {budget scoreBound : Nat} (heze : .hegota ≤ fork)
@@ -2750,7 +2750,7 @@ private theorem processBlock_of_parentSlotAggregates [LawfulSszType (BeaconBlock
     (source : ∀ data ∈ datas, data.source =
       if data.target.epoch = getCurrentEpoch state then state.currentJustifiedCheckpoint
       else state.previousJustifiedCheckpoint)
-    -- The secret keys of the honest members of the committees of each slot do not sum to zero.
+    -- Before PQ the secret keys of the honest members of each slot's committees do not sum to zero.
     (sum : ∀ data ∈ datas, ∀ committees, (List.range
         (getCommitteeCountPerSlot config state data.target.epoch).toNat).mapM
       (fun position => getBeaconCommittee config state data.slot position.toUInt64) =
@@ -2895,7 +2895,7 @@ private theorem processBlock_of_parentSlotAggregates [LawfulSszType (BeaconBlock
   rw [flags]
   exact flag
 
-/-- At Heze, a block of honest slot aggregates passes after any parent payload that passes.
+/-- At Heze a self-built block of honest slot aggregates passes after a full or empty parent.
 
 Each honest committee member then holds the timely target flag, if the state holds the target root.
 
@@ -3160,7 +3160,8 @@ theorem processBlock_honestBlock_honestSlotAggregate_of_pq_le
               (Nat.le_trans (by decide) pq) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
   have late : ¬ fork < .pq := Nat.not_lt.mpr pq
-  refine processBlock_of_parentSlotAggregates (Nat.le_trans (by decide) pq) apart honestBlock (fun before => absurd before late)
+  refine processBlock_of_parentSlotAggregates (Nat.le_trans (by decide) pq) apart
+    honestBlock (fun before => absurd before late)
     (fun index member => ?_) unslashed (fun _ => committed) (fun _ => inTree)
     fresh sized paid withdraws roots gloasRoots slotRoom increment scaled caps minChurn incrementLe
     holds participation paymentRoom room recent slotEpoch past

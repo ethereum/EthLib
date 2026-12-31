@@ -10394,12 +10394,12 @@ Each sync committee key must belong to the registry, the committee must be nonem
 The empty sync aggregate then passes.
 For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.
 
-At Heze, `processBlock_honestBlock_honestSlotAggregate_of_heze` (`Consensus/Proofs/HonestBlock.lean`) runs a block of honest aggregates of slots under the same parent and sync conditions.
+At Heze, `processBlock_honestBlock_honestSlotAggregate_of_heze` (`Consensus/Proofs/HonestBlock.lean`) runs a block of honest aggregates of slots under the same parent, key, signature and sync conditions.
 The attestation steps accept them under the hypotheses of `foldlM_processAttestation_honestSlotAggregate` above.
 The requests keep the committees of each recent slot and their count, even when they change exit epochs or withdrawal credentials.
 Each aggregate needs a nonzero sum of the honest signers' keys across all the committees of its slot.
 When its target root matches, each honest member of every committee of that slot has the timely target flag after the sync step.
-The liveness proofs do not use this theorem yet.
+The liveness proofs do not use this theorem.
 
 At Gloas a full parent with requests remains outside these block theorems.
 The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
