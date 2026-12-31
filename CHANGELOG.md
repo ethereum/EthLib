@@ -9,8 +9,12 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove one induction principle for the registry updates at every fork ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
+- In Lean, prove one induction principle for the registry updates ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
   `processRegistryUpdates_induction` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) carries a reflexive, transitive relation across the registry updates, before and from Electra.
+  The relation must hold across three steps, each under a condition with which the registry updates take it.
+  A validator eligible for the activation queue joins it at the epoch after the current one.
+  An activation applies to an unactivated validator whose eligibility epoch is at most the finalized epoch, and sets the first activation epoch that the current epoch allows.
+  An exit applies to an active validator whose effective balance is at most the ejection balance.
   The relation must hold across three steps, each with a guard.
   An eligibility write keeps an assigned eligibility epoch, an activated validator is unactivated and eligible by the finalized epoch, and an exiting validator is activated by the current epoch.
   `registryLifecycle_processRegistryUpdates` now follows from it.
