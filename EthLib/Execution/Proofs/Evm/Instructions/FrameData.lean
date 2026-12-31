@@ -324,7 +324,7 @@ theorem rel_of_approved {P : TransactionState → TransactionState → Prop}
 
 /-- APPROVE changes only the records of the frame transaction in the substate.
 
-It keeps the state, or writes it by an approval from the state of the frame.
+A revert keeps the state and the substate; otherwise an approval from the frame writes them.
 
 That approval reads the frame view of the message.
 
@@ -332,8 +332,10 @@ Its frame resolves to the account that runs the code. -/
 theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     -- Only the frame records of the substate change.
     after.substate = { evm.substate with frame := after.substate.frame } ∧
-      -- The state stays, or an approval writes it.
-      (after.state = evm.state ∨ ∃ view frame pool scope pool',
+      -- Each revert keeps the state and the substate.
+      ((after.state = evm.state ∧ after.substate = evm.substate) ∨
+        -- Otherwise an approval writes them.
+        ∃ view frame pool scope pool',
         -- The approval reads the frame view of the message.
         evm.message.txEnv.frame = some view ∧
         -- The current frame of that view resolves to the account that runs the code.
@@ -354,14 +356,14 @@ theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep ev
   · cases h
   split at h
   · cases h
-    exact ⟨by simp only [c.substate], .inl c.state⟩
+    exact ⟨by simp only [c.substate], .inl ⟨c.state, c.substate⟩⟩
   rename_i target
   split at h
   · cases h
-    exact ⟨by simp only [c.substate], .inl c.state⟩
+    exact ⟨by simp only [c.substate], .inl ⟨c.state, c.substate⟩⟩
   split at h
   · cases h
-    exact ⟨by simp only [c.substate], .inl c.state⟩
+    exact ⟨by simp only [c.substate], .inl ⟨c.state, c.substate⟩⟩
   · cases h
   · cases h
   · rename_i happ
@@ -383,7 +385,7 @@ theorem approveStep_writes {evm after : Evm fork Meter} (h : approveStep evm = .
         attemptApproval fork evm.state view pool evm.substate.frame scope =
           .approved after.state pool' after.substate.frame) := by
   obtain ⟨hs, hw⟩ := approveStep_writes_view h
-  exact ⟨hs, hw.imp_right fun ⟨view, _, pool, scope, pool', _, _, _, ha⟩ =>
+  exact ⟨hs, hw.imp And.left fun ⟨view, _, pool, scope, pool', _, _, _, ha⟩ =>
     ⟨view, pool, scope, pool', ha⟩⟩
 
 /-- APPROVE relates the states.
@@ -483,38 +485,11 @@ theorem approveStep_of_keeps {evm after : Evm fork Meter}
     (h : approveStep evm = .ok after) :
     after.state = evm.state ∧ after.substate.frame.payer = evm.substate.frame.payer ∧
       after.substate = { evm.substate with frame := after.substate.frame } := by
-  obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e2⟩, h2, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨⟨_, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨e4, h4, h⟩ := Base.bind_ok_iff.mp h
-  have c := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
-    (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
-  obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
-  dsimp only at h
-  split at h
-  · cases h
-  have hview : evm.message.txEnv.frame = some view := c.message ▸ available_eq_ok hv
-  -- A refusal and a revert keep the state and the substate.
-  split at h
-  · cases h
-    exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
-  split at h
-  · cases h
-    exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
-  split at h
-  · cases h
-    exact ⟨c.state, by rw [c.substate], by simp only [c.substate]⟩
-  · cases h
-  · cases h
-  · rename_i happ
-    obtain ⟨_, h5, h⟩ := Base.bind_ok_iff.mp h
-    obtain ⟨_, -, h5⟩ := Base.bind_ok_iff.mp h5
-    cases h5
-    cases h
-    rw [c.state, c.substate] at happ
-    obtain ⟨hst, hpay⟩ := keeps hview happ
-    exact ⟨hst, hpay, by simp only [c.substate]⟩
+  obtain ⟨hs, hw⟩ := approveStep_writes_view h
+  rcases hw with ⟨state, substate⟩ | ⟨_, _, _, _, _, view, -, -, approval⟩
+  · exact ⟨state, by rw [substate], hs⟩
+  obtain ⟨state, payer⟩ := keeps view approval
+  exact ⟨state, payer, hs⟩
 
 /-- APPROVE in a frame that may not approve payment keeps the state and the payer.
 

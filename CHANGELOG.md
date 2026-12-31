@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that a sender uses each nonce at most once in a chain of ordinary and EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
+  `processFrameTransaction_nonce_lt` (new, `Execution/Proofs/Transactions/FrameNonceLe.lean`) proves that an included frame transaction that runs leaves its sender's nonce above the transaction nonce.
+  This holds even if a sponsor pays or a later frame reverts.
+  `SendsAtNonce` (new, `Execution/Proofs/Blocks/Replay.lean`) relates each transaction to its sender and nonce.
+  It uses signature recovery for an ordinary transaction and the explicit fields of a frame transaction.
+  `SendsAtNonce.unique` (new, same file) proves that the sender and nonce are unique, and `ChainRun.exists_sendsAtNonce` (new) supplies them for each transaction of a run.
+  `framePrepare_frame` (new, `Execution/Proofs/Transactions/FrameSteps.lean`, formerly private in `FrameSupply.lean`) shows that a frame call starts with the approval context of the loop and the frame view.
+
 - In Lean on the PQ branch, prove a queued consolidation leaves the queue at its source's withdrawable epoch, through PQ ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `Run.pendingConsolidation_mem_iff_lt_withdrawableEpoch` (new, `Consensus/Proofs/Transition/ConsolidationOnTime.lean`) takes a run from a genesis chain, from Electra, with a positive withdrawal delay.
   From PQ it assumes the two withdrawal delays in order and at least two slots per epoch.
@@ -8792,6 +8800,13 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the nonce-order theorems of a block and of a chain also cover EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
+  `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (changed, `Execution/Proofs/Blocks/Replay.lean`) take a `SendsAtNonce` hypothesis for each transaction in place of a recovered sender, and conclude about the nonces it names.
+  A caller with a recovered sender `hs` passes `.regular hs`.
+  `ChainRun.eq_of_nonce_eq` also drops its `nonce` argument, since both hypotheses share one nonce: a caller passes `.regular hs` and `nonce ▸ .regular hs'`.
+  `ChainRun.eq_of_transactionAt` (changed, same file) no longer takes the `RunRegular` hypothesis.
+  `approveStep_writes_view` (changed, `Execution/Proofs/Evm/Instructions/FrameData.lean`) also states that each revert keeps the substate along with the state, so callers that destructure that case gain one pattern.
 
 - In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.

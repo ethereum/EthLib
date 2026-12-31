@@ -198,7 +198,7 @@ theorem stepRules_writesRead :
 theorem writesRead_approveStep {evm after : Evm fork Meter} (h : approveStep evm = .ok after)
     (w : WritesRead fork evm.state) :
     WritesRead fork after.state := by
-  rcases (approveStep_writes_view h).2 with hs | ⟨_, -, _, _, _, -, -, -, ha⟩
+  rcases (approveStep_writes_view h).2 with ⟨hs, -⟩ | ⟨_, -, _, _, _, -, -, -, ha⟩
   · rw [hs]
     exact w
   exact rel_of_approved (P := fun a b => WritesRead fork a → WritesRead fork b) (fun _ => id)

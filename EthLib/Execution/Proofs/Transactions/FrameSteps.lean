@@ -127,6 +127,21 @@ abbrev framePrepare (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fram
     (frameCall fork blockEnv env gasPrice precompiles index frame run).2 []
     ((∅ : Std.ExtTreeSet Address).insert env.tx.sender)
 
+/-- The call of a frame starts with the approval context of the loop and a view of the frame. -/
+theorem framePrepare_frame {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
+    {gasPrice : Nat} {precompiles : Address → Option Address}
+    {index : Nat} {frame : Frame} {run : FrameRun}
+    {state : TransactionState} {first : FirstFrame fork FrameGasMeter}
+    (h : framePrepare fork blockEnv env gasPrice precompiles index frame run state = .ok first) :
+    first.substate.frame = run.st ∧
+      first.message.txEnv.frame = some { env, index, receipts := run.receipts } := by
+  refine ⟨?_, by rw [txEnv_prepareFirstFrame h]; rfl⟩
+  have htarget : (frameCall fork blockEnv env gasPrice precompiles index frame run).1.target =
+      some (env.tx.resolveTarget frame) := rfl
+  obtain ⟨_, -, _, _, _, -, -, -, ⟨-, rfl⟩ | ⟨_, _, _, -, -, -, rfl⟩⟩ :=
+    prepareFirstFrame_call_eq_ok htarget h <;>
+  rfl
+
 /-- The first frame of the call of a frame only records reads, since it has no authorization.
 
 So it keeps a reflexive and transitive relation that holds of each record of a read. -/
