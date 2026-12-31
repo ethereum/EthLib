@@ -424,7 +424,7 @@ theorem sum_gasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
   simpa using this
 
 /-- The conversion to receipt objects keeps the cumulative gas of each receipt, in order. -/
-private theorem map_cumulativeGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
+theorem map_cumulativeGasUsed_receiptInfos {r : BlockRecord} {config : ChainConfig}
     {infos : List ReceiptInfo} (h : r.receiptInfos config = .ok infos) :
     infos.map (·.cumulativeGasUsed) = r.receipts.map (·.2.cumulativeGasUsed) := by
   obtain ⟨hlen, -, hall⟩ := receiptInfos_eq_ok h

@@ -13417,6 +13417,9 @@ The cumulative gas of its receipts never decreases (`Valid.cumulativeGasUsed_rec
 The last receipt records the cumulative gas of the run, with zero as the total for an empty run (`applyTransactions_last_cumulativeGasUsed`, `Proofs/Blocks/BodyGas.lean`).
 Before Glamsterdam, the block counts this same gas after refunds (`applyTransactions_gasUsed_of_lt`).
 So at those forks the gas of the receipt objects adds up to the gas in the header (`Valid.sum_gasUsed_eq_header_of_lt_glamsterdam`).
+The supply after the block plus the fees that its receipt objects burn is at most the supply before plus the created wei (`Valid.supply_add_receiptBurnedWei`, `Proofs/Rpc/ReceiptSupply.lean`).
+Those fees are the gas of the objects at the base fee of the block, plus their blob fees.
+From Glamsterdam, the two sides are equal.
 The base fee of the block is at most the maximum fee of each transaction (`Valid.baseFee_le_maxFeePerGas`).
 So the effective gas price of each receipt object follows the formula of the description, read in integers (`Valid.effectiveGasPrice_receiptInfos`, `effectiveGasPrice_description`).
 The run of the block reaches each transaction, and on the state that the transaction starts from its sender can buy the gas (`Valid.buyGas_receiptInfos`).

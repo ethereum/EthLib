@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the fees of the receipt objects of a block bound its drop in supply, exactly from Glamsterdam ([#7761](https://github.com/ethereum/EthLib/pull/7761)).
+  `ChainView.Valid.supply_add_receiptBurnedWei` (new, `Execution/Proofs/Rpc/ReceiptSupply.lean`) takes a canonical block after the lowest in a valid view.
+  The supply after it plus `BlockRecord.receiptBurnedWei` (new, same file) is at most the supply before plus the created wei.
+  Those fees are the gas of its receipt objects at the base fee, plus their blob fees.
+  From Glamsterdam, the two are equal.
+  `BlockRecord.map_cumulativeGasUsed_receiptInfos` (`Execution/Proofs/Rpc/Receipt.lean`) is now public.
+
 - In Lean, prove a mass slashing on mainnet Electra or Fulu can keep the justified checkpoint until a week after it starts ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
   `DirectSafety.currentJustified_eq_of_massSlashing` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint of the end of the attack up to 1,575 epochs after its start.
   It takes a mainnet genesis run, an attack from Electra, a suffix before Gloas, and at least 1,000,000 ETH active.
