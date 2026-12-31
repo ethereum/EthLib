@@ -1394,4 +1394,187 @@ end QueueContract
 
 end Contract
 
+/-! ## The excess over many blocks
+
+The system call of [EIP-7002][eip-7002] and of [EIP-7251][eip-7251] sets the excess of each block.
+
+It adds the count of the block to the previous excess and subtracts the target, stopping at 0.
+
+Over many blocks, the final excess is the largest sum of the last counts, less their targets.
+
+When the last blocks are all the blocks, that sum also counts the excess at the start.
+
+[eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
+[eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
+-/
+
+/-- The new excess is the previous excess plus the count, less the target, stopping at 0. -/
+theorem newExcess_eq_sub (target : Nat) (excess count : U256) :
+    newExcess target excess count = previousExcess excess + count.toNat - target := by
+  unfold newExcess
+  split <;> omega
+
+/-- After the system call, slot 0 does not hold the inhibitor, for a positive target. -/
+theorem afterDequeue_zero_ne_inhibitor {max target : Nat} {read : U256 → U256}
+    -- The target is positive.
+    (htarget : 0 < target)
+    -- The previous excess plus the count of the block is less than `2^256`.
+    (hfits : previousExcess (read 0) + (read 1).toNat < 2 ^ 256) :
+    -- Slot 0 then holds a word other than the inhibitor.
+    afterDequeue max target read 0 ≠ EXCESS_INHIBITOR := by
+  intro heq
+  have hword := congrArg BitVec.toNat heq
+  simp only [afterDequeue, ite_true, BitVec.toNat_ofNat, newExcess_eq_sub] at hword
+  have hinhibitor : EXCESS_INHIBITOR.toNat = 2 ^ 256 - 1 := BitVec.toNat_allOnes
+  rw [Nat.mod_eq_of_lt (by omega)] at hword
+  omega
+
+/-- After the system call, the next block reads the new excess of the block from slot 0. -/
+theorem previousExcess_afterDequeue {max target : Nat} {read : U256 → U256}
+    -- The target is positive.
+    (htarget : 0 < target)
+    -- The previous excess plus the count of the block is less than `2^256`.
+    (hfits : previousExcess (read 0) + (read 1).toNat < 2 ^ 256) :
+    -- The excess that the next block reads is the new excess of this block.
+    previousExcess (afterDequeue max target read 0) = newExcess target (read 0) (read 1) := by
+  unfold previousExcess
+  rw [ite_eq_right (afterDequeue_zero_ne_inhibitor htarget hfits)]
+  simp only [afterDequeue, ite_true, BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (by rw [newExcess_eq_sub]; omega)
+
+/-- The storage after a list of blocks, each with its count of requests, from the storage `read`.
+
+Each block writes its count to slot 1, then runs the system call.
+
+No request is added, so only slot 0, the excess, follows a real run of blocks. -/
+def afterBlocks (max target : Nat) (counts : List U256) (read : U256 → U256) : U256 → U256 :=
+  counts.foldl (fun store count => afterDequeue max target (setSlot store 1 count)) read
+
+/-- The final excess follows the integer update of both EIPs, from the excess at the start. -/
+theorem previousExcess_afterBlocks {max target : Nat} {counts : List U256}
+    {read : U256 → U256}
+    -- The target is positive.
+    (htarget : 0 < target)
+    -- Before each block, the previous excess plus the count of the block is less than `2^256`.
+    (hfits : ∀ i (hi : i < counts.length),
+      previousExcess (afterBlocks max target (counts.take i) read 0) + counts[i].toNat <
+        2 ^ 256) :
+    -- The final excess is the integer update applied to each count, from the excess at the start.
+    previousExcess (afterBlocks max target counts read 0) =
+      (counts.map BitVec.toNat).foldl (fun excess count => excess + count - target)
+        (previousExcess (read 0)) := by
+  induction counts generalizing read with
+  | nil => rfl
+  | cons c cs ih =>
+    -- The first block reads the excess of `read` and the count `c`.
+    have hfirst : previousExcess (setSlot read 1 c 0) + (setSlot read 1 c 1).toNat < 2 ^ 256 := by
+      have hzero := hfits 0 (by simp)
+      simp only [List.take_zero, List.getElem_cons_zero] at hzero
+      simpa [afterBlocks, setSlot] using hzero
+    have hrest := ih (read := afterDequeue max target (setSlot read 1 c)) fun i hi => by
+      have hnext := hfits (i + 1) (by simpa using hi)
+      simp only [List.take_succ_cons, List.getElem_cons_succ] at hnext
+      exact hnext
+    rw [previousExcess_afterDequeue htarget hfirst, newExcess_eq_sub] at hrest
+    simpa [afterBlocks, setSlot] using hrest
+
+/-- The integer excess update bounds each sum of the last counts, and one of them reaches it. -/
+private theorem foldl_sub_target {target : Nat} {counts : List Nat} {start : Nat} :
+    -- The final excess of the integer update.
+    let final := counts.foldl (fun excess count => excess + count - target) start
+    -- Each sum from count `first` on, plus `start` from 0, is at most final excess plus targets.
+    (∀ first ≤ counts.length,
+      (if first = 0 then start else 0) + (counts.drop first).sum ≤
+        final + (counts.length - first) * target) ∧
+    -- One of those sums reaches the bound.
+    (∃ first ≤ counts.length,
+      final + (counts.length - first) * target =
+        (if first = 0 then start else 0) + (counts.drop first).sum) := by
+  induction counts generalizing start with
+  | nil =>
+    exact ⟨fun first hfirst => by simp [Nat.le_zero.mp hfirst], ⟨0, Nat.le_refl 0, by simp⟩⟩
+  | cons c cs ih =>
+    obtain ⟨hbound, ⟨first, hfirst, hreach⟩⟩ := @ih (start + c - target)
+    simp only [List.foldl_cons, List.length_cons] at hbound hreach ⊢
+    refine ⟨fun first' hfirst' => ?_, ?_⟩
+    · cases first' with
+      | zero =>
+        have hall := hbound 0 (Nat.zero_le _)
+        simp only [ite_true, List.drop_zero, List.sum_cons, Nat.sub_zero, Nat.succ_mul] at hall ⊢
+        omega
+      | succ first' =>
+        have hlater := hbound first' (by omega)
+        simp only [Nat.add_one_ne_zero, ite_false, List.drop_succ_cons, Nat.add_sub_add_right]
+          at hlater ⊢
+        split at hlater <;> omega
+    · cases first with
+      | zero =>
+        simp only [ite_true, List.drop_zero, Nat.sub_zero] at hreach
+        by_cases hpos : target < start + c
+        · -- The excess after the first count is positive: the sum of all counts reaches the bound.
+          refine ⟨0, Nat.zero_le _, ?_⟩
+          simp only [ite_true, List.drop_zero, List.sum_cons, Nat.sub_zero, Nat.succ_mul]
+          omega
+        · -- The excess after the first count is 0: the sum of the later counts reaches the bound.
+          refine ⟨1, by omega, ?_⟩
+          simp only [Nat.one_ne_zero, ite_false, List.drop_succ_cons, List.drop_zero,
+            Nat.add_sub_cancel]
+          omega
+      | succ first =>
+        refine ⟨first + 2, by omega, ?_⟩
+        simp only [Nat.add_one_ne_zero, ite_false] at hreach
+        simp only [show first + 2 ≠ 0 by omega, ite_false, List.drop_succ_cons,
+          show cs.length + 1 - (first + 2) = cs.length - (first + 1) by omega]
+        exact hreach
+
+/-- Each sum of the counts from block `first` on is at most the final excess plus their targets.
+
+From the first block, the sum also counts the excess at the start. -/
+theorem suffix_le_previousExcess_afterBlocks {max target : Nat} {counts : List U256}
+    {read : U256 → U256}
+    -- The target is positive.
+    (htarget : 0 < target)
+    -- Before each block, the previous excess plus the count of the block is less than `2^256`.
+    (hfits : ∀ i (hi : i < counts.length),
+      previousExcess (afterBlocks max target (counts.take i) read 0) + counts[i].toNat <
+        2 ^ 256)
+    -- The sum starts at block `first`, one of the blocks or just after the last.
+    {first : Nat} (hfirst : first ≤ counts.length) :
+    -- The sum from block `first` on is at most the final excess plus one target per block.
+    (if first = 0 then previousExcess (read 0) else 0) +
+        ((counts.drop first).map BitVec.toNat).sum ≤
+      previousExcess (afterBlocks max target counts read 0) +
+        (counts.length - first) * target := by
+  have hbound := (foldl_sub_target (target := target) (counts := counts.map BitVec.toNat)
+    (start := previousExcess (read 0))).1 first (by simpa using hfirst)
+  rw [List.length_map, ← List.map_drop] at hbound
+  rw [previousExcess_afterBlocks htarget hfits]
+  exact hbound
+
+/-- Some sum of the counts from a block on is the final excess plus their targets.
+
+From the first block, the sum also counts the excess at the start.
+
+With the bound on every such sum, the final excess is the largest of them, less their targets. -/
+theorem exists_suffix_eq_previousExcess_afterBlocks {max target : Nat} {counts : List U256}
+    {read : U256 → U256}
+    -- The target is positive.
+    (htarget : 0 < target)
+    -- Before each block, the previous excess plus the count of the block is less than `2^256`.
+    (hfits : ∀ i (hi : i < counts.length),
+      previousExcess (afterBlocks max target (counts.take i) read 0) + counts[i].toNat <
+        2 ^ 256) :
+    -- For one block `first`, the final excess plus one target per block equals that sum.
+    ∃ first ≤ counts.length,
+      previousExcess (afterBlocks max target counts read 0) +
+          (counts.length - first) * target =
+        (if first = 0 then previousExcess (read 0) else 0) +
+          ((counts.drop first).map BitVec.toNat).sum := by
+  rw [previousExcess_afterBlocks htarget hfits]
+  obtain ⟨first, hfirst, hreach⟩ := foldl_sub_target (target := target)
+    (counts := counts.map BitVec.toNat) (start := previousExcess (read 0)) |>.2
+  refine ⟨first, by simpa using hfirst, ?_⟩
+  rw [List.length_map, ← List.map_drop] at hreach
+  exact hreach
+
 end EthLib.Execution.Blocks.RequestQueue
