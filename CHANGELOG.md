@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that one full-field `traceBlock` run determines every field selection at the same step limit ([#7775](https://github.com/ethereum/EthLib/pull/7775)).
+  `traceBlock_eq_map_allFields` (new, `Execution/Proofs/Rpc/Trace.lean`) shows that running `traceBlock` with all optional fields enabled projects to `traceBlock` for any combination of stack, storage, memory and return data flags at the same limit.
 - In Lean, prove that the excess of the request contracts over many blocks is the largest, over the last blocks, of their counts less their targets ([#7777](https://github.com/ethereum/EthLib/pull/7777)).
   `afterBlocks` (new, `Execution/Proofs/Blocks/SystemCall/RequestQueue.lean`) runs the system call after each block of a list of request counts.
   `previousExcess_afterBlocks` (new, same file) shows that the final excess follows the integer update of EIP-7002 and EIP-7251, for a positive target and while each previous excess plus count stays below `2^256`.
