@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a compact `eth_simulateV1` reply is recovered from the full transaction reply by reading each transaction hash ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
+  `simulate_returnFullTransactions` (new, `Execution/Proofs/Rpc/SimulateViews.lean`) pairs both runs of `ChainView.simulate`: either both return the same `RpcError`, or both return block arrays of the same length.
+  Paired blocks read the same value for every field other than `"transactions"`, and the compact transactions are the `"hash"` fields of the full ones, in order.
+  `Json.getObjVal?_mkObj_eq_lookup` (new, `Base/Proofs/Json/Object.lean`) reads a name of a JSON object from the last pair that holds it, even when names repeat, and gives the not-found error when no pair holds it.
+
 - In Lean, prove that redelivering accepted light client updates, after a history of updates and timeout force-updates, keeps the finalized header and both sync committees, and succeeds exactly when three checks pass against the tip ([#7768](https://github.com/ethereum/EthLib/pull/7768)).
   `lightClientUpdate_redelivery_keeps_finalizedHeader_and_committees` and `lightClientUpdate_redelivery_ok_iff` (new, `Consensus/Proofs/LightClient/Redelivery.lean`) read the history through `LightClientHistoryStep` and `processLightClientHistoryStep` (new, same file).
   They assume that every step of the history succeeds, and the store stays at one fork.
@@ -9163,6 +9168,9 @@ Not yet released.
   No other existing statement changes.
 
 ### Additions
+
+- In Lean, name the transaction objects of a simulated `eth_simulateV1` block ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
+  `SimulatedBlock.transactionInfos` (new, `Execution/Rpc/Simulate/Blocks.lean`) lists the transaction objects of a simulated block in order, with their senders, hashes and effective gas prices, and `SimulatedBlock.json` builds the full reply from them.
 
 - In Lean, what a node serves to a request for blob sidecars by range, and the window over which it keeps them ([#7742](https://github.com/ethereum/EthLib/pull/7742)).
   `serveBlobsByRange` (new, `Consensus/ReqResp/BlobServing.lean`) answers ResourceUnavailable below the earliest available slot, and otherwise every blob sidecar of the blocks in the range, in whole blocks within `compute_max_request_blob_sidecars()`.
