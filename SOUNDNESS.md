@@ -3820,9 +3820,9 @@ If the frame can pay the entry charge, the instruction halts the call exceptiona
 At Hegotá, Python's `check_frame_in_block` calls `checkFrameInclusion` with the state and gas counts the caller supplies.
 The caller must give the state after the preceding transactions and their execution, state and blob gas totals.
 The check uses the fork's default blob schedule.
-The base cost of a frame transaction is [9000 gas in EthLib](https://github.com/ethereum/EIPs/blob/cd68a8f704038dd75361225044e852582f1d4ed1/EIPS/eip-8141.md#constants) and [12000 in the Hegotá devnet-1 fixtures](https://github.com/ethereum/execution-specs/releases/tag/tests-hegota-devnet%40v1.0.0).
 
-After decoding, the Lean check tests the fork and static rules, then the remaining execution, state and blob gas, the fee budget and the sender's nonce.
+After decoding, the Lean check tests the fork and the static rules.
+Then it tests the execution, state and blob gas left, the fee budget and the sender's nonce.
 `checkFrameInclusion_eq_ok_iff` and `checkFrameInclusion_eq_error_iff` in `Execution/Proofs/Transactions/FrameInclusion.lean` characterize success and the first failure.
 Success gives the sender, gas price and transaction blob gas to Python.
 The check runs no frames, so it establishes neither proof acceptance nor approval of payment.

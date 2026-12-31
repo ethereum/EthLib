@@ -202,7 +202,9 @@ private def inclusionInputs (fork : Fork) (chainId : UInt64) (state : ByteArray)
     rejectArgument none "a fork before london has no base fee"
   let some excessBlobGas := Uint64.ofNat? excess
     | rejectArgument none "excess blob gas is 2^64 or more"
-  -- Both checks use the default blob schedule of the fork.
+  -- The checks read no other field of the block, so the others hold 0.
+  --
+  -- They use the default blob schedule of the fork.
   let env : Evm.BlockEnvironment fork := {
     chainId, coinbase := 0, number := 0, gasLimit,
     timestamp := 0, difficulty := 0, blockHashes := [], baseFeePerGas := fun _ => baseFee,
@@ -242,14 +244,19 @@ It returns the sender, the price per gas and the blob gas of the transaction. -/
 def checkInBlockExport (args : PyValue) : Result PyValue :=
   pyExport checkInBlockOf args
 
-/-- The block arguments for a frame transaction include separate execution and state gas counts. -/
+/-- The arguments of the check of a frame transaction against its block.
+
+They follow those of the other check, with the gas used split into execution and state gas. -/
 abbrev FrameInBlockArgs :=
   String × UInt64 × ByteArray × ByteArray × Nat × Nat × Nat × Nat × Nat × Nat
 
-/-- Check a Hegotá frame transaction against the state and gas left by earlier transactions. -/
+/-- Check that a frame transaction may enter its block, against a state and the gas used before it.
+
+It returns the sender, the price per gas and the blob gas of the transaction. -/
 def checkFrameInBlockOf (args : FrameInBlockArgs) : Result (Address × Nat × UInt64) := do
   let (fork, chainId, bytes, state, gasLimit, execution, stateGas, blob, baseFee, excess) := args
-  let (fork, .frame tx) ← decodeAt (forkUpTo .hegota) fork.toUTF8 bytes
+  -- The check holds up to Hegotá and at the provisional fork, as a run does.
+  let (fork, .frame tx) ← decodeAt executionForkOfName fork.toUTF8 bytes
     | rejectArgument none "expected a frame transaction"
   let (env, pre) ← inclusionInputs fork chainId state gasLimit baseFee excess
   let used : BlockGas := { execution, state := stateGas, blob }
@@ -258,7 +265,7 @@ def checkFrameInBlockOf (args : FrameInBlockArgs) : Result (Address × Nat × UI
 
 /-- Check inclusion of a Hegotá frame transaction without running its frames.
 
-Return the sender, the price per gas and the blob gas of the transaction. -/
+It returns the sender, the price per gas and the blob gas of the transaction. -/
 @[export eth_tx_check_frame_in_block]
 def checkFrameInBlockExport (args : PyValue) : Result PyValue :=
   pyExport checkFrameInBlockOf args

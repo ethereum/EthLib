@@ -113,13 +113,7 @@ def check_frame_in_block(
     base_fee: int,
     excess_blob_gas: int,
 ) -> Included:
-    """
-    Check inclusion of a Hegotá frame transaction without running its frames.
-
-    Supply the state in the form of `state_root` and the gas used before this transaction.
-    The check uses the default blob schedule of the fork.
-    The result gives the sender, the price per gas and this transaction's blob gas.
-    """
+    """Check that a frame transaction may enter its block, against a state like `state_root`."""
     return Included(
         *_native.tx_check_frame_in_block(
             fork,

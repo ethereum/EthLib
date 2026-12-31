@@ -12,6 +12,10 @@
 # Repository: ethereum/EIPs
 # Commit: 9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1
 
+# EIP-4844, Gas accounting, and EIP-8135, BPO2 Parameters, set the blob gas and its price.
+# Repository: ethereum/EIPs
+# Commit: 255a0b123e449404e1fa8c732cd14a5afda3ca2b
+
 import pytest
 
 from ethlib.execution import transactions
@@ -45,13 +49,14 @@ def _check(
     blob: int = 0,
     base_fee: int = 1,
     excess: int = 0,
+    gas_limit: int = LIMIT,
 ) -> transactions.Included:
     return transactions.check_frame_in_block(
         fork,
         chain_id,
         tx,
         pre,
-        gas_limit=LIMIT,
+        gas_limit=gas_limit,
         execution_gas_used=execution,
         state_gas_used=state_gas,
         blob_gas_used=blob,
@@ -64,16 +69,16 @@ def test_signed_transaction_fits_both_dimensions_exactly() -> None:
     assert transactions.check(FORK, CHAIN_ID, SIGNED) == (SENDER, INTRINSIC)
     # The same signed transaction also completes when run first in a block.
     assert run(SIGNED, PRE).succeeded is None
-    included = _check(SIGNED, execution=29_903_007, state_gas=29_890_000)
+    included = _check(SIGNED, execution=LIMIT - EXECUTION, state_gas=LIMIT - STATE)
     assert included == transactions.Included(SENDER, 2, 0)
 
 
 @pytest.mark.parametrize(
     "execution, state_gas, needed",
     [
-        (29_903_008, 0, EXECUTION),
-        (29_903_007, 29_890_001, STATE),
-        (29_903_008, 29_890_001, EXECUTION),
+        (LIMIT - EXECUTION + 1, 0, EXECUTION),
+        (LIMIT - EXECUTION, LIMIT - STATE + 1, STATE),
+        (LIMIT - EXECUTION + 1, LIMIT - STATE + 1, EXECUTION),
     ],
 )
 def test_one_gas_short(execution: int, state_gas: int, needed: int) -> None:
@@ -118,6 +123,15 @@ def test_fee_budget_and_price(extra: int, price: int) -> None:
         excess=EXCESS,
     )
     assert included == transactions.Included(SENDER, price, BLOB_GAS)
+
+
+def test_floor_sets_the_execution_reservation() -> None:
+    # The block must hold the floor, above the intrinsic gas, with any gas limit.
+    assert _check(_blob_tx(), base_fee=7, excess=EXCESS, gas_limit=FLOOR).gas_price == 7
+    message = f"gasAllowanceExceeded (gas := {FLOOR}) (available := {FLOOR - 1})"
+    with raises(transactions.TransactionError, message) as info:
+        _check(_blob_tx(), execution=1, base_fee=7, excess=EXCESS, gas_limit=FLOOR)
+    assert info.value.code == 201
 
 
 @pytest.mark.parametrize("nonce", [0, 1])
@@ -170,7 +184,6 @@ def test_nonce_must_match_the_supplied_state() -> None:
     [
         ("glamsterdam", SIGNED, 2, "unsupportedType (type := 6)"),
         ("pq", SIGNED, 0, "fork pq not yet specified"),
-        ("provisional", SIGNED, 0, "fork provisional not yet specified"),
         (FORK, call(DELEGATE, gas=50_000), 0, "expected a frame transaction"),
         (FORK, b"", 1, "emptyTransaction"),
         (
@@ -208,6 +221,13 @@ def test_argument_errors() -> None:
     assert info.value.code == 0
     with raises(ValueError, "cannot pass a negative int to Lean"):
         _check(SIGNED, state_gas=-1)
+
+
+def test_provisional_fork_checks_as_hegota() -> None:
+    included = _check(
+        SIGNED, fork="provisional", execution=LIMIT - EXECUTION, state_gas=LIMIT - STATE
+    )
+    assert included == transactions.Included(SENDER, 2, 0)
 
 
 def test_original_check_still_stops_at_bpo5() -> None:

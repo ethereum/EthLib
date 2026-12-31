@@ -17824,7 +17824,7 @@
       {"constructor": "missingCode", "code": 209}]}],
    "error_class": "TransactionError",
    "docstring":
-   "Check inclusion of a Hegotá frame transaction without running its frames.\n\nReturn the sender, the price per gas and the blob gas of the transaction."},
+   "Check inclusion of a Hegotá frame transaction without running its frames.\n\nIt returns the sender, the price per gas and the blob gas of the transaction."},
   {"summary":
    "Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`.",
    "signature":
