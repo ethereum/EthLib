@@ -68,6 +68,7 @@ public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Blocks.StateAborts
 public import EthLib.Execution.Proofs.Blocks.StorageAt
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
+public import EthLib.Execution.Proofs.Blocks.StorageIsolation
 public import EthLib.Execution.Proofs.Blocks.Supply
 public import EthLib.Execution.Proofs.Blocks.SystemCall
 public import EthLib.Execution.Proofs.Blocks.SystemCall.AddCost

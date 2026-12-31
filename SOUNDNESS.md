@@ -3662,6 +3662,8 @@ The assumption under the state gas meter must give the one under one counter, fo
 Each call that runs that code at the account must keep the invariant, as a proof about the contract shows.
 The message must start where the account holds the code and its storage meets the invariant, run the code if it goes there, and return a frame.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
+`storage_change_of_sstore` (`Execution/Proofs/Blocks/StorageIsolation.lean`) proves that over any accepted chain from Dencun onward, a contract's storage slot changes only by an SSTORE at that contract.
+If the contract's code has no CALLCODE or DELEGATECALL byte, that frame runs the contract's own code, assuming the code is nonempty, non-delegated, and collision-free.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.
