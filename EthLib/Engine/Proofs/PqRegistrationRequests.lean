@@ -8,11 +8,13 @@ import EthLib.Consensus.Proofs.HonestProposer
 /-!
 # Proofs: the consensus layer reads the requests of the system calls of EIP-8483
 
-From Hegotá, each [system call][eip] reads up to 1,024 requests under code and counter bounds.
+From Hegotá, each [system call][eip] returns up to 1,024 requests when its contract holds its code
+and the queue head is not past the tail.
 
 The proposer decodes the SSZ lists of [types 5 and 6][eip-cl] when the preset accepts both caps.
 
-For one Hegotá body, the proof also needs the queues to fit and the earlier rows to decode.
+For one Hegotá body, the proof also needs all six contracts ready after withdrawals and the earlier
+rows to decode.
 
 It gives both lists in queue order and the records that remain in the output state.
 
@@ -47,8 +49,7 @@ private theorem serialize_bytesVector {n : Nat} {b : ByteArray} (h : b.size = n)
     SszType.serialize (bytesVector n b) = .ok b := by
   have h' : b.data.size = n := h
   simp only [SszType.serialize, SszType.encode, bytesVector, h', dite_true]
-  simp [bytesPerOffset]
-  exact hn
+  simpa [bytesPerOffset] using hn
 
 /-- The 2 bytes `b` read as a little-endian `UInt16`, or 0 when they do not decode. -/
 private def uint16OfBytes (b : ByteArray) : UInt16 :=
@@ -496,16 +497,16 @@ private theorem getExecutionRequests_append_registrations
     -- The previous rows decode in the five-list format.
     (prefixRead : getExecutionRequests rows = .ok prior)
     {vs : ValidatorPQRegistrationRequests preset} {v : ByteArray}
-    -- The validator list encodes the bytes from its queue.
+    -- The validator list serializes to these bytes.
     (vbytes : SszType.serialize vs = .ok v)
-    -- An empty validator list gives no row.
+    -- The bytes are empty exactly when the validator list is.
     (vempty : v.size = 0 ↔ vs.data.size = 0)
     {bs : BuilderPQRegistrationRequests preset} {b : ByteArray}
-    -- The builder list encodes the bytes from its queue.
+    -- The builder list serializes to these bytes.
     (bbytes : SszType.serialize bs = .ok b)
-    -- An empty builder list gives no row.
+    -- The bytes are empty exactly when the builder list is.
     (bempty : b.size = 0 ↔ bs.data.size = 0) :
-    -- The two lists follow the builder exits at Heze.
+    -- The proposer keeps the five earlier lists and adds both registration lists.
     getExecutionRequests (rows ++ requestList .validatorPqRegistration v ++
       requestList .builderPqRegistration b) = .ok
         { prior.toFork .hegota (by decide) with
@@ -534,11 +535,11 @@ theorem getExecutionRequests_of_hegotaBody
     {start : BlockState} {overrides : BodyOverrides} {preset : Preset}
     (run : ApplyBodyRun config env block start overrides)
     -- The earlier contracts hold their code and bounded counters after withdrawals.
-    (earlier : EarlierReady run.withdrawn.blockState)
+    (earlierReady : EarlierQueuesReady run.withdrawn.blockState)
     -- The validator queue holds its code and its record slots fit.
-    (val : validator.Ready run.withdrawn.blockState)
+    (validatorReady : validator.Ready run.withdrawn.blockState)
     -- The builder queue meets the same conditions.
-    (bld : builder.Ready run.withdrawn.blockState)
+    (builderReady : builder.Ready run.withdrawn.blockState)
     -- The preset accepts the validator cap.
     (vlimit : MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK ≤
       preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
@@ -546,7 +547,7 @@ theorem getExecutionRequests_of_hegotaBody
     (blimit : MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK ≤
       preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat)
     {prior : ExecutionRequests preset .glamsterdam}
-    -- Only the rows of types 0 to 4 need a decoding hypothesis.
+    -- The deposit row and the four earlier queue rows decode in the five-list format.
     (prefixRead : ∀ data, depositRequests config.depositContractAddress run.txs.logs = .ok data →
       getExecutionRequests (earlierRows run.withdrawn.blockState data) = .ok prior) :
     -- Take the oldest records up to each cap from the state after withdrawals.
@@ -555,7 +556,7 @@ theorem getExecutionRequests_of_hegotaBody
       (validator.records b).take MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK
     let builderBatch :=
       (builder.records b).take MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK
-    -- The proposer decodes the actual rows and keeps the five earlier lists.
+    -- The proposer decodes the block rows and keeps the five earlier lists.
     ∃ vs bs, getExecutionRequests run.requests = .ok
         { prior.toFork .hegota (by decide) with
           validatorPqRegistrations := fun _ => vs
@@ -564,9 +565,9 @@ theorem getExecutionRequests_of_hegotaBody
       vs.data.size = validatorBatch.length ∧
       -- Their SSZ bytes are those records in order.
       SszType.serialize vs = .ok (validatorBatch.foldl (· ++ ·) .empty) ∧
-      -- The builder count comes from its own queue.
+      -- There is one builder request for each record taken.
       bs.data.size = builderBatch.length ∧
-      -- Their SSZ bytes preserve builder order.
+      -- Their SSZ bytes are those builder records in order.
       SszType.serialize bs = .ok (builderBatch.foldl (· ++ ·) .empty) ∧
       -- The output state retains exactly the validator suffix.
       validator.records run.result.body.blockState =
@@ -575,7 +576,8 @@ theorem getExecutionRequests_of_hegotaBody
       builder.records run.result.body.blockState =
         (builder.records b).drop MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK := by
   intro b validatorBatch builderBatch
-  obtain ⟨data, parsed, rows, leftV, leftB⟩ := run.pqRegistrationQueues earlier val bld
+  obtain ⟨data, parsed, rows, leftV, leftB⟩ :=
+    run.pqRegistrationQueues earlierReady validatorReady builderReady
   let rv := storageOf (.ofBlock b) validator.address
   let rb := storageOf (.ofBlock b) builder.address
   let nv := numDequeued MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK rv

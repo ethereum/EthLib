@@ -7,6 +7,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrationFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.Transition
 import EthLib.Execution.Proofs.Blocks.Rewards
+import EthLib.Execution.Proofs.Blocks.SystemCall.PqRegistrations
 import EthLib.Execution.Proofs.Blocks.SystemCall
 
 /-!
@@ -35,8 +36,8 @@ open BuilderExits (BUILDER_EXIT_REQUEST)
 
 namespace PqRegistrations
 
-/-- After withdrawals, the four earlier contracts hold their code and bounded counters. -/
-def EarlierReady (b : BlockState) : Prop :=
+/-- The four earlier queue contracts hold their code and bounded counters in this state. -/
+def EarlierQueuesReady (b : BlockState) : Prop :=
   ∀ q ∈ [WITHDRAWAL_REQUEST, CONSOLIDATION_REQUEST, BUILDER_DEPOSIT_REQUEST, BUILDER_EXIT_REQUEST],
     (TransactionState.ofBlock b).getAccountCode q.entry.address = .ok q.code ∧
     Bounded (storageOf (.ofBlock b) q.entry.address)
@@ -48,7 +49,7 @@ def earlierRows (b : BlockState) (deposits : ByteArray) : List ByteArray :=
   requestList .deposit deposits ++ row WITHDRAWAL_REQUEST ++ row CONSOLIDATION_REQUEST ++
     row BUILDER_DEPOSIT_REQUEST ++ row BUILDER_EXIT_REQUEST
 
-/-- The registration contract holds its code and the slots from head to tail fit in storage. -/
+/-- The contract holds its code, its head is at or before its tail and its record slots fit. -/
 def Registration.Ready (r : Registration) (b : BlockState) : Prop :=
   let read := storageOf (.ofBlock b) r.address
   (TransactionState.ofBlock b).getAccountCode r.address = .ok r.code ∧
@@ -60,12 +61,12 @@ def Registration.records (r : Registration) (b : BlockState) : List ByteArray :=
 
 variable {env : BlockEnvironment .hegota}
 
-/-- The code and storage at one address agree with their values after withdrawals. -/
-private def Same (b now : BlockState) (a : Address) : Prop :=
+/-- Two block states have the same code and storage at one address. -/
+private def SameCodeAndStorage (b now : BlockState) (a : Address) : Prop :=
   (TransactionState.ofBlock now).getAccountCode a = (TransactionState.ofBlock b).getAccountCode a ∧
   storageOf (.ofBlock now) a = storageOf (.ofBlock b) a
 
-/-- Join the actual output, recording its row, its writes and the queues it leaves alone. -/
+/-- A successful read adds its nonempty row, takes the new storage and keeps other contracts. -/
 private theorem read_dequeue
     {before next : RequestsOutput} {c : RequestContract}
     -- The body reads one contract.
@@ -80,7 +81,7 @@ private theorem read_dequeue
     -- The returned storage joins the block.
     storageOf (.ofBlock next.body.blockState) c.address = store ∧
     -- Every other contract keeps its code and storage.
-    ∀ a, a ≠ c.address → Same before.body.blockState next.body.blockState a := by
+    ∀ a, a ≠ c.address → SameCodeAndStorage before.body.blockState next.body.blockState a := by
   obtain ⟨out, checked, join, rows⟩ := readRequest_eq_ok read
   obtain ⟨result, ran, _, data, writes⟩ := call
   cases Except.ok.inj ((checkedSystemCall_ok checked).2.1.symm.trans ran)
@@ -103,13 +104,14 @@ private theorem read_dequeue
   · exact (slots a).trans (funext fun _ => writes.2.1 _ _ ne)
 
 /-- Agreement at one address passes through successive calls. -/
-private theorem Same.trans {a : Address} {x y z : BlockState} (h : Same y z a) (g : Same x y a) :
-    Same x z a :=
+private theorem SameCodeAndStorage.trans {a : Address} {x y z : BlockState}
+    (h : SameCodeAndStorage y z a) (g : SameCodeAndStorage x y a) :
+    SameCodeAndStorage x z a :=
   ⟨h.1.trans g.1, h.2.trans g.2⟩
 
 /-- The same bounds and code apply when earlier calls kept this contract intact. -/
-private theorem Same.ready {b now : BlockState} {q : QueueContract}
-    (kept : Same b now q.entry.address)
+private theorem SameCodeAndStorage.ready {b now : BlockState} {q : QueueContract}
+    (kept : SameCodeAndStorage b now q.entry.address)
     (ready : (TransactionState.ofBlock b).getAccountCode q.entry.address = .ok q.code ∧
       Bounded (storageOf (.ofBlock b) q.entry.address)) :
     (TransactionState.ofBlock now).getAccountCode q.entry.address = .ok q.code ∧
@@ -123,16 +125,16 @@ open PqRegistrations
 variable {config : ChainConfig} {env : BlockEnvironment .hegota}
   {block : Block .hegota Transaction} {start : BlockState} {overrides : BodyOverrides}
 
-/-- One Hegotá body emits both registration prefixes and retains both suffixes. -/
+/-- One Hegotá body emits the oldest records of both queues and keeps the rest. -/
 theorem ApplyBodyRun.pqRegistrationQueues
     -- The successful block body.
     (run : ApplyBodyRun config env block start overrides)
     -- The first four request contracts have their code and bounded counters after withdrawals.
-    (earlier : EarlierReady run.withdrawn.blockState)
+    (earlierReady : EarlierQueuesReady run.withdrawn.blockState)
     -- The validator queue has its code and its record slots fit.
-    (val : validator.Ready run.withdrawn.blockState)
+    (validatorReady : validator.Ready run.withdrawn.blockState)
     -- The builder queue meets the same conditions.
-    (bld : builder.Ready run.withdrawn.blockState) :
+    (builderReady : builder.Ready run.withdrawn.blockState) :
     -- Both queues start in the state after withdrawals.
     let b := run.withdrawn.blockState
     -- The deposit data comes from the logs of this body.
@@ -164,41 +166,43 @@ theorem ApplyBodyRun.pqRegistrationQueues
   have eq : six = output := Except.ok.inj done
   subst six
   -- After each call, carry the untouched contracts forward from the state after withdrawals.
-  have w := earlier WITHDRAWAL_REQUEST (by simp)
+  have w := earlierReady WITHDRAWAL_REQUEST (by simp)
   obtain ⟨wr, _, keep1⟩ := read_dequeue hw
     (WithdrawalRequests.systemCall_dequeue (by decide) w.1 w.2)
-  have cs : Same b one.body.blockState CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS :=
+  have cs : SameCodeAndStorage b one.body.blockState CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS :=
     keep1 _ (by decide)
-  have c := cs.ready (q := CONSOLIDATION_REQUEST) (earlier _ (by simp))
+  have c := cs.ready (q := CONSOLIDATION_REQUEST) (earlierReady _ (by simp))
   obtain ⟨cr, _, keep2⟩ := read_dequeue hc
     (ConsolidationRequests.systemCall_dequeue (by decide) c.1 c.2)
-  have ds : Same b two.body.blockState BUILDER_DEPOSIT_CONTRACT_ADDRESS :=
+  have ds : SameCodeAndStorage b two.body.blockState BUILDER_DEPOSIT_CONTRACT_ADDRESS :=
     (keep2 _ (by decide)).trans (keep1 _ (by decide))
-  have d := ds.ready (q := BUILDER_DEPOSIT_REQUEST) (earlier _ (by simp))
+  have d := ds.ready (q := BUILDER_DEPOSIT_REQUEST) (earlierReady _ (by simp))
   obtain ⟨dr, _, keep3⟩ := read_dequeue hd
     (BuilderDeposits.systemCall_dequeue (by decide) d.1 d.2 (by decide))
-  have es : Same b three.body.blockState BUILDER_EXIT_CONTRACT_ADDRESS :=
+  have es : SameCodeAndStorage b three.body.blockState BUILDER_EXIT_CONTRACT_ADDRESS :=
     (keep3 _ (by decide)).trans ((keep2 _ (by decide)).trans (keep1 _ (by decide)))
-  have e := es.ready (q := BUILDER_EXIT_REQUEST) (earlier _ (by simp))
+  have e := es.ready (q := BUILDER_EXIT_REQUEST) (earlierReady _ (by simp))
   obtain ⟨er, _, keep4⟩ := read_dequeue he
     (BuilderExits.systemCall_dequeue (by decide) e.1 e.2 (by decide))
   have kept (r : Registration) (kind : r = validator ∨ r = builder) :
-      Same b four.body.blockState r.address := by
+      SameCodeAndStorage b four.body.blockState r.address := by
     rcases kind with rfl | rfl <;>
       exact (keep4 _ (by decide)).trans ((keep3 _ (by decide)).trans
         ((keep2 _ (by decide)).trans (keep1 _ (by decide))))
-  have vs : Same b four.body.blockState VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
+  have vs : SameCodeAndStorage b four.body.blockState
+      VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
     kept validator (.inl rfl)
   have bs := kept builder (.inr rfl)
   -- The builder call reads the original builder queue and keeps the drained validator queue.
   obtain ⟨vr, vw, keep5⟩ := read_dequeue hv
-    (systemCall_dequeue_validator (by decide) (vs.1.trans val.1)
-      (vs.2.symm ▸ val.2.1) (by decide))
-  have bs' : Same b five.body.blockState BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
+    (systemCall_dequeue_validator (by decide) (vs.1.trans validatorReady.1)
+      (vs.2.symm ▸ validatorReady.2.1) (by decide))
+  have bs' : SameCodeAndStorage b five.body.blockState
+      BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
     (keep5 _ (by decide)).trans bs
   obtain ⟨br, bw, keep6⟩ := read_dequeue hb
-    (systemCall_dequeue_builder (by decide) (bs'.1.trans bld.1)
-      (bs'.2.symm ▸ bld.2.1) (by decide))
+    (systemCall_dequeue_builder (by decide) (bs'.1.trans builderReady.1)
+      (bs'.2.symm ▸ builderReady.2.1) (by decide))
   obtain ⟨body, rows⟩ := RequestsOutput.mk.inj result
   -- The reward step after the calls pays nothing at Hegotá.
   have final (a : Address) : storageOf (.ofBlock run.result.body.blockState) a =
@@ -219,10 +223,11 @@ theorem ApplyBodyRun.pqRegistrationQueues
     rw [final, (keep6 validator.address (by decide)).2,
       show validator.address = VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS from rfl,
       vw, vs.2]
-    exact (queuedRecords_afterSystemCall (.inl rfl) _ val.2.1 val.2.2).1
+    exact (queuedRecords_afterSystemCall (.inl rfl) _ validatorReady.2.1
+      validatorReady.2.2).1
   · unfold Registration.records
     rw [final, show builder.address = BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS from rfl,
       bw, bs'.2]
-    exact (queuedRecords_afterSystemCall (.inr rfl) _ bld.2.1 bld.2.2).1
+    exact (queuedRecords_afterSystemCall (.inr rfl) _ builderReady.2.1 builderReady.2.2).1
 
 end EthLib.Execution.Blocks
