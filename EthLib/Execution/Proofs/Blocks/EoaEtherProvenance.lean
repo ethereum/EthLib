@@ -243,7 +243,8 @@ private theorem approve_safe {A : Address} {evm : Evm fork Meter}
       (evm.message.currentTarget ≠ A → Safe A evm.state after.state) := by
   intro after h
   refine ⟨(approveStep_eq_ok h).2.1, fun ne => ?_⟩
-  rcases (approveStep_writes_view h).2 with same | ⟨view, frame, _, _, _, hv, hf, target, approved⟩
+  rcases (approveStep_writes_view h).2 with ⟨same, -⟩ |
+    ⟨view, frame, _, _, _, hv, hf, target, approved⟩
   · rw [same]; exact Safe.refl _ _
   refine safe_attemptApproval (fo view hv) ?_ approved
   intro f found _ _

@@ -12,7 +12,7 @@ No nonce falls, and a payment that survives rollback consumes the sender's nonce
 
 See [EIP-8141, APPROVE][approve] and [Behavior][behavior], with [SENDALL][sendall] from Hegotá.
 
-[approve]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa
+[approve]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#approve-instruction-0xaa
 [behavior]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
 [sendall]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification
 -/
@@ -156,7 +156,7 @@ private theorem paymentStep_approve {a b : Evm fork Meter} {view : FrameView}
     (hv : a.message.txEnv.frame = some view) (h : approveStep a = .ok b) :
     PaymentStep view.env.tx.sender a b := by
   refine ⟨⟨nonceLe_approveStep h, blockState_approveStep h⟩, ?_⟩
-  rcases (approveStep_state_payer h).2 with ⟨-, same⟩ | ⟨_, _, _, _, hv', approved⟩
+  rcases (approveStep_writes_view h).2 with ⟨-, same⟩ | ⟨_, _, _, _, _, hv', -, -, approved⟩
   · exact fun ne => absurd same ne
   obtain rfl := Option.some.inj (hv.symm.trans hv')
   exact paymentNonce_approved approved

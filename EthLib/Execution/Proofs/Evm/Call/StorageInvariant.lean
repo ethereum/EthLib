@@ -469,7 +469,7 @@ theorem GoodAt.of_approveStep {Inv : (Bytes32 → U256) → Prop} (hyp : CodeHyp
     (h : approveStep evm = .ok after) (good : GoodAt address code Inv evm.state) :
     GoodAt address code Inv after.state := by
   -- APPROVE writes only in the frame transaction of its message.
-  rcases (approveStep_writes_view h).2 with hs | ⟨view, -, _, _, _, -, -, -, ha⟩
+  rcases (approveStep_writes_view h).2 with ⟨hs, -⟩ | ⟨view, -, _, _, _, -, -, -, ha⟩
   · rw [hs]
     exact good
   exact good.of_attemptApproval hyp ha

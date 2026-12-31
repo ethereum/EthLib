@@ -3987,18 +3987,18 @@ If the sender's nonce is the bound in that state, `simulate_eq_error_of_nonce_eq
 From Glamsterdam, `stateTransition_rebuild` turns the nonces that the block access list rebuilds into the nonces after the block, with no loss.
 
 A frame transaction that passes inclusion and runs leaves the sender's nonce strictly above the transaction nonce (`processFrameTransaction_nonce_lt`, `Execution/Proofs/Transactions/FrameNonceLe.lean`).
-[Payment approval](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#approve-instruction-0xaa) checks the bound before it increments the sender's nonce, even when a sponsor pays.
+[Payment approval](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#approve-instruction-0xaa) checks the bound before it increments the sender's nonce, even when a sponsor pays.
 A failed call cannot pass a new payer to its caller, and a failed batch restores the payer and nonce at its checkpoint.
 The transaction must end with a payer, so a payment survives rollback.
 The fee credits preserve the nonce, and from Hegotá [SENDALL](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-4758.md#specification) leaves no account to delete.
 
-In one run of blocks, a sender's transaction nonces rise strictly within and across blocks (`ChainRun.nonce_lt_of_sendsAtNonce`, `Execution/Proofs/Blocks/Replay.lean`).
+In one run of blocks, a sender's transaction nonces rise strictly within and across blocks (`ChainRun.nonce_lt`, `Execution/Proofs/Blocks/Replay.lean`).
 `SendsAtNonce` uses the signature and transaction nonce for ordinary transactions.
 For frame transactions it reads the explicit sender and nonce, since `Transaction.nonce` returns zero for them.
 Other operations can also raise the nonce, so the sequence can have gaps.
-By `ChainRun.eq_of_sendsAtNonce`, a given sender and nonce occur at most once.
-By `ChainRun.eq_of_same_transaction`, any two occurrences of one transaction have the same block and transaction indices.
-Neither requires `RunRegular`, which excludes frame transactions from Hegotá and remains a premise of `ChainRun.eq_of_transactionAt`.
+By `ChainRun.eq_of_nonce_eq`, a given sender and nonce occur at most once.
+By `ChainRun.eq_of_transactionAt`, any two occurrences of one transaction have the same block and transaction indices.
+Neither needs a run without frame transactions.
 
 For a block at position `i` of a run to a final chain, `ChainRunTo.exists_split` (`Execution/Proofs/Blocks/Replay.lean`) gives a chain on which that block passes its transition.
 The first `i` blocks lead to this chain.
@@ -12079,12 +12079,12 @@ The run of a body gives one receipt for each transaction (`applyTransactions_rec
 Each regular transaction has a sender (`Valid.exists_recoverSender`, `Proofs/Rpc/Block.lean`).
 Each transaction has a hash (`Valid.exists_transactionHash`).
 For regular transactions this follows from the transactions root (`transactionsRoot_eq_ok_iff`, `Proofs/Blocks/TypedRoots.lean`).
-For a frame transaction the run computes the signature hash, whose first 32 bytes are its [identifier](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#transaction-hash).
+For a frame transaction the run computes the signature hash, whose first 32 bytes are its [identifier](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#transaction-hash).
 The signature hash runs the claim check of static validation on each proof frame, and that check accepts exactly the valid claims (`validateProofClaim_ok_iff`, `Proofs/Transactions/FrameValidity.lean`).
 Replacing proof bytes at any frame positions while keeping each claim and proof length preserves this identifier (`frameTransactionHash_of_proofReplacements`, `Proofs/Transactions/FrameWitness.lean`).
 Conversely, two transactions with one identifier differ at most in such proof bytes, or the 32-byte prefix collides (`frameTransactionHash_binding`, `Proofs/Transactions/FrameHashBinding.lean`).
 A frame of the model never carries the elision flag, so an input whose proofs are already elided is outside it.
-Peers use the [payload hash](https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#networking) for requests.
+Peers use the [payload hash](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#networking) for requests.
 It covers the full typed transaction including the proofs, and excludes any blob wrapper (`wireHash_of_decodeTransaction_frame`, `wireHash_of_decodeNetwork_frame`, `Proofs/Network/Transactions.lean`).
 Two frame transactions in block form with one payload hash are equal, or Keccak-256 collides on their bytes (`framePayloadHash_binding`).
 A frame identifier is a SHAKE256 prefix and the hash of any other transaction is Keccak-256, so no collision theorem relates the two.

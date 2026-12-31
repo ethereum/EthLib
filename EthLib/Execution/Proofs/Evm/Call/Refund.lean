@@ -394,7 +394,7 @@ theorem nonceOrCodeClearedSlots_approveStep_subset (hfork : .hegota ≤ fork)
     {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
     nonceOrCodeClearedSlots after.state ⊆
       nonceOrCodeClearedSlots evm.state ∪ stuckSlots fork evm.message.txEnv after.state := by
-  rcases (approveStep_writes_view h).2 with hs | ⟨view, -, pool, scope, pool', hv, -, -, happ⟩
+  rcases (approveStep_writes_view h).2 with ⟨hs, -⟩ | ⟨view, -, pool, scope, pool', hv, -, -, happ⟩
   · rw [hs]
     exact Finset.subset_union_left
   rcases attemptApproval_approved happ with hs | ⟨mid, target, value, hc, hb, -, below⟩

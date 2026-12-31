@@ -9,16 +9,18 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, a sender can use a nonce at only one position in a chain of ordinary and EIP-8141 frame transactions.
-  `processFrameTransaction_nonce_lt` (new, `Execution/Proofs/Transactions/FrameNonceLe.lean`) proves that successful frame inclusion and execution leave the sender above the transaction nonce.
+- In Lean on the PQ branch, prove that a sender uses each nonce at most once in a chain of ordinary and EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
+  `processFrameTransaction_nonce_lt` (new, `Execution/Proofs/Transactions/FrameNonceLe.lean`) proves that an included frame transaction that runs leaves its sender's nonce above the transaction nonce.
   This holds even if a sponsor pays or a later frame reverts.
   `SendsAtNonce` (new, `Execution/Proofs/Blocks/Replay.lean`) relates each transaction to its sender and nonce.
+  It uses signature recovery for an ordinary transaction and the explicit fields of a frame transaction.
+  `SendsAtNonce.unique` (new, same file) proves that the sender and nonce are unique, and `ChainRun.exists_sendsAtNonce` (new) supplies them for each transaction of a run.
+  `framePrepare_frame` (new, `Execution/Proofs/Transactions/FrameSteps.lean`, formerly private in `FrameSupply.lean`) shows that a frame call starts with the approval context of the loop and the frame view.
   It uses the explicit fields for frames and signature recovery for ordinary transactions.
   `ChainRun.exists_sendsAtNonce` (new, same file) supplies a sender and nonce for each transaction in the run.
   `ChainRun.nonce_lt_of_sendsAtNonce` and `ChainRun.eq_of_sendsAtNonce` (new) give strict order and uniqueness for that sender.
   `ChainRun.eq_of_same_transaction` (new) proves that two occurrences of one transaction have the same block and transaction indices without the `RunRegular` premise of `ChainRun.eq_of_transactionAt`.
   `approveStep_state_payer` (new, `Execution/Proofs/Evm/Instructions/FrameData.lean`) ties a change of payer to an approval in the current frame.
-  `framePrepare_frame` (new, `Execution/Proofs/Transactions/FrameSteps.lean`, formerly private in `FrameSupply.lean`) shows that a call inherits the approval state and frame view.
 - In Lean on the PQ branch, prove that a successful paid validator or builder registration appends one record under the state gas meter ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
   `PqRegistrations.Metered.appended_of_success` (new, `Execution/Proofs/Blocks/SystemCall/PqStateGas.lean`) takes the contract kind, the paid call, the verifier lookup, the assumption that the verifier code is no delegation indicator, and a run that ends with no error.
   It gives the tail increment, the record and its anonymous log, and a change in state gas used of 97,920 times the net change in fresh slots, with no gas bound after verification.
@@ -8807,6 +8809,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the nonce-order theorems of a block and of a chain also cover EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
+  `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (changed, `Execution/Proofs/Blocks/Replay.lean`) take a `SendsAtNonce` hypothesis for each transaction in place of a recovered sender, and conclude about the nonces it names.
+  A caller with a recovered sender `hs` passes `.regular hs`.
+  `ChainRun.eq_of_nonce_eq` also drops its `nonce` argument, since both hypotheses share one nonce: a caller passes `.regular hs` and `nonce ▸ .regular hs'`.
+  `ChainRun.eq_of_transactionAt` (changed, same file) no longer takes the `RunRegular` hypothesis.
+  `approveStep_writes_view` (changed, `Execution/Proofs/Evm/Instructions/FrameData.lean`) also states that each revert keeps the payer along with the state, so callers that destructure that case gain one pattern.
 - In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.
 
