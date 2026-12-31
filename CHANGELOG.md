@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize test suites that distinguish all GossipSub partial publishers ([#7774](https://github.com/ethereum/EthLib/pull/7774)).
+  `publishPartial_tests_complete_iff` (new, `Networking/Proofs/Gossip/Router.lean`) proves that tests determine every `publishPartial` output exactly when every pair receives metadata together and every peer receives data.
+
 - In Lean, prove that a compact `eth_simulateV1` reply is recovered from the full transaction reply by reading each transaction hash ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
   `simulate_returnFullTransactions` (new, `Execution/Proofs/Rpc/SimulateViews.lean`) pairs both runs of `ChainView.simulate`: either both return the same `RpcError`, or both return block arrays of the same length.
   Paired blocks read the same value for every field other than `"transactions"`, and the compact transactions are the `"hash"` fields of the full ones, in order.

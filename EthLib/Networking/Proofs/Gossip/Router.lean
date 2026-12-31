@@ -4638,6 +4638,304 @@ theorem publishPartial_partials
   · assumption
   · simp at hd
 
+private def emitPartial (t : String) (g : ByteArray) (data : PeerId → Bool)
+    (f : PeerId → Option ByteArray × Option ByteArray)
+    (q : PeerId) : Option (PeerId × PartialMessagesExtension) :=
+  let d := if data q then (f q).1 else none
+  if d.isSome || (f q).2.isSome then
+    some (q, { topicId := t.toUTF8, groupId := g, partialMessage := d, partsMetadata := (f q).2 })
+  else none
+
+private theorem filterMap_cons_eq_append {α β : Type} (x : α) (l : List α) (f : α → Option β) :
+    (x :: l).filterMap f = (f x).toList ++ l.filterMap f := by
+  rw [List.filterMap_cons]
+  cases f x <;> rfl
+
+private theorem sendPartials_eq_filterMap (c : ClientChoices) (s : RouterState) (qs : List PeerId)
+    (t : String) (g : ByteArray) (f : PeerId → Option ByteArray × Option ByteArray) :
+    (sendPartials c s (qs.map fun q =>
+      (q, { topicId := t.toUTF8, groupId := g,
+            partialMessage := (f q).1, partsMetadata := (f q).2 }))).partials =
+      (qs.filter fun q => takesMetadata c s q t).filterMap
+        (emitPartial t g (fun q => getsPartial c s q t) f) := by
+  have point (q : PeerId) :
+      (partialFor c s q
+        { topicId := t.toUTF8, groupId := g,
+          partialMessage := (f q).1, partsMetadata := (f q).2 }).map (q, ·) =
+        if takesMetadata c s q t then emitPartial t g (fun q => getsPartial c s q t) f q
+        else none := by
+    unfold partialFor
+    dsimp only [PartialMessagesExtension.topic?]
+    rw [String.toUTF8_eq_toByteArray, EthLib.Base.fromUTF8?_toByteArray]
+    dsimp only
+    cases hm : takesMetadata c s q t <;> cases hd : getsPartial c s q t <;>
+      simp [emitPartial, hd]
+  unfold sendPartials
+  dsimp only
+  induction qs with
+  | nil => rfl
+  | cons q qs ih =>
+    rw [List.map_cons, filterMap_cons_eq_append, List.filter_cons]
+    dsimp only
+    rw [point q, ih]
+    cases h : takesMetadata c s q t <;> simp only [Bool.false_eq_true,
+      ↓reduceIte, filterMap_cons_eq_append, Option.toList_none, List.nil_append]
+
+private def isEitherPeer (x y q : PeerId) : Bool := q == x || q == y
+
+private theorem eq_of_filter_isEitherPeer (l r : List PeerId)
+    (h : ∀ x y, l.filter (isEitherPeer x y) = r.filter (isEitherPeer x y)) : l = r := by
+  induction l generalizing r with
+  | nil =>
+    cases r with
+    | nil => rfl
+    | cons y r => simpa [List.filter_cons, isEitherPeer] using h y y
+  | cons x l ih =>
+    cases r with
+    | nil => simpa [List.filter_cons, isEitherPeer] using h x x
+    | cons y r =>
+      have fst := h x y
+      simp [isEitherPeer] at fst
+      have eq : x = y := fst.1
+      subst y
+      congr 1
+      apply ih
+      intro a b
+      specialize h a b
+      cases he : isEitherPeer a b x <;> simpa [List.filter_cons, he] using h
+
+private theorem observe_pair_filter (l : List PeerId) (t : String) (g : ByteArray)
+    (d : PeerId → Bool) (f : PeerId → Option ByteArray × Option ByteArray) (x y : PeerId)
+    (mx : (f x).2 ≠ none) (my : (f y).2 ≠ none) :
+    ((l.filterMap (emitPartial t g d f)).map Prod.fst).filter (isEitherPeer x y) =
+      l.filter (isEitherPeer x y) := by
+  induction l with
+  | nil => rfl
+  | cons q l ih =>
+    by_cases he : isEitherPeer x y q = true
+    · have m : (f q).2 ≠ none := by
+        simp [isEitherPeer] at he
+        rcases he with rfl | rfl <;> assumption
+      have ms : (f q).2.isSome = true := by
+        cases h : (f q).2
+        · exact absurd h m
+        · rfl
+      simp only [filterMap_cons_eq_append, emitPartial, ms, Bool.or_true, ↓reduceIte,
+        Option.toList_some, List.cons_append, List.nil_append, List.map_cons, List.filter_cons, he]
+      rw [ih]
+    · rw [filterMap_cons_eq_append]
+      cases hh : emitPartial t g d f q with
+      | none => simp [he, ih]
+      | some z =>
+        unfold emitPartial at hh
+        dsimp only at hh
+        split at hh <;> split at hh <;> try contradiction
+        all_goals
+          obtain rfl := Option.some.inj hh
+          simp [he, ih]
+
+private theorem detect_data_flag (l : List PeerId) (t : String) (g : ByteArray)
+    (d : PeerId → Bool) (f : PeerId → Option ByteArray × Option ByteArray) (q : PeerId)
+    (hasData : (f q).1 ≠ none) :
+    (∃ z ∈ l.filterMap (emitPartial t g d f), z.1 = q ∧ z.2.partialMessage ≠ none) ↔
+      q ∈ l ∧ d q = true := by
+  constructor
+  · rintro ⟨z, hz, rfl, pos⟩
+    obtain ⟨a, ha, he⟩ := List.mem_filterMap.mp hz
+    unfold emitPartial at he
+    dsimp only at he
+    split at he <;> split at he <;> try contradiction
+    · obtain rfl := Option.some.inj he
+      exact ⟨ha, by assumption⟩
+    · obtain rfl := Option.some.inj he
+      exact absurd rfl pos
+  · rintro ⟨mem, flag⟩
+    have hs : (f q).1.isSome = true := by
+      cases hh : (f q).1
+      · exact absurd hh hasData
+      · rfl
+    refine ⟨(q,
+      { topicId := t.toUTF8, groupId := g,
+        partialMessage := (f q).1, partsMetadata := (f q).2 }),
+      List.mem_filterMap.mpr ⟨q, mem, by simp [emitPartial, flag, hs]⟩, rfl, hasData⟩
+
+private theorem filterMap_emitPartial_eq_of_tests (l r : List PeerId) (d e : PeerId → Bool)
+    (t : String) (g : ByteArray) (tests : List (PeerId → Option ByteArray × Option ByteArray))
+    -- Every pair of peers has a test giving both metadata.
+    (metadata : ∀ x y, ∃ f ∈ tests, (f x).2 ≠ none ∧ (f y).2 ≠ none)
+    -- Every peer has a test giving it data.
+    (data : ∀ q, ∃ f ∈ tests, (f q).1 ≠ none)
+    -- Both lists emit the same partials on every test.
+    (agree : ∀ f ∈ tests, l.filterMap (emitPartial t g d f) = r.filterMap (emitPartial t g e f))
+    (f : PeerId → Option ByteArray × Option ByteArray) :
+    -- Both lists emit the same partials on every assignment.
+    l.filterMap (emitPartial t g d f) = r.filterMap (emitPartial t g e f) := by
+  have eq : l = r := by
+    apply eq_of_filter_isEitherPeer
+    intro x y
+    obtain ⟨u, hu, mx, my⟩ := metadata x y
+    rw [← observe_pair_filter l t g d u x y mx my, ← observe_pair_filter r t g e u x y mx my,
+      agree u hu]
+  subst r
+  have flags (q) (hq : q ∈ l) : d q = e q := by
+    obtain ⟨u, hu, hasData⟩ := data q
+    have hd := detect_data_flag l t g d u q hasData
+    rw [agree u hu, detect_data_flag l t g e u q hasData] at hd
+    cases dd : d q <;> cases ee : e q
+    · rfl
+    · have := hd.mp ⟨hq, ee⟩
+      rw [dd] at this
+      exact absurd this.2 (by decide)
+    · have := hd.mpr ⟨hq, dd⟩
+      rw [ee] at this
+      exact absurd this.2 (by decide)
+    · rfl
+  clear agree
+  induction l with
+  | nil => rfl
+  | cons x l ih =>
+    rw [filterMap_cons_eq_append, filterMap_cons_eq_append, ih (fun q m => flags q (.tail _ m))]
+    simp [emitPartial, flags x (.head _)]
+
+private def samplePartialState (t : String) (ps : List PeerId) (m : PartialMode) : RouterState :=
+  { explicit := ps
+    peerExtensions := ps.map fun q => (q, some { partialMessages := true })
+    peerPartial := ps.map fun q => ((q, t), m) }
+
+private def enablePartialTopic (c : ClientChoices) (t : String) : ClientChoices :=
+  { c with floodPublish := true, partialSupports := [t] }
+
+private theorem publishPartial_sample (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+    (st : PeerId → Standing) (now : Nat) (t : String) (g : ByteArray)
+    (ps : List PeerId) (m : PartialMode)
+    (f : PeerId → Option ByteArray × Option ByteArray) (hn : m ≠ .neither) :
+    (publishPartial p (enablePartialTopic c t) sel st now t g f
+      (samplePartialState t ps m)).2.partials =
+      ps.filterMap (emitPartial t g (fun _ => m == .requests) f) := by
+  have hs : publishPeers p (enablePartialTopic c t) sel st now t (samplePartialState t ps m) =
+      (samplePartialState t ps m, []) := rfl
+  unfold publishPartial
+  rw [hs]
+  dsimp only
+  rw [sendPartials_eq_filterMap]
+  have mode (q) (h : q ∈ ps) : partialOf (samplePartialState t ps m) q t = m := by
+    clear hs
+    unfold partialOf advertisesPartial
+    have a : (samplePartialState t ps m).peerExtensions.lookup q =
+        some (some { partialMessages := true }) := by
+      induction ps with
+      | nil => contradiction
+      | cons x xs ih =>
+        change ((x, _) :: (samplePartialState t xs m).peerExtensions).lookup q = _
+        by_cases e : q = x
+        · subst x; simp
+        · rw [List.lookup, ih ((List.mem_cons.mp h).resolve_left e)]
+          cases q == x <;> rfl
+    have b : (samplePartialState t ps m).peerPartial.lookup (q, t) = some m := by
+      clear a
+      induction ps with
+      | nil => contradiction
+      | cons x xs ih =>
+        change (((x, t), m) :: (samplePartialState t xs m).peerPartial).lookup (q, t) = _
+        by_cases e : q = x
+        · subst x; simp
+        · rw [List.lookup, ih ((List.mem_cons.mp h).resolve_left e)]
+          cases (q, t) == (x, t) <;> rfl
+    rw [a, b]
+  have sup : (enablePartialTopic c t).supportsPartial t = true := by
+    unfold ClientChoices.supportsPartial
+    simp [enablePartialTopic]
+  have active : ∀ q ∈ ps, takesMetadata (enablePartialTopic c t) (samplePartialState t ps m) q t =
+      true := fun q h => by simp [takesMetadata, sup, mode q h, hn]
+  change ((ps.filter _).filterMap _) = _
+  rw [List.filter_eq_self.mpr active]
+  generalize samplePartialState t ps m = s at mode ⊢
+  clear active hs
+  induction ps with
+  | nil => rfl
+  | cons q ps ih =>
+    rw [filterMap_cons_eq_append, filterMap_cons_eq_append, ih fun x hx => mode x (.tail _ hx)]
+    simp [emitPartial, getsPartial, sup, mode q (.head _)]
+
+/-- Tests distinguish partial publishers iff every pair gets metadata and each peer gets data. -/
+theorem publishPartial_tests_complete_iff (p : GossipsubParameters) (sel : Select)
+    (st : PeerId → Standing) (now : Nat) (t : String) (g : ByteArray)
+    (tests : List (PeerId → Option ByteArray × Option ByteArray)) :
+    -- Agreement on the test suite forces agreement on every partial assignment.
+    (∀ (c : ClientChoices) (s r : RouterState),
+      (∀ f ∈ tests, (publishPartial p c sel st now t g f s).2.partials =
+        (publishPartial p c sel st now t g f r).2.partials) →
+      ∀ f, (publishPartial p c sel st now t g f s).2.partials =
+        (publishPartial p c sel st now t g f r).2.partials) ↔
+    -- Every pair of peers receives metadata together in some test.
+    (∀ x y, ∃ f ∈ tests, (f x).2 ≠ none ∧ (f y).2 ≠ none) ∧
+    -- Every peer receives partial data in some test.
+    (∀ x, ∃ f ∈ tests, (f x).1 ≠ none) := by
+  constructor
+  · intro all
+    let base : ClientChoices :=
+      { dScore := 0, dOut := 0, gossipFactor := (0, 1), gossipRoundUp := false,
+        floodPublish := true, pruneBackoffS := 1, unsubscribeBackoffS := 1,
+        maxIHaveMessages := 0, maxIHaveLength := 0, gossipRetransmission := 0,
+        maxIDontWantMessages := 0 }
+    have cmp (l r : List PeerId) (m n : PartialMode)
+        (hm : m ≠ .neither) (hn : n ≠ .neither)
+        (h : ∀ f ∈ tests,
+          l.filterMap (emitPartial t g (fun _ => m == .requests) f) =
+          r.filterMap (emitPartial t g (fun _ => n == .requests) f))
+        (u : PeerId → Option ByteArray × Option ByteArray) :
+        l.filterMap (emitPartial t g (fun _ => m == .requests) u) =
+        r.filterMap (emitPartial t g (fun _ => n == .requests) u) := by
+      rw [← publishPartial_sample p base sel st now t g l m u hm,
+        ← publishPartial_sample p base sel st now t g r n u hn]
+      apply all
+      intro f hf
+      rw [publishPartial_sample _ _ _ _ _ _ _ _ _ _ hm,
+        publishPartial_sample _ _ _ _ _ _ _ _ _ _ hn]
+      exact h f hf
+    constructor
+    · intro x y
+      apply Classical.byContradiction
+      intro h
+      have miss (f) (hf : f ∈ tests) : (f x).2 = none ∨ (f y).2 = none := by
+        by_cases e : (f x).2 = none
+        · exact .inl e
+        · exact .inr (Classical.byContradiction fun e' => h ⟨_, hf, e, e'⟩)
+      by_cases xy : x = y
+      · subst y
+        have bad := cmp [x] [] .sends .sends (by decide) (by decide) (by
+          intro f hf
+          have m := (miss f hf).elim id id
+          simp [emitPartial, m]) (fun _ => (none, some .empty))
+        simp [emitPartial] at bad
+      · have bad := cmp [x, y] [y, x] .sends .sends (by decide) (by decide) (by
+          intro f hf
+          rcases miss f hf with m | m <;> simp [filterMap_cons_eq_append, emitPartial, m])
+          (fun _ => (none, some .empty))
+        simp [emitPartial, xy] at bad
+    · intro x
+      apply Classical.byContradiction
+      intro h
+      have bad := cmp [x] [x] .sends .requests (by decide) (by decide) (by
+        intro f hf
+        have m : (f x).1 = none := Classical.byContradiction fun e => h ⟨_, hf, e⟩
+        simp [filterMap_cons_eq_append, emitPartial, m]) (fun _ => (some .empty, none))
+      simp [emitPartial] at bad
+  · rintro ⟨m, d⟩ c s r agree f
+    have reduce (state : RouterState) :
+        ∃ (l : List PeerId) (data : PeerId → Bool), ∀ u,
+          (publishPartial p c sel st now t g u state).2.partials =
+            l.filterMap (emitPartial t g data u) := by
+      unfold publishPartial
+      exact ⟨_, _, fun u => sendPartials_eq_filterMap _ _ _ _ _ u⟩
+    obtain ⟨l, a, hl⟩ := reduce s
+    obtain ⟨u, b, hu⟩ := reduce r
+    rw [hl, hu]
+    apply filterMap_emitPartial_eq_of_tests l u a b t g tests m d _ f
+    intro w hw
+    rw [← hl, ← hu]
+    exact agree w hw
+
 end Partial
 
 end EthLib.Networking.Proofs.Gossip.Router
