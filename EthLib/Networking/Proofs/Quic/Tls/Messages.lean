@@ -15,6 +15,8 @@ Reading the frame preserves arbitrary bytes after it.
 Every successfully encoded message decodes to the same fields, so encoding is injective.
 
 Every accepted message re-encodes to exactly the bytes that decoding consumed.
+
+A message whose blocks fit their length fields encodes.
 -/
 
 @[expose] public section
@@ -596,5 +598,54 @@ theorem repeatedKind_spec (es : List Extension) (h : uniqueExtensions es = false
   | some kind =>
     simp only [repeatedKind, found, Option.getD_some]
     exact Base.two_le_count_of_firstRepeated found
+
+/-! ## When a block and a message encode -/
+
+/-- A vector of identifiers encodes when its length, two bytes for each, is within bounds. -/
+theorem encodeCodePoints_ok {width minimum maximum : Nat} {values : List CodePoint}
+    (lower : minimum ≤ 2 * values.length) (upper : 2 * values.length ≤ maximum)
+    (capacity : 2 * values.length < 256 ^ width) :
+    ∃ encoded, encodeCodePoints width minimum maximum values = .ok encoded ∧
+      encoded.length = width + 2 * values.length := by
+  have total : (values.map fun _ => 2).sum = 2 * values.length := by
+    rw [List.map_const', List.sum_replicate_nat, Nat.mul_comm]
+  rw [← total] at lower upper capacity ⊢
+  exact encodePrefixedEntries_ok (fun value _ => ⟨_, rfl, by simp⟩) lower upper capacity
+
+/-- An extension block without a repeated type encodes when its length is within bounds.
+
+An extension takes four bytes and its data. -/
+theorem encodeExtensions_ok {minimum : Nat} {extensions : List Extension}
+    -- No extension type occurs twice.
+    (unique : (extensions.map (·.kind)).Nodup)
+    -- The extensions take at least the minimum.
+    (lower : minimum ≤ (extensions.map fun extension => 4 + extension.data.size).sum)
+    -- They take at most `2 ^ 16 - 1` bytes.
+    (upper : (extensions.map fun extension => 4 + extension.data.size).sum ≤ 65535) :
+    -- The block encodes, with a two-byte length.
+    ∃ encoded, encodeExtensions minimum extensions = .ok encoded ∧
+      encoded.length = 2 + (extensions.map fun extension => 4 + extension.data.size).sum := by
+  obtain ⟨encoded, written, length⟩ := encodePrefixedEntries_ok (width := 2)
+    (encoder := encodeExtension) (size := fun extension => 4 + extension.data.size)
+    (values := extensions) (fun extension member => by
+      -- One extension is at most as long as all of them.
+      have bound : 4 + extension.data.size ≤ 65535 := by
+        obtain ⟨_, _, rfl⟩ := List.append_of_mem member
+        simp at upper
+        omega
+      refine ⟨_, bind_ok_iff.mpr ⟨_, (encodeBlob_eq_ok_iff ..).mpr
+        ⟨Nat.zero_le _, by simp; omega, by simp; omega, rfl⟩, rfl⟩, ?_⟩
+      simp
+      omega) lower upper (by omega)
+  exact ⟨encoded, bind_ok_iff.mpr ⟨(), Base.ensure_ok_iff.mpr
+    ((uniqueExtensions_eq_true_iff _).mpr unique), written⟩, length⟩
+
+/-- A message whose body encodes within the uint24 bound encodes, four bytes longer. -/
+theorem encode_ok {hashLength : Nat} {message : Message} {body : List UInt8}
+    (written : encodeBody hashLength message = .ok body) (bound : body.length < 2 ^ 24) :
+    ∃ data, encode hashLength message = .ok data ∧ data.size = body.length + 4 := by
+  refine ⟨(message.type ::
+    ((Base.ByteOrder.toBE 3 body.length).toList ++ body)).toByteArray, ?_, by simp; omega⟩
+  simp [encode, encodeList, written, frameList_eq_ok message.type body bound, Except.map]
 
 end EthLib.Networking.Quic.Tls

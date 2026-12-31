@@ -31,6 +31,11 @@ theorem saved_eq_ok_iff {α : Type} (value : Option α) (out : α) :
     saved value = .ok out ↔ value = some out := by
   cases value <;> simp [saved]
 
+/-- Reading a required value succeeds exactly when that value is present. -/
+theorem required_eq_ok_iff {α : Type} (error : Error) (value : Option α) (out : α) :
+    required error value = .ok out ↔ value = some out := by
+  cases value <;> simp [required]
+
 /-- TLS signing-use checks retain the result of libp2p certificate authentication. -/
 private theorem authenticate_source (config : Config) (expected : Option ByteArray)
     (chain : List ByteArray) (peer : Libp2p.Tls.AuthenticatedPeer)
@@ -710,6 +715,17 @@ theorem emit_eq_of_not_retry {state after : State} {level : Level} {message : Me
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at same appended
   obtain ⟨rfl, rfl⟩ := same
   rw [appended]
+
+/-- Sending a message that encodes and is not a retry succeeds, and gives its bytes. -/
+theorem emit_eq_ok_of_encode {state : State} {level : Level} {message : Message} {data : ByteArray}
+    (encoded : encode 32 message = .ok data) (not_retry : message.isRetry = false) :
+    emit state level message = .ok ({ state with transcript :=
+      { bytes := state.transcript.bytes ++ data, retried := state.transcript.retried } },
+      { level, data }) := by
+  have decoded := (Wire.exact_eq_ok_iff ..).mpr
+    ((decode_ok_iff ..).mp (by simpa using decode_encode encoded .empty))
+  exact bind_ok_iff.mpr ⟨data, mapError_ok_iff.mpr encoded, bind_ok_iff.mpr
+    ⟨_, mapError_ok_iff.mpr (append_eq_ok_of_not_retry _ _ _ decoded not_retry), rfl⟩⟩
 
 /-- Accepting a Certificate saves the data of its entries as the peer's chain, and nothing else. -/
 theorem receiveCertificate_eq {config : Config} {expected : Option ByteArray}

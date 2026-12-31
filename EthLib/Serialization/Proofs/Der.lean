@@ -2180,6 +2180,15 @@ private theorem exists_ecdsaInteger_eq {n : Nat} (hn : n < 2 ^ 256) :
     exact Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
+/-- The DER encoding of an ECDSA signature takes at most 72 octets. -/
+theorem size_encodeEcdsaSignature_le {r s : Nat} (hr : r < 2 ^ 256) (hs : s < 2 ^ 256) :
+    (encodeEcdsaSignature r s).size ≤ 72 := by
+  -- Each INTEGER has a tag, a length and at most 33 content octets, X.690 §§8.1 and 8.3.
+  obtain ⟨kr, -, hkr, -, hder_r⟩ := exists_ecdsaInteger_eq hr
+  obtain ⟨ks, -, hks, -, hder_s⟩ := exists_ecdsaInteger_eq hs
+  simp [encodeEcdsaSignature, ByteArray.size, hder_r, hder_s]
+  omega
+
 /-- The scalar reader accepts exactly the encodings of r and s in [1, 2^256), BIP 62.
 
 It returns those r and s.

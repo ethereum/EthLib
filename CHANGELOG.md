@@ -9,6 +9,25 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, a fresh libp2p QUIC TLS server accepts the ClientHello of a fresh client and answers with its six messages, ServerHello through Finished ([#7759](https://github.com/ethereum/EthLib/pull/7759)).
+  `clientHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) assumes that both endpoints start and that the ClientHello fits the handshake message bound, 64 KiB by EthLib's choice.
+  The policies share a cipher suite and a group.
+  The client sends a key share of the first group of the server's policy that it lists, so the server sends no HelloRetryRequest.
+  If that group is P-256, the server's ephemeral key for it is in `[1, n - 1]`.
+  The server's transport parameters, signature schemes and certificate fit the length fields of EncryptedExtensions, CertificateRequest and Certificate.
+  These facts fix the server's first four messages, and so the digest that it signs.
+  If a nonce of RFC 6979 gives a signature of it, the server accepts, and the theorem gives the encoding of each message.
+  Finished uses the saved parameters of the selected suite and group.
+  If none does, the server's step fails with the nonce error.
+  `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` take the server's step and its six messages as hypotheses, which this theorem now gives.
+  The first also needs each server message to fit 64 KiB, which this theorem does not bound.
+  `sharedSecret_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves that ECDHE never fails between two honest key shares of one group.
+  For X25519 it uses `x25519_publicKey_ne_zero` (new, `Cryptography/Proofs/X25519/Agreement.lean`): X25519 of a key on another key's public key is never all zero.
+  `checkClientHello_makeClientHello` (new, `ClientHello.lean`) shows that the ClientHello of a validated client passes the checks of any server.
+  `makeClientHello_read` (new, `Networking/Proofs/Quic/Tls/Agreement.lean`) gives what a server reads from it, and `localShare_group` (same file) is now public.
+  The other new lemmas show when the handshake codecs, key shares and CertificateVerify signing succeed, and what a validated configuration holds.
+  No existing statement changes.
+
 - In Lean, prove that the transactions an account sends along a chain carry consecutive nonces ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
   `ChainRunTo.transactionsSentBy_nonces` (new, `Execution/Proofs/Blocks/AccountNonces.lean`) covers any run of blocks, at every fork.
   The account starts with a nonce `n` of at least 1 and no code, and signs no EIP-7702 authorization in the blocks.

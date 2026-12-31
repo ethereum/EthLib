@@ -118,6 +118,12 @@ theorem decodePayload_encodePayload {payload : Payload} {extension : Extension}
   simp [decodePayload, Base.ensure, bound, Wire.exact, readPayload_encodePayloadBody hd,
     Except.mapError]
 
+/-- A payload whose body fits the uint16 length of an extension encodes as that body. -/
+theorem encodePayload_eq_ok {payload : Payload} {data : List UInt8}
+    (written : encodePayloadBody payload = .ok data) (bound : data.length ≤ 65535) :
+    encodePayload payload = .ok { kind := payload.form.type, data := data.toByteArray } :=
+  bind_ok_iff.mpr ⟨data, written, bind_ok_iff.mpr ⟨(), Base.ensure_ok_iff.mpr bound, rfl⟩⟩
+
 /-- An accepted key share reconstructs its named group and length-prefixed exchange bytes. -/
 theorem encodeKeyShare_of_readKeyShare {input rest : List UInt8} {share : KeyShareEntry}
     (parsed : readKeyShare input = .ok (share, rest)) :

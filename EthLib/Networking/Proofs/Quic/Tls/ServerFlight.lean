@@ -224,6 +224,22 @@ theorem validateConfig_signatureSchemes {config : Config}
   have supported := (List.all_eq_true.mp hall.2.2) algorithm member
   simpa [supportedSignatureScheme] using supported
 
+/-- A validated configuration has a backend for each suite and group, and a key for each group. -/
+theorem validateConfig_algorithms {config : Config} (valid : validateConfig config = .ok ()) :
+    -- Each cipher suite has a SHA-256 transcript here.
+    (∀ suite ∈ config.policy.cipherSuites, supportedSuite suite = true) ∧
+      -- Each group has an ECDHE backend here and an ephemeral key.
+      (∀ group ∈ config.policy.groups, supportedGroup group = true ∧
+        ∃ secret, ephemeral config group = .ok secret) ∧
+      -- The initial shares follow the order of the groups, with at most one per group.
+      config.initialShares.Sublist config.policy.groups ∧ config.initialShares.Nodup := by
+  simp only [validateConfig, bind_ok_iff, ensure_ok_iff, pure, Except.pure] at valid
+  obtain ⟨_, _, _, ⟨suites, groups, _⟩, _, ⟨sublist, _, unique, _⟩, _, keys, _⟩ := valid
+  refine ⟨List.all_eq_true.mp suites, fun group member => ⟨List.all_eq_true.mp groups _ member, ?_⟩,
+    sublist, by simpa using unique⟩
+  obtain ⟨secret, found, _⟩ := bind_ok_iff.mp (forM_ok_iff.mp keys group member)
+  exact ⟨secret, found⟩
+
 /-- A selected signature scheme in a validated configuration is 0x0403. -/
 private theorem select_signatureScheme_eq_of_validateConfig {config : Config}
     {offered : List Wire.CodePoint} {algorithm : Wire.CodePoint}
@@ -255,6 +271,21 @@ private theorem publicKeyMatches_fields {key : Vector UInt8 32} {spki : ByteArra
       have hsame : EthLib.Cryptography.Secp256r1.Point.mul secret .generator = point := by
         simpa [hs, hp] using accepted
       exact hsame.symm
+
+/-- A validated configuration holds one certificate, and a signing key in `[1, n - 1]`. -/
+theorem validateConfig_credentials {config : Config} (valid : validateConfig config = .ok ()) :
+    ∃ certificate key, config.certificates = [certificate] ∧ 1 ≤ certificate.size ∧
+      Crypto.readScalar config.signingKey .privateKey = .ok key := by
+  simp only [validateConfig, bind_ok_iff, ensure_ok_iff, pure, Except.pure] at valid
+  obtain ⟨_, _, _, _, _, _, _, _, peer, authenticated, _, _, _, _, keyMatches⟩ := valid
+  obtain ⟨certificate, _, chain, parsed, _⟩ :=
+    EthLib.Networking.Proofs.Libp2p.Tls.authenticate_ok_iff.mp (mapError_ok_iff.mp authenticated)
+  obtain ⟨key, _, read, _⟩ := publicKeyMatches_fields keyMatches
+  refine ⟨certificate, key, chain, Nat.one_le_iff_ne_zero.mpr fun empty => ?_, read⟩
+  -- Zero bytes hold no DER value, so they read as no certificate.
+  obtain rfl := ByteArray.size_eq_zero_iff.mp empty
+  have rejected : Libp2p.Tls.readCertificate .empty = .error (.der (.truncated 2 0)) := rfl
+  simp [rejected] at parsed
 
 /-- The leaf a peer authenticates in a validated endpoint's chain matches its signing key. -/
 theorem authenticated_publicKeyMatches {config peerConfig : Config} {expected : Option ByteArray}
@@ -323,6 +354,20 @@ theorem mem_signatureSchemes_of_validateConfig {config : Config}
     ext
     exact onlyP256 scheme member
   exact same ▸ member
+
+/-- Two validated policies select 0x0403, the only signature scheme with a backend here. -/
+theorem select_signatureSchemes_eq_ok_of_validateConfig {config peerConfig : Config}
+    (valid : validateConfig config = .ok ()) (peerValid : validateConfig peerConfig = .ok ()) :
+    select config.policy.signatureSchemes peerConfig.policy.signatureSchemes = .ok 0x0403 := by
+  refine (required_eq_ok_iff ..).mpr ?_
+  cases found : config.policy.signatureSchemes.find?
+      (fun value => value ∈ peerConfig.policy.signatureSchemes) with
+  | none =>
+    have absent := List.find?_eq_none.mp found _ (mem_signatureSchemes_of_validateConfig valid)
+    simp [mem_signatureSchemes_of_validateConfig peerValid] at absent
+  | some value =>
+    exact congrArg some (Fin.ext
+      ((validateConfig_signatureSchemes valid).2 _ (List.mem_of_find?_eq_some found)))
 
 /-- A validated endpoint's CertificateVerify verifies under the leaf that its peer authenticates. -/
 theorem sendCertificateVerify_verifies {config peerConfig : Config}
@@ -435,21 +480,7 @@ theorem clientCertificateRequest_emitted {clientConfig serverConfig : Config}
   have signatureAllowed :
       allowedExtension Context.certificateRequest PayloadForm.signatureAlgorithms.type = true := by
     decide
-  have clientSchemes := validateConfig_signatureSchemes clientValid
-  have serverSchemes := validateConfig_signatureSchemes serverValid
-  obtain ⟨clientHead, clientTail, clientListEq⟩ :=
-    List.exists_cons_of_ne_nil clientSchemes.1
-  obtain ⟨serverHead, serverTail, serverListEq⟩ :=
-    List.exists_cons_of_ne_nil serverSchemes.1
-  have clientHeadVal := clientSchemes.2 clientHead (by rw [clientListEq]; simp)
-  have serverHeadVal := serverSchemes.2 serverHead (by rw [serverListEq]; simp)
-  have equal : clientHead = serverHead := by
-    ext
-    omega
-  have selected : select clientConfig.policy.signatureSchemes serverConfig.policy.signatureSchemes =
-      .ok clientHead := by
-    rw [clientListEq, serverListEq]
-    simp [select, required, equal]
+  have selected := select_signatureSchemes_eq_ok_of_validateConfig clientValid serverValid
   have appended : appendReceived client input = .ok
       { client with transcript :=
         { bytes := client.transcript.bytes ++ input.data,
@@ -514,24 +545,6 @@ theorem clientCertificate_emitted {clientConfig serverConfig : Config}
   rw [helloSaved] at appended
   simp only [saved, helloSaved, received, appended]
   simp [next, transcript, helloSaved, pure, Except.pure]
-
-/-- A generated ClientHello offers the ALPN, transport-parameter and signature extensions. -/
-private theorem makeClientHello_offers {config : Config} {hello : ClientHello}
-    (made : makeClientHello config = .ok hello) :
-    ∃ alpn transport signature, alpn ∈ hello.extensions ∧ transport ∈ hello.extensions ∧
-      signature ∈ hello.extensions ∧ alpn.kind = PayloadForm.alpn.type ∧
-      transport.kind = PayloadForm.quicTransportParameters.type ∧
-      signature.kind = PayloadForm.signatureAlgorithms.type := by
-  simp only [makeClientHello, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
-  obtain ⟨localShares, hlocal, extensions, hextensions, rfl⟩ := made
-  simp [List.mapM, List.mapM.loop, encodedPayload, bind_ok_iff] at hextensions
-  obtain ⟨version, hversion, groups, hgroups, algorithms, halgorithms, keyShares, hkeyShares,
-    alpn, halpn, transport, htransport, rfl⟩ := hextensions
-  have alpnKind := Agreement.encodedPayload_kind halpn
-  have transportKind := Agreement.encodedPayload_kind htransport
-  have signatureKind := Agreement.encodedPayload_kind halgorithms
-  exact ⟨alpn, transport, algorithms, by simp, by simp, by simp, alpnKind, transportKind,
-    signatureKind⟩
 
 /-- A client accepts a CertificateVerify whose signature checks on its saved transcript. -/
 theorem clientCertificateVerify_emitted {clientConfig : Config} {expected : ByteArray}
@@ -799,13 +812,12 @@ theorem serverFlight_accepted_of_start
       have clientHelloInputs := clientServerHello_inputs notRetry clientRetry clientHelloRest
       have clientHelloTranscript := clientServerHello_transcript notRetry clientRetry
         hclientRead clientHelloRest
-      obtain ⟨alpnExtension, transportExtension, _, alpnMember, transportMember, _, alpnKind,
-        transportKind, _⟩ := makeClientHello_offers made
-      have offerAlpn : ∃ ext, ext ∈ hello.extensions ∧
-          ext.kind = PayloadForm.alpn.type := ⟨alpnExtension, alpnMember, alpnKind⟩
+      obtain ⟨_, _, _, _, kinds, _⟩ := Agreement.makeClientHello_read made
+      have offerAlpn : ∃ ext, ext ∈ hello.extensions ∧ ext.kind = PayloadForm.alpn.type :=
+        List.mem_map.mp (kinds ▸ by decide)
       have offerTransport : ∃ ext, ext ∈ hello.extensions ∧
           ext.kind = PayloadForm.quicTransportParameters.type :=
-        ⟨transportExtension, transportMember, transportKind⟩
+        List.mem_map.mp (kinds ▸ by decide)
       have helloSaved : clientAnswer.state.hello = some hello := by
         rw [clientHelloInputs.2.1, clientStateEq]
       obtain ⟨afterEe, eeAccepted, eePhase, eeTranscript, eeHello, eeRetry,

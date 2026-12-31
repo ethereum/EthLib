@@ -339,22 +339,9 @@ private theorem coprime_order_two : Nat.Coprime order 2 := by
 private theorem coprime_eight_order : Nat.Coprime 8 order := by
   decide
 
-/-- For a clamped scalar `k`, the u-coordinate of `[k] B` is not `0`.
-
-So `[k] B` is neither the point at infinity nor the point `(0, 0)`. -/
-theorem uCoord_decodeScalar_smul_ne_zero (key : Key) :
-    uCoord (decodeScalar key • basePoint) ≠ 0 := by
-  intro h0
-  -- A point with u-coordinate `0` is the point at infinity or `(0, 0)`, of order 2.
-  have h2 : (2 * decodeScalar key) • basePoint = 0 := by
-    rw [mul_smul]
-    exact two_nsmul_eq_zero_of_uCoord_eq_zero h0
-  -- So the prime order `ℓ` of `B` divides `2 k`.
-  have hdvd := addOrderOf_dvd_of_nsmul_eq_zero h2
-  rw [addOrderOf_basePoint] at hdvd
-  -- `ℓ` is odd, so it divides `k`.
-  have hk : order ∣ decodeScalar key :=
-    Nat.Coprime.dvd_of_dvd_mul_left coprime_order_two hdvd
+/-- `ℓ` divides no clamped scalar. -/
+private theorem not_order_dvd_decodeScalar (key : Key) : ¬order ∣ decodeScalar key := by
+  intro hk
   -- A clamped scalar is a multiple of `8`, and `8` is coprime to `ℓ`, so `8 ℓ` divides `k`.
   have h8 : 8 * order ∣ decodeScalar key :=
     Nat.Coprime.mul_dvd_of_dvd_of_dvd coprime_eight_order
@@ -366,6 +353,27 @@ theorem uCoord_decodeScalar_smul_ne_zero (key : Key) :
   have : 2 ^ 255 < 8 * order := by decide
   omega
 
+/-- The u-coordinate of `[k] B` is `0` only when `ℓ` divides `k`. -/
+private theorem uCoord_smul_basePoint_ne_zero {k : Nat} (hk : ¬order ∣ k) :
+    uCoord (k • basePoint) ≠ 0 := by
+  intro h0
+  -- A point with u-coordinate `0` is the point at infinity or `(0, 0)`, of order 2.
+  have h2 : (2 * k) • basePoint = 0 := by
+    rw [mul_smul]
+    exact two_nsmul_eq_zero_of_uCoord_eq_zero h0
+  -- So the prime order `ℓ` of `B` divides `2 k`.
+  have hdvd := addOrderOf_dvd_of_nsmul_eq_zero h2
+  rw [addOrderOf_basePoint] at hdvd
+  -- `ℓ` is odd, so it divides `k`.
+  exact hk (Nat.Coprime.dvd_of_dvd_mul_left coprime_order_two hdvd)
+
+/-- For a clamped scalar `k`, the u-coordinate of `[k] B` is not `0`.
+
+So `[k] B` is neither the point at infinity nor the point `(0, 0)`. -/
+theorem uCoord_decodeScalar_smul_ne_zero (key : Key) :
+    uCoord (decodeScalar key • basePoint) ≠ 0 :=
+  uCoord_smul_basePoint_ne_zero (not_order_dvd_decodeScalar key)
+
 /-- The shared secret of `a` with the public key of `b` encodes the u-coordinate of `[a b] B`.
 
 Here `a` and `b` stand for the clamped scalars. -/
@@ -374,6 +382,19 @@ theorem x25519_publicKey (a b : Key) :
       encodeUCoordinate (toZMod.symm (uCoord ((decodeScalar a * decodeScalar b) • basePoint))) := by
   -- X25519 on the public key of `b` is X25519 on the encoded u-coordinate of `[b] B`.
   rw [publicKey_eq, x25519_encodeUCoordinate a _, mul_smul]
+
+/-- X25519 of a key on another key's public key is never all zero.
+
+So the all-zero check of RFC 7748 §6.1 never rejects two honest parties. -/
+theorem x25519_publicKey_ne_zero (a b : Key) :
+    x25519 a (publicKey b) ≠ Vector.replicate 32 0 := by
+  rw [x25519_publicKey, ← encodeUCoordinate_zero]
+  intro h
+  -- The u-coordinate of `[a b] B` would be `0`, so the prime `ℓ` would divide a clamped scalar.
+  refine uCoord_smul_basePoint_ne_zero (fun hdvd => ?_)
+    ((map_eq_zero_iff _ toZMod.symm.injective).mp (encodeUCoordinate_injective h))
+  exact ((Nat.Prime.dvd_mul order_prime).mp hdvd).elim (not_order_dvd_decodeScalar a)
+    (not_order_dvd_decodeScalar b)
 
 /-- X25519 key agreement: both parties derive the same shared secret, RFC 7748 §6.1. -/
 theorem x25519_agree (a b : Key) : x25519 a (publicKey b) = x25519 b (publicKey a) := by

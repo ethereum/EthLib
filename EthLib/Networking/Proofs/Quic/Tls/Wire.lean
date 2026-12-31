@@ -148,6 +148,39 @@ theorem prefixedEntries_encodePrefixedEntries
     entries_encodeEntries encoder reader reads positive values data hd,
     StateT.bind, StateT.lift, bind, Except.bind, pure, Except.pure]
 
+/-- A vector of entries encodes when each entry does and their total length is within bounds. -/
+theorem encodePrefixedEntries_ok
+    -- `encoder` encodes an entry, and `size` gives the length of its encoding.
+    {encoder : α → Except Error (List UInt8)} {size : α → Nat}
+    -- `width` is the length-field width, and `minimum` and `maximum` bound the byte length.
+    {width minimum maximum : Nat} {values : List α}
+    -- Each entry encodes, with the length that `size` gives.
+    (written : ∀ value ∈ values, ∃ data, encoder value = .ok data ∧ data.length = size value)
+    -- The total length is at least the minimum.
+    (lower : minimum ≤ (values.map size).sum)
+    -- The total length is at most the maximum.
+    (upper : (values.map size).sum ≤ maximum)
+    -- The total length fits its length field.
+    (capacity : (values.map size).sum < 256 ^ width) :
+    -- The entries encode as some bytes, whose length is the length field and the total length.
+    ∃ encoded, encodePrefixedEntries width minimum maximum encoder values = .ok encoded ∧
+      encoded.length = width + (values.map size).sum := by
+  have entries : ∃ data, encodeEntries encoder values = .ok data ∧
+      data.length = (values.map size).sum := by
+    clear lower upper capacity
+    induction values with
+    | nil => exact ⟨[], rfl, rfl⟩
+    | cons value values ih =>
+      obtain ⟨first, hfirst, firstLength⟩ := written value List.mem_cons_self
+      obtain ⟨rest, hrest, restLength⟩ :=
+        ih fun other member => written other (List.mem_cons_of_mem _ member)
+      exact ⟨first ++ rest, bind_ok_iff.mpr ⟨first, hfirst, bind_ok_iff.mpr ⟨rest, hrest, rfl⟩⟩,
+        by simp [firstLength, restLength]⟩
+  obtain ⟨data, hdata, length⟩ := entries
+  rw [← length] at lower upper capacity ⊢
+  exact ⟨_, bind_ok_iff.mpr ⟨data, hdata, (encodeBlob_eq_ok_iff ..).mpr
+    ⟨lower, upper, capacity, rfl⟩⟩, by simp⟩
+
 /-- An isolated reader succeeds exactly when it consumes the whole input. -/
 theorem exact_eq_ok_iff (reader : Reader α) (input : List UInt8) (value : α) :
     exact reader input = .ok value ↔ reader input = .ok (value, []) := by
