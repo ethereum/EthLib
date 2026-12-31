@@ -333,8 +333,8 @@ private theorem replay_iff (xs : List (LightClientUpdate p f × Slot))
 -- Each update that the history receives was accepted by a store that the tip extends.
 private theorem seen_of_history {start tip : LightClientStore p f}
     {history : List (LightClientHistoryStep p f)} {replay : List (LightClientUpdate p f × Slot)}
-    (run : history.foldlM (processLightClientHistoryStep c h g) start = .ok tip)
-    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history) :
+    (historyOk : history.foldlM (processLightClientHistoryStep c h g) start = .ok tip)
+    (replayAccepted : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history) :
     Seen c h g tip replay := by
   have each : ∀ (a : LightClientStore p f) x b,
       processLightClientHistoryStep c h g a x = .ok b → Progress a b := by
@@ -343,10 +343,10 @@ private theorem seen_of_history {start tip : LightClientStore p f}
     | forceUpdate i => exact forced ok
     | receiveUpdate _ _ => exact received ok
   intro r mem
-  have ⟨slot, hit⟩ := seen r mem
+  have ⟨slot, hit⟩ := replayAccepted r mem
   have ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp hit
   have ⟨a, b, _, ok, later⟩ :=
-    (foldlM_ok_steps Progress Progress.refl Progress.trans each run).2 k hk
+    (foldlM_ok_steps Progress Progress.refl Progress.trans each historyOk).2 k hk
   rw [eq] at ok
   exact ⟨a, b, slot, ok, later⟩
 
@@ -360,20 +360,20 @@ theorem lightClientUpdate_redelivery_keeps_finalizedHeader_and_committees
     {history : List (LightClientHistoryStep preset fork)}
     {replay : List (LightClientUpdate preset fork × Slot)}
     -- The history of updates and timeout force-updates reaches `tip`.
-    (run : history.foldlM (processLightClientHistoryStep config checks genesisValidatorsRoot)
+    (historyOk : history.foldlM (processLightClientHistoryStep config checks genesisValidatorsRoot)
       start = .ok tip)
     -- Every redelivered update was accepted in the history, possibly at another slot.
-    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history)
+    (replayAccepted : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history)
     -- Redelivering the updates to the tip, each at its own slot, succeeds with `after`.
-    (again : replay.foldlM (fun store r =>
+    (redeliveryOk : replay.foldlM (fun store r =>
       processLightClientUpdate config checks store r.1 r.2 genesisValidatorsRoot)
         tip = .ok after) :
     -- The finalized header and both sync committees stay those of the tip.
     after.finalizedHeader = tip.finalizedHeader ∧
       after.currentSyncCommittee = tip.currentSyncCommittee ∧
       after.nextSyncCommittee = tip.nextSyncCommittee := by
-  have hv := ((replay_iff replay (view after) (seen_of_history run seen)).mp
-    (Base.map_ok_iff.mpr ⟨after, again, rfl⟩)).1
+  have hv := ((replay_iff replay (view after) (seen_of_history historyOk replayAccepted)).mp
+    (Base.map_ok_iff.mpr ⟨after, redeliveryOk, rfl⟩)).1
   simpa only [view, Prod.mk.injEq] using hv
 
 /-- Three checks at the tip of a history decide whether redelivering accepted updates succeeds.
@@ -385,33 +385,35 @@ theorem lightClientUpdate_redelivery_ok_iff {preset : Preset} {fork : Fork}
     {history : List (LightClientHistoryStep preset fork)}
     {replay : List (LightClientUpdate preset fork × Slot)}
     -- The history of updates and timeout force-updates reaches `tip`.
-    (run : history.foldlM (processLightClientHistoryStep config checks genesisValidatorsRoot)
+    (historyOk : history.foldlM (processLightClientHistoryStep config checks genesisValidatorsRoot)
       start = .ok tip)
     -- Every redelivered update was accepted in the history, possibly at another slot.
-    (seen : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history) :
+    (replayAccepted : ∀ r ∈ replay, ∃ slot, .receiveUpdate r.1 slot ∈ history) :
     -- Redelivery to the tip succeeds exactly when each update passes the three checks.
     (∃ after, replay.foldlM (fun store r =>
       processLightClientUpdate config checks store r.1 r.2 genesisValidatorsRoot)
         tip = .ok after) ↔
       ∀ r ∈ replay,
         -- The attested period equals the finalized period of the tip.
-        let same := computeSyncCommitteePeriodAtSlot preset r.1.attestedHeader.beacon.slot =
-          computeSyncCommitteePeriodAtSlot preset tip.finalizedHeader.beacon.slot
+        let attestedInTipPeriod :=
+          computeSyncCommitteePeriodAtSlot preset r.1.attestedHeader.beacon.slot =
+            computeSyncCommitteePeriodAtSlot preset tip.finalizedHeader.beacon.slot
         -- The signature slot is not after the slot of redelivery.
         r.1.signatureSlot ≤ r.2 ∧
         -- The update attests past the finalized slot, or brings the missing next committee.
         (tip.finalizedHeader.beacon.slot < r.1.attestedHeader.beacon.slot ∨
-          tip.isNextSyncCommitteeKnown = false ∧ r.1.isSyncCommitteeUpdate = true ∧ same) ∧
+          tip.isNextSyncCommitteeKnown = false ∧ r.1.isSyncCommitteeUpdate = true ∧
+            attestedInTipPeriod) ∧
         -- A next committee from the tip's period matches the one the tip already knows.
-        (r.1.isSyncCommitteeUpdate = true → tip.isNextSyncCommitteeKnown = true → same →
-          r.1.nextSyncCommittee = tip.nextSyncCommittee) := by
+        (r.1.isSyncCommitteeUpdate = true → tip.isNextSyncCommitteeKnown = true →
+          attestedInTipPeriod → r.1.nextSyncCommittee = tip.nextSyncCommittee) := by
   constructor
-  · rintro ⟨after, again⟩
-    exact ((replay_iff replay (view after) (seen_of_history run seen)).mp
-      (Base.map_ok_iff.mpr ⟨after, again, rfl⟩)).2
+  · rintro ⟨after, redeliveryOk⟩
+    exact ((replay_iff replay (view after) (seen_of_history historyOk replayAccepted)).mp
+      (Base.map_ok_iff.mpr ⟨after, redeliveryOk, rfl⟩)).2
   · intro checked
-    have ⟨after, again, _⟩ := Base.map_ok_iff.mp
-      ((replay_iff replay (view tip) (seen_of_history run seen)).mpr ⟨rfl, checked⟩)
-    exact ⟨after, again⟩
+    have ⟨after, redeliveryOk, _⟩ := Base.map_ok_iff.mp
+      ((replay_iff replay (view tip) (seen_of_history historyOk replayAccepted)).mpr ⟨rfl, checked⟩)
+    exact ⟨after, redeliveryOk⟩
 
 end EthLib.Consensus
