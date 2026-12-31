@@ -433,6 +433,8 @@ theorem serverClientHello_cases {config : Config} {state : State} {hello : Clien
     (∃ keyShares suite group share received,
       shares hello.extensions = .ok keyShares ∧
       keyShares.find? (fun share => share.group == group) = some share ∧
+      -- the client offered the selected suite `suite`,
+      suite ∈ hello.cipherSuites ∧
       -- and the server flight for that share answers.
       appendReceived state input = .ok received ∧
       serverFlight config { received with hello := some hello } hello suite group share =
@@ -446,13 +448,20 @@ theorem serverClientHello_cases {config : Config} {state : State} {hello : Clien
         step.output = [sent]) := by
   simp only [serverClientHello, retry_none, bind_ok_iff, pure, Except.pure]
     at accepted
-  obtain ⟨_, _, _, _, _, _, _, _, keyShares, hkeyShares, suite, _, _, _, group, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, keyShares, hkeyShares, suite, hsuite, _, _, group, _, _, _,
     received, hreceived, rest⟩ := accepted
+  have suiteOffered : suite ∈ hello.cipherSuites := by
+    simp only [select, required] at hsuite
+    split at hsuite
+    next found =>
+      cases hsuite
+      simpa using List.find?_some found
+    next => cases hsuite
   generalize foundValue : keyShares.find? (fun share => share.group == group) = found at rest
   cases found with
   | some share =>
-    exact Or.inl ⟨keyShares, suite, group, share, received, hkeyShares, foundValue, hreceived,
-      rest⟩
+    exact Or.inl ⟨keyShares, suite, group, share, received, hkeyShares, foundValue, suiteOffered,
+      hreceived, rest⟩
   | none =>
     simp only [bind_ok_iff, Except.ok.injEq] at rest
     obtain ⟨_, _, _, _, emitted, hemitted, rfl⟩ := rest
@@ -530,7 +539,7 @@ theorem handshake_agree_of_start
   simp only [clientStep, clientPhase, bind_ok_iff] at clientAccepted
   obtain ⟨clientMessage, hclientRead, clientRest⟩ := clientAccepted
   rcases serverClientHello_cases rfl serverRest with
-    ⟨keyShares, suite, group, share, received, hkeyShares, hfound, hreceived, hflight⟩ |
+    ⟨keyShares, suite, group, share, received, hkeyShares, hfound, -, hreceived, hflight⟩ |
     ⟨serverNegotiated, retry, prior, sent, hrandom, hemitRetry, houtput⟩
   · -- The server sent ServerHello with its own share of the group of the client share `share`.
     cases clientMessage with

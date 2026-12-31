@@ -1588,6 +1588,11 @@ It does not prove the client's full step on Finished, nor the client's own fligh
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 The bound of 64 KiB on each of these messages remains a hypothesis here.
 
+`serverHello_accepted_of_start` (same file) discharges the hypothesis that the client accepts the ServerHello.
+It assumes fresh starts, a server that accepts the ClientHello and sends exactly the six messages of its flight, and a ServerHello within the handshake message bound.
+The client's ECDHE takes its own key and the server's share, and gives the secret that the server computed from the client's share.
+It does not cover a HelloRetryRequest round.
+
 `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
 It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.
 The client's step on that Finished signs its CertificateVerify and completes, so the hypothesis includes that signing succeeds.
@@ -1624,8 +1629,6 @@ By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, o
 No theorem proves handshake unforgeability.
 The step theorems do not establish a complete invariant over every state reachable from initialization.
 The Python tests use independently signed libp2p certificates with known private keys and check both groups, both suites and retries against independent shared-secret, signature, HKDF and HMAC calculations.
-`honest_handshake_completes` (`Networking/Proofs/Quic/Tls/Liveness.lean`) proves that two honest endpoints accept each other's flights without refusal, directly or after one retry round.
-It assumes certificate authentication, message size bounds, and completion of the dialer's final step.
 They also check malformed negotiation, signatures, Finished values and post-handshake messages.
 
 Completed clients silently ignore NewSessionTicket messages, as [RFC 9846 §4.7.1](https://www.rfc-editor.org/rfc/rfc9846#section-4.7.1) requires of a client without resumption.

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Networking.Proofs.Quic.Tls.Agreement
+import EthLib.Networking.Proofs.Quic.Tls
 
 /-!
 # Proof: a client accepts the server's TLS flight
@@ -9,7 +10,7 @@ The server answers a fresh client with its whole flight and no HelloRetryRequest
 
 Each message fits the input bound, and the client's policy authenticates the server's chain.
 
-A client that accepts the ServerHello then accepts the next four messages in turn.
+The client accepts the ServerHello, and then the next four messages in turn.
 
 The server's Finished then passes the client's check.
 
@@ -730,7 +731,7 @@ theorem serverFlight_accepted_of_start
   simp only [clientStep, clientPhase, bind_ok_iff] at clientAccepted'
   obtain ⟨clientMessage, hclientRead, clientRest⟩ := clientAccepted'
   rcases Agreement.serverClientHello_cases rfl serverRest with
-    ⟨keyShares, suite, group, share, received, hkeyShares, hfound, hreceived, hflight⟩ |
+    ⟨keyShares, suite, group, share, received, hkeyShares, hfound, -, hreceived, hflight⟩ |
     ⟨serverNegotiated, retry, prior, sent, hrandom, hemitRetry, houtput⟩
   · cases clientMessage with
     | serverHello server =>
@@ -986,5 +987,147 @@ theorem serverFlight_accepted_of_start
         clientTranscript]
     | _ => simp at clientRest
   · simp [serverOutput] at houtput
+
+/-! ## The client's step on ServerHello -/
+
+/-- ECDHE of an honest key share succeeds for one side once it succeeds for the other.
+
+The result is the same secret on both sides. -/
+private theorem sharedSecret_of_peer {group : CodePoint} {a b shared : Vector UInt8 32}
+    {shareA shareB : ByteArray}
+    -- The key share of `a` is `shareA`.
+    (madeA : Crypto.keyShare group a = .ok shareA)
+    -- The key share of `b` is `shareB`.
+    (madeB : Crypto.keyShare group b = .ok shareB)
+    -- ECDHE of `b` and `shareA` gives `shared`.
+    (computedB : Crypto.sharedSecret group b shareA = .ok shared) :
+    -- ECDHE of `a` and `shareB` gives `shared` too.
+    Crypto.sharedSecret group a shareB = .ok shared := by
+  by_cases x25519 : group.val = 0x001d
+  · have groupEq : group = 0x001d := Fin.ext x25519
+    subst groupEq
+    simp only [Crypto.keyShare, show (0x001d : CodePoint).val = 0x001d from rfl, ↓reduceIte,
+      pure, Except.pure, Except.ok.injEq] at madeA madeB
+    subst madeA madeB
+    rw [sharedSecret_x25519_agree]
+    exact computedB
+  · by_cases p256 : group.val = 0x0017
+    · have groupEq : group = 0x0017 := Fin.ext p256
+      subst groupEq
+      obtain ⟨_, _, _, _, _, _, _, resultA, resultB⟩ := sharedSecret_p256_agree madeA madeB
+      rw [resultA, ← computedB, resultB]
+    · simp [Crypto.keyShare, x25519, p256, throw, throwThe, MonadExceptOf.throw] at madeA
+
+/-- A fresh client accepts the ServerHello of a server that answers with its whole flight.
+
+So the client's step on ServerHello, a hypothesis of the flight theorems, always succeeds. -/
+theorem serverHello_accepted_of_start
+    {clientConfig serverConfig : Config} {expected : ByteArray}
+    {clientStarted serverAnswer : Step} {serverState : State}
+    {clientHello serverHello ee cr cert cv fin : FlightMessage}
+    -- The client starts with the result `clientStarted`.
+    (clientStarted_ok : clientStart clientConfig = .ok clientStarted)
+    -- Its flight begins with `clientHello`.
+    (clientSent : clientStarted.output.head? = some clientHello)
+    -- The server starts with the state `serverState`.
+    (serverStarted : serverStart serverConfig = .ok serverState)
+    -- The server accepts `clientHello` with the result `serverAnswer`.
+    (serverAccepted : serverStep serverConfig serverState clientHello = .ok serverAnswer)
+    -- The server sends exactly ServerHello through Finished.
+    (serverOutput : serverAnswer.output = [serverHello, ee, cr, cert, cv, fin])
+    -- ServerHello fits the receiver's input bound.
+    (serverHello_small : serverHello.data.size ≤ maxMessageSize) :
+    -- The client accepts ServerHello in the state that its start left.
+    ∃ clientAnswer,
+      clientStep clientConfig expected clientStarted.state serverHello = .ok clientAnswer := by
+  -- The client generates `hello` and sends it from a fresh state.
+  have clientStarted' := clientStarted_ok
+  simp only [clientStart, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at clientStarted'
+  obtain ⟨_, clientValid, hello, made, emitted, hemitted, rfl⟩ := clientStarted'
+  have sentEq : emitted.2 = clientHello := by simpa using clientSent
+  subst sentEq
+  have clientStateEq := emit_eq_of_not_retry (message := .clientHello hello)
+    (by simp [Message.isRetry]) hemitted
+  -- The server starts fresh, with a random that is not the one of a retry.
+  have serverStarted' := serverStarted
+  simp only [serverStart, bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq]
+    at serverStarted'
+  obtain ⟨_, _, _, notRetryRandom, rfl⟩ := serverStarted'
+  -- The server reads `hello` and answers with the flight for a share of the client.
+  have serverAccepted' := serverAccepted
+  simp only [serverStep, initialState, bind_ok_iff] at serverAccepted'
+  obtain ⟨message, hread, serverRest⟩ := serverAccepted'
+  cases readMessage_emit hemitted hread
+  rcases Agreement.serverClientHello_cases rfl serverRest with
+    ⟨keyShares, suite, group, share, received, hkeyShares, hfound, suiteOffered, _, hflight⟩ |
+    ⟨_, _, _, _, _, _, houtput⟩
+  swap
+  · simp [serverOutput] at houtput
+  obtain ⟨serverSecret, serverShared, ownShare, serverHelloExtensions, _, _, _,
+    serverHelloState, _, _, _, _, _, _, sent, _, _, _, _, _, _,
+    hserverSecret, hserverShared, hownShare, hserverHelloExtensions, hserverHelloEmission,
+    _, _, _, _, _, _, _, _, _, _, outputsEq, _⟩ := Agreement.serverFlight_emissions hflight
+  have sentEq : serverHello = sent := by
+    rw [serverOutput] at outputsEq
+    simp only [List.cons.injEq] at outputsEq
+    exact outputsEq.1
+  subst sentEq
+  -- The client reads the ServerHello that the server encoded.
+  have read := readMessage_emit_of_small hserverHelloEmission serverHello_small
+  -- The client generated the share `share` of `group` with its own key `clientSecret`.
+  have helloShares := hkeyShares
+  rw [shares_makeClientHello made] at hkeyShares
+  obtain ⟨initialGroup, initialMember, hlocal⟩ :=
+    mapM_ok_mem hkeyShares share (List.mem_of_find?_eq_some hfound)
+  simp only [localShare, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at hlocal
+  obtain ⟨clientSecret, hclientSecret, clientBytes, hclientBytes, rfl⟩ := hlocal
+  have groupEq : initialGroup = group := by simpa using List.find?_some hfound
+  subst groupEq
+  -- The server's share of `group` comes from its key `serverSecret`.
+  simp only [localShare, hserverSecret, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+    at hownShare
+  obtain ⟨_, rfl, serverBytes, hserverBytes, rfl⟩ := hownShare
+  -- So the client's ECDHE gives the server's secret.
+  have clientShared := sharedSecret_of_peer (mapError_ok_iff.mp hclientBytes)
+    (mapError_ok_iff.mp hserverBytes) hserverShared
+  -- The client's policy lists the selected suite and group, and the suite has a backend.
+  simp only [validateConfig, bind_ok_iff, ensure_ok_iff] at clientValid
+  obtain ⟨_, -, _, ⟨suitesSupported, -⟩, _, ⟨sharesListed, -⟩, -⟩ := clientValid
+  have groupListed := sharesListed.subset initialMember
+  -- The ServerHello carries the selected version, then the server's key share.
+  simp only [List.mapM_cons, List.mapM_nil, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+    at hserverHelloExtensions
+  obtain ⟨versionExtension, hversion, _, ⟨shareExtension, hshare, _, rfl, rfl⟩, rfl⟩ :=
+    hserverHelloExtensions
+  have versionKind := encodedPayload_kind hversion
+  have shareKind := encodedPayload_kind hshare
+  unfold encodedPayload liftWireError at hversion hshare
+  have versionDecoded := decodePayload_encodePayload (mapError_ok_iff.mp hversion)
+  have shareDecoded := decodePayload_encodePayload (mapError_ok_iff.mp hshare)
+  -- The ClientHello offers the client's suites, supported versions and key shares.
+  simp only [makeClientHello, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
+  obtain ⟨_, _, helloExtensions, hhelloExtensions, rfl⟩ := made
+  simp only [List.mapM_cons, List.mapM_nil, bind_ok_iff, pure, Except.pure, Except.ok.injEq]
+    at hhelloExtensions
+  obtain ⟨offeredVersions, hofferedVersions, _, ⟨_, _, _, ⟨_, _, _, ⟨offeredShares, hofferedShares,
+    _, ⟨_, _, _, ⟨_, _, _, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hhelloExtensions
+  have offeredVersionsKind := encodedPayload_kind hofferedVersions
+  have offeredSharesKind := encodedPayload_kind hofferedShares
+  obtain ⟨secrets, hsecrets⟩ := keySchedule_ok (bytesOfVector serverShared)
+    (emitted.2.data ++ serverHello.data) .empty
+  change ∃ clientAnswer, clientStep clientConfig expected emitted.1 serverHello = .ok clientAnswer
+  rw [clientStateEq]
+  have shareMember : ∃ a ∈ keyShares, a.group = initialGroup :=
+    ⟨_, List.mem_of_find?_eq_some hfound, rfl⟩
+  simp only [Payload.form, PayloadForm.type] at versionKind shareKind versionDecoded shareDecoded
+  simp only [Payload.form, PayloadForm.type] at offeredVersionsKind offeredSharesKind
+  -- Every check of the client's step then passes.
+  simp [clientStep, initialState, read, clientServerHello, checkSelectedVersion, extension,
+    payload, versionKind, shareKind, versionDecoded, saved, required, liftWireError,
+    bind, Except.bind, pure, Except.pure, ensure, PayloadForm.type, suiteOffered,
+    List.all_eq_true.mp suitesSupported suite suiteOffered, notRetryRandom, shareDecoded,
+    helloShares, groupListed, hclientSecret, mapError_ok_iff.mpr clientShared,
+    appendReceived_of_read read (by simp [Message.isRetry, notRetryRandom]), negotiate, hsecrets,
+    checkExtensions, allowedExtension, offeredVersionsKind, offeredSharesKind, shareMember]
 
 end EthLib.Networking.Proofs.Quic.Tls.ServerFlight

@@ -443,7 +443,7 @@ theorem clientFlight_accepted_of_start
   obtain ⟨message, hread, serverRest⟩ := serverAccepted'
   cases readMessage_emit hemitted hread
   rcases Agreement.serverClientHello_cases rfl serverRest with
-    ⟨_, _, _, _, received, _, _, hreceived, hflight⟩ | ⟨_, _, _, _, _, _, houtput⟩
+    ⟨_, _, _, _, received, _, _, -, hreceived, hflight⟩ | ⟨_, _, _, _, _, _, houtput⟩
   swap
   · simp [serverOutput] at houtput
   obtain ⟨_, _, _, _, eeExtensions, requestExtensions, _, serverHelloState, eeState,

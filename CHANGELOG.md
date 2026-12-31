@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a fresh libp2p QUIC TLS client accepts the ServerHello of a server that answers with its whole flight ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
+  `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and sends exactly the six messages of its flight, and a ServerHello within the handshake message bound.
+  It discharges the hypothesis on that step of `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start`.
 - In Lean, prove two honest QUIC TLS endpoints accept each other's flights and complete the handshake ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   `honest_handshake_completes` (new, `Networking/Proofs/Quic/Tls/Liveness.lean`) starts from `clientStart`, `serverStart`, and a six-message listener flight with zero or one retry round.
   The dialer accepts the first five messages with no output and verifies the server Finished message.
@@ -9553,6 +9556,8 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, `serverClientHello_cases` (`Networking/Proofs/Quic/Tls/Agreement.lean`) also gives that the client offered the selected cipher suite ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
+  The new conjunct comes after the found key share, so a caller that destructures the first case adds one pattern there.
 - In Lean, the condition of `SystemCallAll`, `TransactionAllAtFork`, `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` may read the gas meter ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
   It now has the type `(Meter : Type) → [GasMeter Meter] → Evm fork Meter → Prop`, so a condition can name the next step of a frame.
   Migration: a condition written `fun Meter frame => …` becomes `fun Meter _ frame => …`; one written `fun _ => P` is unchanged.
