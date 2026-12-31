@@ -4,11 +4,8 @@ public import EthLib.Consensus.Proofs.DirectSafety.MassSlashing
 public import EthLib.Consensus.Proofs.Transition.ChainRoots
 public import EthLib.Consensus.Proofs.Transition.EpochReads
 import Batteries.Data.UInt
-import EthLib.Consensus.Proofs.Transition.BalanceCappedBlock
-import EthLib.Consensus.Proofs.Transition.BalanceCappedWithdrawals
 import EthLib.Consensus.Proofs.Transition.BlockLedger
 import EthLib.Consensus.Proofs.Transition.EffectiveFall
-import EthLib.Consensus.Proofs.Transition.FfgStake
 import EthLib.Consensus.Proofs.Transition.InactivityLeakVoter
 import EthLib.Consensus.Proofs.Transition.RegistryOutcomes
 import EthLib.Consensus.Proofs.Transition.SlashedExit
@@ -40,191 +37,8 @@ namespace Floor
 
 section
 open EthLib EthLib.Base EthLib.Consensus BlockLedger EpochStage
-
-variable {config : Config} {checks : SignatureChecks} {fork : Fork}
-  {s t u : BeaconState .mainnet fork} {n : ValidatorIndex} {i : ℕ} {v : Validator}
-
-/-- The balance of a validator, or zero when it has none. -/
-private abbrev balanceOf (s : BeaconState .mainnet fork) (n : ValidatorIndex) :=
-  actualBalanceAt ⟨fork, s⟩ n.toNat
-
-/-- The activation balance on mainnet, 32 ETH. -/
-private abbrev activationBalance := Preset.mainnet.MIN_ACTIVATION_BALANCE.toNat
-
-/-- The initial penalty that a slashing would still take from a validator: none once slashed. -/
-private def initialPenaltyDue (s : BeaconState .mainnet fork) (n : ValidatorIndex) : ℕ :=
-  if slashedFlagAt s n.toNat = some true then 0 else
-    effectiveAt ⟨fork, s⟩ n.toNat / (parameters .mainnet fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
-
-/-- The balance up to 32 ETH falls by at most one initial penalty. -/
-private def PenaltyFloor (n : ValidatorIndex) (s t : BeaconState .mainnet fork) : Prop :=
-  n.toNat < s.validators.data.size → BalancesMatch s →
-    n.toNat < t.validators.data.size ∧ BalancesMatch t ∧
-      initialPenaltyDue t n ≤ initialPenaltyDue s n ∧
-      min (balanceOf s n) activationBalance + initialPenaltyDue t n ≤
-        balanceOf t n + initialPenaltyDue s n
-
-private theorem PenaltyFloor.refl (s : BeaconState .mainnet fork) : PenaltyFloor n s s :=
-  fun a b => ⟨a, b, le_rfl, by omega⟩
-
-private theorem PenaltyFloor.trans (x : PenaltyFloor n s t) (y : PenaltyFloor n t u) :
-    PenaltyFloor n s u := fun a b => by
-  obtain ⟨a, b, c, d⟩ := x a b
-  obtain ⟨a, b, e, f⟩ := y a b
-  exact ⟨a, b, by omega, by omega⟩
-
-/-- A step that keeps the activation part of the balance, or slashes and charges one penalty. -/
-private theorem PenaltyFloor.mk (f : Frame s t) (e : EffectiveKept s t)
-    (h : BalancesMatch s → n.toNat < s.validators.data.size →
-      min (balanceOf s n) activationBalance ≤ balanceOf t n ∨
-        initialPenaltyDue t n = 0 ∧
-          min (balanceOf s n) activationBalance ≤ balanceOf t n + initialPenaltyDue s n) :
-    PenaltyFloor n s t := fun a b => by
-  have l := a.trans_le f.registryGrows
-  have c : initialPenaltyDue t n ≤ initialPenaltyDue s n := by
-    have g := f.slashed n.toNat _ _ (Array.getElem?_eq_getElem a) (Array.getElem?_eq_getElem l)
-    simp only [initialPenaltyDue, slashedFlagAt, Array.getElem?_eq_getElem a,
-        Array.getElem?_eq_getElem l, e _ a, Option.map_some, Option.some.injEq]
-    split <;> simp_all
-  exact ⟨l, f.balancesMatch b, c, by have := h b a; omega⟩
-
-/-- A ledger that credits nobody keeps the activation part of the balance, less its debits. -/
-private theorem ledger_activationFloor {c : Finset ValidatorIndex} {o z : ValidatorIndex → ℕ}
-    (l : Ledger s t ∅ c 0 o z) :
-    min (balanceOf s n) activationBalance ≤ balanceOf t n + z n := by
-  by_cases c : n ∈ c
-  · simpa using l.lowered n c (by simp)
-  · exact (min_le_left _ _).trans (l.down n (by simp) c)
-
-private theorem PenaltyFloor.of_ledger {c : Finset ValidatorIndex} {o : ValidatorIndex → ℕ}
-    (f : Frame s t) (e : EffectiveKept s t) (l : Ledger s t ∅ c 0 o 0) :
-    PenaltyFloor n s t := .mk f e fun _ _ => .inl (ledger_activationFloor l)
-
-/-- The operations of a block take at most one initial penalty from a validator. -/
-private theorem PenaltyFloor.processOperations {b : BeaconBlockBody .mainnet fork} {p : Slot}
-    (ok : processOperations config checks s b p = .ok t) : PenaltyFloor n s t := by
-  obtain ⟨_, x, y⟩ := processOperations_parts_of (PenaltyFloor n)
-      (PenaltyFloor n) PenaltyFloor.refl PenaltyFloor.trans
-    (fun ok => .mk (frame_processProposerSlashing ok).toFrame (effectiveKept_proposerSlashing ok)
-      fun _ _ => by
-        obtain ⟨_, i, v, -, f, g, ⟨w, k, m⟩, l, -⟩ := ledger_processProposerSlashing ok
-        have l := ledger_activationFloor (n := n) l
-        by_cases c : n = i
-        · subst c
-          refine .inr ⟨by simp [initialPenaltyDue, slashedFlagAt, k, m], ?_⟩
-          simpa [initialPenaltyDue, slashedFlagAt, effectiveAt, f, g] using l
-        · exact .inl (by simpa [c] using l))
-    (fun ok => .mk (frame_processAttesterSlashing ok).toFrame (effectiveKept_attesterSlashing ok)
-      fun _ _ => by
-        obtain ⟨_, i, -, h, -, l⟩ := ledger_processAttesterSlashing ok
-        have l := ledger_activationFloor (n := n) l
-        by_cases c : n ∈ i
-        · obtain ⟨v, w, f, g, k, m⟩ := h n c
-          refine .inr ⟨by simp [initialPenaltyDue, slashedFlagAt, k, m], ?_⟩
-          simpa [initialPenaltyDue, slashedFlagAt, effectiveAt, c, f, g] using l
-        · exact .inl (by simpa [c] using l))
-    (fun ok => .mk (frame_processAttestation ok)
-        (effectiveKept_data (congrArg (·.data) (processAttestation_registry ok).1)) fun m i => by
-      obtain ⟨w, k, l⟩ := balanceRises_processAttestation ok n.toNat _
-          (Array.getElem?_eq_getElem (m ▸ i))
-      exact .inl ((min_le_left _ _).trans
-          (by simpa [actualBalanceAt, k, Array.getElem?_eq_getElem (m ▸ i)] using
-          UInt64.le_iff_toNat_le.mp l)))
-    PenaltyFloor.refl PenaltyFloor.trans
-    (fun ok a m => PenaltyFloor.of_ledger (frame_processDeposit ok).toFrame
-        (effectiveKept_processDeposit ok)
-      (ledger_processDeposit m ok).choose_spec.choose_spec.1 a m)
-    (fun ok => PenaltyFloor.of_ledger (frame_processVoluntaryExit ok).toFrame
-        (effectiveKept_voluntaryExit ok)
-      (ledger_processVoluntaryExit ok))
-    (fun ok => PenaltyFloor.of_ledger (frame_processBlsToExecutionChange ok).toFrame
-        (effectiveKept_blsChange ok)
-      (ledger_processBlsToExecutionChange ok))
-    (fun ok => PenaltyFloor.of_ledger (frame_processExecutionRequests ok).toFrame
-        (effectiveKept_requests ok)
-      (ledger_processExecutionRequests ok).choose_spec.1) ok
-  exact x.trans y
-
-/-- The registry is within `2^40` entries, and the validator is not yet withdrawable. -/
-private def WithdrawableLater (n : ValidatorIndex) (s : BeaconState .mainnet fork) : Prop :=
-  s.validators.data.size ≤ 2 ^ 40 ∧
-    ∀ v, s.validators.data[n.toNat]? = some v → getCurrentEpoch s < v.withdrawableEpoch
-
-/-- Withdrawals keep the lesser of 32 ETH and the balance of a validator not yet withdrawable. -/
-private theorem PenaltyFloor.processBlockExecution (el : .pectra ≤ fork) {be : .bellatrix ≤ fork}
-    {e : ExecutionEngine .mainnet fork} {b : BeaconBlockBody .mainnet fork}
-    (ok : processBlockExecution config checks e s b be = .ok t) (a : WithdrawableLater n s) :
-    PenaltyFloor n s t := by
-  refine .mk (frame_processBlockExecution ok).toFrame
-    (effectiveKept_data (congrArg (·.data) (processBlockExecution_validators ok))) fun m i =>
-        .inl ?_
-  obtain ⟨run, rfl⟩ := processBlockExecution_ok ok
-  change _ ≤ balanceOf run.withdrawn n
-  rcases processWithdrawals_balance_any_fork (run.withdrawnOk (Nat.le_trans (by decide) el)) with
-    ⟨-, e⟩ | ⟨x, xO, h⟩
-  · rw [e]; exact min_le_left _ _
-  generalize run.withdrawn = t at h ⊢
-  obtain ⟨v, f⟩ : ∃ v, s.validators.data[n.toNat]? = some v := ⟨_, Array.getElem?_eq_getElem i⟩
-  obtain ⟨z, g⟩ : ∃ z, s.balances.data[n.toNat]? = some z := ⟨_, Array.getElem?_eq_getElem (m ▸ i)⟩
-  have nb := isBuilderIndex_eq_false_of_lt (i.trans_le a.1)
-  obtain ⟨-, h⟩ := h (.inr nb) g
-  have cap : activationBalance ≤ (maxEffectiveBalanceAtFork .mainnet fork v).toNat := by
-    simp only [maxEffectiveBalanceAtFork, el, ↓reduceIte, getMaxEffectiveBalance]
-    split
-    exacts [UInt64.le_iff_toNat_le.mp CapOrder.mainnet.compounding, le_rfl]
-  suffices q : ∃ q, (withdrawnFrom q n = 0 ∨ activationBalance + withdrawnFrom q n ≤ z.toNat) ∧
-      min (z.toNat - withdrawnFrom q n) (maxEffectiveBalanceAtFork .mainnet fork v).toNat ≤
-        z.toNat - withdrawnFrom x.withdrawals n by
-    obtain ⟨q, w, l⟩ := q
-    cases k : t.balances.data[n.toNat]? <;> simp [k] at h
-    simp only [actualBalanceAt, g, k, Option.map_some, Option.getD_some, h]
-    omega
-  -- The queue pays nothing, or leaves the activation balance.
-  have floor {electra : .pectra ≤ fork} {start : WithdrawalIndex} {prior q : Array Withdrawal}
-      {next : WithdrawalIndex} {count : ℕ}
-      (computed : getPendingPartialWithdrawals s electra start prior =
-        .ok { withdrawals := q, withdrawalIndex := next, processedCount := count })
-      (clear : withdrawnFrom prior n = 0) :
-      withdrawnFrom q n = 0 ∨ activationBalance + withdrawnFrom q n ≤ z.toNat :=
-    (Nat.eq_zero_or_pos _).imp_right fun pos => by
-      have := (getPendingPartialWithdrawals_floor computed clear f g pos).1
-      exact Nat.add_comm activationBalance _ ▸ this
-  by_cases gl : .glamsterdam ≤ fork
-  · obtain ⟨b, _, _, q, _, _, bO, qO, l⟩ :=
-      getExpectedWithdrawals_sweep_floor_builders gl xO a.1 f (a.2 _ f) g
-    refine ⟨q, floor qO (withdrawnFrom_of_allBuilders (fun w k => ?_) nb), l⟩
-    obtain ⟨_, -, e, -⟩ := getBuilderWithdrawals_pays bO w k
-    rw [e, isBuilderIndex_convertBuilderIndexToValidatorIndex]
-  · obtain ⟨q, _, qO, l⟩ :=
-      getExpectedWithdrawals_sweep_floor (Nat.lt_of_not_le gl) xO f (a.2 _ f) g
-    simp only [el, ↓reduceDIte] at qO
-    exact ⟨q, floor qO (by simp [withdrawnFrom]), l⟩
-end
-
-section
-open EthLib EthLib.Base EthLib.Consensus BlockLedger EpochStage
 variable {checks : SignatureChecks} {fork : Fork}
   {s t u : BeaconState .mainnet fork} {n : ValidatorIndex} {i : ℕ} {v : Validator} {b x : UInt64}
-
-/-- The update of the scores raises the score of a validator by at most 4. -/
-private theorem processInactivityUpdates_score_step {al : .altair ≤ fork}
-    (hx : (s.inactivityScores al).data[i]? = some x)
-    (ok : processInactivityUpdates .mainnet s al = .ok t) :
-    ∃ y, (t.inactivityScores al).data[i]? = some y ∧ y.toNat ≤ x.toNat + 4 := by
-  by_cases g : getCurrentEpoch s = GENESIS_EPOCH
-  · rw [processInactivityUpdates_genesis al g] at ok
-    cases ok
-    exact ⟨x, hx, by omega⟩
-  obtain ⟨l, -, keep, upd⟩ := processInactivityUpdates_scores g ok
-  by_cases m : ∃ j ∈ l, j.toNat = i
-  · obtain ⟨j, m, rfl⟩ := m
-    obtain ⟨_, k, a, y, _, kO, rd, rd', val⟩ := upd j m
-    cases rd.symm.trans hx
-    refine ⟨y, rd', ?_⟩
-    rw [val]
-    have : Config.mainnet.INACTIVITY_SCORE_BIAS.toNat = 4 := rfl
-    split <;> omega
-  · exact ⟨x, by rwa [keep i fun j h e => m ⟨j, h, e⟩], by omega⟩
 
 /-- With 1,000,000 ETH active, an epoch costs at most 40,480 Gwei of votes and the score leak. -/
 private theorem processRewardsAndPenalties_floor {al : .altair ≤ fork} (el : .bellatrix ≤ fork)
@@ -245,8 +59,7 @@ private theorem processRewardsAndPenalties_floor {al : .altair ≤ fork} (el : .
       b.toNat ≤ r.toNat + 40480 + 32000000000 * x.toNat / 67108864 := by
   by_cases g : getCurrentEpoch s = GENESIS_EPOCH
   · rw [processRewardsAndPenalties_genesis .mainnet g] at ok
-    cases ok
-    exact ⟨b, hb, by omega⟩
+    cases ok; exact ⟨b, hb, by omega⟩
   obtain ⟨ins, atV⟩ := Array.getElem?_eq_some_iff.mp fv
   obtain ⟨fl, n, r, flO, nO, atR, eq⟩ :=
     processRewardsAndPenalties_balance_unpaid_of_altair al g ins hb ok
@@ -267,16 +80,20 @@ private theorem processRewardsAndPenalties_floor {al : .altair ≤ fork} (el : .
     (Nat.div_le_div_left (Nat.le_sqrt.mpr (by omega : 31622776 * 31622776 ≤ _)) (by decide)))
   change _ ≤ 32 * 2023 at q
   rw [sc] at h
-  have w : TIMELY_SOURCE_WEIGHT.toNat + TIMELY_TARGET_WEIGHT.toNat = 40 := rfl
-  have w' : WEIGHT_DENOMINATOR.toNat = 64 := rfl
-  simp only [w, w', Option.map_some, Option.getD_some] at h
+  simp only [show TIMELY_SOURCE_WEIGHT.toNat + TIMELY_TARGET_WEIGHT.toNat = 40 from rfl,
+    show WEIGHT_DENOMINATOR.toNat = 64 from rfl, Option.map_some, Option.getD_some] at h
   subst atV
   have d := Nat.div_le_div_right (c := 67108864) (Nat.mul_le_mul_right x.toNat li)
-  have e : ∀ q, q = 67108864 → s.validators.data[i].effectiveBalance.toNat * x.toNat / q ≤
-      32000000000 * x.toNat / 67108864 := fun q h => h ▸ d
-  have h := h.trans (Nat.add_le_add_left
-    (e _ ((scoreBias_mul_inactivityPenaltyQuotient_mainnet al).trans (by simp [el]))) _)
+  have e := (scoreBias_mul_inactivityPenaltyQuotient_mainnet al).trans
+    (show _ = 67108864 by simp [el])
+  rw [e] at h
   omega
+
+/-- From Electra, every largest effective balance is at least 32 ETH. -/
+private theorem activation_le_maxEffective (el : .pectra ≤ fork) (w : Validator) :
+    32000000000 ≤ (maxEffectiveBalanceAtFork .mainnet fork w).toNat := by
+  simp only [maxEffectiveBalanceAtFork, el, ↓reduceIte, getMaxEffectiveBalance]
+  split <;> decide
 
 /-- After an epoch the effective balance is at most 1.25 ETH under the balance (up to 32 ETH). -/
 private theorem processEffectiveBalanceUpdates_near (el : .pectra ≤ fork)
@@ -284,14 +101,11 @@ private theorem processEffectiveBalanceUpdates_near (el : .pectra ≤ fork)
     (fv : t.validators.data[i]? = some v) (hb : t.balances.data[i]? = some b) :
     min b.toNat 32000000000 ≤ v.effectiveBalance.toNat + 1250000000 := by
   have h := (processEffectiveBalanceUpdates_hysteresis (by decide) ok).up i v b fv hb
-  have cap : 32000000000 ≤ (maxEffectiveBalanceAtFork .mainnet fork v).toNat := by
-    simp only [maxEffectiveBalanceAtFork, el, ↓reduceIte, getMaxEffectiveBalance]
-    split <;> decide
+  have cap := activation_le_maxEffective el v
   have band : Preset.mainnet.upwardBand = 1250000000 := by decide
   by_cases c : v.effectiveBalance < maxEffectiveBalanceAtFork .mainnet fork v
   · have := h c; omega
-  · have := UInt64.not_lt.mp c
-    have := UInt64.le_iff_toNat_le.mp this
+  · have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp c)
     omega
 
 /-- The validator is slashed with an exit, at most 32 ETH effective, and withdrawable at `W`. -/
@@ -320,7 +134,6 @@ private theorem processEpoch_slashedFloor {W : Epoch} {x : UInt64} {al}
       min (actualBalanceAt ⟨fork, t⟩ n.toNat) 32000000000 ≤
         effectiveAt ⟨fork, t⟩ n.toNat + 1250000000 := by
   obtain ⟨inv, el, v, fv, sv, rfl, xv, li⟩ := h
-  dsimp only at *
   generalize n.toNat = i at *
   have ins := (Array.getElem?_eq_some_iff.mp fv).1
   have epochOk := ok
@@ -340,13 +153,19 @@ private theorem processEpoch_slashedFloor {W : Epoch} {x : UInt64} {al}
   have zs : z'.slot = s.slot := by rw [zf, je]
   have zv : z'.validators = s.validators := by rw [zf, je]
   have zb : z'.balances = s.balances := by rw [zf, je]
-  have wf := processRewardsAndPenalties_frame wO
-  have wv : w.validators = s.validators := by rw [wf, zf, je]
-  have ws : w.slot = s.slot := by rw [wf, zf, je]
+  have wf := (processRewardsAndPenalties_frame wO).trans (by rw [zf, je])
+  have wv : w.validators = s.validators := by rw [wf]
+  have ws : w.slot = s.slot := by rw [wf]
   have ix {o : BeaconState .mainnet fork} (e : o.validators.data.size = s.validators.data.size) :
       o.RegistryIndexable := by
     rw [BeaconState.RegistryIndexable, e]; exact inv.registryIndexable
-  obtain ⟨sy, hy, sle⟩ := processInactivityUpdates_score_step (x := x) (by rw [je]; exact hx) zO
+  -- The update of the scores raises the score by at most the bias 4.
+  have hj : (j'.inactivityScores al).data[i]? = some x := by rw [je]; exact hx
+  obtain ⟨sy, hy⟩ : ∃ y, (z'.inactivityScores al).data[i]? = some y :=
+    ⟨_, Array.getElem?_eq_getElem (by
+      rw [(processInactivityUpdates_sizes zO).2]; exact (Array.getElem?_eq_some_iff.mp hj).1)⟩
+  obtain ⟨x', hx', sle⟩ := processInactivityUpdates_score_le zO hy
+  cases hx'.symm.trans hj
   have fw : w.validators.data[i]? = some v := wv ▸ fv
   obtain ⟨b, hb⟩ : ∃ b, z'.balances.data[i]? = some b :=
     ⟨_, Array.getElem?_eq_getElem (by rw [zb, inv.balancesMatch]; exact ins)⟩
@@ -390,15 +209,12 @@ private theorem processEpoch_slashedFloor {W : Epoch} {x : UInt64} {al}
     (.of_balances ((sameBalancesRegistryScores_between aO).1.trans qk) i)) b2 hp
   have kb := (sameBalancesRegistryScores_tail al lO)
   have ub := processEffectiveBalanceUpdates_balances uO
-  have bt : actualBalanceAt ⟨fork, t⟩ i = b3.toNat := by
-    simp only [actualBalanceAt, kb.1, ub, hb3, Option.map_some, Option.getD_some]
-  have bs : actualBalanceAt ⟨fork, s⟩ i = b.toNat := by
-    simp only [actualBalanceAt, ← zb, hb, Option.map_some, Option.getD_some]
-  have h : (Preset.mainnet.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat = 4096 := rfl
+  have bt : actualBalanceAt ⟨fork, t⟩ i = b3.toNat := by simp [actualBalanceAt, kb.1, ub, hb3]
+  have bs : actualBalanceAt ⟨fork, s⟩ i = b.toNat := by simp [actualBalanceAt, ← zb, hb]
   have h : ¬ SlashingPenaltyDue Preset.mainnet (getCurrentEpoch s) v1 := by
     rintro ⟨-, d⟩
-    rw [rw1, ← UInt64.toNat_inj, UInt64.toNat_add, h] at d
-    have := v.withdrawableEpoch.toNat_lt
+    rw [rw1, ← UInt64.toNat_inj, UInt64.toNat_add,
+      show (Preset.mainnet.EPOCHS_PER_SLASHINGS_VECTOR / 2).toNat = 4096 from rfl] at d
     simp only [epochOf] at *
     omega
   rw [ite_eq_right h] at eq
@@ -409,8 +225,7 @@ private theorem processEpoch_slashedFloor {W : Epoch} {x : UInt64} {al}
     rw [(processEpoch_invariant inv ok).2.1, kb.2.1] at k
     exact ⟨_, Array.getElem?_eq_getElem k⟩
   have := processEffectiveBalanceUpdates_near el uO f3 (by rw [ub]; exact hb3)
-  rw [bt]
-  simpa only [effectiveAt, kb.2.1, f3, Option.map_some, Option.getD_some] using this
+  simpa only [bt, effectiveAt, kb.2.1, f3, Option.map_some, Option.getD_some] using this
 end
 
 section
@@ -418,66 +233,6 @@ open EthLib EthLib.Base EthLib.Consensus BlockLedger EpochStage
 variable {checks : SignatureChecks} {fork : Fork}
   {s t : BeaconState .mainnet fork} {n : ValidatorIndex} {i : ℕ} {v : Validator}
   {x y : ForkedBeaconState .mainnet} {W : Epoch} {B e : ℕ}
-
-/-- A block costs a validator without a sync committee seat at most one initial penalty. -/
-private theorem processBlock_penaltyFloor {e : ExecutionEngine .mainnet fork}
-    {b : BeaconBlock .mainnet fork}
-    (ok : processBlock .mainnet checks e s b = .ok t) (el : .pectra ≤ fork)
-    (seat : ∀ h, syncSeats t h n.toNat = 0) (a : WithdrawableLater n s)
-    (o : n.toNat < s.validators.data.size) (inv : Invariant s) :
-    min (actualBalanceAt ⟨fork, s⟩ n.toNat) 32000000000 ≤
-      actualBalanceAt ⟨fork, t⟩ n.toNat + initialPenaltyDue s n := by
-  have q {s t : BeaconState .mainnet fork} (r : PenaltyFloor n s t)
-      (e : t.validators = s.validators) (f : t.slot = s.slot) (a : WithdrawableLater n s) :
-      PenaltyFloor n s t ∧ WithdrawableLater n t :=
-    ⟨r, by rw [e]; exact a.1, by rw [e, getCurrentEpoch, f]; exact a.2⟩
-  have k {s t : BeaconState .mainnet fork} (f : BlockFrame s t) (e : t.validators = s.validators)
-      (l : Ledger s t ∅ ∅ 0 0 0) :
-      WithdrawableLater n s → PenaltyFloor n s t ∧ WithdrawableLater n t :=
-    q (PenaltyFloor.of_ledger f.toFrame (effectiveKept_data (congrArg (·.data) e)) l) e f.slot
-  obtain ⟨x, y, -, -, sy, i, j, -⟩ := processBlock_parts_of
-    (fun s t => WithdrawableLater n s → PenaltyFloor n s t ∧ WithdrawableLater n t)
-    (PenaltyFloor n) (fun _ _ => True)
-    (fun st => st.step_of _ (fun s a => ⟨.refl s, a⟩)
-      (fun x y a => ⟨(x a).1.trans (y (x a).2).1, (y (x a).2).2⟩)
-      (fun gl ok a => by
-        have f := (frame_processParentExecutionPayload ok).toFrame
-        have e := effectiveKept_parentPayload ok
-        refine ⟨PenaltyFloor.of_ledger f e.1
-            (ledger_processParentExecutionPayload ok).choose_spec.1,
-          e.2 ▸ a.1, fun w h => ?_⟩
-        have g := e.2 ▸ (Array.getElem?_eq_some_iff.mp h).1
-        obtain ⟨w', h', c⟩ := processParentExecutionPayload_withdrawableLate ok _ _
-            (Array.getElem?_eq_getElem g)
-        cases h.symm.trans h'
-        rw [getCurrentEpoch, f.slot]
-        exact c.elim (· ▸ a.2 _ (Array.getElem?_eq_getElem g)) id)
-      (fun ok => k (frame_processBlockHeader ok)
-        (by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl) (ledger_processBlockHeader ok))
-      (fun _ ok a => q (PenaltyFloor.processBlockExecution el ok a)
-        (processBlockExecution_validators ok) (frame_processBlockExecution ok).slot a)
-      (fun ok => k (frame_processRandao ok)
-        (by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl) (ledger_processRandao ok))
-      (fun ok => k (frame_processEth1Data ok)
-        (by obtain ⟨_, _, r⟩ := processEth1Data_eq ok; exact r ▸ rfl) (ledger_processEth1Data ok)))
-    PenaltyFloor.processOperations (fun _ => trivial) (fun _ => trivial) ok
-  have r : PenaltyFloor n y t := by
-    split at sy
-    · rename_i h
-      obtain ⟨_, _, _, c, -, -, -, d, l⟩ := ledger_processSyncAggregate sy
-      refine .mk (frame_processSyncAggregate sy).toFrame
-        (effectiveKept_data (congrArg (·.data) (processSyncAggregate_kept sy).1)) fun _ _ => .inl ?_
-      have d := d n
-      have l := l.down n (by simp) (by simp)
-      rw [seat h, Nat.zero_mul] at d
-      change balanceOf y n ≤ balanceOf t n + c n + 0 at l
-      omega
-    · cases sy
-      exact .refl _
-  obtain ⟨-, -, -, r⟩ := ((i a).1.trans j).trans r o inv.balancesMatch
-  have t : activationBalance = 32000000000 := rfl
-  simp only [balanceOf, t] at r
-  omega
 
 /-- What a slashed validator keeps in the epochs after `e`, from a balance `B` at `e`.
 
@@ -566,56 +321,47 @@ private theorem BalanceFloor.advanceSlotAcross (ok : advanceSlotAcross .mainnet 
       generalize 32000000000 * r.toNat / 67108864 = z at *
       generalize epochOf ⟨f, s⟩ - e = k at *
       nlinarith
-    have g0 : e ≤ epochOf ⟨f, run.result⟩ := by omega
-    have g1 : r.toNat ≤ 100 + 4 * (epochOf ⟨f, run.result⟩ - e) := by omega
-    refine ⟨g0, fun _ => ⟨r, hr, g1⟩, by rw [k]; exact q3, ?_⟩
-    clear p2 hx lq lr hr hq
-    have sq : (epochOf ⟨f, s⟩ - e + 1) * (epochOf ⟨f, s⟩ - e + 1) ≤ 1575 * 1575 :=
-      Nat.mul_le_mul kb kb
+    refine ⟨by omega, fun _ => ⟨r, hr, by omega⟩, by rw [k]; exact q3, ?_⟩
+    clear p2 hx lq lr hr hq h1
+    have sq := Nat.mul_le_mul kb kb
     rw [Nat.mul_assoc 2] at q3
     generalize (epochOf ⟨f, s⟩ - e + 1) * (epochOf ⟨f, s⟩ - e + 1) = Q at q3 sq
-    clear g1 h1
     have w : 28400000000 ≤ actualBalanceAt ⟨f, run.result⟩ n.toNat := by omega
     omega
   · rw [cE] at eO
     rw [ite_eq_right (fun k => d (by
       rw [← UInt64.toNat_inj, UInt64.toNat_mod]; exact Nat.mod_eq_zero_of_dvd k))] at a
-    have a : epochOf ⟨f, run.result⟩ = epochOf ⟨f, s⟩ := a
-    have b : actualBalanceAt ⟨f, run.result⟩ n.toNat = actualBalanceAt ⟨f, s⟩ n.toNat ∧
-        effectiveAt ⟨f, run.result⟩ n.toNat = effectiveAt ⟨f, s⟩ n.toNat := by
-      change actualBalanceAt ⟨f, run.epoched⟩ _ = _ ∧ effectiveAt ⟨f, run.epoched⟩ _ = _
-      rw [eO]; exact ⟨rfl, rfl⟩
     unfold BalanceFloor
-    rw [a, b.1, b.2]
-    refine ⟨p1, fun k => ?_, p2, p3⟩
-    change ∃ q, (run.epoched.inactivityScores k).data[n.toNat]? = _ ∧ _
+    rw [a]
+    change _ ∧ (∀ h, ∃ q, (run.epoched.inactivityScores h).data[n.toNat]? = _ ∧ _) ∧
+      _ ≤ (actualBalanceAt ⟨f, run.epoched⟩ _ + _ + _) * _ + _ ∧ _ ≤ effectiveAt ⟨f, run.epoched⟩ _
     rw [eO]
-    exact hx k
+    exact ⟨p1, hx, p2, p3⟩
 
 /-- A block keeps the floor of a slashed validator without a sync committee seat. -/
 private theorem BalanceFloor.processBlock {e' : ExecutionEngine .mainnet fork}
     {b : BeaconBlock .mainnet fork} (ok : processBlock .mainnet checks e' s b = .ok t)
-    (h : SlashedEntry n W ⟨fork, s⟩)
-    (seat : ∀ h, syncSeats t h n.toNat = 0) (a : WithdrawableLater n s) (cap : B ≤ 32000000000)
-    (p : BalanceFloor n B e ⟨fork, s⟩) : BalanceFloor n B e ⟨fork, t⟩ := by
-  obtain ⟨inv, el, v, hv, sv, wv, -⟩ := h
-  have o : initialPenaltyDue s n = 0 := by simp [initialPenaltyDue, slashedFlagAt, hv, sv]
+    (h : SlashedEntry n W ⟨fork, s⟩) (seat : ∀ h, syncSeats t h n.toNat = 0)
+    (within : t.RegistryWithinLimit) (later : getCurrentEpoch s < W) (g : fork < .glamsterdam)
+    (cap : B ≤ 32000000000) (p : BalanceFloor n B e ⟨fork, s⟩) : BalanceFloor n B e ⟨fork, t⟩ := by
+  obtain ⟨inv, el, v, hv, sv, rfl, -, li⟩ := h
   have i := (Array.getElem?_eq_some_iff.mp hv).1
-  have r := processBlock_penaltyFloor ok el seat a i inv
+  have r := processBlock_activationFloor CapOrder.mainnet el within inv.balancesMatch
+    inv.exitsOrdered ok hv later
+    (UInt64.le_iff_toNat_le.mpr (li.trans (activation_le_maxEffective el v)))
+    (fun gl => absurd gl (Nat.not_le_of_lt g)) seat
+  simp only [sv, Bool.true_eq_false, false_and, ↓reduceIte, Nat.add_zero] at r
+  change min _ 32000000000 ≤ _ at r
   have a : epochOf ⟨fork, t⟩ = epochOf ⟨fork, s⟩ := by
     rw [epochOf, getCurrentEpoch, (frame_processBlock ok).slot]; rfl
-  have q : effectiveAt ⟨fork, t⟩ n.toNat = effectiveAt ⟨fork, s⟩ n.toNat :=
-    effectiveKept_processBlock ok _ i
   obtain ⟨p1, hx, p2, p3⟩ := p
   unfold BalanceFloor
-  rw [a, q]
+  rw [a, show effectiveAt ⟨fork, t⟩ n.toNat = _ from effectiveKept_processBlock ok _ i]
   refine ⟨p1, fun k => scoreKept_processBlock ok i k ▸ hx k, ?_, p3⟩
-  have c : actualBalanceAt ⟨fork, s⟩ n.toNat ≤ actualBalanceAt ⟨fork, t⟩ n.toNat ∨
-      B ≤ actualBalanceAt ⟨fork, t⟩ n.toNat := by omega
-  rcases c with c | c
+  rcases (by omega : actualBalanceAt ⟨fork, s⟩ n.toNat ≤ actualBalanceAt ⟨fork, t⟩ n.toNat ∨
+      B ≤ actualBalanceAt ⟨fork, t⟩ n.toNat) with c | c
   · exact p2.trans (by gcongr)
-  · exact (Nat.mul_le_mul_right _ (c.trans (by
-      rw [Nat.add_assoc]; exact Nat.le_add_right _ _))).trans (Nat.le_add_right _ _)
+  · exact (Nat.mul_le_mul_right _ (by omega)).trans (Nat.le_add_right _ _)
 end
 
 section
@@ -658,16 +404,16 @@ private theorem SlashedEntry.step (genesis : Genesis .mainnet checks g)
     SlashedEntry n W z ∧
       ∃ v, z.state.validators.data[n.toNat]? = some v ∧ v.activationEpoch.toNat ≤ epochOf z ∧
         hasCompoundingWithdrawalCredential v = false := by
-  have caps := CapOrder.mainnet
   obtain ⟨-, el, v, foundAfter, flagged, wv, ex, -⟩ := h
   obtain ⟨v', q, act, plain⟩ := a
   cases q.symm.trans foundAfter
-  have x := (Internal.CapStep.run (Run.nil.snoc st) caps).1
+  have x := (Internal.CapStep.run (Run.nil.snoc st) CapOrder.mainnet).1
   obtain ⟨w, h, -⟩ := x.monotone n.toNat v foundAfter
-  obtain ⟨h1, h2⟩ := (Run.nil.snoc st).slashed_withdrawable_eq caps _ _ _ foundAfter h flagged ex
+  obtain ⟨h1, h2⟩ :=
+    (Run.nil.snoc st).slashed_withdrawable_eq CapOrder.mainnet _ _ _ foundAfter h flagged ex
   obtain ⟨h3, h4⟩ := x.frozen _ _ _ foundAfter h ex
   have f : .pectra ≤ z.fork := Nat.le_trans el st.chainStep.fork_le
-  have l := UInt64.le_iff_toNat_le.mp ((Internal.CapStep.run (r.snoc st) caps).1.capped
+  have l := UInt64.le_iff_toNat_le.mp ((Internal.CapStep.run (r.snoc st) CapOrder.mainnet).1.capped
     genesis.effectiveBalance_capped _ (Array.mem_of_getElem? h))
   have c := Bool.eq_false_iff.mpr (mt h4 (by simp [plain]))
   simp [maxEffectiveBalanceAtFork, f, getMaxEffectiveBalance, c] at l
@@ -687,7 +433,6 @@ private theorem OffenderFloor.step (genesis : Genesis .mainnet checks g)
   obtain ⟨B, e, W, b1, b2, oe, ew, hG, p, a⟩ := h
   have q := SlashedEntry.step genesis r st hG a
   have x := (Internal.CapStep.run (Run.nil.snoc st) CapOrder.mainnet).1
-  have sz := st.chainStep.registryGrows
   have f : epochOf y ≤ epochOf z := UInt64.le_iff_toNat_le.mp x.forward
   refine ⟨B, e, W, b1, b2, oe, ew, q.1, ?_, q.2⟩
   cases st with
@@ -697,10 +442,8 @@ private theorem OffenderFloor.step (genesis : Genesis .mainnet checks g)
   | @block k' s' _ engine signed due ok =>
     obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
     refine BalanceFloor.processBlock br.processedOk hG seat
-      ⟨sz.trans (br.result.validators.size_le k), fun u h => ?_⟩ b2 p
-    obtain ⟨-, -, v, hv, -, wv, -⟩ := hG
-    cases h.symm.trans hv
-    exact wv ▸ UInt64.lt_iff_toNat_lt.mpr (show epochOf ⟨k', s'⟩ < W.toNat by omega)
+      (br.result.validators.size_le k) ?_ k b2 p
+    exact UInt64.lt_iff_toNat_lt.mpr (show epochOf ⟨k', s'⟩ < W.toNat by omega)
 
 /-- The step that slashes the validator starts it. -/
 private theorem OffenderFloor.of_slashing (genesis : Genesis .mainnet checks g)
@@ -711,10 +454,10 @@ private theorem OffenderFloor.of_slashing (genesis : Genesis .mainnet checks g)
   obtain ⟨v, w, found, clean, far, act, b1, ev, score, foundAfter, flagged, plain⟩ := h
   have caps := CapOrder.mainnet
   have x := (Internal.CapStep.run (Run.nil.snoc st) caps).1
-  obtain ⟨ex, wait⟩ := (x.withdrawal _ _ _ found foundAfter).2 (by decide) clean flagged
+  obtain ⟨ex, wait : epochOf y + 8192 ≤ w.withdrawableEpoch.toNat⟩ :=
+    (x.withdrawal _ _ _ found foundAfter).2 (by decide) clean flagged
   have inv := r.invariant genesis.invariant
   have i := (Array.getElem?_eq_some_iff.mp found).1
-  have wait : epochOf y + 8192 ≤ w.withdrawableEpoch.toNat := wait
   have fz : .pectra ≤ z.fork := Nat.le_trans el st.chainStep.fork_le
   have l := UInt64.le_iff_toNat_le.mp ((Internal.CapStep.run (r.snoc st) caps).1.capped
     genesis.effectiveBalance_capped _ (Array.mem_of_getElem? foundAfter))
@@ -730,7 +473,6 @@ private theorem OffenderFloor.of_slashing (genesis : Genesis .mainnet checks g)
   have av : w.activationEpoch.toNat ≤ epochOf z := by
     rw [lc.activationEpoch (ne_farFuture_of_le_epoch act')]
     exact act'.trans (UInt64.le_iff_toNat_le.mp x.forward)
-  have sz := st.chainStep.registryGrows
   refine ⟨min (actualBalanceAt y n.toNat) 32000000000, epochOf y, _, by omega, by omega, after,
     wait, hG, ?_, w, foundAfter, av, plain⟩
   cases st with
@@ -739,32 +481,33 @@ private theorem OffenderFloor.of_slashing (genesis : Genesis .mainnet checks g)
     simp [slashedFlagAt, found, foundAfter, clean, flagged] at this
   | @block f s _ engine signed due ok =>
     obtain ⟨br, rfl⟩ := applySignedBlock_steps ok
-    have b := processBlock_penaltyFloor br.processedOk el seat
-      ⟨sz.trans (br.result.validators.size_le k), fun u h => by
-        cases h.symm.trans found
-        by_contra l
-        have l := UInt64.not_lt.mp l
-        simpa [flagged] using (x.retired _ _ _ found foundAfter
-          (UInt64.le_trans (inv.exitsOrdered _ (Array.mem_of_getElem? found)) l) clean l).1⟩
-      i inv
-    have e : effectiveAt ⟨f, br.result⟩ n.toNat = effectiveAt ⟨f, s⟩ n.toNat :=
-      effectiveKept_processBlock br.processedOk _ i
-    have e1 : effectiveAt ⟨f, s⟩ n.toNat = v.effectiveBalance.toNat := by simp [effectiveAt, found]
-    have e2 : effectiveAt ⟨f, br.result⟩ n.toNat = w.effectiveBalance.toNat := by
-      simp [effectiveAt, foundAfter]
-    have o : initialPenaltyDue s n ≤ 7812500 := by
-      have q : (parameters .mainnet f).MIN_SLASHING_PENALTY_QUOTIENT.toNat = 4096 := by
-        simp [parameters, show Fork.pectra ≤ f from el]; rfl
-      simp only [initialPenaltyDue, q]
-      split <;> omega
+    -- The validator cannot withdraw yet, since it is slashed only at the end of the block.
+    have later : getCurrentEpoch s < v.withdrawableEpoch := by
+      by_contra l
+      have l := UInt64.not_lt.mp l
+      simpa [flagged] using (x.retired _ _ _ found foundAfter
+        (UInt64.le_trans (inv.exitsOrdered _ (Array.mem_of_getElem? found)) l) clean l).1
+    have capped := (Internal.CapStep.run r caps).1.capped genesis.effectiveBalance_capped _
+      (Array.mem_of_getElem? found)
+    have b := processBlock_activationFloor caps el (br.result.validators.size_le k)
+      inv.balancesMatch inv.exitsOrdered br.processedOk found later capped
+      (fun gl => absurd gl (Nat.not_le_of_lt k)) seat
+    -- The initial penalty is at most 32 ETH / 4096 (EIP-7251).
+    have o : effectiveAt ⟨f, br.result⟩ n.toNat /
+        (parameters .mainnet f).MIN_SLASHING_PENALTY_QUOTIENT.toNat ≤ 7812500 := by
+      rw [show (parameters .mainnet f).MIN_SLASHING_PENALTY_QUOTIENT.toNat = 4096 by
+        simp [parameters, show Fork.pectra ≤ f from el]; rfl]
+      simp only [effectiveAt, foundAfter, Option.map_some, Option.getD_some]; omega
+    rw [ite_eq_left ⟨clean, by simp [slashedFlagAt, foundAfter, flagged]⟩] at b
+    have e : effectiveAt ⟨f, br.result⟩ n.toNat = v.effectiveBalance.toNat :=
+      (effectiveKept_processBlock br.processedOk _ i).trans (by simp [effectiveAt, found])
     have a : epochOf ⟨f, br.result⟩ = epochOf ⟨f, s⟩ := by
       rw [epochOf, getCurrentEpoch, (frame_processBlock br.processedOk).slot]; rfl
     unfold BalanceFloor
     rw [a, Nat.sub_self]
     refine ⟨le_rfl, fun k => scoreKept_processBlock br.processedOk i k ▸ score k, ?_, by omega⟩
-    have b := b.trans (Nat.add_le_add_left o _)
+    replace b := b.trans (Nat.add_le_add_left o _)
     rw [show 32000000000 * (102 * 0 + 2 * 0 * 0) = 0 from rfl, Nat.add_zero, Nat.add_zero]
-    generalize min (actualBalanceAt ⟨f, s⟩ n.toNat) 32000000000 = p at b ⊢
     exact Nat.mul_le_mul_right _ b
 end
 end Floor
@@ -777,25 +520,22 @@ variable {checks : SignatureChecks} {g x y z : ForkedBeaconState .mainnet}
 private theorem epoch_le_of_step (st : Step .mainnet checks x y) : epochOf x ≤ epochOf y :=
   UInt64.le_iff_toNat_le.mp st.chainStep.currentEpoch_le
 
-/-- The keys of all sync committees of a run, counted by the periods that it meets. -/
-private theorem syncCommitteeKeys_card_le (el : .altair ≤ x.fork) (r : Run .mainnet checks x y) :
-    ∃ K : Finset Cryptography.Bls.BLSPubkey,
-      K.card ≤ 512 * (epochOf y / 256 - epochOf x / 256 + 1) ∧
-      ∀ z ∈ r.states, (∀ h, ∀ q ∈ (z.state.currentSyncCommittee h).value.pubkeys.toList, q ∈ K) ∧
-        validatorKeys z.state <+: validatorKeys y.state := by
-  classical
+/-- The sync committees of a run, one per period that it meets. -/
+private theorem syncCommittees_of_run (el : .altair ≤ x.fork) (r : Run .mainnet checks x y) :
+    ∃ Ls : List (List Cryptography.Bls.BLSPubkey), (∀ L ∈ Ls, L.length ≤ 512) ∧
+      Ls.length ≤ epochOf y / 256 - epochOf x / 256 + 1 ∧
+      ∀ z ∈ r.states, (∀ h, ∀ q ∈ (z.state.currentSyncCommittee h).value.pubkeys.toList,
+        ∃ L ∈ Ls, q ∈ L) ∧ validatorKeys z.state <+: validatorKeys y.state := by
   induction r with
   | nil =>
-    refine ⟨(x.state.currentSyncCommittee el).value.pubkeys.toList.toFinset, ?_, ?_⟩
-    · exact (List.toFinset_card_le _).trans (by simp; decide)
-    · intro z m
-      obtain rfl := List.mem_singleton.mp m
-      exact ⟨fun h q m => List.mem_toFinset.mpr m, List.prefix_refl _⟩
+    refine ⟨[(x.state.currentSyncCommittee el).value.pubkeys.toList], by simp; decide, by simp, ?_⟩
+    intro z m
+    obtain rfl := List.mem_singleton.mp m
+    exact ⟨fun h q m => ⟨_, List.mem_singleton_self _, m⟩, List.prefix_refl _⟩
   | @snoc m n r st ih =>
-    have f := st.chainStep.fork_le
-    obtain ⟨K, c, a⟩ := ih
+    obtain ⟨Ls, each, c, a⟩ := ih
     have em : .altair ≤ m.fork := Nat.le_trans el (fork_le_of_chainSteps r.chainSteps)
-    have en : .altair ≤ n.fork := Nat.le_trans em f
+    have en : .altair ≤ n.fork := Nat.le_trans em st.chainStep.fork_le
     have t : epochOf m ≤ epochOf n := epoch_le_of_step st
     have t0 : epochOf x ≤ epochOf m :=
       UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps r.chainSteps)
@@ -803,22 +543,19 @@ private theorem syncCommitteeKeys_card_le (el : .altair ≤ x.fork) (r : Run .ma
       (validatorKeys_prefix_and_distinct_of_chainSteps (.single st.chainStep)).1
     by_cases same : epochOf n / 256 = epochOf m / 256
     · have e := (Run.nil.snoc st).currentSyncCommittee_eq_of_same_period same en em
-      refine ⟨K, by rw [same]; exact c, fun z h => ?_⟩
+      refine ⟨Ls, each, by rw [same]; exact c, fun z h => ?_⟩
       rcases List.mem_append.mp h with h | h
       · exact ⟨(a z h).1, (a z h).2.trans pre⟩
       · obtain rfl := List.mem_singleton.mp h
         exact ⟨fun _ q h => (a m r.last_mem).1 em q (e ▸ h), List.prefix_refl _⟩
-    · refine ⟨K ∪ (n.state.currentSyncCommittee en).value.pubkeys.toList.toFinset, ?_,
+    · refine ⟨(n.state.currentSyncCommittee en).value.pubkeys.toList :: Ls,
+        List.forall_mem_cons.mpr ⟨by simp; decide, each⟩, by rw [List.length_cons]; omega,
         fun z h => ?_⟩
-      · refine (Finset.card_union_le _ _).trans ?_
-        have l : (n.state.currentSyncCommittee en).value.pubkeys.toList.toFinset.card ≤ 512 :=
-          (List.toFinset_card_le _).trans (by simp; decide)
-        omega
-      · rcases List.mem_append.mp h with h | h
-        · exact ⟨fun h' q m => Finset.mem_union_left _ ((a z h).1 h' q m), (a z h).2.trans pre⟩
-        · obtain rfl := List.mem_singleton.mp h
-          exact ⟨fun _ q h => Finset.mem_union_right _ (List.mem_toFinset.mpr h),
-            List.prefix_refl _⟩
+      rcases List.mem_append.mp h with h | h
+      · exact ⟨fun h' q m => (((a z h).1 h' q m).imp fun _ ⟨l, k⟩ =>
+          ⟨List.mem_cons_of_mem _ l, k⟩), (a z h).2.trans pre⟩
+      · obtain rfl := List.mem_singleton.mp h
+        exact ⟨fun _ q h => ⟨_, List.mem_cons_self, h⟩, List.prefix_refl _⟩
 
 /-- At most 512 validators per sync committee period of a run hold a seat at one of its states.
 -/
@@ -828,34 +565,17 @@ private theorem syncSeatHolders_card_le (genesis : Genesis .mainnet checks g)
     (S.filter fun i => ∃ z ∈ r.states, ∃ h, syncSeats z.state h i ≠ 0).card ≤
       512 * (epochOf y / 256 - epochOf x / 256 + 1) := by
   classical
-  obtain ⟨K, c, a⟩ := syncCommitteeKeys_card_le el r
-  refine le_trans ?_ c
-  have u := (before.append r).pubkeysDistinct genesis
-  have at_ : ∀ i ∈ S.filter fun i => ∃ z ∈ r.states, ∃ h, syncSeats z.state h i ≠ 0,
-      ∃ q ∈ K, (validatorKeys y.state)[i]? = some q := by
-    intro i m
-    obtain ⟨-, z, hz, h, n⟩ := Finset.mem_filter.mp m
-    obtain ⟨q, hq⟩ := List.exists_mem_of_length_pos (Nat.pos_of_ne_zero n)
-    obtain ⟨m, e⟩ := List.mem_filter.mp hq
-    refine ⟨q, (a z hz).1 h q m, ?_⟩
-    obtain ⟨v, hv, e⟩ := (Option.any_eq_true _ _).mp e
-    obtain ⟨t, ht⟩ := (a z hz).2
-    have w : (validatorKeys z.state)[i]? = some q := by
-      simp only [validatorKeys, List.getElem?_map, Array.getElem?_toList, hv, Option.map_some]
-      rw [beq_iff_eq.mp e]
-    rw [← ht, List.getElem?_append_left (List.getElem?_eq_some_iff.mp w).1, w]
-  refine Finset.card_le_card_of_injOn (fun i => ((validatorKeys y.state)[i]?).getD default) ?_ ?_
-  · intro i m
-    obtain ⟨q, hq, e⟩ := at_ i m
-    simpa [e] using hq
-  · intro i m j m' e
-    obtain ⟨q, -, h⟩ := at_ i m
-    obtain ⟨q', -, h'⟩ := at_ j m'
-    simp only [h, h', Option.getD_some] at e
-    subst e
-    obtain ⟨l, h⟩ := List.getElem?_eq_some_iff.mp h
-    obtain ⟨l', h'⟩ := List.getElem?_eq_some_iff.mp h'
-    exact (List.Nodup.getElem_inj_iff u).mp (h.trans h'.symm)
+  obtain ⟨Ls, each, c, a⟩ := syncCommittees_of_run el r
+  have listed := ((before.append r).pubkeysDistinct genesis).listedPositions_card_le Ls each
+  refine le_trans (Finset.card_le_card fun i m => ?_) (listed.trans (Nat.mul_le_mul_left _ c))
+  obtain ⟨-, z, hz, h, n⟩ := Finset.mem_filter.mp m
+  obtain ⟨q, hq⟩ := List.exists_mem_of_length_pos (Nat.pos_of_ne_zero n)
+  obtain ⟨m, e⟩ := List.mem_filter.mp hq
+  obtain ⟨v, hv, e⟩ := (Option.any_eq_true _ _).mp e
+  obtain ⟨w, hw, k⟩ := validators_getElem?_of_validatorKeys_prefix (a z hz).2 hv
+  obtain ⟨L, hL, mL⟩ := (a z hz).1 h q m
+  exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Array.getElem?_eq_some_iff.mp hw).1, w, hw,
+    L, hL, k ▸ beq_iff_eq.mp e ▸ mL⟩
 end Seats
 
 section
@@ -952,11 +672,8 @@ private theorem currentJustified_eq_of_offenders (al : .altair ≤ fork)
     refine le_trans ?_ (le_max_right _ _)
     have d : Disjoint (S.filter fun i => activeNow s i)
         ((Finset.range s.validators.data.size).filter fun i =>
-          slashedFlagAt s i = some false ∧ activeNow s i) := by
-      rw [Finset.disjoint_left]
-      intro i a b
-      have := sl i (Finset.mem_filter.mp a).1
-      simp [this] at b
+          slashedFlagAt s i = some false ∧ activeNow s i) :=
+      Finset.disjoint_left.mpr fun i a b => by simp [sl i (Finset.mem_filter.mp a).1] at b
     unfold currentStake
     rw [← Finset.sum_union d]
     refine Finset.sum_le_sum_of_subset fun i h => ?_
@@ -966,14 +683,12 @@ private theorem currentJustified_eq_of_offenders (al : .altair ≤ fork)
       exact ⟨(Array.getElem?_eq_some_iff.mp f).1, h⟩
     · exact ⟨a, h⟩
   have v : votingStake s ≤ currentStake s + previousOnlyStake s := by
-    unfold votingStake previousOnlyStake currentStake
     refine le_trans (Finset.sum_le_sum_of_subset ?_)
       (Finset.sum_union_inter (f := balanceAt s) ▸ Nat.le_add_right _ _)
     intro i h
     simp only [Finset.mem_union, Finset.mem_filter, activeNow] at h ⊢
     tauto
-  refine currentJustified_eq_of_votingStake al ok ?_
-  omega
+  exact currentJustified_eq_of_votingStake al ok (by omega)
 end
 
 section ExitedCount
@@ -1102,12 +817,10 @@ private theorem offenders_slashed_and_staying (genesis : Genesis .mainnet checks
     obtain ⟨m, off⟩ := Finset.mem_filter.mp m
     refine Finset.mem_filter.mpr ⟨m, ?_⟩
     obtain ⟨n, rfl, ⟨_, _, _, -, -, -, -, -, -, v, hv, act, -⟩, -⟩ := h i m
-    refine ⟨v, hv, ?_⟩
-    by_contra l
+    refine ⟨v, hv, by_contra fun l => ?_⟩
     refine off (isActiveAt_eq_true_iff.mpr ⟨v, hv, ?_⟩)
-    simp only [not_le] at l
     simp only [isActiveValidator, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨UInt64.le_iff_toNat_le.mpr act, UInt64.lt_iff_toNat_lt.mpr l⟩
+    exact ⟨UInt64.le_iff_toNat_le.mpr act, UInt64.lt_iff_toNat_lt.mpr (not_le.mp l)⟩
   · obtain ⟨n, rfl, ⟨_, _, _, -, -, -, -, ⟨-, -, v, hv, sv, -⟩, -⟩, -⟩ := h i m
     simp [slashedFlagAt, hv, sv]
   · obtain ⟨n, rfl, ⟨_, _, _, -, -, -, -, -, p, -⟩, -⟩ := h i m
@@ -1146,11 +859,10 @@ private theorem currentJustified_eq_after_attack (genesis : Genesis .mainnet che
       (fun i m z h => seat i m z (p z h)) (fun z h => few z (List.mem_append_left _ h)))
     have c := offenders_slashed_and_staying genesis before el (attack.append r) ka S fun i m => by
       obtain ⟨n, rfl, u, v, st', c, h⟩ := hit i m
-      have h : ∃ (u v : ForkedBeaconState .mainnet) (st : Step .mainnet checks u v),
-          (attack.append r).Contains st ∧ SlashesOffender u v n :=
-        ⟨u, v, st', (Run.contains_append _ _ _).mpr (.inl c), h⟩
+      have c' : (attack.append r).Contains st' := (Run.contains_append _ _ _).mpr (.inl c)
       exact ⟨n, rfl, OffenderFloor.of_run genesis before el (attack.append r) ka (by omega)
-        (fun z h => alive z (p z h)) (fun z h => seat _ m z (p z h)) h, h⟩
+        (fun z h => alive z (p z h)) (fun z h => seat _ m z (p z h)) ⟨u, v, st', c', h⟩,
+        u, v, st', c', h⟩
     refine step_currentJustified_eq_of_offenders (Nat.le_trans (Nat.le_trans (by decide) el)
       (fork_le_of_chainSteps (attack.append r).chainSteps)) st S _ c.1 c.2.1 c.2.2
       (few a (List.mem_append_left _ r.last_mem))
@@ -1253,13 +965,11 @@ theorem currentJustified_eq_of_massSlashing {checks : SignatureChecks}
   refine currentJustified_eq_after_attack genesis before electra attack after beforeGloas
     withinWeek activeFloor (all.filter fun i => ¬ seated i) (fun i m z h k => ?_)
     (fun i m => ?_) (fun z h => ?_)
-  · by_contra n
-    exact (Finset.mem_filter.mp m).2 ⟨z, h, k, n⟩
+  · exact by_contra fun n => (Finset.mem_filter.mp m).2 ⟨z, h, k, n⟩
   · obtain ⟨n, hn, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp m).1
     obtain ⟨u, v, st, a, b, c, h⟩ := slashed n hn
     exact ⟨n, rfl, u, v, st, c, a, b, h⟩
   · have e : currentStake z.state + 3 * previousOnlyStake z.state = unslashedVotingWeight z := by
-      unfold currentStake previousOnlyStake unslashedVotingWeight
       congr!
     refine e ▸ Nat.lt_of_lt_of_le (unslashedBound z h) (Nat.mul_le_mul_left _ ?_)
     change _ ≤ _ - 8 * ((getCurrentEpoch z.state).toNat - (getCurrentEpoch windowStart.state).toNat)
@@ -1267,52 +977,6 @@ theorem currentJustified_eq_of_massSlashing {checks : SignatureChecks}
       512 * ((getCurrentEpoch finalState.state).toNat / 256 -
         (getCurrentEpoch windowStart.state).toNat / 256 + 1) at cs
     omega
-
-/-- After a mass slashing on mainnet Electra or Fulu, finality does not pass one epoch for a week.
-
-Up to 1,575 epochs after the attack starts, the finalized epoch stays at most the justified epoch.
-
-That justified epoch is the one at the end of the attack. -/
-theorem finalizedEpoch_le_of_massSlashing {checks : SignatureChecks}
-    -- The genesis state, attack start, attack end, and final state.
-    {genesisState windowStart windowEnd finalState : ForkedBeaconState .mainnet}
-    -- The genesis state satisfies the mainnet genesis predicate.
-    (genesis : Genesis .mainnet checks genesisState)
-    -- Prefix run from genesis to the start of the attack.
-    (before : Run .mainnet checks genesisState windowStart)
-    -- Attack run during which the offenders are slashed.
-    (attack : Run .mainnet checks windowStart windowEnd)
-    -- Suffix run after the attack.
-    (after : Run .mainnet checks windowEnd finalState)
-    -- The attack starts at or after Electra.
-    (electra : .pectra ≤ windowStart.fork)
-    -- The suffix ends before Gloas.
-    (beforeGloas : finalState.fork < .glamsterdam)
-    -- The final state is at most one week (1,575 epochs) after the start of the attack.
-    (withinWeek : (getCurrentEpoch finalState.state).toNat ≤
-      (getCurrentEpoch windowStart.state).toNat + 1575)
-    -- Total active balance stays at least 1,000,000 ETH throughout the attack and suffix.
-    (activeFloor : ∀ state ∈ (attack.append after).states,
-      1000000 * 1000000000 ≤ activeBalanceTotal state.state)
-    -- The set of validators slashed during the attack.
-    (offenders : Finset ValidatorIndex)
-    -- Every offender meets the slashing, balance, inactivity-score, and credential conditions.
-    (slashed : ∀ index ∈ offenders, MassSlashingOffender attack index)
-    -- The voting weight stays below 54 ETH per offender, less 4,096 seats and 8 exits per epoch.
-    (unslashedBound : ∀ state ∈ after.states,
-      unslashedVotingWeight state <
-        54 * 1000000000 *
-          (offenders.card - 4096 -
-            8 * ((getCurrentEpoch state.state).toNat -
-              (getCurrentEpoch windowStart.state).toNat))) :
-    -- The finalized epoch stays at or before the justified epoch at attack end.
-    finalState.state.finalizedCheckpoint.epoch ≤
-      windowEnd.state.currentJustifiedCheckpoint.epoch := by
-  have halted := currentJustified_eq_of_massSlashing genesis before attack after electra beforeGloas
-    withinWeek activeFloor offenders slashed unslashedBound
-  have order := ((((before.append attack).append after).invariant genesis.invariant).ordered)
-  unfold CheckpointsOrdered at order
-  exact halted ▸ UInt64.le_trans order.1 order.2
 
 end PublicTheorems
 

@@ -11,11 +11,12 @@ Not yet released.
 
 - In Lean, prove a mass slashing on mainnet Electra or Fulu can keep the justified checkpoint until a week after it starts ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
   `DirectSafety.currentJustified_eq_of_massSlashing` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint of the end of the attack up to 1,575 epochs after its start.
-  `DirectSafety.finalizedEpoch_le_of_massSlashing` (new, same file) keeps the finalized epoch at or below that justified epoch.
-  Both take a mainnet genesis run, an attack from Electra, a suffix before Gloas, and at least 1,000,000 ETH active.
+  It takes a mainnet genesis run, an attack from Electra, a suffix before Gloas, and at least 1,000,000 ETH active.
   Each offender (`DirectSafety.MassSlashingOffender`, new) is active, unslashed and with no exit, with at least 31 ETH balance, at least 32 ETH effective balance and a score of at most 100.
   It is slashed in the attack and has no compounding credentials after its slashing step.
   `DirectSafety.unslashedVotingWeight` (new) must stay below 54 ETH times the offenders, less 4,096 sync seats and 8 exits per epoch.
+  `processBlock_activationFloor` (new, `Consensus/Proofs/Transition/EffectiveFall.lean`) keeps a balance up to the activation balance through a block, less the initial penalty if the block slashes it.
+  `PubkeysDistinct.listedPositions_card_le` (new, `Consensus/Proofs/Transition/ValidatorKeys.lean`) counts the positions that hold a key of a list of committees; it was private in `Consensus/Proofs/ForkChoice/FastConfirmation/PinDriftBound/Setting.lean`.
   `getPendingPartialWithdrawals_floor` (`Consensus/Proofs/Transition/EffectiveFall.lean`) is now public.
 - In Lean, prove a mass slashing on mainnet Electra or Fulu halts new checkpoint justification for a week ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
   `DirectSafety.massSlashing_halts_justification` (new, `Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) keeps the current justified checkpoint fixed for 1,575 epochs from attack start.
@@ -9581,6 +9582,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the floor of the operations of a block also covers a validator that they slash, and a floor below the effective balance ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
+  `processOperations_floor` (`Consensus/Proofs/Transition/BlockCredits.lean`) holds at every fork, so it no longer takes the Electra bound.
+  It takes a floor `cap`, at most the effective balance or at most every largest effective balance of the fork, in place of the effective balance.
+  It no longer takes that the validator stays unslashed, and adds its initial penalty when the operations slash it.
+  Migration: drop the Electra argument, pass `.inl le_rfl` after `capped`, and remove the zero penalty with the unslashed fact.
 - In Lean, `serverClientHello_cases` (`Networking/Proofs/Quic/Tls/Agreement.lean`) also gives that the client offered the selected cipher suite ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   The new conjunct comes after the found key share.
   Migration: a caller that destructures the first case adds one pattern there.

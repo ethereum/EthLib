@@ -11198,7 +11198,7 @@ Slashed validators stay in the active balance until they exit, and their votes d
 The exit churn of [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) is at most 256 ETH per epoch, so at most 8 offenders of 32 ETH exit per epoch.
 Sync committees have 512 seats and change every 256 epochs ([Altair](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/altair/beacon-chain.md#sync-committee)).
 So at most 4,096 offenders hold a seat in the 8 periods that a week meets.
-The proof leaves those out: a sync committee member pays a penalty in each block it misses, which the bound below does not count.
+The proof leaves those out: a sync committee member pays a penalty in each block it misses.
 For each other offender, the effective balance stays at least 27 ETH during the week.
 That bound takes a balance of at least 31 ETH and a score of at most 100 that rises by at most 4 per epoch.
 Both hold at the slashing step, so an offender that missed votes for long before it is outside the theorem.
@@ -11212,7 +11212,6 @@ They vote in the previous epoch test, but they are not in the current active tot
 Each offender (`MassSlashingOffender`) must be non-compounding after its slashing, so its effective balance is at most 32 ETH; a compounding offender is outside the theorem.
 The run starts at a mainnet genesis, the attack starts at Electra or later, and the run ends before Gloas, so Fulu and its blob parameter forks are covered.
 For example, 450,000 offenders keep the checkpoint while the weight stays below 23,398,416 ETH.
-`finalizedEpoch_le_of_massSlashing` shows that the finalized epoch then stays at or below the justified epoch at the end of the attack.
 `finalized_of_leakRun_included_of_newlySlashedStake` (`Consensus/Proofs/LeakFinality.lean`) gives a converse: conditions under which finality resumes after a leak with newly slashed stake.
 
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.

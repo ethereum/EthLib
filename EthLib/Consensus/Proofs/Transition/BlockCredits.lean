@@ -1032,12 +1032,10 @@ theorem compoundingKept_beforeConsolidations {body : BeaconBlockBody preset fork
 
 end CreditedSteps
 
-/-- From Electra, the operations keep an unslashed validator above a floor. -/
+/-- The operations keep a validator above a floor, less its initial penalty if they slash it. -/
 theorem _root_.EthLib.Consensus.processOperations_floor {fork : Fork}
     {s t : BeaconState preset fork}
     {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    -- The fork is Electra or later.
-    (electra : .pectra ≤ fork)
     -- The balances of `s` match its registry.
     (matched : BalancesMatch s)
     -- The operations take `s` to `t`.
@@ -1046,39 +1044,52 @@ theorem _root_.EthLib.Consensus.processOperations_floor {fork : Fork}
     {v : ValidatorIndex} {val : Validator} (found : s.validators.data[v.toNat]? = some val)
     -- Its effective balance is within its largest.
     (capped : val.effectiveBalance ≤ maxEffectiveBalanceAtFork preset fork val)
-    -- It stays unslashed through the operations.
-    (unslashed : ∀ w, t.validators.data[v.toNat]? = some w → w.slashed = false) :
-    -- The lesser of its balance and its effective balance before is at most its balance after.
-    min (actualBalanceAt ⟨fork, s⟩ v.toNat) val.effectiveBalance.toNat ≤
-      actualBalanceAt ⟨fork, t⟩ v.toNat := by
-  obtain ⟨_, _, _, conv, _, slash, _, _, ops, -, -⟩ :=
+    -- The floor `cap` is at most its effective balance, or at most every largest one.
+    {cap : ℕ} (capLe : cap ≤ val.effectiveBalance.toNat ∨
+      ∀ w, cap ≤ (maxEffectiveBalanceAtFork preset fork w).toNat) :
+    -- The lesser of its balance before and `cap` is at most its balance after, plus a penalty.
+    min (actualBalanceAt ⟨fork, s⟩ v.toNat) cap ≤ actualBalanceAt ⟨fork, t⟩ v.toNat +
+      -- The penalty is its initial penalty if the operations slash it, and zero otherwise.
+      if val.slashed = false ∧ slashedFlagAt t v.toNat = some true then
+        effectiveAt ⟨fork, t⟩ v.toNat /
+          (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
+      else 0 := by
+  obtain ⟨_, _, sl, conv, _, slash, _, _, ops, convCard, -⟩ :=
     credited_processOperations matched computed
-  -- The validator stays unslashed, so the operations charge it no slashing penalty.
-  have noSlash : slash v = 0 := by
+  -- A slashing of the validator charges it at most its initial penalty.
+  have penalty : slash v ≤ if val.slashed = false ∧ slashedFlagAt t v.toNat = some true then
+      effectiveAt ⟨fork, t⟩ v.toNat /
+        (parameters preset fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat else 0 := by
     have bound := ops.penalized v
     split at bound
     · rename_i member
       obtain ⟨w, wFound, marked⟩ := (ops.newly v member).2
-      rw [unslashed w wFound] at marked
-      cases marked
+      rw [ite_eq_left ⟨(ops.newly v member).1 val found, by simp [slashedFlagAt, wFound, marked]⟩]
+      exact bound
     · omega
   by_cases converted : v ∈ conv
   · -- A conversion to compounding credentials only lowers a balance to the activation balance.
     --
-    -- That is the largest effective balance before the conversion.
-    --
-    -- A converted validator did not compound.
+    -- Only from Electra does a validator convert, and a converted one did not compound.
     --
     -- So its effective balance is within the activation balance, where its balance is left.
+    have electra : .pectra ≤ fork := by
+      by_contra early
+      have empty : conv.card = 0 := by simpa [early] using convCard
+      exact absurd converted (by simp [Finset.card_eq_zero.mp empty])
     have lowered := ops.ledger.lowered v converted (Finset.notMem_empty v)
     have fresh := ops.ledger.fresh v converted val found
-    have cap := UInt64.le_iff_toNat_le.mp capped
+    have small := UInt64.le_iff_toNat_le.mp capped
     simp only [maxEffectiveBalanceAtFork, electra, ↓reduceIte, getMaxEffectiveBalance,
-      fresh, Bool.false_eq_true] at cap
-    simp only [Pi.zero_apply, noSlash] at lowered
+      fresh, Bool.false_eq_true] at small
+    have capMin : cap ≤ preset.MIN_ACTIVATION_BALANCE.toNat := by
+      rcases capLe with le | le
+      · omega
+      · simpa [maxEffectiveBalanceAtFork, electra, getMaxEffectiveBalance, fresh] using le val
+    simp only [Pi.zero_apply] at lowered
     omega
   · have down := ops.ledger.down v (Finset.notMem_empty v) converted
-    simp only [Pi.zero_apply, noSlash] at down
+    simp only [Pi.zero_apply] at down
     omega
 
 /-! ### One block -/

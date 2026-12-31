@@ -2908,37 +2908,6 @@ theorem credited_piece {g : ForkedBeaconState preset}
         · obtain ⟨p, found, same⟩ := hKp i here
           exact ⟨⟨f, s⟩, pre, p, found, same⟩
 
-/-- The positions that hold a key of a committee of a list are at most the keys of the list.
-
-The registry has distinct keys, and each committee has at most `SYNC_COMMITTEE_SIZE` keys. -/
-private theorem listed_positions_card (state : BeaconState preset fork)
-    (distinct : PubkeysDistinct state) (Ls : List (List Cryptography.Bls.BLSPubkey))
-    (each : ∀ L ∈ Ls, L.length ≤ preset.SYNC_COMMITTEE_SIZE.toNat) :
-    ((Finset.range state.validators.data.size).filter fun i =>
-        ∃ w, state.validators.data[i]? = some w ∧ ∃ L ∈ Ls, w.pubkey ∈ L).card ≤
-      preset.SYNC_COMMITTEE_SIZE.toNat * Ls.length := by
-  classical
-  have mapped : ((Finset.range state.validators.data.size).filter fun i =>
-      ∃ w, state.validators.data[i]? = some w ∧ ∃ L ∈ Ls, w.pubkey ∈ L).card ≤
-        Ls.flatten.toFinset.card := by
-    refine Finset.card_le_card_of_injOn (keyAt state) (fun i member => ?_)
-      (fun i mi j mj eq => ?_)
-    · obtain ⟨w, found, L, hL, mem⟩ := (Finset.mem_filter.mp member).2
-      simp only [keyAt, found, Option.map_some, Option.getD_some]
-      exact List.mem_toFinset.mpr (List.mem_flatten.mpr ⟨L, hL, mem⟩)
-    · obtain ⟨w, found, -⟩ := (Finset.mem_filter.mp mi).2
-      obtain ⟨w', found', -⟩ := (Finset.mem_filter.mp mj).2
-      simp only [keyAt, found, found', Option.map_some, Option.getD_some] at eq
-      exact distinct.index_eq found found' eq
-  have total : Ls.flatten.length ≤ preset.SYNC_COMMITTEE_SIZE.toNat * Ls.length := by
-    rw [List.length_flatten]
-    have := List.sum_le_length_nsmul (Ls.map List.length) preset.SYNC_COMMITTEE_SIZE.toNat
-      (fun a ha => by
-        obtain ⟨L, hL, rfl⟩ := List.mem_map.mp ha
-        exact each L hL)
-    simpa [List.length_map, smul_eq_mul, Nat.mul_comm] using this
-  exact mapped.trans ((List.toFinset_card_le _).trans total)
-
 /-- The positions that hold a key of a committee are at most the size of the committee. -/
 private theorem seat_positions {g : ForkedBeaconState preset}
     (genesis : Genesis config checks g) {x y : ForkedBeaconState preset}
@@ -2951,7 +2920,7 @@ private theorem seat_positions {g : ForkedBeaconState preset}
   let L := (x.state.currentSyncCommittee altair).value.pubkeys.toList
   refine ⟨(Finset.range y.state.validators.data.size).filter fun i =>
       ∃ w, y.state.validators.data[i]? = some w ∧ w.pubkey ∈ L, ?_, ?_⟩
-  · have listed := listed_positions_card y.state distinct [L] (by simp [L])
+  · have listed := distinct.listedPositions_card_le [L] (by simp [L])
     rw [List.length_singleton, Nat.mul_one] at listed
     refine le_trans (Finset.card_le_card ?_) listed
     intro i member
@@ -3453,8 +3422,8 @@ theorem seat_union_card
       omega)
     rw [hL]
     exact (sizeOf alt z.state).le
-  have cardC := listed_positions_card counted distinctC _ eachC
-  have cardR := listed_positions_card pulled distinctR _ eachR
+  have cardC := distinctC.listedPositions_card_le _ eachC
+  have cardR := distinctR.listedPositions_card_le _ eachR
   rw [List.length_map, List.length_range] at cardC
   rw [List.length_map, List.length_range'] at cardR
   have keptR := (validatorKeys_prefix_and_distinct_of_chainSteps tail.chainSteps).1
