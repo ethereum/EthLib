@@ -53,7 +53,7 @@ theorem intercalate_singleton_cons {α : Type} (sep : α) :
     rw [List.intercalate_cons_cons, intercalate_singleton_cons sep l' ls]
     simp
 
-/-- Nonempty lists joined by a separator: their lengths plus one each sum to its length plus one. -/
+/-- A nonempty list of lists, joined: their lengths plus one each sum to its length plus one. -/
 theorem sum_map_length_add_one_intercalate {α : Type} (sep : α) :
     ∀ {ls : List (List α)}, ls ≠ [] →
       (ls.map (·.length + 1)).sum = ([sep].intercalate ls).length + 1

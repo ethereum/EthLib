@@ -17,7 +17,7 @@ Text reads as an IPv4 address exactly when it is that address in dotted decimal.
 
 Each number of IPv4 text reads exactly when it is the decimal form of a number up to 255.
 
-The compressed IPv6 text is at most one character longer than any text that reads as the address.
+Without a dotted tail, it is at most one character longer than any text that reads as the address.
 -/
 
 @[expose] public section
@@ -895,8 +895,8 @@ private theorem length_compressIpv6_cases (address : Vector UInt16 8) :
     omega
 
 /-- A cut around zero groups has eight groups, and no more zeros than the first longest run. -/
-private theorem cut_facts {address : Vector UInt16 8} {left right : List UInt16} {m : Nat}
-    (whole : address.toList = left ++ List.replicate m 0 ++ right) :
+private theorem length_and_zeroRun_of_cut {address : Vector UInt16 8} {left right : List UInt16}
+    {m : Nat} (whole : address.toList = left ++ List.replicate m 0 ++ right) :
     left.length + m + right.length = 8 ∧
     groupDigits address.toList = groupDigits left + m + groupDigits right ∧
     (zeroRun address.toList = none → m ≤ 1) ∧
@@ -912,7 +912,9 @@ private theorem cut_facts {address : Vector UInt16 8} {left right : List UInt16}
   · obtain ⟨longest, first⟩ := zeroRun_longest some left.length
     exact ⟨by omega, fun same => first (by omega)⟩
 
-/-- The RFC 5952 text of an IPv6 address is at most one character longer than any accepted text. -/
+/-- The RFC 5952 text without a dotted tail is at most one character longer than any accepted text.
+
+With a dotted tail, `::ffff:255.255.255.255` is longer than `::ffff:ffff:ffff` by six. -/
 theorem length_compressIpv6_le_succ_of_parseIpv6 {text : String} {address : Vector UInt16 8}
     -- The text parses to the address.
     (parsed : parseIpv6 text = some address) :
@@ -921,7 +923,7 @@ theorem length_compressIpv6_le_succ_of_parseIpv6 {text : String} {address : Vect
   rcases length_of_parseIpv6 parsed with all | ⟨left, right, m, pos, whole, le⟩
   · rw [length_joinGroups, Vector.length_toList] at all
     rcases standard with ⟨-, len⟩ | ⟨s, l, -, two, fits, len⟩ <;> omega
-  · obtain ⟨size, total, single, longest⟩ := cut_facts whole
+  · obtain ⟨size, total, single, longest⟩ := length_and_zeroRun_of_cut whole
     rw [length_joinGroups, length_joinGroups] at le
     rcases standard with ⟨none, len⟩ | ⟨s, l, some, two, fits, len⟩
     · have := single none
@@ -929,21 +931,19 @@ theorem length_compressIpv6_le_succ_of_parseIpv6 {text : String} {address : Vect
     · have := longest s l some
       omega
 
-/-- Some accepted text is shorter than the RFC 5952 text exactly in two cases.
+/-- Some accepted text is shorter than the RFC 5952 text without a dotted tail in these cases.
 
-RFC 5952 section 4.2.2 never writes `::` for one zero group, and 4.2.3 takes the first longest run.
-
-So an inner run of zero groups may tie the first longest run, which then starts the address.
-
-Otherwise no two zero groups are adjacent, and some zero group is neither first nor last. -/
+An inner zero run is as long as any run that compression replaces, and that run starts at 0. -/
 theorem exists_parseIpv6_length_lt_compressIpv6_iff (address : Vector UInt16 8) :
-    -- Some accepted text is shorter than the RFC 5952 text.
+    -- Some accepted text is shorter than the RFC 5952 text without a dotted tail.
     (∃ text, parseIpv6 text = some address ∧
       text.length < (compressIpv6 false address).length) ↔
     -- A run of zero groups neither starts at the first group nor ends at the last.
     ∃ start count, 0 < start ∧ 0 < count ∧ start + count < 8 ∧
       -- Those groups are all zero.
       (address.toList.drop start).take count = List.replicate count 0 ∧
+      -- RFC 5952 sections 4.2.2 and 4.2.3 replace the first longest run of two or more zeros.
+      --
       -- Any run that compression replaces has the same length and starts the address.
       ∀ first length, zeroRun address.toList = some (first, length) →
         length = count ∧ first = 0 := by
@@ -953,7 +953,7 @@ theorem exists_parseIpv6_length_lt_compressIpv6_iff (address : Vector UInt16 8) 
     rcases length_of_parseIpv6 read with all | ⟨left, right, m, pos, whole, le⟩
     · rw [length_joinGroups, Vector.length_toList] at all
       rcases standard with ⟨-, len⟩ | ⟨s, l, -, two, fits, len⟩ <;> omega
-    · obtain ⟨size, total, single, longest⟩ := cut_facts whole
+    · obtain ⟨size, total, single, longest⟩ := length_and_zeroRun_of_cut whole
       rw [length_joinGroups, length_joinGroups] at le
       have zeros : (address.toList.drop left.length).take m = List.replicate m 0 := by
         rw [whole, List.append_assoc, List.drop_left, List.take_left' (by simp)]
@@ -971,7 +971,7 @@ theorem exists_parseIpv6_length_lt_compressIpv6_iff (address : Vector UInt16 8) 
       rw [← zeros, List.append_assoc, ← List.drop_drop, List.take_append_drop,
         List.take_append_drop]
     refine ⟨_, parseIpv6_of_cut pos whole, ?_⟩
-    obtain ⟨-, total, single, -⟩ := cut_facts whole
+    obtain ⟨-, total, single, -⟩ := length_and_zeroRun_of_cut whole
     simp only [String.length_ofList, List.length_append, List.length_cons, length_joinGroups,
       List.length_take, List.length_drop, Vector.length_toList]
     rcases standard with ⟨none, len⟩ | ⟨s, l, some, two, fits, len⟩
