@@ -49,11 +49,10 @@ def earlierRows (b : BlockState) (deposits : ByteArray) : List ByteArray :=
   requestList .deposit deposits ++ row WITHDRAWAL_REQUEST ++ row CONSOLIDATION_REQUEST ++
     row BUILDER_DEPOSIT_REQUEST ++ row BUILDER_EXIT_REQUEST
 
-/-- The contract holds its code, its head is at or before its tail and its record slots fit. -/
+/-- The registration contract holds its code and its queue head is at or before its tail. -/
 def Registration.Ready (r : Registration) (b : BlockState) : Prop :=
-  let read := storageOf (.ofBlock b) r.address
   (TransactionState.ofBlock b).getAccountCode r.address = .ok r.code ∧
-    (read 2).toNat ≤ (read 3).toNat ∧ 4 + r.recordSlots * (read 3).toNat ≤ 2 ^ 256
+    (storageOf (.ofBlock b) r.address 2).toNat ≤ (storageOf (.ofBlock b) r.address 3).toNat
 
 /-- The live records of the registration queue in the block state, oldest first. -/
 def Registration.records (r : Registration) (b : BlockState) : List ByteArray :=
@@ -125,13 +124,13 @@ open PqRegistrations
 variable {config : ChainConfig} {env : BlockEnvironment .hegota}
   {block : Block .hegota Transaction} {start : BlockState} {overrides : BodyOverrides}
 
-/-- One Hegotá body emits the oldest records of both queues and keeps the rest. -/
+/-- One Hegotá body emits the oldest records of both queues and keeps the storage of each call. -/
 theorem ApplyBodyRun.pqRegistrationQueues
     -- The successful block body.
     (run : ApplyBodyRun config env block start overrides)
     -- The first four request contracts have their code and bounded counters after withdrawals.
     (earlierReady : EarlierQueuesReady run.withdrawn.blockState)
-    -- The validator queue has its code and its record slots fit.
+    -- The validator contract holds its code and its queue head is at or before its tail.
     (validatorReady : validator.Ready run.withdrawn.blockState)
     -- The builder queue meets the same conditions.
     (builderReady : builder.Ready run.withdrawn.blockState) :
@@ -145,12 +144,14 @@ theorem ApplyBodyRun.pqRegistrationQueues
           MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK).foldl (· ++ ·) .empty) ++
         requestList .builderPqRegistration (((builder.records b).take
           MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK).foldl (· ++ ·) .empty) ∧
-      -- The output state keeps the validator records past the cap.
-      validator.records run.result.body.blockState =
-        (validator.records b).drop MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK ∧
-      -- It also keeps the builder records past their own cap.
-      builder.records run.result.body.blockState =
-        (builder.records b).drop MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK := by
+      -- The output state holds the validator storage after its own call.
+      storageOf (.ofBlock run.result.body.blockState) validator.address =
+        PqRegistrations.afterSystemCall MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK .empty
+          (storageOf (.ofBlock b) validator.address) ∧
+      -- It holds the builder storage after the builder call.
+      storageOf (.ofBlock run.result.body.blockState) builder.address =
+        PqRegistrations.afterSystemCall MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK .empty
+          (storageOf (.ofBlock b) builder.address) := by
   intro b
   obtain ⟨data, output, parsed, calls, result⟩ :=
     (blockRequests_eq_ok run.requestedOk).2 (by decide)
@@ -196,13 +197,13 @@ theorem ApplyBodyRun.pqRegistrationQueues
   -- The builder call reads the original builder queue and keeps the drained validator queue.
   obtain ⟨vr, vw, keep5⟩ := read_dequeue hv
     (systemCall_dequeue_validator (by decide) (vs.1.trans validatorReady.1)
-      (vs.2.symm ▸ validatorReady.2.1) (by decide))
+      (vs.2.symm ▸ validatorReady.2) (by decide))
   have bs' : SameCodeAndStorage b five.body.blockState
       BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS :=
     (keep5 _ (by decide)).trans bs
   obtain ⟨br, bw, keep6⟩ := read_dequeue hb
     (systemCall_dequeue_builder (by decide) (bs'.1.trans builderReady.1)
-      (bs'.2.symm ▸ builderReady.2.1) (by decide))
+      (bs'.2.symm ▸ builderReady.2) (by decide))
   obtain ⟨body, rows⟩ := RequestsOutput.mk.inj result
   -- The reward step after the calls pays nothing at Hegotá.
   have final (a : Address) : storageOf (.ofBlock run.result.body.blockState) a =
@@ -219,15 +220,10 @@ theorem ApplyBodyRun.pqRegistrationQueues
     rw [← dequeued_eq_take_queuedRecords, ← dequeued_eq_take_queuedRecords]
     simp only [earlierRows, List.append_assoc]
     rfl
-  · unfold Registration.records
-    rw [final, (keep6 validator.address (by decide)).2,
+  · rw [final, (keep6 validator.address (by decide)).2,
       show validator.address = VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS from rfl,
       vw, vs.2]
-    exact (queuedRecords_afterSystemCall (.inl rfl) _ validatorReady.2.1
-      validatorReady.2.2).1
-  · unfold Registration.records
-    rw [final, show builder.address = BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS from rfl,
+  · rw [final, show builder.address = BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS from rfl,
       bw, bs'.2]
-    exact (queuedRecords_afterSystemCall (.inr rfl) _ builderReady.2.1 builderReady.2.2).1
 
 end EthLib.Execution.Blocks

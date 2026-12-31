@@ -3460,11 +3460,12 @@ At Hegotá, `ApplyBodyRun.pqRegistrationQueues` (`Execution/Proofs/Blocks/System
 After withdrawals, all six contracts must hold their code.
 For the first four queues, the head must be at or before the tail and the previous excess plus the count must fit in 256 bits.
 The inhibitor value counts as zero previous excess.
-Each registration queue also needs its head at or before its tail and `4 + width * tail <= 2^256`, with five slots per validator record and four per [builder record](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract).
+Each registration queue also needs its head at or before its tail.
 Each registration queue returns its oldest records up to its own [cap of 1,024](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#constants).
-The block omits empty lists and puts the validator row (`0x05`) before the builder row (`0x06`) when both occur, since the [builder call](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) follows the validator call.
-The output state retains exactly the remaining records in each queue, in order.
-Those two retained-record results also use the bounds of the first four queues, which keep their writes in their own storage.
+The block omits empty lists.
+It puts the validator row (`0x05`) before the builder row (`0x06`), since the [builder call](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract) follows the validator call.
+The output state holds the storage of each registration contract after its own call.
+With `4 + width * tail <= 2^256` (five slots per validator record, four per [builder record](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#builder-pq-registration-request-contract)), `PqRegistrations.queuedRecords_afterSystemCall` turns that storage into exactly the remaining records, in order.
 
 `Engine.getExecutionRequests_of_hegotaBody` (`Engine/Proofs/PqRegistrationRequests.lean`) also assumes the preset accepts both caps and the rows of types 0 through 4 decode in the five-list format of Glamsterdam.
 Those rows come from this body's deposit logs and the four earlier queues after withdrawals.

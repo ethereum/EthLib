@@ -8,15 +8,9 @@ import EthLib.Consensus.Proofs.HonestProposer
 /-!
 # Proofs: the consensus layer reads the requests of the system calls of EIP-8483
 
-From Hegotá, each [system call][eip] returns up to 1,024 requests when its contract holds its code
-and the queue head is not past the tail.
+From Hegotá, each [system call][eip] returns requests that decode as [types 5 and 6][eip-cl].
 
-The proposer decodes the SSZ lists of [types 5 and 6][eip-cl] when the preset accepts both caps.
-
-For one Hegotá body, the proof also needs all six contracts ready after withdrawals and the earlier
-rows to decode.
-
-It gives both lists in queue order and the records that remain in the output state.
+In one Hegotá body, both lists follow the five earlier lists when those decode.
 
 [eip]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#system-call
 [eip-cl]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#consensus-layer
@@ -527,7 +521,7 @@ private theorem getExecutionRequests_append_registrations
     simp [requestList, vempty, bempty, hv, hb, List.mapM_cons, bind, Except.bind, pure,
       Except.pure, VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE]
 
-/-- One Hegotá body determines both registration lists and the records left in each queue. -/
+/-- The proposer decodes both registration lists of one Hegotá body, oldest records first. -/
 theorem getExecutionRequests_of_hegotaBody
     -- The successful body and the preset of the proposer.
     {config : Base.ChainConfig} {env : BlockEnvironment .hegota}
@@ -536,7 +530,7 @@ theorem getExecutionRequests_of_hegotaBody
     (run : ApplyBodyRun config env block start overrides)
     -- The earlier contracts hold their code and bounded counters after withdrawals.
     (earlierReady : EarlierQueuesReady run.withdrawn.blockState)
-    -- The validator queue holds its code and its record slots fit.
+    -- The validator contract holds its code and its queue head is at or before its tail.
     (validatorReady : validator.Ready run.withdrawn.blockState)
     -- The builder queue meets the same conditions.
     (builderReady : builder.Ready run.withdrawn.blockState)
@@ -568,15 +562,9 @@ theorem getExecutionRequests_of_hegotaBody
       -- There is one builder request for each record taken.
       bs.data.size = builderBatch.length ∧
       -- Their SSZ bytes are those builder records in order.
-      SszType.serialize bs = .ok (builderBatch.foldl (· ++ ·) .empty) ∧
-      -- The output state retains exactly the validator suffix.
-      validator.records run.result.body.blockState =
-        (validator.records b).drop MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK ∧
-      -- The same state retains exactly the builder suffix.
-      builder.records run.result.body.blockState =
-        (builder.records b).drop MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK := by
+      SszType.serialize bs = .ok (builderBatch.foldl (· ++ ·) .empty) := by
   intro b validatorBatch builderBatch
-  obtain ⟨data, parsed, rows, leftV, leftB⟩ :=
+  obtain ⟨data, parsed, rows, -, -⟩ :=
     run.pqRegistrationQueues earlierReady validatorReady builderReady
   let rv := storageOf (.ofBlock b) validator.address
   let rb := storageOf (.ofBlock b) builder.address
@@ -593,7 +581,7 @@ theorem getExecutionRequests_of_hegotaBody
     (dequeued_eq_take_queuedRecords builder rb MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK).symm
   rw [← vout] at sv
   rw [← bout] at sb
-  refine ⟨vs, bs, ?_, ?_, sv, ?_, sb, leftV, leftB⟩
+  refine ⟨vs, bs, ?_, ?_, sv, ?_, sb⟩
   · rw [rows]
     refine getExecutionRequests_append_registrations (prefixRead data parsed) sv ?_ sb ?_
     · rw [vout, size_taken size_validatorRecord, cv]
