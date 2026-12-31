@@ -46,6 +46,14 @@ def itemsInRange {α : Type} (slotOf : α → Slot) (startSlot : Slot) (count : 
   -- At most the count of the request, and at most the limit.
   inRange.take (min count.toNat limit)
 
+/-- The rows at the start of a list that fit together within a cap on their total number of items.
+
+A row that does not fit ends the list, so no row is cut. -/
+def wholeRowsWithin {α : Type} (cap : Nat) : List (List α) → List α
+  | [] => []
+  | row :: rest =>
+    if row.length ≤ cap then row ++ wholeRowsWithin (cap - row.length) rest else []
+
 /-! ## Serving blocks by range -/
 
 /-- The blocks of its chain that a node holds, from its earliest available slot.
