@@ -10380,7 +10380,6 @@ At Heze, `processBlock_honestBlock_of_heze` (`Consensus/Proofs/HonestBlock.lean`
 `HonestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) requires the request root committed by a full parent under its fork rules.
 An empty parent still requires empty requests.
 A parent from before Heze cannot supply PQ registrations and commits to the Gloas form of the requests.
-If a full parent commits to a different root, `processParentExecutionPayload_of_wrong_root` (`Consensus/Proofs/Transition/ParentPayload.lean`) gives the error with the computed and committed roots.
 `stateBeforeOperations_honestBlockWithRequests` (`Consensus/Proofs/HonestBlockInput.lean`) assumes the parent step succeeds and the withdrawals pass after the header.
 The parent step checks the request root and the empty requests itself, so this assumption already covers both rules.
 `stateBeforeOperations_honestBlockWithRequests` follows from `stateBeforeOperations_of_bidStep` (same file), which takes a third assumption for a bid of any builder: the bid passes after the withdrawals.
@@ -10395,14 +10394,15 @@ Each sync committee key must belong to the registry, the committee must be nonem
 The empty sync aggregate then passes.
 For each vote whose target root matches the state, every honest member of its committee has the timely target flag after that step.
 
-At Heze, `processBlock_honestBlock_honestSlotAggregate_of_heze` (`Consensus/Proofs/HonestBlock.lean`) covers one aggregate per slot under the same parent and sync conditions.
+At Heze, `processBlock_honestBlock_honestSlotAggregate_of_heze` (`Consensus/Proofs/HonestBlock.lean`) runs a block of honest aggregates of slots under the same parent and sync conditions.
+The attestation steps accept them under the hypotheses of `foldlM_processAttestation_honestSlotAggregate` above.
 The requests keep the committees of each recent slot and their count, even when they change exit epochs or withdrawal credentials.
-Each aggregate needs a nonzero sum of the honest signers' keys across all its committees.
+Each aggregate needs a nonzero sum of the honest signers' keys across all the committees of its slot.
 When its target root matches, each honest member of every committee of that slot has the timely target flag after the sync step.
+The liveness proofs do not use this theorem yet.
 
 At Gloas a full parent with requests remains outside these block theorems.
-Before PQ the epoch continuations still use `HonestBlock` and require empty parent requests.
-The single-block gathering theorem at Heze also covers a specified full parent.
+The liveness proofs still require empty parent requests through `HonestBlock` before PQ.
 From PQ `ProposalConditions` lets the block carry the requests of the parent payload.
 That payload must pass, with requests or not, and the budget raised by its deposits must have room, two assumptions.
 With no request, `processParentExecutionPayload_exists_of_honest` (`Consensus/Proofs/HonestBlockInput.lean`) proves that the payload passes.
@@ -10456,18 +10456,6 @@ The epoch continuation asks the slot of its first state to be after its latest b
 
 `exists_honestBlock_gathersVotes` (`Consensus/Proofs/LivenessBlock.lean`) reduces that block condition to conditions on each state of a proposal, from Altair until PQ.
 Before PQ, it requires the run's `verify` to be `Signatures.verify` and its `fastAggregateVerify` to be `Signatures.fastAggregateVerify`.
-
-At Heze, pass `some requests` to `ProposalConditions` to gather votes on a specified full parent.
-For every list of attestations that fits, completion must give a self-built block on the parent bid with exactly those requests.
-They may include validator and builder PQ registrations.
-The parent step must pass, and withdrawals must pass on the state after that step and the header.
-The budget must cover the least exit churn and one increment, and the activation balance must fit the Electra cap.
-The reward and payment bounds use the budget plus the sum of the parent deposit amounts.
-For example, a single deposit of 32 ETH raises the budget in both bounds by 32,000,000,000 Gwei.
-The proof builds the aggregates, checks the block and signs it with its resulting state root.
-The signed step meets `Step.Honest` (`Consensus/Proofs/LivenessContinuation.lean`) with the same requests, and its result meets `GathersVotes`.
-Omitting the choice keeps the restriction to empty requests before PQ, including in `Run.Honest` and its bounds on spending and exits.
-
 At a slot of a proposal with an honest proposer, the block carries the honest votes of the slots of the epoch before it, within the gap.
 Before Electra it carries one attestation for each committee of those slots with an honest member; from Electra one aggregate for each such slot.
 Each vote heads the latest block at its slot or before, targets the root of the latest block at the first slot of the epoch or before, and has the current justified checkpoint as source.
@@ -10475,14 +10463,10 @@ The gap times the attestations of one slot must fit in a block.
 On mainnet that allows a gap of two slots before Electra, when a slot has 64 committees, and of eight slots from Electra.
 Each committee of the epoch must fit the largest committee size, an assumption; the next paragraph reduces it to a bound on the active count.
 The honest validators must hold their keys in the registry, and the proposer must not be slashed.
-For each committee with honest signers, their BLS signatures on the vote must not aggregate to the point at infinity.
-From Electra the same assumption applies to all honest signers of a slot together.
-The proof derives a nonzero sum of signing keys for each nonempty group.
+The honest keys of each attestation must not sum to zero, an assumption.
 The state must meet the budget and room conditions of the honest block above.
-Any list of attestations that fits must complete to an honest block of the proposer.
-Before Gloas the execution part must pass.
-Before Heze the block's deposits must have proofs and room in the registry, and from Electra they must also have room in the pending deposits.
-Before Electra the budget must have room for their amounts.
+Any list of attestations that fits must complete to an honest block of the proposer whose execution part passes and whose deposits have proofs.
+The registry and the pending deposits must have room for those deposits, and before Electra the budget must have room for their amounts.
 That is an assumption on the execution layer and on the deposit data, as for the honest block above.
 The ring of mixes must span more than the seed lookahead plus two epochs, and the voting period on the deposit contract must fit in 64 bits.
 An epoch must have two slots at least, and the buffer of roots must reach the previous epoch.
@@ -10494,8 +10478,8 @@ From Gloas it also needs the conditions of the honest block of Gloas.
 - The payload vote of each slot of the gap must be below 2, and 0 when the vote is on the block of its own slot, read on the state of the proposal.
 - The completed block must have a sized body, its withdrawals must pass after the parent payload and the header, and the state after it must be sized, so that the body and that state have roots; these are assumptions.
   `withdraws_of_ready` (`Consensus/Proofs/Transition/WithdrawalsPass.lean`) discharges the assumption on the withdrawals from conditions on the state before the block.
-  It needs a parent payload with no request.
-  For a specified Heze parent with requests and from PQ the withdrawals stay an assumption.
+  It needs a parent payload with no request, which the honest block gives before PQ.
+  From PQ the withdrawals stay an assumption.
   It also needs a registry that is not empty, which holds since the registry holds the proposer.
   Without a full parent the withdrawal step does nothing.
   The invariant of the transition gives four of the conditions and `BuilderDebtCovered` one, and the preset must meet `Preset.WithdrawalsFit`, as mainnet and minimal do.

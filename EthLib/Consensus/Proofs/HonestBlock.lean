@@ -2658,7 +2658,7 @@ theorem processBlock_honestBlock_of_pq_le [LawfulSszType (BeaconBlockBody preset
 /-- From Heze the slot aggregates pass on the state after the parent requests. -/
 private theorem processBlock_of_parentSlotAggregates [LawfulSszType (BeaconBlockBody preset fork)]
     -- The fork is Heze or later, so it also has participation flags.
-    {budget scoreBound : Nat} (altair : .altair ≤ fork) (heze : .hegota ≤ fork)
+    {budget scoreBound : Nat} (heze : .hegota ≤ fork)
     -- The reveal leaves the seed mixes of the current and previous epochs unchanged.
     (apart : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
     -- The checks, the states before and after the parent step, and the block inputs.
@@ -2784,6 +2784,7 @@ private theorem processBlock_of_parentSlotAggregates [LawfulSszType (BeaconBlock
             ∀ index ∈ committee, index ∈ honest → TargetFlagAt (recentParticipation after
               (Nat.le_trans (by decide) heze) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
+  have altair : .altair ≤ fork := Nat.le_trans (by decide) heze
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) heze
   obtain ⟨proposer, found, pubkey⟩ := registered block.proposerIndex (Finset.mem_insert_self _ _)
   have fits : budget + blockDepositAmount block.body < 2 ^ 64 := by omega
@@ -2894,7 +2895,11 @@ private theorem processBlock_of_parentSlotAggregates [LawfulSszType (BeaconBlock
   rw [flags]
   exact flag
 
-/-- At Heze honest slot aggregates pass and the sync step keeps their flags. -/
+/-- At Heze, a block of honest slot aggregates passes after any parent payload that passes.
+
+Each honest committee member then holds the timely target flag, if the state holds the target root.
+
+The parent payload and the withdrawals must pass, two assumptions. -/
 theorem processBlock_honestBlock_honestSlotAggregate_of_heze
     [LawfulSszType (BeaconBlockBody preset fork)]
     -- The sync committee has at least one member.
@@ -2975,7 +2980,7 @@ theorem processBlock_honestBlock_honestSlotAggregate_of_heze
     (slotEpoch : ∀ data ∈ datas, data.target.epoch = computeEpochAtSlot preset data.slot)
     -- Each data is of a slot before the slot of the state.
     (past : ∀ data ∈ datas, data.slot.toNat < state.slot.toNat)
-    -- Each slot meets the Heze inclusion delay.
+    -- Each slot meets the minimum inclusion delay.
     (early : ∀ data ∈ datas,
       data.slot.toNat + preset.MIN_ATTESTATION_INCLUSION_DELAY.toNat ≤ state.slot.toNat)
     -- Each index is zero or one, and zero for a vote at its own slot.
@@ -3013,7 +3018,7 @@ theorem processBlock_honestBlock_honestSlotAggregate_of_heze
               (Nat.le_trans (by decide) heze.1) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
   have late : ¬ .pq ≤ fork := Nat.not_le_of_lt heze.2
-  refine processBlock_of_parentSlotAggregates (Nat.le_trans (by decide) heze.1) heze.1 apart
+  refine processBlock_of_parentSlotAggregates heze.1 apart
     honestBlock (fun _ => blsChecked) (fun index member => ?_) unslashed
     (fun pq => absurd pq late) (fun pq => absurd pq late) fresh sized paid withdraws roots
     gloasRoots slotRoom increment scaled caps minChurn incrementLe holds participation
@@ -3155,8 +3160,7 @@ theorem processBlock_honestBlock_honestSlotAggregate_of_pq_le
               (Nat.le_trans (by decide) pq) (data.target.epoch == getCurrentEpoch state))
                 index.toNat := by
   have late : ¬ fork < .pq := Nat.not_lt.mpr pq
-  refine processBlock_of_parentSlotAggregates (Nat.le_trans (by decide) pq)
-    (Nat.le_trans (by decide) pq) apart honestBlock (fun before => absurd before late)
+  refine processBlock_of_parentSlotAggregates (Nat.le_trans (by decide) pq) apart honestBlock (fun before => absurd before late)
     (fun index member => ?_) unslashed (fun _ => committed) (fun _ => inTree)
     fresh sized paid withdraws roots gloasRoots slotRoom increment scaled caps minChurn incrementLe
     holds participation paymentRoom room recent slotEpoch past

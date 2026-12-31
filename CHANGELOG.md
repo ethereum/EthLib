@@ -9,8 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove a self-built Heze block of honest slot aggregates passes after a full parent with execution requests ([#7753](https://github.com/ethereum/EthLib/pull/7753)).
+  `processBlock_honestBlock_honestSlotAggregate_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) takes the BLS key, key sum and sync committee conditions.
+  The parent step and the withdrawals must pass, two assumptions, and the payment and reward bounds include the parent deposits.
+  When the state holds the target root, each honest member of every committee of the slot then holds the timely target flag.
 - In Lean on the PQ branch, a self-built Heze block can gather votes after a full parent with execution requests.
-  `processBlock_honestBlock_honestSlotAggregate_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) accepts honest slot aggregates under the BLS and sync committee conditions.
   The parent step and withdrawals must pass, and the payment and reward bounds include the parent deposits.
   `processParentExecutionPayload_of_wrong_root` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) gives the error when the computed root differs from the parent bid commitment.
 - In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes preserves every transaction effect except recorded reads ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
