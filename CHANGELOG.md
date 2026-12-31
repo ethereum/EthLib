@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that a compact `eth_simulateV1` reply is recovered from the full transaction reply by reading each transaction hash, and that the two replies coincide exactly when the request has no calls ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
-  `simulate_returnFullTransactions` (new, `Execution/Proofs/Rpc/SimulateViews.lean`) pairs both runs of `ChainView.simulate`: either both return the same `RpcError`, or both return matching block arrays where every field other than `"transactions"` agrees.
+- In Lean, prove that a compact `eth_simulateV1` reply is recovered from the full transaction reply by reading each transaction hash ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
+  `simulate_returnFullTransactions` (new, `Execution/Proofs/Rpc/SimulateViews.lean`) pairs both runs of `ChainView.simulate`: either both return the same `RpcError`, or both return block arrays of the same length where every field other than `"transactions"` agrees and the compact transactions are the `"hash"` fields of the full ones, in order.
+  `Json.getObjVal?_mkObj_eq_lookup` (new, `Base/Proofs/Json/Object.lean`) reads a name of a JSON object from the last pair that holds it, when names may repeat.
 - In Lean, prove that redelivering accepted light client updates, after a history of updates and timeout force-updates, keeps the finalized header and both sync committees, and succeeds exactly when three checks pass against the tip ([#7768](https://github.com/ethereum/EthLib/pull/7768)).
   `lightClientUpdate_redelivery_keeps_finalizedHeader_and_committees` and `lightClientUpdate_redelivery_ok_iff` (new, `Consensus/Proofs/LightClient/Redelivery.lean`) read the history through `LightClientHistoryStep` and `processLightClientHistoryStep` (new, same file).
   They assume that every step of the history succeeds, and the store stays at one fork.
