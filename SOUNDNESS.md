@@ -1586,6 +1586,7 @@ It proves that the client accepts the next four messages, and that the server's 
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
 It does not prove the client's full step on Finished, nor the client's own flight, and it models each side reading the other's bytes unchanged.
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
+The bound of 64 KiB on each of these messages remains a hypothesis here.
 
 `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
 It assumes fresh starts, a server that accepts the ClientHello and answers with exactly the six messages of its flight, and a client that accepts each of them, the server's Finished included.

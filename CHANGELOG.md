@@ -20,6 +20,7 @@ Not yet released.
   Finished uses the saved parameters of the selected suite and group.
   If none does, the server's step fails with the nonce error.
   `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` take the server's step and its six messages as hypotheses, which this theorem now gives.
+  The first also needs each server message to fit 64 KiB, which this theorem does not bound.
   `sharedSecret_agree` (new, `Networking/Proofs/Quic/Tls/Crypto.lean`) proves that ECDHE never fails between two honest key shares of one group.
   For X25519 it uses `x25519_publicKey_ne_zero` (new, `Cryptography/Proofs/X25519/Agreement.lean`): X25519 of a key on another key's public key is never all zero.
   `checkClientHello_makeClientHello` (new, `ClientHello.lean`) shows that the ClientHello of a validated client passes the checks of any server.
