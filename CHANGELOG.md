@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that once the peer's Status of an `eth` session has arrived, receiving all messages first implies the listed order, which implies sending all first ([#7765](https://github.com/ethereum/EthLib/pull/7765)).
+- In Lean, prove that once the peer's Status of an `eth` session has arrived, the listed run reaches what the receive-first run reaches, and the send-first run reaches what the listed run reaches ([#7765](https://github.com/ethereum/EthLib/pull/7765)).
   `run_of_run_received_append_sent` (new, `Execution/Proofs/Network/Session.lean`) proves that the run as listed reaches the session that the receive-first run reaches.
   `run_sent_append_received_of_run` (new, same file) proves that a run that goes through reaches the same session when it sends first.
   `sentEvents` and `receivedEvents` (new, same file) keep the sent or the received events of a run, in order.

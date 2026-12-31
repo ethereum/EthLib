@@ -18,7 +18,7 @@ Along any run of a session, a Transactions message sends no transaction that wen
 
 Nor does it send one that came from the peer, or one that the peer announced.
 
-Once the peer's Status has arrived, sends can move ahead of receives without changing a run's end.
+After the peer's Status, a run that goes through keeps its end when its sends move ahead.
 -/
 
 @[expose] public section
@@ -693,7 +693,8 @@ private theorem run_reorder {s : ForkSchedule} {number timestamp : Nat}
         apply run_receive_last _ active
         rw [run_cons, Option.bind_eq_some_iff]
         exact ⟨middle, step, (ih (step_remoteStatus active step)).2 rest⟩
-/-- Once the peer's Status has arrived, receiving first reaches what the events as listed reach. -/
+
+/-- Once the peer's Status has arrived, the events as listed reach what receiving first reaches. -/
 theorem run_of_run_received_append_sent (s : ForkSchedule) (number timestamp : Nat)
     (session next : EthSession) (events : List EthEvent)
     -- The peer's Status has arrived.
@@ -705,7 +706,7 @@ theorem run_of_run_received_append_sent (s : ForkSchedule) (number timestamp : N
   obtain ⟨st, remote⟩ := Option.isSome_iff_exists.mp active
   exact (run_reorder remote events).1 h
 
-/-- Once the peer's Status has arrived, a run that goes through also goes through sending first. -/
+/-- Once the peer's Status has arrived, sending first reaches what the events as listed reach. -/
 theorem run_sent_append_received_of_run (s : ForkSchedule) (number timestamp : Nat)
     (session next : EthSession) (events : List EthEvent)
     -- The peer's Status has arrived.
