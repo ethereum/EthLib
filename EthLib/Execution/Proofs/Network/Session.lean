@@ -18,9 +18,11 @@ Along any run of a session, a Transactions message sends no transaction that wen
 
 Nor does it send one that came from the peer, or one that the peer announced.
 
-Once the peer's Status has arrived, a run that receives first goes through as listed, to the same end.
+Once the peer's Status has arrived, a run that receives first also goes through as listed.
 
-And a run that goes through as listed still does when it sends first, to the same end.
+Both runs reach the same session.
+
+A run that goes through as listed also goes through when it sends first, to the same session.
 -/
 
 @[expose] public section
