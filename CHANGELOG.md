@@ -14,15 +14,7 @@ Not yet released.
   It fills the hypothesis of `clientFlight_accepted_of_start` that the client accepts the ServerHello.
   `serverHello_encodes` (now public, moved to the same file) also gives the size of the ServerHello: 58 bytes more than the server's key share.
   `encodeExtensions_ok_of_payloads` (now public, moved to the same file) encodes a block of extensions from payloads of known length.
-  `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts and a server that accepts the ClientHello.
-  The server sends exactly the six messages of its flight, and its ServerHello fits the handshake message bound.
-  It fills the hypothesis of `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` that the client accepts the ServerHello.
-  `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts, a server that accepts the ClientHello and sends exactly the six messages of its flight, and a ServerHello within the handshake message bound.
-  It discharges the hypothesis on that step of `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start`.
-- In Lean, prove two honest QUIC TLS endpoints accept each other's flights and complete the handshake ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
-  `honest_handshake_completes` (new, `Networking/Proofs/Quic/Tls/Liveness.lean`) starts from `clientStart`, `serverStart`, and a six-message listener flight with zero or one retry round.
-  The dialer accepts the first five messages with no output and verifies the server Finished message.
-  Assume the dialer's final step succeeds and both sides authenticate each other within the size limit. Then the listener accepts the three-message reply and both sides complete.
+
 - In Lean, from Cancun, a chain keeps a slot of a contract unless an SSTORE in a frame at the contract changes it ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
   `BlockChain.Reaches.getStorage_eq_of_noSlotWrite` (new, `Execution/Proofs/Blocks/StorageIsolation.lean`) takes the existing `BlockApart` assumption and `BlockNoSlotWrite` (new, same file), which says that no frame of a block runs such an SSTORE.
   `SlotWrite` and `framesKeepCodeOn_of_noSlotWrite` (new, `Execution/Proofs/Evm/Call/SlotWrite.lean`) give the frame and call levels, frames that run another code at the contract included.
@@ -9566,14 +9558,15 @@ Not yet released.
 - In Lean, `serverClientHello_cases` (`Networking/Proofs/Quic/Tls/Agreement.lean`) also gives that the client offered the selected cipher suite ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   The new conjunct comes after the found key share.
   Migration: a caller that destructures the first case adds one pattern there.
-  The new conjunct comes after the found key share, so a caller that destructures the first case adds one pattern there.
-- In Lean, the condition of `SystemCallAll`, `TransactionAllAtFork`, `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` may read the gas meter ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
-  It now has the type `(Meter : Type) → [GasMeter Meter] → Evm fork Meter → Prop`, so a condition can name the next step of a frame.
-  Migration: a condition written `fun Meter frame => …` becomes `fun Meter _ frame => …`; one written `fun _ => P` is unchanged.
 
 - In Lean, `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) no longer assumes that the client accepts the ServerHello ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   It drops the hypothesis `clientAccepted`, and its conclusion first gives the client's step on the ServerHello, as a new witness and conjunct.
-  Migration: drop the last argument, and in the destructured conclusion add one pattern first and one after the Finished value.
+  Migration: drop the argument `clientAccepted` and the named argument `clientAnswer`, and in the destructured conclusion add one pattern first and one after the Finished value.
+  Match the new witness with your own step by `Except.ok.inj`.
+
+- In Lean, the condition of `SystemCallAll`, `TransactionAllAtFork`, `goodAt_systemCall_of_all` and `goodAt_processTransaction_of_all` may read the gas meter ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
+  It now has the type `(Meter : Type) → [GasMeter Meter] → Evm fork Meter → Prop`, so a condition can name the next step of a frame.
+  Migration: a condition written `fun Meter frame => …` becomes `fun Meter _ frame => …`; one written `fun _ => P` is unchanged.
 
 - In Lean, the induction over messages of `Execution/Proofs/Evm/Call/Unmarked.lean` also keeps the nonce of a plain account ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
   `unmarked_processMessage_induction` is removed, and a private lemma that also keeps the nonce replaces it.

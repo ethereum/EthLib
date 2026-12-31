@@ -1590,8 +1590,8 @@ The bound of 64 KiB on each of these messages remains a hypothesis here.
 
 `serverHello_accepted_of_start` (same file) proves the client's step on the ServerHello alone, without the bound or the authentication.
 It assumes fresh starts, a server that accepts the ClientHello, and that the server sends exactly the six messages of its flight.
-By `serverHello_encodes`, the ServerHello has 58 bytes more than the server's key share of 32 or 65 bytes, so it fits the bound.
-The client's ECDHE takes its own key and the server's share, and gives the secret that the server computed from the client's share.
+By `serverHello_encodes`, the ServerHello has 58 bytes more than the server's key share of 32 or 65 bytes, so it fits the bound (RFC 9846 §§4, 4.2.3, 4.3.1 and 4.3.8).
+Its proof uses that the client's ECDHE, from its own key and the server's share, gives the server's secret (`sharedSecret_agree`).
 It does not cover a HelloRetryRequest round.
 `clientFlight_accepted_of_start` (below) still takes that step as a hypothesis, which this theorem fills.
 

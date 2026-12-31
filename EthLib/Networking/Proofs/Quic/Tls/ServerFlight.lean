@@ -698,12 +698,10 @@ theorem encodeExtensions_ok_of_payloads {minimum : Nat} (sized : List (Payload �
 
 /-- ServerHello encodes with a key share of 1 to 65 bytes, in 58 bytes more than the share.
 
-Before the extensions: header 4, version 2, random 32, empty session ID 1, suite 2, compression 1.
-
-The extensions add a block length of 2, the selected version 6, and 8 besides the share. -/
+The layout is that of RFC 9846 §§4, 4.2.3, 4.3, 4.3.1 and 4.3.8. -/
 theorem serverHello_encodes (random : Vector UInt8 32) (suite : CodePoint)
     {share : KeyShareEntry}
-    -- The server's key share has 1 to 65 bytes.
+    -- The key share has 1 to 65 bytes, the size of an uncompressed P-256 point (§4.3.8.2).
     (size : 1 ≤ share.keyExchange.size ∧ share.keyExchange.size ≤ 65) :
     -- The selected version and the key share encode as `extensions`,
     ∃ extensions data,
@@ -727,12 +725,13 @@ theorem serverHello_encodes (random : Vector UInt8 32) (suite : CodePoint)
     { random, legacySessionIdEcho := .empty, cipherSuite := suite, extensions })
     (bind_ok_iff.mpr ⟨[0], rfl, bind_ok_iff.mpr ⟨block, hblock, rfl⟩⟩) (by simp at length ⊢; omega)
   refine ⟨extensions, data, made, hdata, ?_⟩
+  -- 42 bytes before the extensions, then block length 2, version 6 and key share header 8.
   simp at length hsize
   omega
 
 /-- A fresh client accepts the ServerHello of a server that answers with its whole flight.
 
-So the client's step on ServerHello holds on a fresh handshake without a retry. -/
+The hypotheses exclude a HelloRetryRequest, and need no message bound and no authentication. -/
 theorem serverHello_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer : Step} {serverState : State}
