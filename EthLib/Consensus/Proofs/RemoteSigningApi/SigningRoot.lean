@@ -164,7 +164,7 @@ theorem getBlockSignature_eq_of_requestSigningRoot_altair {state : BeaconState p
 
 /-- The root of the header of a block is the root of the block signature. -/
 theorem getBlockSignature_eq_of_requestSigningRoot_header {block : BeaconBlock preset fork}
-    -- The body root is any root, and the header version `version` is Bellatrix or later.
+    -- The body root is any root, and the header version `version` is from Bellatrix through Gloas.
     {bodyRoot : Root} {version : { v : SigningVersion // .bellatrix ≤ v.val }}
     -- The root of the body of the block is `bodyRoot`.
     (bodied : SszType.hashTreeRoot block.body = .ok bodyRoot)

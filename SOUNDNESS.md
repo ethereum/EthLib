@@ -12764,7 +12764,7 @@ Two exports write the JSON of a container from its SSZ bytes, and read it back, 
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_json.py`) writes the JSON of the static SSZ cases from Phase 0 through Heze.
 It skips the cases that test decoding limits and the containers that the API has no schema for.
 At Heze it uses the Heze schemas for blocks, states, execution requests, payload envelopes and registrations.
-Unchanged types such as payload attestations keep their earlier schemas.
+A container with no Heze schema, such as a payload attestation, uses its Gloas schema.
 It validates that JSON against the schema of the container at its fork; it checks the lengths of lists and strings only for the mainnet preset.
 It reads the JSON back to the same bytes, with its hex in lowercase and in uppercase.
 In one case of each container, it puts an example of the `types` files in place of one string of each type and shape, and reads the result.
@@ -13270,7 +13270,8 @@ The source requires code 404 for the data root alone, so code 404 for another sl
 So is the order of the checks, which picks one code when two apply.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_validator_data.py`) builds stores from the pinned Gloas and Heze fork choice cases.
 It checks the attestation data at the slot of the head and after it, where the index signals the payload, and codes 400 and 503.
-It checks the version and payload attestation data of a slot with a block at both forks, and no answer body for an empty slot at Gloas.
+At Gloas and Heze it checks the version and the payload attestation data of a slot with a block.
+At Gloas it checks that an empty slot gets no answer body.
 It checks the attestation data index of Deneb, Electra and Fulu stores, and code 400 for payload attestation data before Gloas.
 It checks the aggregates and contributions against bytes it builds itself.
 It checks codes 404 and 503 for the aggregate, and codes 400, 404 and 503 for the contribution.
@@ -13788,7 +13789,7 @@ A list over the bound gets code 400 with no indices, also a choice of EthLib, si
 Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
 The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
 The source gives the version at the proposal slot of the preferences.
-EthLib uses the fork of the node for the proposer preferences answer, so a Heze node reports `heze`.
+EthLib uses the fork of the node for the proposer preferences answer instead, a choice of EthLib, so a Heze node reports `heze`.
 `proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
 `mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
 `selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.

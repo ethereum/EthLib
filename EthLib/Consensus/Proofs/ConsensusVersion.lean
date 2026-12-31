@@ -49,7 +49,7 @@ open EthLib.Consensus
 
 /-- A fork has a version exactly from Phase 0 through Hegotá. -/
 theorem consensusVersion?_isSome_iff (fork : Fork) :
-    fork.consensusVersion?.isSome ↔ .phase0 ≤ fork ∧ fork < .pq := by
+    fork.consensusVersion?.isSome ↔ .phase0 ≤ fork ∧ fork ≤ .hegota := by
   cases fork <;> decide
 
 /-- From Phase 0, a fork has the version of the consensus fork in force at it.

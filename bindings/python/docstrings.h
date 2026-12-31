@@ -723,7 +723,7 @@
   "The value of a builder's bid from its two payments and the proposer's execution payment cap."
 
 #define DOC_consensus_consensus_version \
-  "The name of the consensus version of a fork, or none before Phase 0 and at PQ."
+  "The name of the consensus version of a fork, or none before Phase 0 and from PQ."
 
 #define DOC_consensus_consensus_version_fork \
   "The name of the first fork of a consensus version, read from its exact name."

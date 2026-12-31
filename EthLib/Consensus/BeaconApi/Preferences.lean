@@ -105,7 +105,7 @@ def proposerPreferencesResponse (fork : Fork) (known : List (SignedProposerPrefe
     --
     -- EthLib's choice: the version of the fork of the node.
     --
-    -- At PQ the version is absent because the schema requires a name but gives none.
+    -- At PQ the version is absent: the schema requires one but names none for PQ.
     --
     -- The source also gives an SSZ body and the Eth-Consensus-Version header, not modelled here.
     return { version := fork.consensusVersion?,

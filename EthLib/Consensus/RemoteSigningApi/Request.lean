@@ -110,23 +110,26 @@ instance : ApiSpelling DepositSigningData := .unmarked
 
 /-! ## Versions -/
 
-/-- The [request schemas] admit only the Beacon API versions through Gloas.
+/-- The versions that the [request schemas] admit: the Beacon API versions through Gloas.
 
-[request schemas]: https://github.com/ethereum/remote-signing-api/blob/514525ca961a9d001e96a02bf870285a8ae401a4/signing/schemas.yaml#L84-L103
+[request schemas]: https://github.com/ethereum/remote-signing-api/blob/514525ca961a9d001e96a02bf870285a8ae401a4/signing/schemas.yaml
 -/
 abbrev SigningVersion := { v : ConsensusVersion // v ≤ .gloas }
 
-/-- The version of a request for the full Phase 0 block. -/
+/-- The Phase 0 version of a request. -/
 abbrev SigningVersion.phase0 : SigningVersion := ⟨.phase0, by decide⟩
 
-/-- The version of a request for the full Altair block. -/
+/-- The Altair version of a request. -/
 abbrev SigningVersion.altair : SigningVersion := ⟨.altair, by decide⟩
 
-/-- The only version of the five kinds of request that Gloas adds. -/
+/-- The version Gloas, the only one of the five kinds of request that Gloas adds. -/
 abbrev SigningVersion.gloas : SigningVersion := ⟨.gloas, by decide⟩
 
-/-- The version of a request in upper case. -/
+/-- The name of a version in a request: the Beacon API name in upper case.
+
+The discriminators of the versioned bodies in the schemas spell the versions so. -/
 def upperCaseVersionName : SigningVersion → String
+  -- The schemas: the values of the version discriminator, PHASE0 to GLOAS.
   | ⟨.phase0, _⟩ => "PHASE0"
   | ⟨.altair, _⟩ => "ALTAIR"
   | ⟨.bellatrix, _⟩ => "BELLATRIX"
@@ -141,6 +144,7 @@ def upperCaseVersionName : SigningVersion → String
 def versionOfName? (name : String) : Option SigningVersion :=
   let versions := ConsensusVersion.all.filterMap fun v =>
     if h : v ≤ .gloas then some (⟨v, h⟩ : SigningVersion) else none
+  -- The schemas: a version is one of these values, matched exactly.
   versions.find? (upperCaseVersionName · == name)
 
 /-! ## The requests -/
@@ -243,7 +247,7 @@ inductive BlockV2Body (preset : Preset) where
   | phase0 (block : BeaconBlock preset .phase0)
   /-- An Altair block. -/
   | altair (block : BeaconBlock preset .altair)
-  /-- The header of a block of a version from Bellatrix on. -/
+  /-- The header of a block of a version from Bellatrix through Gloas. -/
   | header (version : { v : SigningVersion // .bellatrix ≤ v.val }) (header : BeaconBlockHeader)
 
 /-- The version of the block of a request. -/

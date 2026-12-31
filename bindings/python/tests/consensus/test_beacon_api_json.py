@@ -98,7 +98,8 @@ CHECKPOINT = {"epoch": "1", "root": "0x" + "00" * 32}
 # In the minimal preset, they are the participation flags of each state from Altair.
 # From Gloas, they include a transaction and the block access list of a minimal payload.
 # In the mainnet preset, they are the bits of a sync aggregate from Altair.
-# They also cover payload attestations, Heze payload availability and the new registration types.
+# Also in the mainnet preset, they are payload attestation bits and Heze payload availability bits.
+# At Heze in the minimal preset, they also include fields of the two PQ registration requests.
 FLAGS = {("Uint8", "previous_epoch_participation/*"), ("Uint8", "current_epoch_participation/*")}
 REQUIRED_EXAMPLES = {
     **{("minimal", fork, "BeaconState"): FLAGS for fork in FORKS if fork != "phase0"},
