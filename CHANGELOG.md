@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the fees of the receipt objects of a block bound its drop in supply, exactly from Glamsterdam ([#7761](https://github.com/ethereum/EthLib/pull/7761)).
+  `ChainView.Valid.supply_add_receiptBurnedWei` (new, `Execution/Proofs/Rpc/ReceiptSupply.lean`) takes a canonical block after the lowest in a valid view.
+  The supply after it plus `BlockRecord.receiptBurnedWei` (new, same file) is at most the supply before plus the created wei.
+  Those fees are the gas of its receipt objects at the base fee, plus their blob fees.
+  From Glamsterdam, the two are equal.
+  `BlockRecord.map_cumulativeGasUsed_receiptInfos` (`Execution/Proofs/Rpc/Receipt.lean`) is now public.
 - In Lean, prove that RPC block receipts and withdrawals recover ether supply changes through Glamsterdam ([#7761](https://github.com/ethereum/EthLib/pull/7761)).
   `ChainView.Valid.supply_add_receiptFees_le` (new, `Execution/Proofs/Rpc/ReceiptSupply.lean`) bounds
   closing supply plus `ChainView.receiptFees` (new) by opening supply plus created wei.
