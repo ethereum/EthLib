@@ -19,8 +19,7 @@ Not yet released.
   `WithdrawalKept` (now public, `Consensus/Proofs/Transition/PendingConsolidations.lean`) and its lemmas for a block, a slot, an epoch and an upgrade before PQ (now public), and for a parent payload (new), keep each withdrawal of a validator with an exit.
   `PendingConsolidationsSound.upgradeNext` (new, same file) keeps the queue sound through an upgrade before PQ.
   `upgradeNext_cases` (now public, moved to `Consensus/Proofs/Transition/ForkBoundary.lean`) and `pqRegistrationsLive_upgradeNext` (now public, `Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean`) split an upgrade and keep the PQ registrations live.
-  `getPendingPartialWithdrawals_loop_exiting` (new, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) shows that the queued partial withdrawals pay no validator with an exit epoch.
-  When it leaves the queue, an epoch-boundary slot settles it, and expected withdrawals leave the source its balance up to its largest effective balance until then.
+
 - In Lean on the PQ branch, prove a self-built Heze block of honest slot aggregates passes after a full or empty parent ([#7753](https://github.com/ethereum/EthLib/pull/7753)).
   A full parent may carry execution requests.
   `processBlock_honestBlock_honestSlotAggregate_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) takes the BLS key, key sum and sync committee conditions.
@@ -8796,7 +8795,7 @@ Not yet released.
 
 - In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
   `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.
-  The queued partial withdrawals pay only a validator with no exit epoch.
+
 - In Lean and Python on the PQ branch, versioned Beacon API responses at Hegotá carry `"version": "heze"`, including payload attestations and state fields ([#7752](https://github.com/ethereum/EthLib/pull/7752)).
   The Beacon API follows [commit `21bc2c8`](https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5).
   In Python, `consensus.consensus_version("hegota")` gives `"heze"` and `consensus.consensus_version_fork("heze")` gives `"hegota"`.
