@@ -10,9 +10,9 @@ import EthLib.Base.Proofs.List
 
 From Glamsterdam, the accepted authorizations of a call fix the code of its first frame.
 
-They also fix the gas and reservoir left at entry, and the threshold below which it runs out of gas.
+They also fix the gas and reservoir left at entry, and the gas below which the frame cannot start.
 
-The closed form covers the out-of-gas branch, which the lemmas on a successful preparation do not.
+The closed form also covers the case where the preparation runs out of gas.
 
 A collision of Keccak-256 with a delegation code is the only exception.
 
@@ -172,7 +172,7 @@ private theorem storedCodesAgree_delegate (hd : delegate f st a x = .ok (z, r))
 private abbrev recordAuthority (d : StateDelegations) (a : Address) : StateDelegations :=
   { d with state := d.state.recordAccountRead a, accessed := d.accessed.insert a }
 
-/-- The delegations after an accepted authorization from `a`, but for the meter. -/
+/-- The delegations after an accepted authorization from `a`, except the meter. -/
 private def recordDelegation (d : StateDelegations) (a : Address) (x : Authorization)
     (z : TransactionState) (r : Nat) : StateDelegations :=
   { d with state := z, accessed := d.accessed.insert a, refund := d.refund + r
@@ -388,10 +388,16 @@ private theorem acceptedFor_of_refused (hi : authorizationInScope c x = true)
     rfl
   simp [acceptedFor, acceptedBy, hi, hr, Ne.symm hb]
 
-private theorem applyAuthorization_of_accepted (hf : Fork.glamsterdam ≤ f)
+private theorem applyAuthorization_of_accepted
+    -- The fork is Glamsterdam or later.
+    (hf : Fork.glamsterdam ≤ f)
+    -- The authorization is in scope.
     (hi : authorizationInScope c x = true)
+    -- It recovers `a`, and `a` accepts it.
     (hr : recoverAuthority x = some a) (hy : authorityAccepts d.state a x = .ok true)
+    -- Delegating `a` succeeds with state `z` and refund `r`.
     (hd : delegate f (d.state.recordAccountRead a) a x = .ok (z, r)) :
+    -- The step charges the authorization and records the delegation under the new meter.
     applyAuthorization f c d x =
       ((chargeAuthorization (recordAuthority d a) a x).mapError
         (fun e => (e, d.state.recordAccountRead a))).map
@@ -528,7 +534,7 @@ private theorem entryView_prepareFirstFrame {msg : Message f} (sub : Substate)
     (hc : HasCodes st) (hp : HasPreCodes st)
     -- Writes agree with the initial store and with each other at equal hashes.
     (hs : StoredCodesAgree st xs) (hw : DelegationHashesAgree xs) (c : Nat) :
-    -- The fresh meter faces the total demand over distinct recovered authorities.
+    -- The first frame matches the closed form over the distinct recovered authorities.
     entryView (prepareFirstFrame c msg st sub xs paid) =
       let m := StateGasMeter.start msg.gas msg.reservoir
       predictedEntry c msg t (authorities c xs).eraseDups xs
@@ -586,11 +592,14 @@ def DelegationCodeCollision (state : TransactionState) (auths : List Authorizati
     -- They differ from the delegation code and have the same hash.
     IsCollision keccak256 (delegationCode auth, other)
 
-/-- Accepted authorizations determine the first-frame code and gas of a call, from Glamsterdam.
+/-- From Glamsterdam, accepted authorizations fix the first-frame code and gas of a call.
 
-They give the code, the gas and reservoir left, and the out-of-gas threshold. -/
+They give the code, the gas and reservoir left, and the out-of-gas threshold.
+
+The only exception is a delegation code that collides under Keccak-256. -/
 theorem prepareFirstFrame_call_code_gas_eq {fork : Fork} (chainId : Nat) (msg : Message fork)
     (target : Address) (st : TransactionState) (sub : Substate) (xs : List Authorization)
+    -- The addresses whose account write is already paid, such as the sender.
     (paid : Std.ExtTreeSet Address)
     -- The fork is Glamsterdam or later, and the message calls `target`.
     (hf : Fork.glamsterdam ≤ fork) (ht : msg.target = some target)
@@ -598,21 +607,25 @@ theorem prepareFirstFrame_call_code_gas_eq {fork : Fork} (chainId : Nat) (msg : 
     (hc : HasCodes st) (hp : HasPreCodes st)
     -- Each stored code is keyed by its Keccak-256 hash.
     (hashed : ∀ hash code, st.getCode hash = .ok code → keccak256 code = hash) :
-    -- Recovery warms an address even when its account refuses the tuple.
+    -- Recovery warms an address even when its account refuses the authorization.
     let recovered :=
       ((xs.filter (authorizationInScope chainId)).filterMap recoverAuthority).eraseDups
+    -- The current code of an account, or no code when it cannot be read.
     let code := fun a => (st.getAccountCode a).toOption.getD ByteArray.empty
+    -- The code of an account before the transaction.
     let prior := fun a =>
       (st.getCode (st.getPreStateAccount a).codeHash).toOption.getD ByteArray.empty
-    -- Only an eligible authority follows its nonce sequence.
+    -- An authority with empty code or a delegation indicator accepts authorizations in nonce order.
     let chosen := fun a =>
       bif (code a).size == 0 || isValidDelegation (code a) then
         acceptedBy chainId a (st.getAccount a).nonce xs
       else []
+    -- The code of an account once its accepted authorizations apply.
     let installed := fun a => (chosen a).foldl (fun _ x => delegationCode x) (code a)
     -- Each authority pays for at most one write, one account and one new indicator.
     let writes := (recovered.map fun a =>
       bif (chosen a).isEmpty || paid.contains a then 0 else ACCOUNT_WRITE).sum
+    -- The state gas of each authority: a new account and a new delegation indicator.
     let authState := (recovered.map fun a =>
       (bif (chosen a).isEmpty || st.accountExists a then 0 else NEW_ACCOUNT_STATE_GAS) +
       (bif (chosen a).any (fun x => x.address != NULL_ADDRESS) && !isValidDelegation (prior a)
@@ -624,14 +637,16 @@ theorem prepareFirstFrame_call_code_gas_eq {fork : Fork} (chainId : Nat) (msg : 
     let recipientCode := firstFrameCode fork msg.txEnv.frame.isSome target (installed target)
     let route := bif isProtocolVerifier fork target then none
       else delegatedAddress fork recipientCode
+    -- The delegate is warm if it was accessed before or is a recovered authority.
     let access := (route.map fun a => accountAccessCost fork
       (bif sub.accessedAddresses.contains a || recovered.contains a then .warm else .cold)).getD 0
     -- The reservoir pays the state gas first, and the gas left pays the rest.
     let need := writes + access + (authState + creation - msg.reservoir)
-    -- The preparation stops for lack of gas exactly below the threshold.
     (((prepareFirstFrame (Meter := StateGasMeter) chainId msg st sub xs paid).mapError
         Prod.fst).map (fun f => (f.message.code, f.meter.gasLeft, f.meter.reservoir)) =
+      -- The preparation runs out of gas exactly when the gas is below the threshold.
       if msg.gas < need then .error .outOfGas
+      -- Otherwise it gives the installed or delegate code, the gas left and the reservoir left.
       else .ok (route.elim recipientCode installed, msg.gas - need,
         msg.reservoir - (authState + creation))) ∨
     -- Or a delegation code of the list collides with other bytes under Keccak-256.

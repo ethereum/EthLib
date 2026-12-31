@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, give the first-frame code and entry gas of a call from Glamsterdam in closed form, from each authority's accepted EIP-7702 authorizations ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
-  `prepareFirstFrame_call_code_gas_eq` (new, `Execution/Proofs/Transactions/FirstFrameAuthorization.lean`) gives the code, the execution gas and reservoir left, and the out-of-gas threshold of the first frame with `StateGasMeter`.
+- In Lean on the PQ branch, give in closed form the first-frame code and entry gas of a call from Glamsterdam ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
+  `prepareFirstFrame_call_code_gas_eq` (new, `Execution/Proofs/Transactions/FirstFrameAuthorization.lean`) gives the code, the execution gas and reservoir left, and the out-of-gas threshold of the first frame under the state gas meter, from each authority's accepted EIP-7702 authorizations.
   It assumes readable current and pre-transaction code, and a code store keyed by Keccak-256 hash.
+  Otherwise `DelegationCodeCollision` (new) holds: a delegation code of the authorization list shares its hash with different stored or proposed bytes.
   The only other outcome is `DelegationCodeCollision` (new): a delegation code of the list that shares its hash with other stored or proposed bytes.
 - In Lean, from Glamsterdam, determine the first-frame code and entry gas of a call directly from each authority's accepted EIP-7702 authorizations ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
 - In Lean on the PQ branch, characterize when an aggregator still meets its time budgets after some aggregators are lost ([#7779](https://github.com/ethereum/EthLib/pull/7779)).
