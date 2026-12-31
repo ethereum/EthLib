@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove sharp balanced-residue lower bounds on pairwise PeerDAS custody group and column overlaps ([#7778](https://github.com/ethereum/EthLib/pull/7778)).
+  `sum_pairwise_shared_custodyGroups_eq`, `balanced_residue_le_sum_pairwise_shared_custodyGroups`, `balanced_residue_le_sum_pairwise_shared_getCustodyGroups` and `exists_shared_getCustodyColumns_ge` (new, `Consensus/Proofs/DataAvailability/CustodyThreshold.lean`) double-count pairwise shared groups, establish the discrete convexity lower bound and lift it to column overlap when total requested groups exceed `NUMBER_OF_CUSTODY_GROUPS`.
 - In Lean, prove that the opcode trace with every optional field determines the trace under any choice of fields ([#7775](https://github.com/ethereum/EthLib/pull/7775)).
   `traceTransaction_keepFields`, `traceTransactionAt_keepFields` and `traceBlock_keepFields` (new, `Execution/Proofs/Rpc/Trace.lean`) keep the chosen stack, storage, memory and return data fields of each entry.
   The result is the trace under that choice at the same step limit, with the same error when the trace fails.
