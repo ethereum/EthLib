@@ -1661,6 +1661,9 @@
 #define DOC_tx_check_in_block \
   "Check that a transaction may enter its block at `fork`, on the chain `chainId`."
 
+#define DOC_tx_check_frame_in_block \
+  "Check inclusion of a Hegotá frame transaction without running its frames."
+
 #define DOC_tx_admit_to_pool \
   "Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`."
 

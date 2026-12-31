@@ -2274,6 +2274,10 @@ def tx_check_in_block(fork: str, chain_id: int, tx: bytes, state: bytes, gas_lim
     """Check that a transaction may enter its block at `fork`, on the chain `chainId`."""
     ...
 
+def tx_check_frame_in_block(fork: str, chain_id: int, tx: bytes, state: bytes, gas_limit: int, execution_gas_used: int, state_gas_used: int, blob_gas_used: int, base_fee: int, excess_blob_gas: int, /) -> tuple[bytes, int, int]:
+    """Check inclusion of a Hegotá frame transaction without running its frames."""
+    ...
+
 def tx_admit_to_pool(fork: str, chain_id: int, tx: bytes, state: bytes, /) -> tuple[bytes, bool]:
     """Check that a node may keep a transaction from a peer, at `fork` on the chain `chainId`."""
     ...

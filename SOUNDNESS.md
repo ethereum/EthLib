@@ -3815,6 +3815,20 @@ If the frame can pay the entry charge, the instruction halts the call exceptiona
 [pureVerifier8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
 [ecrecover8151]: https://github.com/ethereum/EIPs/blob/70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12/EIPS/eip-8151.md#modified-ecrecover-behavior
 
+### Frame transaction inclusion
+
+From Hegotá, and at the provisional fork, Python's `check_frame_in_block` calls `checkFrameInclusion` with the state and gas counts the caller supplies.
+The caller must give the state after the preceding transactions and their execution, state and blob gas totals.
+Each total must be at most its block limit.
+For a larger total the check takes the gas left as 0, so a transaction that needs none of that gas still passes.
+The check uses the fork's default blob schedule.
+
+After decoding, the Lean check tests the fork and the static rules.
+Then it tests the execution, state and blob gas left, the fee budget and the sender's nonce.
+`checkFrameInclusion_eq_ok_iff` and `checkFrameInclusion_eq_error_iff` in `Execution/Proofs/Transactions/FrameInclusion.lean` characterize success and the first failure.
+Success gives the sender, gas price and transaction blob gas to Python.
+The check runs no frames, so it establishes neither proof acceptance nor approval of payment.
+
 ### Replacing unsigned proof bytes
 
 Suppose a frame transaction passes the inclusion checks and completes at Hegotá or later.
@@ -16964,12 +16978,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 632 operations and 30 size constants.
-The Python extension calls 632 of the operations and 30 of the constants.
+Lean exports 633 operations and 30 size constants.
+The Python extension calls 633 of the operations and 30 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-13172 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (416), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (277), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1589), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (268), `trie.c` (128), `wrappers.h` (950), `x25519.c` (21).
+13187 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (416), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (277), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1590), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (281), `trie.c` (128), `wrappers.h` (951), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

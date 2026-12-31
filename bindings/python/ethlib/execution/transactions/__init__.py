@@ -100,6 +100,36 @@ def check_in_block(
     )
 
 
+def check_frame_in_block(
+    fork: str,
+    chain_id: int,
+    tx: bytes,
+    state: bytes,
+    *,
+    gas_limit: int,
+    execution_gas_used: int,
+    state_gas_used: int,
+    blob_gas_used: int,
+    base_fee: int,
+    excess_blob_gas: int,
+) -> Included:
+    """Check that a frame transaction may enter its block, against a state like `state_root`."""
+    return Included(
+        *_native.tx_check_frame_in_block(
+            fork,
+            chain_id,
+            tx,
+            state,
+            gas_limit,
+            execution_gas_used,
+            state_gas_used,
+            blob_gas_used,
+            base_fee,
+            excess_blob_gas,
+        )
+    )
+
+
 class Admitted(NamedTuple):
     """A transaction that a node keeps in its pool: its sender, and whether it may go whole."""
 
@@ -161,6 +191,7 @@ __all__ = [
     "Settlement",
     "admit_to_pool",
     "check",
+    "check_frame_in_block",
     "check_in_block",
     "elided_check",
     "intrinsic_gas",
