@@ -4157,6 +4157,16 @@ The receipt of the transaction holds the same logs (`applyTransaction_steps`, `E
 Neither result covers what a block does outside its transactions.
 Withdrawals add ether without a log, and the logs of a system call enter no receipt.
 
+### The writer of a receipt log
+
+`stateTransition_receipt_log_written` (`Execution/Proofs/Blocks/LogAuthenticity.lean`) proves that receipt logs name their writer, at every fork.
+Take a block that passes its transition, and a log of one of its receipts.
+From Glamsterdam, the log may have the form of a transfer log of EIP-7708; this case says nothing about which transfers took place.
+Otherwise the transaction of that receipt has a frame at the address that the log names.
+The next opcode of that frame is LOG0 to LOG4, and its step appends a log equal to it.
+That frame may belong to a call that later reverts.
+The result says nothing about which code that frame runs: DELEGATECALL, CALLCODE and an EIP-7702 delegation run other code at the address.
+
 ### The supply of ether
 
 `Execution/Proofs/State/Supply.lean` defines the supply of a transaction state as the sum of the balances of all its accounts.

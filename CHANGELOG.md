@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that each receipt log of an accepted block is an EIP-7708 transfer log or was written by a LOG instruction at the account that it names ([#7745](https://github.com/ethereum/EthLib/pull/7745)).
+  `stateTransition_receipt_log_written` (new, `Execution/Proofs/Blocks/LogAuthenticity.lean`) holds at every fork.
+  From Glamsterdam, a receipt log may have the form of a transfer log of EIP-7708.
+  Otherwise the transaction of that receipt has a frame at the named address whose next opcode is LOG0 to LOG4, and whose step appends that log.
+  `WritesLog` and `IsTransferLog` (new, same file) state these two cases.
+  `logs_instruction` and `logs_messageInstruction` (`Execution/Proofs/Evm/Call/LoggedMoves.lean`) are now public.
+
 - In Lean, a fresh libp2p QUIC TLS server accepts the ClientHello of a fresh client and answers with its six messages, ServerHello through Finished ([#7759](https://github.com/ethereum/EthLib/pull/7759)).
   `clientHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) assumes that both endpoints start and that the ClientHello fits the handshake message bound, 64 KiB by EthLib's choice.
   The policies share a cipher suite and a group.

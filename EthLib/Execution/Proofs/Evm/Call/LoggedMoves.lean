@@ -127,7 +127,7 @@ private theorem SameMoves.of_logs {a b : Evm fork Meter}
   rw [h]
 
 /-- Only LOG and SELFDESTRUCT can change the logs in a step that handles no message. -/
-private theorem logs_instruction {op : Op}
+theorem logs_instruction {op : Op}
     {run : Evm fork Meter → Except EvmError (Evm fork Meter)} {evm after : Evm fork Meter}
     -- The instruction for this opcode gives the next frame.
     (hrun : instruction fork op = some run) (h : run evm = .ok after) :
@@ -211,7 +211,7 @@ private theorem logs_createStep {kind : CreateKind} {evm : Evm fork Meter}
   · exact accessed
 
 /-- A call or creation keeps the caller's logs until it takes in its child. -/
-private theorem logs_messageInstruction {op : Op} {evm : Evm fork Meter}
+theorem logs_messageInstruction {op : Op} {evm : Evm fork Meter}
     {run : Evm fork Meter → Except EvmError (StepResult fork Meter)}
     {result : StepResult fork Meter} (hrun : messageInstruction fork op = some run)
     (h : run evm = .ok result) :
