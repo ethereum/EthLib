@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove a queued consolidation settles at its source's withdrawable epoch through PQ, before withdrawals take it ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
+  `queued_consolidation_on_time` (new, `Consensus/Proofs/Transition/ConsolidationOnTime.lean`) covers any run from Electra through PQ with positive withdrawal delay.
+  Unless its source is slashed, a queued consolidation stays in the queue exactly while the current epoch is below its withdrawable epoch.
+  When it leaves the queue, an epoch-boundary slot settles it, and expected withdrawals leave the source its balance up to its largest effective balance until then.
 - In Lean on the PQ branch, prove a self-built Heze block of honest slot aggregates passes after a full or empty parent ([#7753](https://github.com/ethereum/EthLib/pull/7753)).
   A full parent may carry execution requests.
   `processBlock_honestBlock_honestSlotAggregate_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) takes the BLS key, key sum and sync committee conditions.

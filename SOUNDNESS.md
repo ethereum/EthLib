@@ -11148,6 +11148,8 @@ The upgrade lowers the withdrawable epoch of an unslashed source without a PQ re
 A registered source ahead of it in the queue keeps its withdrawable epoch.
 Without the assumption, that epoch can be later, so the pass of the queue stops there and keeps the unregistered source after it can withdraw.
 With the mainnet delays of 256 and 16384 epochs, the assumption fails only when the earliest consolidation epoch is more than 16128 epochs, about 72 days, past the fork epoch of PQ.
+`queued_consolidation_on_time` (`Consensus/Proofs/Transition/ConsolidationOnTime.lean`) proves that unless its source is slashed, a queued consolidation stays queued exactly while the current epoch is below its withdrawable epoch, through PQ.
+When it leaves the queue, an epoch-boundary slot in the run settles it, and withdrawals cannot take the stake before then.
 The internal lemmas of the a priori drift carry both assumptions in their PQ guard (`Internal.PqGuard`, `DirectSafety/Apriori/Contracts/FirstDrop.lean`), only for a window at PQ.
 The guard also asks that the window not cross into PQ, and that no two keys of the branch derive one legacy key, which would be a collision of SHAKE256 at 40 bytes.
 `source_safety_of_weakSubjectivityPeriod` (`DirectSafety/WeakSubjectivity.lean`) puts the envelope into the weak subjectivity margin, from Electra and before Gloas.
