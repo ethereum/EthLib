@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, give in closed form the first-frame code and entry gas of a call from Glamsterdam ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
+  `prepareFirstFrame_call_code_gas_eq` (new, `Execution/Proofs/Transactions/FirstFrameAuthorization.lean`) gives the code, the execution gas and reservoir left, and the out-of-gas threshold of the first frame under the state gas meter.
+  They follow from the EIP-7702 authorizations that each authority accepts, and from the authorities they recover.
+  It assumes readable current and pre-transaction code, and a code store keyed by Keccak-256 hash.
+  Otherwise `DelegationCodeCollision` (new) holds: a delegation code of the authorization list shares its hash with different stored or proposed bytes.
+
 - In Lean on the PQ branch, characterize when an aggregator still meets its time budgets after some aggregators are lost ([#7779](https://github.com/ethereum/EthLib/pull/7779)).
   `exists_timely_aggregator_iff` (new, `Consensus/Proofs/Time.lean`) takes vote, work and relay budgets that the caller chooses.
   After a loss of at most `maxLost` positions, some remaining position meets them exactly when three conditions hold.
