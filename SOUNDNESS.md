@@ -15336,6 +15336,7 @@ A later [authorized request](https://github.com/ethereum/EIPs/blob/255a0b123e449
 It excludes a parent PQ request that pairs the validator's BLS key with its withdrawal address.
 A request from another address passes this condition, as does a consolidation by another validator into this one.
 The condition excludes even a request from the owner that would fail a later check.
+For a validator with `0x00` credentials, it also excludes a request from the address in bytes 12 to 31 of those credentials, which the rules ignore.
 
 Under this condition, `Run.mem_validatorPqRegistrations` (`Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) preserves an exact registration along a Heze run.
 The registration must name a position of the registry at the start, and the validator must not have started to exit at the end of the run.
