@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize PQ aggregation timing capacity under unavailable aggregator positions ([#7779](https://github.com/ethereum/EthLib/pull/7779)).
+  `pqTimingCapacity_iff`, `pqTimingCapacity_mainnet_iff` and `pqTimingCapacity_minimal_iff` (new, `Consensus/Proofs/Time.lean`) state the exact condition for a remaining position to satisfy vote-delivery, proof-work and relay budgets after up to `f` losses across arbitrary configurations and both presets.
+
 - In Lean on the PQ branch, prove that a sender uses each nonce at most once in a chain of ordinary and EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
   `processFrameTransaction_nonce_lt` (new, `Execution/Proofs/Transactions/FrameNonceLe.lean`) proves that an included frame transaction that runs leaves its sender's nonce above the transaction nonce.
   This holds even if a sponsor pays or a later frame reverts.

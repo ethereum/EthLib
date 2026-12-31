@@ -991,4 +991,230 @@ theorem exists_nextEpochStart_lt {epoch : Epoch} {current : Slot}
   exact ⟨epoch + 1, _, nextOk, boundaryOk,
     UInt64.lt_iff_toNat_lt.mpr (by rw [boundaryNat]; exact fits)⟩
 
+/-! ## PQ aggregation timing capacity under unavailable positions -/
+
+/-- Losing at most `f` positions leaves an available position in any window of `f + 1` indices. -/
+private theorem exists_available_of_length_le (s f : Nat) (lost : List Nat) (h : lost.length ≤ f) :
+    ∃ i, s ≤ i ∧ i ≤ s + f ∧ i ∉ lost := by
+  induction f generalizing s lost with
+  | zero =>
+    have empty := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero h)
+    exact ⟨s, Nat.le_refl _, Nat.le_refl _, by simp [empty]⟩
+  | succ f ih =>
+    rcases Decidable.em (s ∈ lost) with mem | mem
+    · obtain ⟨xs, ys, rfl⟩ := List.append_of_mem mem
+      have len : (xs ++ ys).length ≤ f := by
+        rw [List.length_append, List.length_cons, Nat.add_succ] at h
+        rw [List.length_append]
+        exact Nat.le_of_succ_le_succ h
+      obtain ⟨i, lo, hi, free⟩ := ih (s + 1) (xs ++ ys) len
+      refine ⟨i, Nat.le_of_lt lo, ?_, fun hit => free ?_⟩
+      · rwa [Nat.add_right_comm] at hi
+      · rcases List.mem_append.mp hit with left | right
+        · exact List.mem_append.mpr (.inl left)
+        · have tail := (List.mem_cons.mp right).resolve_left (Nat.ne_of_gt lo)
+          exact List.mem_append.mpr (.inr tail)
+    · exact ⟨s, Nat.le_refl _, Nat.le_add_right _ _, mem⟩
+
+/-- The earliest position whose staggered cutoff admits `arrive` is given by ceiling division. -/
+private theorem le_add_mul_iff_ceil_div (arrive base step i : Nat) :
+    arrive ≤ base + i * step ↔
+      (arrive ≤ base ∨ 0 < step) ∧
+      (arrive - base + (step - 1)) / max 1 step ≤ i := by
+  by_cases h : step = 0
+  · subst step
+    simp only [Nat.mul_zero, Nat.add_zero, Nat.lt_irrefl, or_false, Nat.div_one,
+      Nat.zero_sub, Nat.max_eq_left (Nat.zero_le 1)]
+    omega
+  · have pos : 0 < step := Nat.pos_of_ne_zero h
+    have lt : ∀ n : Nat, n ≤ i ↔ n < i + 1 := fun _ => Nat.lt_succ_iff.symm
+    rw [Nat.max_eq_right pos, lt, Nat.div_lt_iff_lt_mul pos, Nat.succ_mul]
+    omega
+
+/-- For a fixed position, the three timing budgets reduce to inequalities on the slot components. -/
+private theorem pqTiming_position_iff (cfg : Config) (i : UInt64) (vote work relay : Nat) :
+    -- The PQ deadlines succeed and admit the vote delivery, proof work and relay budgets.
+    (∃ a c d : UInt64, getAttestationDueMs cfg .pq = .ok a ∧
+      getAggregationCutoffMs cfg i = .ok c ∧ getAggregateDueMs cfg .pq i = .ok d ∧
+      a.toNat + vote ≤ c.toNat ∧ c.toNat + work ≤ d.toNat ∧
+      d.toNat + relay ≤ cfg.SLOT_DURATION_MS.toNat) ↔
+    -- Equivalently, the rounded slot components succeed and satisfy the staggered inequalities.
+    ∃ a base due step : UInt64,
+      getAttestationDueMs cfg .pq = .ok a ∧
+      getSlotComponentDurationMs cfg cfg.AGGREGATION_CUTOFF_BPS = .ok base ∧
+      getSlotComponentDurationMs cfg cfg.AGGREGATE_DUE_BPS_PQ = .ok due ∧
+      getSlotComponentDurationMs cfg cfg.AGGREGATOR_DELAY_BPS = .ok step ∧
+      a.toNat + vote ≤ base.toNat + i.toNat * step.toNat ∧
+      base.toNat + work ≤ due.toNat ∧
+      due.toNat + i.toNat * step.toNat + relay ≤ cfg.SLOT_DURATION_MS.toNat := by
+  rw [getAggregateDueMs_of_pq_le (fork := .pq) (Nat.le_refl _)]
+  unfold getAggregationCutoffMs
+  constructor
+  · rintro ⟨a, c, d, ha, hc, hd, arrive, finish, sent⟩
+    obtain ⟨delay, hdelay, hc⟩ := bind_ok_iff.mp hc
+    obtain ⟨delay2, hdelay2, hd⟩ := bind_ok_iff.mp hd
+    rw [hdelay, Except.ok.injEq] at hdelay2
+    subst delay2
+    obtain ⟨base, hb, hc⟩ := bind_ok_iff.mp hc
+    obtain ⟨due, hu, hd⟩ := bind_ok_iff.mp hd
+    unfold getAggregatorDelayMs at hdelay
+    obtain ⟨step, hs, prod⟩ := bind_ok_iff.mp hdelay
+    have he := (mulChecked_ok_iff.mp prod).2
+    rw [(addChecked_ok_iff.mp hc).2, he] at arrive finish
+    rw [(addChecked_ok_iff.mp hd).2, he] at finish sent
+    exact ⟨a, base, due, step, ha, hb, hu, hs, arrive, by omega, sent⟩
+  · rintro ⟨a, base, due, step, ha, hb, hu, hs, arrive, finish, sent⟩
+    have bound := cfg.SLOT_DURATION_MS.toNat_lt
+    have room : i.toNat * step.toNat < 2 ^ 64 := by omega
+    obtain ⟨delay, he⟩ := exists_toNat_eq room
+    have hdelay : getAggregatorDelayMs cfg i = .ok delay := by
+      unfold getAggregatorDelayMs
+      exact bind_ok_iff.mpr ⟨step, hs, mulChecked_ok_iff.mpr ⟨room, he⟩⟩
+    have cutRoom : base.toNat + delay.toNat < 2 ^ 64 := by omega
+    have dueRoom : due.toNat + delay.toNat < 2 ^ 64 := by omega
+    refine ⟨a, base + delay, due + delay, ha, ?_, ?_, ?_⟩
+    · exact bind_ok_iff.mpr ⟨delay, hdelay, bind_ok_iff.mpr
+        ⟨base, hb, addChecked_of_lt cutRoom⟩⟩
+    · exact bind_ok_iff.mpr ⟨delay, hdelay, bind_ok_iff.mpr
+        ⟨due, hu, addChecked_of_lt dueRoom⟩⟩
+    · rw [toNat_add_of_lt cutRoom, toNat_add_of_lt dueRoom, he]
+      omega
+
+/-- Any aggregator position below the committee cap fits in 64 bits without wraparound. -/
+private theorem toUInt64_toNat_of_lt_min_aggregators {n i : Nat}
+    (hi : i < min n AGGREGATORS_PER_COMMITTEE.toNat) :
+    i.toUInt64.toNat = i := by
+  have fit := Nat.lt_of_lt_of_le hi (Nat.min_le_right _ _)
+  have small := Nat.lt_trans fit AGGREGATORS_PER_COMMITTEE.toNat_lt
+  exact Nat.mod_eq_of_lt small
+
+/-- An available PQ aggregator position meets all three budgets after losing at most `f` slots.
+
+This holds exactly when the earliest usable position and its `f` successors fit inside the slot.
+-/
+theorem pqTimingCapacity_iff (cfg : Config) (n f vote work relay : Nat) :
+    -- After any loss of at most `f` positions, some remaining assigned position meets all budgets.
+    (∀ lost : List Nat, lost.length ≤ f →
+      ∃ i : Nat, i < min n AGGREGATORS_PER_COMMITTEE.toNat ∧ i ∉ lost ∧
+        ∃ a c d : UInt64, getAttestationDueMs cfg .pq = .ok a ∧
+          getAggregationCutoffMs cfg i.toUInt64 = .ok c ∧
+          getAggregateDueMs cfg .pq i.toUInt64 = .ok d ∧
+          a.toNat + vote ≤ c.toNat ∧ c.toNat + work ≤ d.toNat ∧
+          d.toNat + relay ≤ cfg.SLOT_DURATION_MS.toNat) ↔
+    -- Equivalently, the slot components succeed and `s + f` fits in the committee and slot.
+    ∃ a base due step : UInt64,
+      getAttestationDueMs cfg .pq = .ok a ∧
+      getSlotComponentDurationMs cfg cfg.AGGREGATION_CUTOFF_BPS = .ok base ∧
+      getSlotComponentDurationMs cfg cfg.AGGREGATE_DUE_BPS_PQ = .ok due ∧
+      getSlotComponentDurationMs cfg cfg.AGGREGATOR_DELAY_BPS = .ok step ∧
+      (let s := (a.toNat + vote - base.toNat + (step.toNat - 1)) / max 1 step.toNat
+       (a.toNat + vote ≤ base.toNat ∨ 0 < step.toNat) ∧
+       s + f < min n AGGREGATORS_PER_COMMITTEE.toNat ∧
+       base.toNat + work ≤ due.toNat ∧
+       due.toNat + (s + f) * step.toNat + relay ≤ cfg.SLOT_DURATION_MS.toNat) := by
+  constructor
+  · intro survives
+    obtain ⟨j, _, _, fits⟩ := survives [] (Nat.zero_le _)
+    obtain ⟨a, base, due, step, ha, hb, hd, ht, _⟩ :=
+      (pqTiming_position_iff cfg j.toUInt64 vote work relay).mp fits
+    refine ⟨a, base, due, step, ha, hb, hd, ht, ?_⟩
+    let s := (a.toNat + vote - base.toNat + (step.toNat - 1)) / max 1 step.toNat
+    obtain ⟨i, hi, free, ok⟩ := survives (List.range' s f) (by simp)
+    rw [pqTiming_position_iff, ha, hb, hd, ht, toUInt64_toNat_of_lt_min_aggregators hi] at ok
+    simp only [Except.ok.injEq] at ok
+    obtain ⟨a2, b2, d2, t2, ea, eb, ed, et, arrive, finish, sent⟩ := ok
+    subst a2 b2 d2 t2
+    obtain ⟨early, si⟩ := (le_add_mul_iff_ceil_div _ _ _ _).mp arrive
+    have last : s + f ≤ i := Nat.le_of_not_gt fun before =>
+      free (List.mem_range'_1.mpr ⟨si, before⟩)
+    have delay := Nat.mul_le_mul_right step.toNat last
+    exact ⟨early, Nat.lt_of_le_of_lt last hi, finish,
+      Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_left delay _) _) sent⟩
+  · rintro ⟨a, base, due, step, ha, hb, hd, ht, early, room, finish, sent⟩ lost h
+    let s := (a.toNat + vote - base.toNat + (step.toNat - 1)) / max 1 step.toNat
+    obtain ⟨i, si, last, free⟩ := exists_available_of_length_le s f lost h
+    have hi := Nat.lt_of_le_of_lt last room
+    refine ⟨i, hi, free, ?_⟩
+    rw [pqTiming_position_iff, toUInt64_toNat_of_lt_min_aggregators hi]
+    have delay := Nat.mul_le_mul_right step.toNat last
+    exact ⟨a, base, due, step, ha, hb, hd, ht,
+      (le_add_mul_iff_ceil_div _ _ _ _).mpr ⟨early, si⟩, finish,
+      Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_left delay _) _) sent⟩
+
+/-- Exact mainnet PQ aggregation timing capacity under up to `f` unavailable positions. -/
+theorem pqTimingCapacity_mainnet_iff (n f vote work relay : Nat) :
+    -- After losing at most `f` positions on mainnet, some remaining position meets all budgets.
+    (∀ lost : List Nat, lost.length ≤ f →
+      ∃ i : Nat, i < min n AGGREGATORS_PER_COMMITTEE.toNat ∧ i ∉ lost ∧
+        ∃ a c d : UInt64, getAttestationDueMs Config.mainnet .pq = .ok a ∧
+          getAggregationCutoffMs Config.mainnet i.toUInt64 = .ok c ∧
+          getAggregateDueMs Config.mainnet .pq i.toUInt64 = .ok d ∧
+          a.toNat + vote ≤ c.toNat ∧ c.toNat + work ≤ d.toNat ∧
+          d.toNat + relay ≤ Config.mainnet.SLOT_DURATION_MS.toNat) ↔
+    -- Mainnet uses 3000 ms attestation due, 4800 ms base cutoff, 7200 ms base due and 600 ms step.
+    let s := (vote - 1800 + 599) / 600
+    s + f < min n 4 ∧ work ≤ 2400 ∧ (s + f) * 600 + relay ≤ 4800 := by
+  rw [pqTimingCapacity_iff]
+  have ha : getAttestationDueMs Config.mainnet .pq = .ok 3000 := rfl
+  have hb : getSlotComponentDurationMs Config.mainnet
+      Config.mainnet.AGGREGATION_CUTOFF_BPS = .ok 4800 := rfl
+  have hd : getSlotComponentDurationMs Config.mainnet
+      Config.mainnet.AGGREGATE_DUE_BPS_PQ = .ok 7200 := rfl
+  have ht : getSlotComponentDurationMs Config.mainnet
+      Config.mainnet.AGGREGATOR_DELAY_BPS = .ok 600 := rfl
+  rw [ha, hb, hd, ht]
+  simp only [Except.ok.injEq]
+  have reduced :
+      ((let s := (3000 + vote - 4800 + 599) / 600
+        (3000 + vote ≤ 4800 ∨ 0 < (600 : Nat)) ∧ s + f < min n 4 ∧
+        4800 + work ≤ 7200 ∧ 7200 + (s + f) * 600 + relay ≤ 12000) ↔
+       (let s := (vote - 1800 + 599) / 600
+        s + f < min n 4 ∧ work ≤ 2400 ∧ (s + f) * 600 + relay ≤ 4800)) := by
+    have gap : 3000 + vote - 4800 = vote - 1800 := by omega
+    rw [gap]
+    dsimp only
+    omega
+  constructor
+  · rintro ⟨a, b, d, t, rfl, rfl, rfl, rfl, ok⟩
+    exact reduced.mp ok
+  · exact fun h => ⟨3000, 4800, 7200, 600, rfl, rfl, rfl, rfl, reduced.mpr h⟩
+
+/-- Exact minimal-preset PQ aggregation timing capacity under up to `f` unavailable positions. -/
+theorem pqTimingCapacity_minimal_iff (n f vote work relay : Nat) :
+    -- After losing at most `f` positions on minimal, some remaining position meets all budgets.
+    (∀ lost : List Nat, lost.length ≤ f →
+      ∃ i : Nat, i < min n AGGREGATORS_PER_COMMITTEE.toNat ∧ i ∉ lost ∧
+        ∃ a c d : UInt64, getAttestationDueMs Config.minimal .pq = .ok a ∧
+          getAggregationCutoffMs Config.minimal i.toUInt64 = .ok c ∧
+          getAggregateDueMs Config.minimal .pq i.toUInt64 = .ok d ∧
+          a.toNat + vote ≤ c.toNat ∧ c.toNat + work ≤ d.toNat ∧
+          d.toNat + relay ≤ Config.minimal.SLOT_DURATION_MS.toNat) ↔
+    -- Minimal uses 1500 ms attestation due, 2400 ms base cutoff, 3600 ms base due and 300 ms step.
+    let s := (vote - 900 + 299) / 300
+    s + f < min n 4 ∧ work ≤ 1200 ∧ (s + f) * 300 + relay ≤ 2400 := by
+  rw [pqTimingCapacity_iff]
+  have ha : getAttestationDueMs Config.minimal .pq = .ok 1500 := rfl
+  have hb : getSlotComponentDurationMs Config.minimal
+      Config.minimal.AGGREGATION_CUTOFF_BPS = .ok 2400 := rfl
+  have hd : getSlotComponentDurationMs Config.minimal
+      Config.minimal.AGGREGATE_DUE_BPS_PQ = .ok 3600 := rfl
+  have ht : getSlotComponentDurationMs Config.minimal
+      Config.minimal.AGGREGATOR_DELAY_BPS = .ok 300 := rfl
+  rw [ha, hb, hd, ht]
+  simp only [Except.ok.injEq]
+  have reduced :
+      ((let s := (1500 + vote - 2400 + 299) / 300
+        (1500 + vote ≤ 2400 ∨ 0 < (300 : Nat)) ∧ s + f < min n 4 ∧
+        2400 + work ≤ 3600 ∧ 3600 + (s + f) * 300 + relay ≤ 6000) ↔
+       (let s := (vote - 900 + 299) / 300
+        s + f < min n 4 ∧ work ≤ 1200 ∧ (s + f) * 300 + relay ≤ 2400)) := by
+    have gap : 1500 + vote - 2400 = vote - 900 := by omega
+    rw [gap]
+    dsimp only
+    omega
+  constructor
+  · rintro ⟨a, b, d, t, rfl, rfl, rfl, rfl, ok⟩
+    exact reduced.mp ok
+  · exact fun h => ⟨1500, 2400, 3600, 300, rfl, rfl, rfl, rfl, reduced.mpr h⟩
+
 end EthLib.Consensus
