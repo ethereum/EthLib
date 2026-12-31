@@ -4,21 +4,17 @@ public import EthLib.Consensus.Proofs.DataAvailability.Custody
 import EthLib.Base.Proofs.List
 
 /-!
-# Proofs: custody groups that at least `t` of `k` nodes hold
+# Proofs: custody groups that many of `k` nodes hold or share
 
 Two bounds limit how many of `G` custody groups at least `t` of `k` nodes hold.
 
 They see the assignment only through the sum of the nodes' group counts.
 
-The upper bound needs `0 < t`.
-
 When `0 < t ≤ k` and each node holds `c` groups, some assignment reaches each count between them.
 
-Summed over all pairs of nodes, the groups that both hold are at least those of an even spread.
+Summed over all pairs of nodes, the shared groups are at least those of an even spread.
 
 A node whose groups come from a successful selection holds the number of groups it asked for.
-
-So when the nodes ask for more groups than exist, two of them share the columns of a group.
 -/
 
 @[expose] public section
@@ -278,9 +274,9 @@ private theorem pairCount_countP (k : Nat) (test : Nat → Bool) :
         pairCount_succ]
       omega
 
-/-- Summed over all pairs of the first `k` nodes, the groups below `G` that both nodes hold.
+/-- Count, for each pair of the first `k` nodes, the groups below `G` that both hold.
 
-The sum counts, for each group, the pairs of its holders. -/
+The total is the sum, over the groups, of the pairs of holders of each group. -/
 theorem sum_pairwise_shared_custodyGroups_eq (G k : Nat) (assigned : Nat → Nat → Bool) :
     -- For each node `i < k` and each node `j < i`, the groups below `G` that both hold.
     ((List.range k).map fun i =>
@@ -297,7 +293,7 @@ theorem sum_pairwise_shared_custodyGroups_eq (G k : Nat) (assigned : Nat → Nat
 
 /-- Let the first `k` nodes hold `S` slots, a slot being a node and a group below `G` it holds.
 
-Let `S = q * G + r` with `r < G`.
+Let `q = S / G` and `r = S % G`.
 
 Over all pairs of nodes, the shared groups number at least `G * (q * (q - 1) / 2) + r * q`.
 
@@ -369,11 +365,11 @@ theorem heldGroupCount_of_getCustodyGroups_eq_ok {id : NodeID} {count : UInt64} 
 
 /-- Let the first `k` nodes select their custody groups, asking for `S` groups in all.
 
-Let `S = q * G + r` with `r < G`, for `G` custody groups.
+Let `q = S / G` and `r = S % G`, for `G` custody groups.
 
 Over all pairs of nodes, the shared groups number at least `G * (q * (q - 1) / 2) + r * q`. -/
 theorem balanced_residue_le_sum_pairwise_shared_getCustodyGroups {k : Nat}
-    -- The identity, the group count and the bound on the steps of each node.
+    -- The identity, the custody group count and the bound on the steps of each node.
     {nodeIds : Nat → NodeID} {counts : Nat → UInt64} {fuels : Nat → Nat}
     -- The custody groups of each node.
     {groups : Nat → List CustodyIndex}
@@ -411,9 +407,11 @@ theorem balanced_residue_le_sum_pairwise_shared_getCustodyGroups {k : Nat}
 
 /-- Let the first `k` nodes compute their custody columns, asking for more groups than exist.
 
-Then two of them share at least the columns of one group. -/
+Then two of them share at least the columns of one group.
+
+A group has `floor(C / N)` columns, for `C` columns and `N` groups, which is 0 when `C < N`. -/
 theorem exists_shared_getCustodyColumns_ge {preset : Preset} {k : Nat}
-    -- The identity, the group count and the bound on the steps of each node.
+    -- The identity, the custody group count and the bound on the steps of each node.
     {nodeIds : Nat → NodeID} {counts : Nat → UInt64} {fuels : Nat → Nat}
     -- The custody columns of each node.
     {columns : Nat → List ColumnIndex}
