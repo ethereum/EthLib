@@ -31,6 +31,7 @@ public import EthLib.Execution.Proofs.Blocks.CallsAgree
 public import EthLib.Execution.Proofs.Blocks.ChainRunInvariants
 public import EthLib.Execution.Proofs.Blocks.CodeRules
 public import EthLib.Execution.Proofs.Blocks.Codes
+public import EthLib.Execution.Proofs.Blocks.Create2Safety
 public import EthLib.Execution.Proofs.Blocks.Credited
 public import EthLib.Execution.Proofs.Blocks.DaoFork
 public import EthLib.Execution.Proofs.Blocks.EmptyStorage

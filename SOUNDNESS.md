@@ -4195,6 +4195,11 @@ They leave open two kinds of accounts that hold no contract.
 A creation can land on an account with nonce 0, and its code can then send the ether away.
 From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
 
+`ChainRunTo.create2_untouched_or_created` (`Execution/Proofs/Blocks/Create2Safety.lean`) addresses the first open case for a planned CREATE2 address, from Dencun on.
+Before the run, the address holds no code and has nonce 0.
+Either it keeps no code, nonce 0, and at least its starting balance through the whole run, or a first block changes that.
+In that block, either the address signs a transaction or EIP-7702 authorization, or a creation transaction, frame, or system call targets that address.
+
 ### Accounts in the block access list
 
 From Glamsterdam, a block that passes its transition commits to a block access list with an entry for the recipient of each withdrawal.

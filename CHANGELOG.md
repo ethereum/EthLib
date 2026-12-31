@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that ether at a counterfactual CREATE2 address stays untouched until creation runs ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
+  `ChainRunTo.create2_untouched_or_created` (new, `Execution/Proofs/Blocks/Create2Safety.lean`) covers any chain run from Dencun on.
+  Starting with no code and nonce 0, the address keeps no code, nonce 0, and at least its initial balance.
+  That holds unless a block signs for it or runs a creation targeting it.
+
 - In Lean, prove an honest proposer at Electra or Fulu can put an attester slashing in a valid block that slashes only the offender ([#7735](https://github.com/ethereum/EthLib/pull/7735)).
   `HonestBlock.applySignedBlock_withAttesterSlashing` (new, `Consensus/Proofs/HonestBlockSlashing.lean`) takes an honest block with no attestation and no deposit, and two conflicting votes that each name only one slashable validator, each signed by its key.
   That block with the one attester slashing, signed and with its state root, passes `applySignedBlock` with the BLS checks.
