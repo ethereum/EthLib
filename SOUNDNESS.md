@@ -4151,7 +4151,7 @@ A creation can land on an account with nonce 0, and its code can then send the e
 From Pectra, any call to an account that delegates to code can lower its balance ([EIP-7702](https://eips.ethereum.org/EIPS/eip-7702#backwards-compatibility)).
 
 From Cancun, `eoa_account_kept_of_stateTransitionWith` (`Execution/Proofs/Blocks/EoaEtherProvenance.lean`) proves a related guarantee.
-It covers blocks with frame transactions from Hegotá.
+Unlike `onlyCredited_stateTransition`, it also covers blocks with frame transactions, which exist from Hegotá.
 It uses the [EIP-8141 receipts](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#receipt-encoding) that `stateTransitionWith .none` returns on success.
 The account must have no code, a nonzero nonce and an address other than the entry point.
 No transaction or EIP-7702 authorization may recover to the account, even an authorization for another nonce or chain.

@@ -836,7 +836,7 @@ private def FrameGood (A : Address) (s0 s : TransactionState) : Prop :=
 --
 -- A receipt naming another account satisfies this implication for any flags.
 --
--- A payer at `A` never meets the exclusion, so in a run it means a payer other than `A`.
+-- In a run, a payer at `A` comes from a payment frame at `A`, so it never meets the exclusion.
 private def PayerExclusion (A : Address) (tx : FrameTransaction) (payer : Option Address) : Prop :=
   payer = some A → ∀ f ∈ tx.frames, f.flags.approvePayment = true → tx.resolveTarget f ≠ A
 
