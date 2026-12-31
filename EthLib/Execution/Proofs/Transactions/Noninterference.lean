@@ -748,12 +748,12 @@ theorem prepareFirstFrame_agrees {block : BlockState} {account : Address → Pro
 /-- A failed preparation of the first frame keeps all recorded reads of the starting state. -/
 theorem readsLe_prepareFirstFrame_error {chainId : Nat} {message : Message fork}
     {state : TransactionState} {substate : Substate} {auths : List Authorization}
-    {paid : Std.ExtTreeSet Address} {e : EvmError} {read : TransactionState}
-    -- The preparation of the first frame fails with `e` and state `read`.
+    {paid : Std.ExtTreeSet Address} {error : EvmError} {failed : TransactionState}
+    -- The preparation of the first frame fails with `error` and the state `failed`.
     (h : prepareFirstFrame (Meter := Meter) chainId message state substate auths paid =
-      .error (e, read)) :
-    -- Every read recorded in `state` is recorded in `read`.
-    state.ReadsLe read := by
+      .error (error, failed)) :
+    -- Every read recorded in `state` is recorded in `failed`.
+    state.ReadsLe failed := by
   have h1 := readsLe_recordAccountRead state message.currentTarget
   rcases htarget : message.target with _ | target
   · unfold prepareFirstFrame at h
@@ -790,7 +790,7 @@ theorem readsLe_prepareFirstFrame_error {chainId : Nat} {message : Message fork}
         dsimp only [bind, Except.bind] at h
         have hc := readsLe_callFrame (message := message) (target := target') (substate := substate)
           done
-        have hcall : callFrame message target' substate done = .error (e, read) := h
+        have hcall : callFrame message target' substate done = .error (error, failed) := h
         rw [hcall] at hc
         exact (ha.trans (readsLe_recordAccountRead done.state target')).trans hc
 

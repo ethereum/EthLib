@@ -9,10 +9,19 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that from Dencun, independent transactions give the same results in any order ([#7744](https://github.com/ethereum/EthLib/pull/7744)).
+  `processTransaction_perm` (new, `Execution/Proofs/Blocks/TransactionOrder.lean`) takes a chain of transactions where no transaction writes what another one reads or writes, the beneficiary apart, and none reads the beneficiary before its fee.
+  Each transaction must pass its inclusion check in the first order.
+  The first state must hold the code of every account, each code under its Keccak-256 hash, no indicator as the code of an account with nonce 0, and no storage at an empty or absent account (`EmptyAccountsHoldNoStorage`).
+  In any order, each transaction passes the inclusion checks it passed at the same gas count, gives the same output but for its state, and the last states hold the same accounts, storage and codes.
+  The other cases are Keccak-256 collisions, `RunCodesCollide` and `IndicatorCollides` (new, same file).
+  `readsLe_prepareFirstFrame_error` (new, `Execution/Proofs/Transactions/Noninterference.lean`) proves that a failed preparation of the first frame keeps the recorded reads of its starting state.
+  `createdRead_processMessageCall` and `createdAccounts_buyGas` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) are now public.
+  `transactionMessage_agrees` (new, same file) gives the gas purchase and the message call of `runTransaction_agrees` on a state that agrees on what the run reads.
+  `keepsCodeOrigin_runTransaction` (`Execution/Proofs/Transactions/CodeOrigin.lean`) is now public.
 - In Lean, prove that pairwise-disjoint transactions in a block give the same result in every order from Dencun on ([#7744](https://github.com/ethereum/EthLib/pull/7744)).
   `processTransactions_perm_eq` (new, `Execution/Proofs/Transactions/Commute.lean`) covers any permutation of transactions whose non-beneficiary writes are disjoint from other transactions' accesses.
   Each transaction keeps its inclusion check, gas, logs, status, refund, and output, and the final block state keeps the same accounts, storage, and codes.
-  `readsLe_prepareFirstFrame_error` (new, `Execution/Proofs/Transactions/Noninterference.lean`) proves a failed first-frame preparation keeps the starting state's recorded reads.
 - In Lean, prove that a fresh libp2p QUIC TLS client accepts the ServerHello of a server that answers with its whole flight ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts and a server that accepts the ClientHello and sends exactly the six messages of its flight.
   `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` now derive that step from it.
