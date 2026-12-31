@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that an account's transactions along a chain run from Paris on carry consecutive nonces ([#7741](https://github.com/ethereum/EthLib/pull/7741)).
+  `signedTransactions`, `ChainRunTo.signedTransactions_nonces`, and `ChainRunTo.account_nonce_after_signedTransactions` (new, `Execution/Proofs/Blocks/AccountNonces.lean`) cover any chain run from Paris on.
+  They assume the account starts with nonce at least 1, holds no code, and signs no EIP-7702 authorization in the run.
+  In chain order, its transactions carry consecutive nonces from its starting nonce, and its final nonce increases by their count.
 - In Lean, from Cancun, a block takes no ether from an account with no code and nonce 0, if no call or transaction of the block creates it and the account signs nothing in it ([#7743](https://github.com/ethereum/EthLib/pull/7743)).
   `onlyCredited_stateTransition` and `ChainRunTo.onlyCredited` (`Execution/Proofs/Blocks/Credited.lean`) now cover that account as well as one with a nonce of at least 1.
   `NotCreatedIn` and `NotCreatedInBlock` (new, same file) say that no system call and no transaction of a body or a block leaves the account among its created accounts.

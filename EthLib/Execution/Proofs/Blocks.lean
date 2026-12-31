@@ -13,6 +13,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListQueues
 public import EthLib.Execution.Proofs.Blocks.AccessListRebuild
 public import EthLib.Execution.Proofs.Blocks.AccessListRepair
 public import EthLib.Execution.Proofs.Blocks.AccessListSupport
+public import EthLib.Execution.Proofs.Blocks.AccountNonces
 public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 public import EthLib.Execution.Proofs.Blocks.BaseFeeBound
 public import EthLib.Execution.Proofs.Blocks.BaseFeeChain
