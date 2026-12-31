@@ -446,9 +446,9 @@ private theorem foldlM_applySyncReward_ok_of_room (reward proposerReward : Gwei)
 
 Each balance loses all its debits, stopping at zero, then gains all its credits.
 
-With every index in range, this holds exactly when each balance fits its credits in 64 bits.
+With the indices in range, this holds exactly when two conditions hold at each balance.
 
-It also needs each credited balance to cover its debits. -/
+The balance plus its credits stays below `2^64`, and a credited balance covers its debits. -/
 theorem foldlM_applySyncReward_perm_iff (reward proposerReward : Gwei) (proposer : ValidatorIndex)
     (state : BeaconState preset fork) (seats : List (ValidatorIndex × Bool))
     -- If a seat signed, the proposer index names a balance.
