@@ -121,6 +121,49 @@ theorem getPendingPartialWithdrawals_loop_unnamed {state : BeaconState preset fo
   simp only [withdrawnFrom_append, List.map_nil, List.sum_nil] at high ⊢
   omega
 
+/-- The loop of the queued partial withdrawals pays nothing to a validator with an exit epoch. -/
+theorem getPendingPartialWithdrawals_loop_exiting {state : BeaconState preset fork}
+    {prior : Array Withdrawal} {epoch : Epoch} {limit : Nat} {index : ValidatorIndex}
+    {validator : Validator}
+    -- The validator at `index` is `validator`.
+    (found : state.validators.data[index.toNat]? = some validator)
+    -- Its exit epoch is set.
+    (exiting : validator.exitEpoch ≠ FAR_FUTURE_EPOCH) :
+    -- The loop runs over any queue, with withdrawals so far.
+    ∀ (queue : List PendingPartialWithdrawal) (withdrawals : Array Withdrawal)
+      (next : WithdrawalIndex) (processed : Nat) {result : WithdrawalsPart},
+    -- The loop gives `result`.
+    getPendingPartialWithdrawals.loop state prior epoch limit queue withdrawals next processed =
+      .ok result →
+    -- What the result takes from `index` is what the withdrawals so far take.
+    withdrawnFrom result.withdrawals index = withdrawnFrom withdrawals index
+  | [], _, _, _, _, ok => by
+    simp only [getPendingPartialWithdrawals.loop, pure, Except.pure, Except.ok.injEq] at ok
+    subst ok
+    rfl
+  | pending :: rest, withdrawals, _, processed, result, ok => by
+    simp only [getPendingPartialWithdrawals.loop] at ok
+    split at ok
+    · simp only [pure, Except.pure, Except.ok.injEq] at ok
+      subst ok
+      rfl
+    simp only [bind_ok_iff, liftAccessor_ok] at ok
+    obtain ⟨read, readOk, balance, -, ok⟩ := ok
+    split at ok
+    · rename_i eligible
+      simp only [bind_ok_iff, liftAccessor_ok] at ok
+      obtain ⟨⟨more, _⟩, appended, ok⟩ := ok
+      rw [getPendingPartialWithdrawals_loop_exiting found exiting rest _ _ _ ok]
+      have sum := appendWithdrawal_withdrawnFrom_eq appended #[] index
+      simp only [Array.empty_append] at sum
+      rw [sum, ite_eq_right (fun same => ?_), Nat.add_zero]
+      -- An eligible validator has no exit epoch, so the entry names another validator.
+      subst same
+      cases (getValidator_eq_ok_iff.mp readOk).symm.trans found
+      simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, beq_iff_eq] at eligible
+      exact exiting eligible.1.1
+    · exact getPendingPartialWithdrawals_loop_exiting found exiting rest _ _ _ ok
+
 /-- From Electra: the queued partial withdrawals read only entries withdrawable by the epoch. -/
 theorem getPendingPartialWithdrawals_taken {state : BeaconState preset fork}
     -- The fork is Electra or later.
@@ -319,8 +362,8 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
     {balance : Gwei} (held : state.balances.data[index.toNat]? = some balance)
     -- It is not yet withdrawable.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch)
-    -- From Electra, no queued partial withdrawal names it.
-    (unqueued : ∀ electra : .pectra ≤ fork,
+    -- It has an exit epoch, or from Electra no queued partial withdrawal names it.
+    (unqueued : validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∨ ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex ≠ index) :
     -- What the withdrawals take from it, plus its capped balance, is within its balance.
@@ -346,6 +389,10 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
       unfold getPendingPartialWithdrawals at ok
       simp only [bind_ok_iff, ensure_ok_iff] at ok
       obtain ⟨_, _, _, _, loopOk⟩ := ok
+      rcases unqueued with exiting | unqueued
+      · rw [withdrawnFrom_append, getPendingPartialWithdrawals_loop_exiting found exiting _ _ _ _
+          loopOk, zero]
+        simp [withdrawnFrom]
       rw [getPendingPartialWithdrawals_loop_unnamed _ _ _ _
         (fun pending member => unqueued electra pending (Array.mem_toList_iff.mp member)) loopOk]
       simpa using zero
@@ -464,8 +511,8 @@ theorem processWithdrawals_capped {state after : BeaconState preset fork}
         · exact .inl (Nat.lt_of_not_le gloas)
       rw [← same] at found atEarlier
       have bound := getExpectedWithdrawals_capped named expectedOk found atEarlier
-        unwithdrawable fun electra pending member equal =>
-          unqueued electra pending member (by rw [equal, same])
+        unwithdrawable (.inr fun electra pending member equal =>
+          unqueued electra pending member (by rw [equal, same]))
       have lowered := applyWithdrawals_balance named _ _ _ _ appliedOk atEarlier
         (by simp only [Array.toArray_toList]; omega)
       rw [same] at lowered

@@ -9,9 +9,14 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove a queued consolidation settles at its source's withdrawable epoch through PQ, before withdrawals take it ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
-  `queued_consolidation_on_time` (new, `Consensus/Proofs/Transition/ConsolidationOnTime.lean`) covers any run from Electra through PQ with positive withdrawal delay.
+- In Lean on the PQ branch, prove a queued consolidation leaves the queue at its source's withdrawable epoch, through PQ ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
+  `Run.pendingConsolidation_onTime` (new, `Consensus/Proofs/Transition/ConsolidationOnTime.lean`) takes a run from a genesis chain, from Electra, with a positive withdrawal delay.
+  From PQ it assumes the two withdrawal delays in order and at least two slots per epoch, and from Gloas a source index that names no builder.
   Unless its source is slashed, a queued consolidation stays in the queue exactly while the current epoch is below its withdrawable epoch.
+  Until then the expected withdrawals of each block leave the source its balance up to its largest effective balance.
+  `Run.pendingConsolidationsSound` (new, same file) keeps the queue sound from genesis through PQ with no assumption on the consolidation backlog.
+  `getPendingPartialWithdrawals_loop_exiting` (new, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) shows that the queued partial withdrawals pay no validator with an exit epoch.
+  `WithdrawalKept` (now public, `Consensus/Proofs/Transition/PendingConsolidations.lean`) and its lemmas for a block, a slot, an epoch, a parent payload and an upgrade before PQ keep each withdrawal of a validator with an exit.
   When it leaves the queue, an epoch-boundary slot settles it, and expected withdrawals leave the source its balance up to its largest effective balance until then.
 - In Lean on the PQ branch, prove a self-built Heze block of honest slot aggregates passes after a full or empty parent ([#7753](https://github.com/ethereum/EthLib/pull/7753)).
   A full parent may carry execution requests.
@@ -8786,6 +8791,9 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
+  `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.
+  The queued partial withdrawals pay only a validator with no exit epoch.
 - In Lean and Python on the PQ branch, versioned Beacon API responses at Hegotá carry `"version": "heze"`, including payload attestations and state fields ([#7752](https://github.com/ethereum/EthLib/pull/7752)).
   The Beacon API follows [commit `21bc2c8`](https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5).
   In Python, `consensus.consensus_version("hegota")` gives `"heze"` and `consensus.consensus_version_fork("heze")` gives `"hegota"`.
