@@ -1624,6 +1624,8 @@ By `keyShare_p256_eq_ok_iff` and `readScalar_eq_ok_iff`, a private key of `0`, o
 No theorem proves handshake unforgeability.
 The step theorems do not establish a complete invariant over every state reachable from initialization.
 The Python tests use independently signed libp2p certificates with known private keys and check both groups, both suites and retries against independent shared-secret, signature, HKDF and HMAC calculations.
+`honest_handshake_completes` (`Networking/Proofs/Quic/Tls/Liveness.lean`) proves that two honest endpoints accept each other's flights without refusal, directly or after one retry round.
+It assumes certificate authentication, message size bounds, and completion of the dialer's final step.
 They also check malformed negotiation, signatures, Finished values and post-handshake messages.
 
 Completed clients silently ignore NewSessionTicket messages, as [RFC 9846 §4.7.1](https://www.rfc-editor.org/rfc/rfc9846#section-4.7.1) requires of a client without resumption.

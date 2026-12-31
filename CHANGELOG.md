@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove two honest QUIC TLS endpoints accept each other's flights and complete the handshake ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
+  `honest_handshake_completes` (new, `Networking/Proofs/Quic/Tls/Liveness.lean`) starts from `clientStart`, `serverStart`, and a six-message listener flight with zero or one retry round.
+  The dialer accepts the first five messages with no output and verifies the server Finished message.
+  Assume the dialer's final step succeeds and both sides authenticate each other within the size limit. Then the listener accepts the three-message reply and both sides complete.
 - In Lean, from Cancun, a chain keeps a slot of a contract unless an SSTORE in a frame at the contract changes it ([#7756](https://github.com/ethereum/EthLib/pull/7756)).
   `BlockChain.Reaches.getStorage_eq_of_noSlotWrite` (new, `Execution/Proofs/Blocks/StorageIsolation.lean`) takes the existing `BlockApart` assumption and `BlockNoSlotWrite` (new, same file), which says that no frame of a block runs such an SSTORE.
   `SlotWrite` and `framesKeepCodeOn_of_noSlotWrite` (new, `Execution/Proofs/Evm/Call/SlotWrite.lean`) give the frame and call levels, frames that run another code at the contract included.
