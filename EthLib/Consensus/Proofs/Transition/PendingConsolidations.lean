@@ -491,7 +491,7 @@ A validator that is unslashed in the later state was unslashed before.
 Its withdrawable epoch is then the same.
 
 Only a slashing moves the withdrawable epoch of an exited validator, and it sets the flag. -/
-private def WithdrawalKept {f g : Fork} (s : BeaconState preset f)
+def WithdrawalKept {f g : Fork} (s : BeaconState preset f)
     (t : BeaconState preset g) : Prop :=
   ∀ (i : Nat) (v : Validator), s.validators.data[i]? = some v →
     v.exitEpoch ≠ FAR_FUTURE_EPOCH →
@@ -518,12 +518,12 @@ private def WithdrawalUnassigned {f g : Fork} (bound : Nat) (s : BeaconState pre
 namespace WithdrawalKept
 
 /-- A later state with the same validators keeps every withdrawable epoch. -/
-private theorem of_data {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
+theorem of_data {f g : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
     (same : t.validators.data = s.validators.data := by rfl) : WithdrawalKept s t := by
   intro i v found _
   exact ⟨v, by rw [same]; exact found, UInt64.le_refl _, fun unslashed => ⟨unslashed, rfl⟩⟩
 
-private theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
+theorem trans {f g h : Fork} {s : BeaconState preset f} {t : BeaconState preset g}
     {u : BeaconState preset h} (one : WithdrawalKept s t) (two : WithdrawalKept t u)
     (life : RegistryLifecycle s t) : WithdrawalKept s u := by
   intro i v found assigned
@@ -2000,23 +2000,6 @@ private theorem BacklogAt.upgrade {pre : ForkedBeaconState preset}
     (fun _ _ _ _ _ late => absurd late (Nat.lt_irrefl _))
     holds ok
 
-/-- An upgrade reaches PQ only from Heze, through the upgrade to PQ. -/
-private theorem upgradeNext_cases {pre : ForkedBeaconState preset}
-    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (ok : upgradeNext config checks pre = .ok post) :
-    post.val.fork < .pq ∨ ∃ (s : BeaconState preset .hegota) (t : BeaconState preset .pq),
-      pre = ⟨.hegota, s⟩ ∧ post.val = ⟨.pq, t⟩ ∧ upgradeToPq config s = .ok t := by
-  obtain ⟨fork, state⟩ := pre
-  cases fork <;>
-    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
-      throwThe, MonadExceptOf.throw, reduceCtorEq] at ok
-  case hegota =>
-    obtain ⟨t, upgraded, rfl⟩ := ok
-    exact .inr ⟨state, t, rfl, rfl, upgraded⟩
-  all_goals
-    obtain ⟨_, _, rfl⟩ := ok
-    exact .inl (by dsimp only; decide)
-
 namespace PendingConsolidationsOrdered
 
 variable {bound : Nat}
@@ -2349,6 +2332,18 @@ theorem processUpgrades {forked upgraded : ForkedBeaconState preset}
     (fun _ late electra early => .inr (backlog late electra early))
   ⟨done.1 trivial, done.2⟩
 
+/-- An upgrade before PQ keeps the queue sound. -/
+theorem upgradeNext {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    (holds : PendingConsolidationsSound config pre.state)
+    (ok : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
+    PendingConsolidationsSound config post.val.state := by
+  have done := PendingConsolidationsOrdered.upgrade (track := True)
+    (bound := (getCurrentEpoch pre.state).toNat) ⟨fun _ _ => holds.1, holds.2⟩ ok
+  have epoch : getCurrentEpoch post.val.state = getCurrentEpoch pre.state :=
+    congrArg (computeEpochAtSlot preset) (upgradeFrame_upgradeNext ok).slot
+  exact ⟨by rw [epoch]; exact done.1 early trivial, done.2⟩
+
 end PendingConsolidationsSound
 
 /-- An epoch stage keeps the order of the pending consolidations at the current epoch.
@@ -2609,7 +2604,7 @@ private theorem WithdrawalKept.consolidationRequest {electra : .pectra ≤ fork}
     exact kept j w (by rw [churnRegistry]; exact found) assigned
 
 /-- An upgrade before PQ keeps every withdrawal of a validator with an exit, and the registry. -/
-private theorem upgradeNext_withdrawalKept {pre : ForkedBeaconState preset}
+theorem upgradeNext_withdrawalKept {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (ok : upgradeNext config checks pre = .ok post) (early : post.val.fork < .pq) :
     WithdrawalKept pre.state post.val.state ∧ RegistryLifecycle pre.state post.val.state :=
@@ -2635,7 +2630,7 @@ private theorem upgradeNext_withdrawalKept {pre : ForkedBeaconState preset}
     ok early
 
 /-- From Electra, a block keeps every withdrawal of a validator with an exit, and the registry. -/
-private theorem processBlock_withdrawalKept (electra : .pectra ≤ fork)
+theorem processBlock_withdrawalKept (electra : .pectra ≤ fork)
     {block : BeaconBlock preset fork}
     (ok : processBlock config checks engine state block = .ok after) :
     WithdrawalKept state after ∧ RegistryLifecycle state after :=
@@ -2645,9 +2640,22 @@ private theorem processBlock_withdrawalKept (electra : .pectra ≤ fork)
     (fun _ life kept _ h => ⟨h.1.trans kept h.2, h.2.trans life⟩) electra
     ⟨.of_data, .refl _⟩ ok
 
+/-- From Gloas, the payload of the parent keeps every withdrawal with an exit, and the registry. -/
+theorem processParentExecutionPayload_withdrawalKept {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
+    WithdrawalKept state after ∧ RegistryLifecycle state after :=
+  QueueKept.parentPayload_of (fun a b => WithdrawalKept a b ∧ RegistryLifecycle a b)
+    (fun _ => ⟨.of_data, .refl _⟩) (fun one two => ⟨one.1.trans two.1 one.2, one.2.trans two.2⟩)
+    (fun _ _ validators =>
+      ⟨.of_data (congrArg (·.data) validators), .of_data (congrArg (·.data) validators)⟩)
+    (fun ok => ⟨.withdrawalRequest ok, registryLifecycle_processWithdrawalRequest ok⟩)
+    (fun ok => ⟨.consolidationRequest ok, registryLifecycle_processConsolidationRequest ok⟩)
+    (fun ok => ⟨.voluntaryExitRequest ok, registryLifecycle_processVoluntaryExitRequest ok⟩) ok
+
 /-- From Electra, epoch stages keep every withdrawal of a validator with an exit, and the registry.
 -/
-private theorem EpochTrace.withdrawalKept {stages : List EpochStage}
+theorem EpochTrace.withdrawalKept {stages : List EpochStage}
     {s t : BeaconState preset fork} (electra : .pectra ≤ fork)
     (trace : EpochTrace (EpochStage.action config checks) stages s t) :
     WithdrawalKept s t ∧ RegistryLifecycle s t :=
@@ -2663,7 +2671,7 @@ private theorem EpochTrace.withdrawalKept {stages : List EpochStage}
         exact ⟨h.1.trans kept h.2, h.2.trans life⟩
 
 /-- From Electra, a slot keeps every withdrawal of a validator with an exit, and the registry. -/
-private theorem advanceSlot_withdrawalKept (electra : .pectra ≤ fork)
+theorem advanceSlot_withdrawalKept (electra : .pectra ≤ fork)
     (ok : advanceSlot config checks state = .ok after) :
     WithdrawalKept state after ∧ RegistryLifecycle state after := by
   obtain ⟨⟨next, nextOk, cached, cachedOk, epoched, epochedOk⟩, rfl⟩ := advanceSlot_steps ok

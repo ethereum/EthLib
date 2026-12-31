@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove a queued consolidation leaves the queue at its source's withdrawable epoch, through PQ ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
+  `Run.pendingConsolidation_mem_iff_lt_withdrawableEpoch` (new, `Consensus/Proofs/Transition/ConsolidationOnTime.lean`) takes a run from a genesis chain, from Electra, with a positive withdrawal delay.
+  From PQ it assumes the two withdrawal delays in order and at least two slots per epoch.
+  A queued consolidation whose source is unslashed stays in the queue exactly while the current epoch is below the withdrawable epoch of the source.
+  `Run.pendingConsolidation_withdrawals_capped` (new, same file) shows that while it is queued, the expected withdrawals of a block leave the source its balance up to its largest effective balance.
+  From Gloas it assumes a registry of at most `2^40` validators, so that no source index names a builder.
+  `Run.pendingConsolidationsSound` (new, same file) keeps the queue sound from genesis through PQ with no assumption on the consolidation backlog.
+  `WithdrawalKept` (now public, `Consensus/Proofs/Transition/PendingConsolidations.lean`) and its lemmas for a block, a slot, an epoch and an upgrade before PQ (now public), and for a parent payload (new), keep each withdrawal of a validator with an exit.
+  `PendingConsolidationsSound.upgradeNext` (new, same file) keeps the queue sound through an upgrade before PQ.
+  `upgradeNext_cases` (now public, moved to `Consensus/Proofs/Transition/ForkBoundary.lean`) and `pqRegistrationsLive_upgradeNext` (now public, `Consensus/Proofs/Transition/PqRegistrationsLiveRun.lean`) split an upgrade and keep the PQ registrations live.
+
 - In Lean on the PQ branch, prove a self-built Heze block of honest slot aggregates passes after a full or empty parent ([#7753](https://github.com/ethereum/EthLib/pull/7753)).
   A full parent may carry execution requests.
   `processBlock_honestBlock_honestSlotAggregate_of_heze` (new, `Consensus/Proofs/HonestBlock.lean`) takes the BLS key, key sum and sync committee conditions.
@@ -8781,6 +8792,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the capped balance bound of the expected withdrawals also covers a validator with an exit epoch ([#7757](https://github.com/ethereum/EthLib/pull/7757)).
+  `getExpectedWithdrawals_capped` (changed, `Consensus/Proofs/Transition/BalanceCappedWithdrawals.lean`) takes an exit epoch or a queue that never names the validator, so callers that pass the queue condition wrap it in `.inr`.
 
 - In Lean and Python on the PQ branch, versioned Beacon API responses at Hegotá carry `"version": "heze"`, including payload attestations and state fields ([#7752](https://github.com/ethereum/EthLib/pull/7752)).
   The Beacon API follows [commit `21bc2c8`](https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5).

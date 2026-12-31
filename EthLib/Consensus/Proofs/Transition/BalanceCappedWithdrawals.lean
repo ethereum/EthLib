@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.Withdrawals
+import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import Batteries.Data.UInt
 
 /-!
@@ -10,7 +11,7 @@ The capped balance of a validator is the lesser of its balance and its largest e
 
 The sweep of a block pays a validator that may not yet withdraw only the part above that cap.
 
-A queued partial withdrawal can take more, so none may name the validator.
+A queued partial withdrawal can take more, so none may name the validator, unless it exits.
 
 From Gloas the withdrawals of builders lower no balance of a validator.
 
@@ -319,8 +320,8 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
     {balance : Gwei} (held : state.balances.data[index.toNat]? = some balance)
     -- It is not yet withdrawable.
     (unwithdrawable : getCurrentEpoch state < validator.withdrawableEpoch)
-    -- From Electra, no queued partial withdrawal names it.
-    (unqueued : ∀ electra : .pectra ≤ fork,
+    -- It has an exit epoch, or from Electra no queued partial withdrawal names it.
+    (unqueued : validator.exitEpoch ≠ FAR_FUTURE_EPOCH ∨ ∀ electra : .pectra ≤ fork,
       ∀ pending ∈ (state.pendingPartialWithdrawals electra).data,
         pending.validatorIndex ≠ index) :
     -- What the withdrawals take from it, plus its capped balance, is within its balance.
@@ -343,6 +344,17 @@ theorem getExpectedWithdrawals_capped {state : BeaconState preset fork}
     intro first zero start result ok
     split at ok
     · rename_i electra
+      rcases unqueued with exiting | unqueued
+      · -- The queue pays only a validator with no exit epoch, so it pays this one nothing.
+        rw [withdrawnFrom_append, zero, Nat.zero_add]
+        refine withdrawnFrom_eq_zero fun withdrawal member same => ?_
+        obtain ⟨k, inside, rfl⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp member)
+        obtain ⟨_, -, paid, _, -, name, read, -, eligible, -⟩ :=
+          getPendingPartialWithdrawals_pays ok k inside
+        rw [← name, same] at read
+        cases (getValidator_eq_ok_iff.mp read).symm.trans found
+        simp only [isEligibleForPartialWithdrawals, Bool.and_eq_true, beq_iff_eq] at eligible
+        exact exiting eligible.1.1
       unfold getPendingPartialWithdrawals at ok
       simp only [bind_ok_iff, ensure_ok_iff] at ok
       obtain ⟨_, _, _, _, loopOk⟩ := ok
@@ -464,8 +476,8 @@ theorem processWithdrawals_capped {state after : BeaconState preset fork}
         · exact .inl (Nat.lt_of_not_le gloas)
       rw [← same] at found atEarlier
       have bound := getExpectedWithdrawals_capped named expectedOk found atEarlier
-        unwithdrawable fun electra pending member equal =>
-          unqueued electra pending member (by rw [equal, same])
+        unwithdrawable (.inr fun electra pending member equal =>
+          unqueued electra pending member (by rw [equal, same]))
       have lowered := applyWithdrawals_balance named _ _ _ _ appliedOk atEarlier
         (by simp only [Array.toArray_toList]; omega)
       rw [same] at lowered
