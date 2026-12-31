@@ -21,8 +21,8 @@ The reader of the data still refuses a key that its type does not declare.
 
 The [root file] of the API fixes the envelope, and [`types/http.yaml`] fixes the error bodies.
 
-[root file]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/beacon-node-oapi.yaml
-[`types/http.yaml`]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/http.yaml
+[root file]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/beacon-node-oapi.yaml
+[`types/http.yaml`]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/http.yaml
 -/
 
 @[expose] public section

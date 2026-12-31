@@ -85,7 +85,7 @@ def test_the_feature_example() -> None:
 # The two QUIC examples come from quic/README.md.
 #
 # The last two are the examples of a peer multiaddr in types/p2p.yaml of ethereum/beacon-APIs.
-# The pinned commit is 0145e001d497de23313ea9263469f43077067afd.
+# The pinned commit is 21bc2c853978ec286b85a98e0eaf07546048d4d5.
 #
 # The peer of the first four addressing examples.
 ADDRESSING_PEER = "/p2p/QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb"

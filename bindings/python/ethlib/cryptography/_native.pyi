@@ -1023,7 +1023,7 @@ def consensus_builder_bid_value(value: int, execution_payment: int, max_executio
     ...
 
 def consensus_consensus_version(fork: str, /) -> str | None:
-    """The name of the consensus version of a fork, or none before Phase 0 and at Hegotá."""
+    """The name of the consensus version of a fork, or none before Phase 0 and from PQ."""
     ...
 
 def consensus_consensus_version_fork(name: str, /) -> str:

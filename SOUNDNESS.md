@@ -88,16 +88,16 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1670 | 169 |
-| altair | 1691 | 173 |
-| bellatrix | 1701 | 174 |
-| shapella | 1711 | 173 |
-| dencun | 1725 | 174 |
-| pectra | 1751 | 174 |
-| fusaka | 1757 | 174 |
-| glamsterdam | 1874 | 184 |
-| hegota | 1871 | 189 |
-| pq | 1869 | 201 |
+| phase0 | 1672 | 169 |
+| altair | 1693 | 173 |
+| bellatrix | 1703 | 174 |
+| shapella | 1713 | 173 |
+| dencun | 1727 | 174 |
+| pectra | 1753 | 174 |
+| fusaka | 1759 | 174 |
+| glamsterdam | 1876 | 184 |
+| hegota | 1873 | 189 |
+| pq | 1871 | 201 |
 <!-- end generated -->
 
 EthLib holds only some rules of PQ, and a rule it lacks reads PQ as Heze.
@@ -4883,7 +4883,7 @@ So a text that reads also has a binary form that reads back.
 The text reader is not injective: an IPv6 address or a peer ID has several texts, and the writer gives one of them.
 
 `Enr.multiaddrs` (`Networking/Enr/Multiaddr.lean`) gives the multiaddrs of a node record, each ended with the peer ID of its secp256k1 key.
-It returns two lists, as the [beacon API](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/p2p.yaml#L9-L19) keeps `p2p_addresses` apart from `discovery_addresses`.
+It returns two lists, as the [beacon API](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/p2p.yaml#L9-L19) keeps `p2p_addresses` apart from `discovery_addresses`.
 By the [ENR structure](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#enr-structure), `quic` and `tcp` are libp2p ports and `udp` is the port of discv5.
 So the libp2p list holds each QUIC port as `/udp/<port>/quic-v1` and each TCP port as `/tcp/<port>`, and the discovery list each UDP port as `/udp/<port>`.
 The [Transport section](https://github.com/ethereum/consensus-specs/blob/dbc6c68e3607c217009fcec8ef56db3461978ff7/specs/phase0/p2p-interface.md#transport) says that clients should prioritise a peer's QUIC addresses, so every QUIC address comes before every TCP address.
@@ -12713,17 +12713,18 @@ That chain mines its blocks before the merge with a zero mix hash and a zero non
 
 ### Beacon API
 
-The Beacon API is the HTTP interface of a consensus client, as commit `0145e00` of `ethereum/beacon-APIs` defines it.
+The Beacon API is the HTTP interface of a consensus client, as commit `21bc2c8` of `ethereum/beacon-APIs` defines it.
 EthLib specifies the consensus version that its responses carry and their JSON encodings; it leaves out the transport.
 
 A response names the fork of its data by a consensus version, one name for each fork of the consensus layer.
-`ConsensusVersion.ofName?_name` and `ConsensusVersion.name_of_ofName?` (`Consensus/Proofs/ConsensusVersion.lean`) show that the reader accepts exactly the eight names of the schema, spelled exactly.
-`Fork.consensusVersion?_isSome_iff` shows that a fork has a version exactly from Phase 0 through Glamsterdam.
+`ConsensusVersion.ofName?_name` and `ConsensusVersion.name_of_ofName?` (`Consensus/Proofs/ConsensusVersion.lean`) show that the reader accepts exactly the nine names of the schema, spelled exactly.
+`Fork.consensusVersion?_isSome_iff` shows that a fork has a version exactly from Phase 0 through Hegotá.
 `Fork.fork_le_of_consensusVersion?` and `Fork.le_consensusVersion?_of_fork_le` show that a fork of the execution layer or of the blob schedule has the version of the latest consensus fork before it.
 `Fork.consensusVersion?_forkVersion` shows that the version names the fork version of the fork, under every configuration.
 So the name that a response carries determines the fork version of its fork.
 `Fork.consensusVersion?_mono` shows that versions never move back along the timeline.
-The source names no version for Heze yet, so Hegotá has none until a release of the source names it.
+At Hegotá, the version is `heze` and its fork version is the configured `HEZE_FORK_VERSION`.
+The schema gives PQ no name, so responses at PQ omit the version even when the schema requires one.
 
 The data of a response is a value of the consensus layer, in the JSON mapping of SSZ.
 `ofApiJson_toApiJson` (`Consensus/Proofs/BeaconApi/Encoding.lean`) shows that the reader gives back every value that the writer writes, for every lawful type and every spelling.
@@ -12760,7 +12761,10 @@ A container that holds one of these takes the spelling of the field that holds i
 
 The spellings are checked by tests, not by a proof.
 Two exports write the JSON of a container from its SSZ bytes, and read it back, by preset, fork and name.
-The Python suite (`bindings/python/tests/consensus/test_beacon_api_json.py`) writes the JSON of each static SSZ vector that the `types` files of the API define.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_json.py`) writes the JSON of the static SSZ cases from Phase 0 through Heze.
+It skips the cases that test decoding limits and the containers that the API has no schema for.
+At Heze it uses the Heze schemas for blocks, states, execution requests, payload envelopes and registrations.
+A container with no Heze schema, such as a payload attestation, uses its Gloas schema.
 It validates that JSON against the schema of the container at its fork; it checks the lengths of lists and strings only for the mainnet preset.
 It reads the JSON back to the same bytes, with its hex in lowercase and in uppercase.
 In one case of each container, it puts an example of the `types` files in place of one string of each type and shape, and reads the result.
@@ -12830,10 +12834,11 @@ Their frames say so: `frame_processSlot`, `processEpoch_frame`, `frame_processBl
 `pendingDeposits_error_iff` and the five theorems beside it show that each field that a fork adds gives the error with code 400 exactly when the state is before that fork.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_state_queries.py`) checks the root against the hash tree root of the state.
 It checks each other answer against the JSON of the whole state, on one state of the minimal preset per fork, with a distinct value in each field that a query reads.
+At Heze, the pending queues, proposer lookahead and pending builder payments and withdrawals carry the version `heze`.
 
 The statuses of validators and builders are in `Consensus/BeaconApi/Validators.lean`.
 `validatorStatus_holds` (`Consensus/Proofs/BeaconApi/Validators.lean`) shows that the status of a validator meets the condition that `ValidatorStatus.Holds` gives for it.
-For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/api.yaml#L55-L68), and for two it is narrower, so by inspection the status also meets the condition of the schema.
+For seven statuses that is the condition of the [schema](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/api.yaml#L55-L68), and for two it is narrower, so by inspection the status also meets the condition of the schema.
 For `pending_initialized`, EthLib adds `epoch < activationEpoch`.
 For `active_ongoing`, it adds `epoch < exitEpoch`, which fails only at the epoch 2^64 - 1, since the exit epoch is the far future epoch.
 `validatorStatus_unique` shows that it is the only status whose condition in `Holds` is met, when the epochs of the validator are in order.
@@ -12942,8 +12947,8 @@ With versioned hashes, `requestedBlobs_hashes` shows that the answer gives the r
 `requestedBlobs_sublist` shows that its blobs keep the order of the block, each with the hash of the commitment at its place.
 `requestedBlobs_first` shows that each is the first blob of the block with its hash.
 `blockBlobs_commitment` shows that each such blob commits to a commitment of the block whose versioned hash is requested, when each blob of the block commits to the commitment at its place.
-The Python suite (`bindings/python/tests/consensus/test_beacon_api_blocks.py`) checks the root of the random static block of each fork from Phase 0 to Gloas against its pinned root.
-It checks that the blinded block, encoded again, has that pinned root too.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_blocks.py`) checks the root of the random static block of each fork from Phase 0 through Heze against its pinned root.
+From Bellatrix through Fulu it checks that the blinded block, encoded again, has that pinned root too.
 It checks the block, the attestations and the blinded block against the JSON of that block.
 It checks the blobs answer, with and without hashes, against versioned hashes that it computes with SHA-256 itself.
 
@@ -12963,7 +12968,7 @@ The same module gives the headers, the data column sidecars and the payload enve
 The Python suite builds the store of a Gloas fork choice case with one block and its envelope.
 It checks the header and headers answers of that block and of the anchor, with each filter, against headers that it builds from the JSON of the blocks.
 It checks the envelope answer against the pinned envelope, and code 404 for the anchor and for another message.
-The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
+The [endpoint that gives a proposer its envelope](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/execution_payload_envelope.yaml) reads the envelope that the node built for the current slot.
 That cache is an input of at most one entry, since the source says the node keeps only that one.
 `cachedEnvelopeOf_ok` shows that an answer is the cached envelope, cached for the slot of the request and naming its block root.
 So a client never gets an envelope of another slot, or one committed to a block that a reorg replaced.
@@ -13008,11 +13013,11 @@ The mixes must also still hold the seed of the epoch.
 In the window a repeated index gets code 400.
 Distinct indices run the duty of each requested validator in turn, in request order, and the first index that fails ends the answer.
 The PTC of the Gloas fork epoch is computed at the fork, from balances of the epoch before, so blocks of the epoch before the fork can still change it.
-So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
+So its dependent root is the block root at the last slot before the fork epoch, and every later epoch keeps a lag of one epoch, as [`ptc.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/duties/ptc.yaml#L19-L27) requires (`dutiesResponse_ptc_root`).
 The upgrade to Fulu computes the proposers of the Fulu fork epoch in the same way, after the epoch processing of the epoch before.
 So up to the Fulu fork epoch, the second proposer answer gives the block root at the last slot before the epoch (`dutiesResponse_proposerV2_of_le_fulu`).
 After it, the root keeps a lag of one epoch (`dutiesResponse_proposerV2_of_fulu_lt`).
-The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch.
+The pinned [`proposer.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/duties/proposer.v2.yaml) asks for the lag of one at every epoch, which is wrong at the fork epoch.
 The endpoint came after the Fulu fork, and [beacon-APIs#687](https://github.com/ethereum/beacon-APIs/pull/687), which defined that epoch, was closed unmerged.
 `proposerDuties_beaconProposer` shows that in the current epoch each proposer duty names the proposer of the state advanced to its slot.
 `proposerDuties_current_slot` shows the same at the slot of the state itself.
@@ -13193,7 +13198,7 @@ The requests that prepare the duties of validators are in `Consensus/BeaconApi/P
 The preparation and subscription answers carry no data, so the file defines what the node keeps or forwards, and no JSON form.
 The source deprecates the fee recipient and registration endpoints from Gloas, whose proposer preferences replace them.
 `feeRecipient?_prepare` (`Consensus/Proofs/BeaconApi/Preparation.lean`) states the fee recipient of an index after a request at an epoch.
-The last entry of the request for that index holds from that epoch through two more, as [`prepare_beacon_proposer.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/prepare_beacon_proposer.yaml) requires; an index that the request does not name keeps its earlier answer.
+The last entry of the request for that index holds from that epoch through two more, as [`prepare_beacon_proposer.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/prepare_beacon_proposer.yaml) requires; an index that the request does not name keeps its earlier answer.
 The source also ends an entry when the node restarts, which the store does not model.
 Block production takes the fee recipient as an input and does not read the store.
 `notMem_registrationsToForward_iff` shows that the node drops a registration of a request exactly when its key is unknown or its validator exited, as the source asks.
@@ -13202,7 +13207,7 @@ The subnets of the subscriptions and the aggregation decisions from combined sel
 Any subscription whose subnet cannot be computed gives code 400, since the node searches for peers on the subnet of every entry, a choice of EthLib, as for a sync committee seat; a committee index at or above the committee count is accepted, since the source gives no rule.
 The node also advertises its sync subnets in its node record, which is not modelled.
 
-For custody, the [Beacon API](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/beacon_committee_subscriptions.yaml#L12-L17) says a node SHOULD use the set of validators that submitted committee subscriptions.
+For custody, the [Beacon API](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/beacon_committee_subscriptions.yaml#L12-L17) says a node SHOULD use the set of validators that submitted committee subscriptions.
 From Fulu, the caller supplies the latest finalized state and all the subscriptions the node has received.
 `subscriptionsCustodyRequirement_eq` (`Consensus/Proofs/BeaconApi/Preparation.lean`) computes the requirement from any list that names each subscribing validator once and no others.
 An empty list gives the ordinary custody requirement.
@@ -13263,9 +13268,10 @@ It requires the same when "no sync committee contribution is available for the r
 It lists code 400 only as "Invalid request syntax.", so the cases of code 400 are a choice of EthLib.
 The source requires code 404 for the data root alone, so code 404 for another slot or committee is a choice of EthLib.
 So is the order of the checks, which picks one code when two apply.
-The Python suite (`bindings/python/tests/consensus/test_beacon_api_validator_data.py`) builds stores from the pinned Gloas fork choice cases.
+The Python suite (`bindings/python/tests/consensus/test_beacon_api_validator_data.py`) builds stores from the pinned Gloas and Heze fork choice cases.
 It checks the attestation data at the slot of the head and after it, where the index signals the payload, and codes 400 and 503.
-It checks the payload attestation data of a slot with a block, and none for a slot without one.
+At Gloas and Heze it checks the version and the payload attestation data of a slot with a block.
+At Gloas it checks that an empty slot gets no answer body.
 It checks the attestation data index of Deneb, Electra and Fulu stores, and code 400 for payload attestation data before Gloas.
 It checks the aggregates and contributions against bytes it builds itself.
 It checks codes 404 and 503 for the aggregate, and codes 400, 404 and 503 for the contribution.
@@ -13540,7 +13546,6 @@ The source leaves these points open, decided here:
   EthLib does not narrow the events to a new finalized or attested header.
 - The events compare updates, not their order: a move to an older latest update gives an event too.
 - An update of the same content at a new fork is a new update, so it gives an event; updates that pass the check of their fork have the fork of their attested header, so this needs a new header.
-- At Heze, which has no consensus version, the event has no version, as the endpoints do.
 - A node that no longer knows a latest update sends no event.
 - The latest update is an input, as for the endpoints: the source names the latest update that the node knows, not how the node chooses it.
 
@@ -13615,8 +13620,8 @@ That sum counts the amounts of the answer, before any balance stops at zero, and
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_sync_rewards.py`) checks each reward against the balances of the pinned sync aggregate vectors, the proposer with its share.
 It checks the selection of named members once each, by index or key, and code 400 for an invalid identifier and for a state before Altair.
 
-The [response types](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
-The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
+The [response types](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/rewards.yaml) give each signed amount of the attestation and sync committee rewards the type `Int64`.
+The [schema of `Int64`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/primitive.yaml) is a decimal string with no stated range, and EthLib reads its name as the signed 64-bit range, from `-2^63` to `2^63 - 1`.
 EthLib computes these amounts as unbounded integers.
 Before Altair, the reward of a matched vote can fall outside that range.
 Rather than a 64-bit signed field, which would wrap or need a check at each part, the response checks every amount once, before it writes the answer.
@@ -13767,7 +13772,7 @@ A reviewer may question this, since the SSZ type of the source is a plain byte l
 The JSON parser reads a lone surrogate escape in a string as U+FFFD, so `"\ud800"` and `"\ufffd"` name one URL; RFC 8259 §8.2 leaves such strings to the implementation.
 A URL is checked only to be non-empty, not to be a valid URI.
 
-From Gloas, a validator client submits builder preferences through its node, and builders read the proposer preferences that the node knows (`Consensus/BeaconApi/Preferences.lean`), as [`builder_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/builder_preferences.yaml) and [`proposer_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/proposer_preferences.yaml) define them.
+From Gloas, a validator client submits builder preferences through its node, and builders read the proposer preferences that the node knows (`Consensus/BeaconApi/Preferences.lean`), as [`builder_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/builder_preferences.yaml) and [`proposer_preferences.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/proposer_preferences.yaml) define them.
 A builder preferences entry has the URL of the entries of the builder configuration, with the same codec.
 The node sends each entry whose URL and authentication data are not empty to its builder, with its execution payment cap and its authentication unchanged.
 An entry with an empty URL or empty authentication data fails without a call, since the source makes it invalid.
@@ -13783,7 +13788,8 @@ The source fixes 4096 for a JSON body and gives this formula for an SSZ body, so
 A list over the bound gets code 400 with no indices, also a choice of EthLib, since the code 400 of the source lists failed entries.
 Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
 The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
-The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib; from Hegotá it carries none, since the source names none, though its schema requires one.
+The source gives the version at the proposal slot of the preferences.
+EthLib uses the fork of the node for the proposer preferences answer instead, a choice of EthLib, so a Heze node reports `heze`.
 `proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
 `mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
 `selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.
@@ -13850,7 +13856,7 @@ It is then the event of the proposer on that state, with the attributes of the f
 `payloadAttributesEventOfHeadGloas_withdrawals` shows that from Gloas they are those expected after the payload of the parent on the full parent, and those that the state records on the empty parent.
 The event covers Bellatrix to Gloas (the forks before Heze), and these gaps remain:
 
-- From Heze, the pinned Beacon API names no consensus version, so the event is not defined there.
+- The constructors for the payload attributes event in `Engine/BeaconApiEvents.lean` require a fork before Hegotá, even though the Beacon API names Heze.
 - At the first slot of Gloas the head block is of Fulu, and the guide of the Gloas proposer gives no rule for its parent payload, so the event follows the Gloas rule as written there.
 - How often the event is sent may depend on the node, so only its content is specified.
 
@@ -13883,7 +13889,8 @@ The source leaves these points open, decided here:
 - The example of the `attestation` event has the form of Electra, with committee bits, but from Electra the attestation subnets carry single attestations. Turning one into an attestation needs its committee, which the source does not specify for the event. So the `attestation` event comes before Electra, and the `single_attestation` event from Electra.
 - The aggregate and sync committee message topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
-- The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do. The source names no version for Heze, so from Heze these events carry none.
+- The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do.
+  At Heze they carry `heze`.
 
 The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
@@ -13966,7 +13973,7 @@ The head slot is the slot of the head block, and the distance runs from it to th
 The optimistic flag is that of the head node, with its payload status from Gloas, and the two other flags are those that the caller gives.
 `toNat_syncDistance` states the distance as the current slot minus the head slot, and `syncDistance_eq_zero_iff` that it is 0 exactly when the head is at or past the current slot.
 `syncingStatus_of_getHead_error`, `syncingStatus_of_unknown_head` and `syncingStatus_of_getCurrentSlot_error` show that the answer fails with code 500 in each of the three other cases, and `syncingResponse_eq` that the response holds the data alone and fails as the data does.
-The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/node/syncing.yaml#L22-L36) leaves three points open, and EthLib reads them as follows.
+The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/node/syncing.yaml#L22-L36) leaves three points open, and EthLib reads them as follows.
 - The head slot is "the head slot node is trying to reach", and the distance is the number of slots that the node needs to process to reach the head.
   EthLib reads the head slot as the slot of the head block that the node has reached, and the distance as the current slot minus that slot.
   So both fields come from the store, and the distance is 0 exactly when the head block is at the current slot or past it.
@@ -14019,17 +14026,17 @@ A slot filter matches the slot of its data, and a committee filter one of the co
 `mem_selectPoolPayloadAttestations` shows the same for the payload attestations answer and its slot filter.
 `selectPoolAttestations_sublist` and `selectPoolPayloadAttestations_sublist` show that both answers keep the order of the pool, and `selectPoolAttestations_none` and `selectPoolPayloadAttestations_none` that with no filter they list the whole pool.
 `poolAttestationsResponse_eq` and `poolPayloadAttestationsResponse_of_gloas` state each response as the version of the fork and the JSON of the listed objects, and `poolPayloadAttestationsResponse_of_lt` gives code 400 before Gloas.
-The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
+The pinned [`attestations.v2.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/attestations.v2.yaml#L5-L15) names the two filters but does not define them, and EthLib reads them as follows.
 - The slot filter keeps the attestations whose data has that slot.
 - Before Electra, the committee filter keeps the attestations whose data has that index.
 - From Electra, the index of the data is 0, and from Gloas it signals the payload, so it names no committee.
   The committee filter then keeps the attestations whose committee bits include the index.
   An aggregate that names several committees matches each of them.
 - With both filters, an attestation must match both.
-The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/pool/payload_attestations.yaml#L1-L47) names only the version `gloas` and no error for an earlier fork, so EthLib gives code 400 before Gloas.
+The pinned [`payload_attestations.yaml`](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/pool/payload_attestations.yaml#L1-L47) lists `gloas` and `heze` for the same payload attestation type.
+It gives no error for an earlier fork, so EthLib chooses code 400 before Gloas.
 Its SSZ body is not modelled.
 The endpoints of attester slashings, proposer slashings, voluntary exits and credential changes take no filter, so their answers list the whole pool, in its order; only the attester slashings answer names a version.
-The source names no version from Hegota yet, so from Hegota the versioned answers have none, as the other versioned answers of EthLib do.
 The credential changes answer has no error before Capella, since the source names none, so it lists what the caller gives.
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_pool_get.py`) fills each pool with the pinned SSZ static cases of its type.
 It reads the slot, the index and the committee bits of each attestation from its bytes, and checks each answer for every combination of the slots and committees of the pool, and of a slot and an index that the pool does not hold, before and from Electra.
@@ -14062,8 +14069,9 @@ Points that remain open:
 
 - The reader refuses a key that a container does not declare, while the source says that a field may be added to the data without a new version.
 - The source types the codes of the error bodies as JSON numbers; EthLib reads a number whose value is a natural number.
-- The source writes each integer leaf as a string, and its pattern for `Uint8` admits leading zeros; the JSON mapping of SSZ also reads a bare number, and refuses leading zeros.
-- The source defines no schema for Heze, or for containers such as `SigningData`, so their spellings are checked by review only.
+- The source writes each integer leaf as a string, and its patterns for `Uint8` and `Uint16` admit leading zeros.
+  The JSON mapping of SSZ also reads a bare number and refuses leading zeros.
+- The source defines no schema for containers such as `SigningData`, so their spellings are checked by review only.
 - The source does not say whether `finalized` and `justified` name the state after the checkpoint block or the checkpoint state; EthLib reads the state after the block, which may sit before the checkpoint epoch.
 - The source does not say which state a slot without a block names; EthLib names none, so such a request gets no state, and the root of such a state names none.
 - The source does not say whether a slot or an index may carry a sign or leading zeros; EthLib refuses both.
@@ -14146,7 +14154,6 @@ Points that remain open:
 - The source bounds the range of the updates answer by the period of the head; the answer leaves that bound to the updates that the caller gives.
 - Which update is the latest depends on what the node has seen; the answers take it as input.
   The updates that compete for the best of a period also depend on it, and `bestUpdatesByPeriod` chooses among them.
-- The source names no consensus version for Heze, so the answers on a Heze state carry no version, although the schemas list it as required.
 - A value that the node cannot encode or compute has no error of its own in the source.
   EthLib gives code 500, the code of the source for an internal error.
 - A public key names the first validator of the registry that holds it; the source does not say which validator a key held twice names.
@@ -14192,12 +14199,13 @@ Points that remain open:
   It gives the order of the input, which the source leaves free.
   An empty list of indices requests no sidecar, since the parameter is then specified.
   The input is assumed to hold at most one sidecar for each index, the sidecars of one block.
-  The source lists the versions Fulu and Gloas only; EthLib gives code 400 before Fulu.
+  The source lists Fulu, Gloas and Heze.
+  EthLib gives code 400 before Fulu.
 - The envelope answer takes the signed envelope as an input, since the store keeps envelopes without their signatures.
   It compares the hash tree roots of the two messages, and gets code 404 when they differ.
   It does not check the signature of the given envelope; the caller vouches for it.
-  Before Gloas it gets code 404, since no envelope exists; the source names only the version Gloas.
-- From Hegotá the envelope and columns answers carry no version, since the source names none for that fork yet.
+  The source lists Gloas and Heze.
+  Before Gloas the answer has code 404, since no envelope exists.
 - The source gives no SSZ body for the attestations answer; EthLib gives none.
 - The source does not say which state answers a duty request; the duty answers take the state as an input.
 - The attester epoch "Should only be allowed 1 epoch ahead"; EthLib refuses a later epoch with code 400.
@@ -14303,16 +14311,17 @@ For Bellatrix to Fulu, its specification text matches release `v0.6.1`, except f
 Its pseudocode also corrects that of the release, so that it states the rules that EthLib follows; one correction bounds the proofs of a Fulu blobs bundle by cells, and another drops the proposer's check of the fee recipient of a bid.
 EthLib specifies the messages, their signatures, their SSZ encodings and the version names of their JSON bodies; it leaves out the transport.
 
-A JSON response names the fork of its data by the consensus version of the Beacon API, from Bellatrix on.
+A JSON response names the fork of its data by one of the Beacon API versions from Bellatrix through Gloas.
 `builderVersion?_isSome_iff` (`Consensus/Proofs/BuilderApi/Encoding.lean`) shows that a fork has such a version exactly from Bellatrix through Glamsterdam.
 At Glamsterdam the version names the Gloas bodies, not the bid and the blinded block of the earlier forks.
 `builderVersion?_names` shows that two forks with the same version give a bid the same top-level field names, and a blinded body too.
 It does not compare the nested containers.
-`isBuilderVersion_iff` shows that the Builder API names exactly the consensus versions from Bellatrix on.
+`isBuilderVersion_iff` shows that the Builder API names exactly the consensus versions from Bellatrix through Gloas.
 `versionHeaderStatus_eq_none_iff` shows that the version header passes exactly when it is the exact name of such a version.
 Any other header, or none, gets 400, as the Gloas builder document requires for every request with a body.
 Before Gloas, only the SSZ body of a signed blinded block requires the header.
-`versionHeaderStatus_builderVersion?` shows that the version of every fork from Bellatrix up to Hegotá passes.
+`versionHeaderStatus_builderVersion?` shows that the version of every fork from Bellatrix through Glamsterdam passes.
+A header of `heze` gets 400.
 The body of a registration request is a list of signed registrations, bounded by the registry limit of the preset.
 
 From Bellatrix to Fulu, the proposer signs a blinded block, and the builder then reveals the payload.
@@ -14924,6 +14933,7 @@ The signer must read exactly the object that the client meant, since the root it
 EthLib defines the eighteen kinds of request, thirteen from before Gloas and five that Gloas adds, with their JSON forms (`Consensus/RemoteSigningApi/Request.lean`).
 Each body is a container of the consensus layer, written in the JSON mapping of SSZ, or a small container of the schemas themselves, such as the slot of an aggregator selection.
 A versioned body names its version in upper case, as `PHASE0` to `GLOAS`, and the aggregate takes the shape of the fork of that version.
+`SigningVersion` restricts the versions of a signing request to that range, so the signer still refuses `HEZE`.
 `SigningRequest.toJson_total` (`Consensus/Proofs/RemoteSigningApi/Request.lean`) shows that the writer never fails, and `SigningRequest.ofJson_toJson` that every request it writes reads back as the same request.
 `getObjVal?_type_of_ofJson` shows that a request read from a document has the kind that its `type` names, and `ofJson_unknownType` that a `type` that names no kind is refused with that name.
 `version_of_ofJson_aggregateAndProofV2` and `version_of_ofJson_blockV2` show that a versioned request has the version that its body names.

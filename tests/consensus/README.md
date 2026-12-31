@@ -261,7 +261,8 @@ It checks signed roots against the roots of their message and signature, and Glo
 It also compares a few fields with the JSON form.
 The signatures of the examples are placeholders, so the tests of the signature checks sign their own messages.
 
-The directory `beacon_api/` holds the schemas of the Beacon API, from `ethereum/beacon-APIs` at commit `0145e001d497de23313ea9263469f43077067afd`.
+The directory `beacon_api/` holds the schemas of the Beacon API, from `ethereum/beacon-APIs` at commit `21bc2c853978ec286b85a98e0eaf07546048d4d5`.
+The Beacon API contributors publish these files under [CC0 1.0](https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/LICENSE).
 A schema says how the JSON of the API spells a container: the keys of each object, and the pattern of each string.
 The files are copied byte for byte under their paths in that repository.
 `beacon_api/SHA256SUMS` records the digest of each file.
@@ -270,7 +271,9 @@ Two of those references, in `types/altair/sync_committee.yaml`, pass through `be
 Some other references of these files point to files that the directory does not hold, and the tests follow none of them.
 
 `bindings/python/tests/consensus/test_beacon_api_json.py` writes the JSON of the `ssz_static/` cases through the bindings, and checks it against the schemas.
-It checks every case of a fork that has a consensus version, so it leaves out the Heze cases.
+It checks cases from Phase 0 through Heze, except for the `ssz_limit` cases that test decoding limits.
+It uses the latest schema for each container at or before its fork.
+For example, a Heze block uses the Heze schema for its execution requests and the Gloas schema for its payload attestations.
 It also leaves out the containers that no schema defines, such as `SigningData`, and it asserts that list of names.
 It reads the JSON back, in lowercase and in uppercase hex, and compares the bytes with the case.
 The schemas give the lengths of lists and strings for the mainnet preset, so the test checks them only on mainnet cases.

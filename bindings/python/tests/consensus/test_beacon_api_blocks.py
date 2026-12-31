@@ -43,22 +43,18 @@ def _query(fork: str, query: str) -> dict[str, Any]:
     return consensus.api_block_query("minimal", FORKS[fork], _signed(fork), query)
 
 
-# The pinned Beacon API schema names no Heze version, so Heze has no block here.
-ALL = ["phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
-
-
 def _version(fork: str) -> dict[str, str]:
     """The version key of a versioned answer."""
     return {"version": fork}
 
 
-@pytest.mark.parametrize("fork", ALL)
+@pytest.mark.parametrize("fork", tuple(FORKS))
 def test_root_is_the_pinned_root(fork: str) -> None:
     root = YAML(typ="safe").load((_case(fork) / "roots.yaml").read_text())["root"]
     assert _query(fork, "root") == {"data": {"root": root}}
 
 
-@pytest.mark.parametrize("fork", ALL)
+@pytest.mark.parametrize("fork", tuple(FORKS))
 def test_block_and_attestations(fork: str) -> None:
     signed = {"message": _message(fork), "signature": SIGNATURE}
     assert _query(fork, "block") == {**_version(fork), "data": signed}
@@ -192,7 +188,7 @@ def test_blobs_that_do_not_match_the_commitments(count: int) -> None:
     assert error.value.code == 500
 
 
-@pytest.mark.parametrize("fork", ALL)
+@pytest.mark.parametrize("fork", tuple(FORKS))
 def test_block_ssz_is_the_signed_block(fork: str) -> None:
     body = consensus.api_block_query_ssz("minimal", FORKS[fork], _signed(fork), "block")
     assert body == _signed(fork)

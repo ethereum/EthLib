@@ -110,26 +110,42 @@ instance : ApiSpelling DepositSigningData := .unmarked
 
 /-! ## Versions -/
 
-/-- The name of a consensus version in a request: the Beacon API name in upper case.
+/-- The versions that the [request schemas] admit: the Beacon API versions through Gloas.
+
+[request schemas]: https://github.com/ethereum/remote-signing-api/blob/514525ca961a9d001e96a02bf870285a8ae401a4/signing/schemas.yaml
+-/
+abbrev SigningVersion := { v : ConsensusVersion // v ≤ .gloas }
+
+/-- The Phase 0 version of a request. -/
+abbrev SigningVersion.phase0 : SigningVersion := ⟨.phase0, by decide⟩
+
+/-- The Altair version of a request. -/
+abbrev SigningVersion.altair : SigningVersion := ⟨.altair, by decide⟩
+
+/-- The Gloas version, the only version of the five kinds of request that Gloas adds. -/
+abbrev SigningVersion.gloas : SigningVersion := ⟨.gloas, by decide⟩
+
+/-- The name of a version in a request: the Beacon API name in upper case.
 
 The discriminators of the versioned bodies in the schemas spell the versions so. -/
-def upperCaseVersionName : ConsensusVersion → String
+def upperCaseVersionName : SigningVersion → String
   -- The schemas: the values of the version discriminator, PHASE0 to GLOAS.
-  | .phase0 => "PHASE0"
-  | .altair => "ALTAIR"
-  | .bellatrix => "BELLATRIX"
-  | .capella => "CAPELLA"
-  | .deneb => "DENEB"
-  | .electra => "ELECTRA"
-  | .fulu => "FULU"
-  | .gloas => "GLOAS"
+  | ⟨.phase0, _⟩ => "PHASE0"
+  | ⟨.altair, _⟩ => "ALTAIR"
+  | ⟨.bellatrix, _⟩ => "BELLATRIX"
+  | ⟨.capella, _⟩ => "CAPELLA"
+  | ⟨.deneb, _⟩ => "DENEB"
+  | ⟨.electra, _⟩ => "ELECTRA"
+  | ⟨.fulu, _⟩ => "FULU"
+  | ⟨.gloas, _⟩ => "GLOAS"
+  | ⟨.heze, h⟩ => absurd h (by decide)
 
-/-- The version with a name in a request, if one has it.
-
-The schemas fix each name exactly, so no other spelling names a version. -/
-def versionOfName? (name : String) : Option ConsensusVersion :=
+/-- The version with this exact name in a request, if the schemas name it. -/
+def versionOfName? (name : String) : Option SigningVersion :=
+  let versions := ConsensusVersion.all.filterMap fun v =>
+    if h : v ≤ .gloas then some (⟨v, h⟩ : SigningVersion) else none
   -- The schemas: a version is one of these values, matched exactly.
-  ConsensusVersion.all.find? (upperCaseVersionName · == name)
+  versions.find? (upperCaseVersionName · == name)
 
 /-! ## The requests -/
 
@@ -231,11 +247,11 @@ inductive BlockV2Body (preset : Preset) where
   | phase0 (block : BeaconBlock preset .phase0)
   /-- An Altair block. -/
   | altair (block : BeaconBlock preset .altair)
-  /-- The header of a block of a version from Bellatrix on. -/
-  | header (version : { v : ConsensusVersion // .bellatrix ≤ v }) (header : BeaconBlockHeader)
+  /-- The header of a block of a version from Bellatrix through Gloas. -/
+  | header (version : { v : SigningVersion // .bellatrix ≤ v.val }) (header : BeaconBlockHeader)
 
 /-- The version of the block of a request. -/
-def BlockV2Body.version {preset : Preset} : BlockV2Body preset → ConsensusVersion
+def BlockV2Body.version {preset : Preset} : BlockV2Body preset → SigningVersion
   | .phase0 _ => .phase0
   | .altair _ => .altair
   | .header version _ => version.1
@@ -261,8 +277,8 @@ inductive SigningRequest (preset : Preset) where
   /-- A Phase 0 aggregate and its proof. -/
   | aggregateAndProof (signing : Signing) (body : AggregateAndProof preset .phase0)
   /-- An aggregate and its proof, under the version of its data. -/
-  | aggregateAndProofV2 (signing : Signing) (version : ConsensusVersion)
-      (body : AggregateAndProof preset version.fork)
+  | aggregateAndProofV2 (signing : Signing) (version : SigningVersion)
+      (body : AggregateAndProof preset version.val.fork)
   /-- The data of an attestation. -/
   | attestation (signing : Signing) (body : AttestationData)
   /-- A Phase 0 block. -/
@@ -324,8 +340,8 @@ def type : SigningRequest preset → RequestType
 /-- The version that a versioned body of a request names, if the request has one. -/
 def version? : SigningRequest preset → Option ConsensusVersion
   -- The two kinds with versions from Phase 0, and the kinds that Gloas adds, at GLOAS only.
-  | .aggregateAndProofV2 _ version _ => some version
-  | .blockV2 _ body => some body.version
+  | .aggregateAndProofV2 _ version _ => some version.val
+  | .blockV2 _ body => some body.version.val
   | .executionPayloadBid .. | .executionPayloadEnvelope .. | .payloadAttestationMessage ..
   | .proposerPreferences .. | .builderRequestAuth .. => some .gloas
   | _ => none
@@ -346,7 +362,7 @@ def signingFields (signing : Signing) : Except Err (List (String × Json)) := do
   return ("fork_info", ← toApiJson signing.forkInfo) :: signingRootFields signing.signingRoot
 
 /-- A versioned body: its version, and its data under a key. -/
-def versionedJson (version : ConsensusVersion) (key : String) (data : Json) : Json :=
+def versionedJson (version : SigningVersion) (key : String) (data : Json) : Json :=
   -- The schemas: a versioned body has the version and the data, both required.
   .mkObj [("version", .str (upperCaseVersionName version)), (key, data)]
 
@@ -485,7 +501,7 @@ def readObject (document : Json) (key : String) : Except RequestError Json := do
   return body
 
 /-- The version that the versioned body under a key names. -/
-def readVersion (body : Json) (key : String) : Except RequestError ConsensusVersion := do
+def readVersion (body : Json) (key : String) : Except RequestError SigningVersion := do
   -- The schemas: the version is required, a string.
   let .str name ← readRequiredField body "version" | throw (.badField "version" .typeMismatch)
   -- The schemas: a value of the version discriminator.
@@ -515,7 +531,7 @@ def BlockV2Body.ofJson (preset : Preset) (body : Json) :
     Except RequestError (BlockV2Body preset) := do
   let version ← readVersion body "beacon_block"
   -- The schemas: from Bellatrix, the block header is required.
-  if atLeast : .bellatrix ≤ version then
+  if atLeast : .bellatrix ≤ version.val then
     return .header ⟨version, atLeast⟩ (← readValue BeaconBlockHeader body "block_header")
   -- The schemas: up to Altair, the block of that version is required.
   else if version = .phase0 then
@@ -548,7 +564,7 @@ def SigningRequest.ofJson (preset : Preset) (document : Json) :
     let body ← readObject document "aggregate_and_proof"
     let version ← readVersion body "aggregate_and_proof"
     return .aggregateAndProofV2 signing version
-      (← readValue (AggregateAndProof preset version.fork) body "data")
+      (← readValue (AggregateAndProof preset version.val.fork) body "data")
   | .attestation =>
     return .attestation (← readSigning document)
       (← readValue AttestationData document "attestation")

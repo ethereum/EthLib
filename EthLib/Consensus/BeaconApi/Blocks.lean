@@ -29,11 +29,11 @@ The flags `execution_optimistic` and `finalized` come from the store, not from t
 
 SOUNDNESS.md records the points that the source leaves open.
 
-[blocks endpoints]: https://github.com/ethereum/beacon-APIs/tree/0145e001d497de23313ea9263469f43077067afd/apis/beacon/blocks
-[blobs endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/blobs/blobs.yaml
-[columns endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/debug/data_column_sidecars.yaml
-[envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/execution_payload/envelope_get.yaml
-[proposer's envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/execution_payload_envelope.yaml
+[blocks endpoints]: https://github.com/ethereum/beacon-APIs/tree/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/blocks
+[blobs endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/blobs/blobs.yaml
+[columns endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/debug/data_column_sidecars.yaml
+[envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/beacon/execution_payload/envelope_get.yaml
+[proposer's envelope endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/execution_payload_envelope.yaml
 -/
 
 @[expose] public section
@@ -300,7 +300,7 @@ def IsColumnsAnswer (sidecars : List (DataColumnSidecar preset fork))
 
 /-- The error of a block before Fulu, which has no data column sidecars, with code 400. -/
 def columnsBeforeFuluError : ErrorMessage :=
-  -- The source has the versions fulu and gloas only, and names no error for an earlier block.
+  -- The source lists fulu, gloas and heze and gives no error for an earlier block.
   --
   -- EthLib's choice: code 400, with its own message.
   { code := 400, message := "Blocks before Fulu do not have data column sidecars" }
@@ -388,7 +388,7 @@ The cache is an input: the caller vouches that it is the one envelope built for 
 
 The [source] says that the node keeps only that one.
 
-[source]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/execution_payload_envelope.yaml#L1-L77
+[source]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/execution_payload_envelope.yaml#L1-L79
 -/
 def cachedEnvelopeOf (cache : Option (CachedEnvelope preset fork)) (slot : Slot) (root : Root) :
     Except ErrorMessage (ExecutionPayloadEnvelope preset fork) :=

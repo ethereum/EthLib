@@ -46,12 +46,13 @@ instance : LawfulSszType DepositSigningData :=
 /-! ## Names -/
 
 /-- A version reads back from its name. -/
-theorem versionOfName?_upperCaseVersionName (version : ConsensusVersion) :
+theorem versionOfName?_upperCaseVersionName (version : SigningVersion) :
     versionOfName? (upperCaseVersionName version) = some version := by
-  cases version <;> rfl
+  obtain ⟨v, bound⟩ := version
+  cases v <;> first | rfl | contradiction
 
 /-- A name reads as a version only when it is the name of that version. -/
-theorem upperCaseVersionName_of_versionOfName? {name : String} {version : ConsensusVersion}
+theorem upperCaseVersionName_of_versionOfName? {name : String} {version : SigningVersion}
     (h : versionOfName? name = some version) : upperCaseVersionName version = name := by
   simpa using List.find?_some h
 
@@ -74,7 +75,7 @@ theorem readValue_of_getObjVal? {α : Type} [SszType α] [LawfulSszType α] [Api
   simp [readValue, readRequiredField, h, bind, Except.bind, ofApiJson_toApiJson wrote]
 
 /-- A versioned body that the writer wrote reads back as its version. -/
-theorem readVersion_versionedJson (version : ConsensusVersion) {key : String} (data : Json)
+theorem readVersion_versionedJson (version : SigningVersion) {key : String} (data : Json)
     (outer : String) (distinct : key ≠ "version") :
     readVersion (versionedJson version key data) outer = .ok version := by
   have h : (versionedJson version key data).getObjVal? "version" =
@@ -84,7 +85,7 @@ theorem readVersion_versionedJson (version : ConsensusVersion) {key : String} (d
       pure, Except.pure]
 
 /-- A versioned body that the writer wrote holds its data under its key. -/
-theorem versionedJson_getObjVal? (version : ConsensusVersion) {key : String} (data : Json)
+theorem versionedJson_getObjVal? (version : SigningVersion) {key : String} (data : Json)
     (distinct : key ≠ "version") : (versionedJson version key data).getObjVal? key = .ok data :=
   getObjVal?_mkObj (by simpa using distinct.symm) (by simp)
 
@@ -464,7 +465,7 @@ theorem getObjVal?_of_readObject {document body : Json} {key : String}
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- A version read from a body is the version whose exact name the body holds. -/
-theorem getObjVal?_of_readVersion {body : Json} {key : String} {version : ConsensusVersion}
+theorem getObjVal?_of_readVersion {body : Json} {key : String} {version : SigningVersion}
     (h : readVersion body key = .ok version) :
     body.getObjVal? "version" = .ok (.str (upperCaseVersionName version)) := by
   unfold readVersion at h
@@ -519,7 +520,10 @@ theorem BlockV2Body.readVersion_of_ofJson {document : Json} {body : BlockV2Body 
       · rename_i early other
         simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at h
         obtain ⟨_, _, rfl⟩ := h
-        cases version <;> first | rfl | exact absurd rfl other | exact absurd (by decide) early
+        obtain ⟨v, _⟩ := version
+        -- The only version before Bellatrix other than Phase 0 is Altair.
+        cases v <;>
+          first | rfl | exact absurd rfl other | exact absurd (of_decide_eq_true rfl) early
 
 /-- A request read from a document has the kind that its field `type` names. -/
 theorem readRequestType_of_ofJson {document : Json} {request : SigningRequest preset}
@@ -555,7 +559,7 @@ theorem ofJson_unknownType {m : Std.TreeMap.Raw String Json compare} {name : Str
 
 /-- The field `version` of the aggregate of a request decides the version that it reads as. -/
 theorem version_of_ofJson_aggregateAndProofV2 {document : Json} {signing : Signing}
-    {version : ConsensusVersion} {data : AggregateAndProof preset version.fork}
+    {version : SigningVersion} {data : AggregateAndProof preset version.val.fork}
     (h : SigningRequest.ofJson preset document = .ok (.aggregateAndProofV2 signing version data)) :
     ∃ body, document.getObjVal? "aggregate_and_proof" = .ok body ∧
       body.getObjVal? "version" = .ok (.str (upperCaseVersionName version)) := by

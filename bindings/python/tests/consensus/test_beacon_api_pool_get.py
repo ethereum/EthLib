@@ -114,16 +114,17 @@ def test_pool_attestations_several_committees() -> None:
         assert data == _json("electra", "Attestation", [wide])
 
 
-def test_pool_payload_attestations() -> None:
-    pool = _objects("gloas", "PayloadAttestation")
+@pytest.mark.parametrize("fork", ["gloas", "heze"])
+def test_pool_payload_attestations(fork: str) -> None:
+    pool = _objects(fork, "PayloadAttestation")
     slots = sorted({_uint(item, PAYLOAD_SLOT) for item in pool})
     # Every slot that the pool holds, and one that it does not.
     for slot in [None, *slots, _absent(slots)]:
         kept = [item for item in pool if slot in (None, _uint(item, PAYLOAD_SLOT))]
         filters = {} if slot is None else {"slot": slot}
-        assert _pool("gloas", "payload_attestations", pool, **filters) == {
-            "version": "gloas",
-            "data": _json("gloas", "PayloadAttestation", kept),
+        assert _pool(fork, "payload_attestations", pool, **filters) == {
+            "version": fork,
+            "data": _json(fork, "PayloadAttestation", kept),
         }
 
 

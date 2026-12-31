@@ -24,10 +24,10 @@ From Gloas, the [v4] request carries a [builder configuration] with the terms of
 
 A bid's terms may name the builders they accept, and they set a floor, a cap and a factor.
 
-[v3]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/block.v3.yaml
-[v4]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/block.v4.yaml
-[builder configuration]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/gloas/builder_entry.yaml
-[consensus block value]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/beacon-node-oapi.yaml#L615-L624
+[v3]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/block.v3.yaml
+[v4]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/validator/block.v4.yaml
+[builder configuration]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/gloas/builder_entry.yaml
+[consensus block value]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/beacon-node-oapi.yaml#L629-L638
 -/
 
 @[expose] public section

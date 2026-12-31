@@ -95,6 +95,7 @@ def test_registrations_body():
         ("bellatrix", "capella", "version capella, expected bellatrix"),
         # A name that the Builder API does not list, and one that is no consensus version.
         ("bellatrix", "phase0", "version phase0, expected bellatrix"),
+        ("bellatrix", "heze", "version heze, expected bellatrix"),
         ("bellatrix", "Bellatrix", "malformed version"),
     ],
 )

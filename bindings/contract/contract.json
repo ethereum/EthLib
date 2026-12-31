@@ -7772,7 +7772,7 @@
    "docstring":
    "The value of a builder's bid from its two payments and the proposer's execution payment cap."},
   {"summary":
-   "The name of the consensus version of a fork, or none before Phase 0 and at Hegotá.",
+   "The name of the consensus version of a fork, or none before Phase 0 and from PQ.",
    "signature": "(fork: str) -> str | None",
    "sequence_reader": null,
    "operation": "EthLib.Consensus.Exports.consensusVersionExport",
@@ -7780,7 +7780,7 @@
    "errors": [],
    "error_class": "ConsensusError",
    "docstring":
-   "The name of the consensus version of a fork, or none before Phase 0 and at Hegotá."},
+   "The name of the consensus version of a fork, or none before Phase 0 and from PQ."},
   {"summary":
    "The name of the first fork of a consensus version, read from its exact name.",
    "signature": "(name: str) -> str",

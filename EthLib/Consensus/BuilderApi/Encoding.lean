@@ -26,15 +26,6 @@ namespace EthLib.Consensus.BuilderApi
 
 open Base Serialization.Ssz
 
-/-- The consensus version that the Builder API gives a fork, if it gives one.
-
-The Builder API starts at the Merge, so it names no earlier version.
-
-Hegotá has no consensus version yet, so it has none here either. -/
-def builderVersion? (fork : Fork) : Option ConsensusVersion :=
-  -- The version of the fork from Bellatrix on, and none before.
-  if .bellatrix ≤ fork then fork.consensusVersion? else none
-
 /-- The versions that the Builder API names, from Bellatrix to Gloas.
 
 The [schema] of the API restricts the consensus versions to these.
@@ -46,6 +37,10 @@ def builderVersions : List ConsensusVersion :=
 
 /-- Whether the Builder API names a version. -/
 def isBuilderVersion (version : ConsensusVersion) : Bool := version ∈ builderVersions
+
+/-- The consensus version of the fork if the Builder API names it. -/
+def builderVersion? (fork : Fork) : Option ConsensusVersion :=
+  fork.consensusVersion?.filter isBuilderVersion
 
 /-- The status that the version header of a request gives, when it decides one.
 

@@ -19,9 +19,9 @@ The [heads endpoint] gives the leaves of the tree, from Gloas as nodes, so a blo
 
 SOUNDNESS.md records how this module reads the points that the source leaves open.
 
-[fork choice endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/debug/fork_choice.v2.yaml
-[node type]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/types/fork_choice.yaml
-[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/debug/heads.v2.yaml
+[fork choice endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/debug/fork_choice.v2.yaml
+[node type]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/types/fork_choice.yaml
+[heads endpoint]: https://github.com/ethereum/beacon-APIs/blob/21bc2c853978ec286b85a98e0eaf07546048d4d5/apis/debug/heads.v2.yaml
 -/
 
 @[expose] public section

@@ -22,7 +22,7 @@ from raising import raises, raises_shape
 from .containers import FORKS
 
 VECTORS = Path(__file__).resolve().parents[4] / "tests" / "consensus"
-# The types of ethereum/beacon-APIs at 0145e00, pinned in tests/sources.toml.
+# The types of ethereum/beacon-APIs at 21bc2c8, pinned in tests/sources.toml.
 # Some of them refer to others through the OpenAPI document at the top of the repository.
 BEACON_API = VECTORS / "beacon_api"
 SSZ_STATIC = VECTORS / "ssz_static"
@@ -58,7 +58,7 @@ REFERENCE_KEYWORDS = {"$ref", "description", "example", "minLength", "maxLength"
 API_NAMES = {"SyncCommitteeMessage": "SyncCommitteeSignature"}
 
 # The containers of the vendored cases that no types file defines, with what each one is.
-# Neither the types files nor the endpoints of beacon-APIs at 0145e00 name them.
+# Neither the types files nor the endpoints of beacon-APIs at 21bc2c8 name them.
 # A test checks that this is exactly the set of containers without a schema.
 NO_SCHEMA = {
     "SigningData": "the object whose root a signature signs",
@@ -86,9 +86,9 @@ VARIABLE_LENGTH = {"BitList", "Transaction", "ExtraData", "BlockAccessList"}
 
 # The unsigned integer types of the types files, with their width in bits.
 # No container uses Int64, the only signed one.
-# The files give Uint64 and Uint256 no pattern, and let Uint8 carry a leading zero.
+# The files give Uint64 and Uint256 no pattern and let Uint8 and Uint16 carry leading zeros.
 # EthLib writes, and requires, the plain decimal form of a value in range.
-INTEGER_BITS = {"Uint8": 8, "Uint64": 64, "Uint256": 256}
+INTEGER_BITS = {"Uint8": 8, "Uint16": 16, "Uint64": 64, "Uint256": 256}
 DECIMAL = re.compile(r"(0|[1-9][0-9]*)\Z", re.ASCII)
 
 # A checkpoint in the JSON of the API, which the tests of the validator change.
@@ -96,24 +96,35 @@ CHECKPOINT = {"epoch": "1", "root": "0x" + "00" * 32}
 
 # The examples that must stand in for a leaf.
 # In the minimal preset, they are the participation flags of each state from Altair.
-# Also in the minimal preset, they are a transaction and the block access list of a Gloas payload.
+# From Gloas, they include a transaction and the block access list of a minimal payload.
 # In the mainnet preset, they are the bits of a sync aggregate from Altair.
-# Also in the mainnet preset, they are the bits of a payload attestation.
+# Also in the mainnet preset, they are payload attestation bits and Heze payload availability bits.
+# At Heze in the minimal preset, they also include fields of the two PQ registration requests.
 FLAGS = {("Uint8", "previous_epoch_participation/*"), ("Uint8", "current_epoch_participation/*")}
 REQUIRED_EXAMPLES = {
+    **{("minimal", fork, "BeaconState"): FLAGS for fork in FORKS if fork != "phase0"},
     **{
-        ("minimal", fork, "BeaconState"): FLAGS
-        for fork in ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
-    },
-    ("minimal", "gloas", "ExecutionPayload"): {
-        ("Transaction", "transactions/*"),
-        ("BlockAccessList", "block_access_list"),
+        ("minimal", fork, "ExecutionPayload"): {
+            ("Transaction", "transactions/*"),
+            ("BlockAccessList", "block_access_list"),
+        }
+        for fork in ("gloas", "heze")
     },
     **{
         ("mainnet", fork, "SyncAggregate"): {("Bitvector", "sync_committee_bits")}
-        for fork in ["altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"]
+        for fork in FORKS
+        if fork != "phase0"
     },
-    ("mainnet", "gloas", "PayloadAttestation"): {("Bitvector", "aggregation_bits")},
+    **{
+        ("mainnet", fork, "PayloadAttestation"): {("Bitvector", "aggregation_bits")}
+        for fork in ("gloas", "heze")
+    },
+    ("mainnet", "heze", "BeaconState"): {("Bitvector", "execution_payload_availability")},
+    ("minimal", "heze", "ValidatorPQRegistrationRequest"): {
+        ("Bytes80", "pq_data"),
+        ("Uint16", "sweep_threshold"),
+    },
+    ("minimal", "heze", "BuilderPQRegistrationRequest"): {("Bytes40", "pq_data")},
 }
 
 # The examples of the Builder API and their JSON forms, written by the builder specification.
@@ -450,13 +461,12 @@ def _shape(path: Location) -> str:
 @functools.cache
 def _cases() -> tuple[tuple[str, str, str, Path], ...]:
     """Every vendored case at a fork that the types files describe."""
-    # The types files describe only the forks that have a consensus version.
     # The cases of the suite of limits check decoding at a limit, so the JSON leaves them out.
     cases = []
     for serialized in sorted(SSZ_STATIC.rglob("serialized.ssz_snappy")):
         case = serialized.parent
         preset, fork, _, container = case.relative_to(SSZ_STATIC).parts[:4]
-        if _api_fork(fork) is not None and case.parent.name != "ssz_limit":
+        if case.parent.name != "ssz_limit":
             cases.append((preset, fork, container, case))
     return tuple(cases)
 
@@ -533,7 +543,7 @@ def test_digests():
 
 def test_fork_keys_are_the_consensus_versions():
     keys = {key for key, _ in _definitions()} - {""}
-    versions = {_api_fork(fork) for fork in FORKS} - {None}
+    versions = {_api_fork(fork) for fork in FORKS}
     assert keys == versions
 
 
@@ -638,6 +648,13 @@ def test_containers_without_a_schema():
             False,
             "types/primitive.yaml at ('epoch',): '1\\n' is no plain decimal Uint64",
             id="integer-final-newline",
+        ),
+        pytest.param(
+            "types/heze/pq_registration.yaml#/Heze/ValidatorPQRegistration/properties/sweep_threshold",
+            "01",
+            False,
+            "types/primitive.yaml at (): '01' is no plain decimal Uint16",
+            id="heze-sweep-threshold-leading-zero",
         ),
         pytest.param(
             "types/primitive.yaml#/Wei",

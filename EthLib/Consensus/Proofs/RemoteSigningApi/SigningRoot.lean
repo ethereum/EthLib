@@ -91,8 +91,8 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
 /-- The root of a versioned aggregate is the root of its signature at the fork of its version. -/
-theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : ConsensusVersion}
-    {state : BeaconState preset version.fork} {body : AggregateAndProof preset version.fork}
+theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : SigningVersion}
+    {state : BeaconState preset version.val.fork} {body : AggregateAndProof preset version.val.fork}
     (forked : signing.forkInfo = .ofState state)
     (rooted : requestSigningRoot (preset := preset) config
       (.aggregateAndProofV2 signing version body) = .ok root) :
@@ -100,15 +100,19 @@ theorem getAggregateAndProofSignature_eq_of_requestSigningRoot_v2 {version : Con
       (Signatures.sign key (bytesOfVector root)).mapError .bls :=
   signAtEpoch_eq_of_forkInfoDomain forked rooted
 
-/-- From PQ, the root of a versioned aggregate is the root that its leanXMSS signature signs.
-
-The signature is at the leaf given, on that root padded to 40 bytes. -/
+/-- The leanXMSS signing function signs the padded root of a versioned aggregate request. -/
 theorem getAggregateAndProofXmssSignature_eq_of_requestSigningRoot_v2
-    {version : ConsensusVersion} {state : BeaconState preset version.fork}
-    {body : AggregateAndProof preset version.fork} {prover : XMSSProver} {xmssKey : Bytes32}
-    {leaf : UInt64} (forked : signing.forkInfo = .ofState state)
+    -- The state and the aggregate have the fork of the request, at most Gloas.
+    {version : SigningVersion} {state : BeaconState preset version.val.fork}
+    {body : AggregateAndProof preset version.val.fork}
+    -- The prover, key and leaf are arbitrary.
+    {prover : XMSSProver} {xmssKey : Bytes32} {leaf : UInt64}
+    -- The request carries the fork information of the state.
+    (forked : signing.forkInfo = .ofState state)
+    -- The request computes the root of the signature.
     (rooted : requestSigningRoot (preset := preset) config
       (.aggregateAndProofV2 signing version body) = .ok root) :
+    -- The prover signs the root padded to 40 bytes at the given leaf.
     getAggregateAndProofXmssSignature config state prover body xmssKey leaf =
       .ok (prover.sign xmssKey leaf (padToMessage root)) :=
   xmssSignAtEpoch_eq_of_forkInfoDomain forked rooted
@@ -160,8 +164,8 @@ theorem getBlockSignature_eq_of_requestSigningRoot_altair {state : BeaconState p
 
 /-- The root of the header of a block is the root of the block signature. -/
 theorem getBlockSignature_eq_of_requestSigningRoot_header {block : BeaconBlock preset fork}
-    -- The body root is any root, and the header version `version` is Bellatrix or later.
-    {bodyRoot : Root} {version : { v : ConsensusVersion // .bellatrix ≤ v }}
+    -- The body root is any root, and the header version `version` is from Bellatrix through Gloas.
+    {bodyRoot : Root} {version : { v : SigningVersion // .bellatrix ≤ v.val }}
     -- The root of the body of the block is `bodyRoot`.
     (bodied : SszType.hashTreeRoot block.body = .ok bodyRoot)
     -- The request carries the fork info of the state.
