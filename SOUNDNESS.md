@@ -3662,6 +3662,9 @@ The assumption under the state gas meter must give the one under one counter, fo
 Each call that runs that code at the account must keep the invariant, as a proof about the contract shows.
 The message must start where the account holds the code and its storage meets the invariant, run the code if it goes there, and return a frame.
 `Execution/Proofs/Transactions/StorageInvariant.lean` and `Execution/Proofs/Blocks/StorageInvariant.lean` carry it to transactions, system calls, blocks and chains.
+`BlockChain.Reaches.getStorage_eq_of_noSlotWrite` (`Execution/Proofs/Blocks/StorageIsolation.lean`) applies them to one slot of the account.
+A chain keeps the word in that slot, unless an SSTORE in a frame at the account changes it (`SlotWrite`).
+That frame may run another code, as after DELEGATECALL: `RunBurns.holdsCode` (`Execution/Proofs/Evm/Call/SlotWrite.lean`) shows that such a run keeps the code of the account.
 The theorems over transactions, blocks and chains also need Cancun or later, where SELFDESTRUCT deletes only accounts that the transaction created.
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.

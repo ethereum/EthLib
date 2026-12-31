@@ -162,7 +162,7 @@ def StorageMatches (read : U256 → U256) (storage : Bytes32 → U256) : Prop :=
 
 section
 
-variable (P : (Meter : Type) → Evm fork Meter → Prop)
+variable (P : (Meter : Type) → [GasMeter Meter] → Evm fork Meter → Prop)
 
 /-- Every frame of the system message meets the condition under the meter of the fork. -/
 def SystemCallAll (env : BlockEnvironment fork) (b : BlockState) (target : Address)
@@ -476,6 +476,70 @@ theorem goodAt_applyChanges {b : BlockState} (good : GoodAt address code Inv (.o
     rw [hs]
     exact hinv
 
+/-- The body of a block keeps the invariant and the account at `address`, call by call.
+
+Each system call and each transaction that meets its condition must keep them.
+
+No system call and no transaction of the body may output or set a code that collides with `code`. -/
+theorem goodAt_applyBody_of_checks
+    -- The hash of `code` is not that of the empty code, and `code` names no delegate.
+    (hyp : CodeHyp code)
+    -- The body runs to the output `output`.
+    {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}
+    {start : BlockState} {output : BlockOutput fork}
+    (h : applyBody config env block start = .ok output)
+    -- The body produces no code that collides with the code.
+    (apart : BodyApart code config env block start)
+    -- Additional conditions at the calls and transactions of this body.
+    {other history : BlockState → Address → ByteArray → Prop}
+    {tx : BlockState → Included → Transaction → TransactionOutput → Prop}
+    (checks : BodyChecks config env block start other history tx)
+    -- Each system call other than the history call keeps the invariant under its condition.
+    (call : ∀ {b target data out}, GoodAt address code Inv (.ofBlock b) →
+      systemCall env b target data = .ok out → SystemCallApart code env b target data →
+      other b target data → GoodAt address code Inv out.postState)
+    -- So does the history call.
+    (historyCall : ∀ {b target data out}, GoodAt address code Inv (.ofBlock b) →
+      systemCall env b target data = .ok out → SystemCallApart code env b target data →
+      history b target data → GoodAt address code Inv out.postState)
+    -- Each transaction keeps it under its condition.
+    (transaction : ∀ {b included t out}, processTransaction env b included t = .ok out →
+      TransactionApart code env b included t out → tx b included t out →
+      GoodAt address code Inv (.ofBlock b) → GoodAt address code Inv out.state)
+    -- The invariant holds at the start of the body.
+    (good : GoodAt address code Inv (.ofBlock start)) :
+    -- It holds at the end of the body.
+    GoodAt address code Inv (.ofBlock output.block) := by
+  let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
+  obtain ⟨run, rfl⟩ := applyBody_steps h
+  obtain ⟨hBeacon, hHistory, -⟩ := apart run.transferred run.transferredOk
+  obtain ⟨cBeacon, cHistory, -⟩ := checks run.transferred run.transferredOk
+  -- The DAO transfer.
+  have h₀ : P run.transferred := by
+    have hState := run.transferredOk
+    unfold daoTransfer at hState
+    split at hState
+    · exact goodAt_runAsTransaction (fun _ _ => keepsAt_applyDaoFork hyp) hState good
+    · -- With no transfer the block state is the one at the start.
+      rw [← (Except.ok.inj hState : start = run.transferred)]
+      exact good
+  -- The system calls at the start.
+  have h₁ : P run.started.blockState := by
+    obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok run.startedOk
+    have hmid : P mid.blockState := by
+      by_cases hDencun : .dencun ≤ fork
+      · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
+        exact goodAt_joinCall (call h₀ hOut (hBeacon hDencun) (cBeacon hDencun)) hJoin
+      · rw [hNoFirst hDencun]
+        exact h₀
+    by_cases hPectra : .pectra ≤ fork
+    · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
+      exact goodAt_joinCall (historyCall hmid hOut (hHistory mid hFirst hNoFirst hPectra)
+        (cHistory mid hFirst hNoFirst hPectra)) hJoin
+    · rw [hNoSecond hPectra]
+      exact hmid
+  exact run.goodAt_of_started hyp apart checks call transaction h₁
+
 section Block
 
 variable (hyp : CodeHyp code) (hfork : .dencun ≤ fork)
@@ -493,40 +557,11 @@ theorem goodAt_applyBody {config : ChainConfig} {env : BlockEnvironment fork}
     (h : applyBody config env block start = .ok output)
     (apart : BodyApart code config env block start)
     (good : GoodAt address code Inv (.ofBlock start)) :
-    GoodAt address code Inv (.ofBlock output.block) := by
-  let P : BlockState → Prop := fun b => GoodAt address code Inv (.ofBlock b)
-  have call : ∀ {b : BlockState} {target : Address} {data : ByteArray} {out : SystemCallOutput},
-      P b → systemCall env b target data = .ok out → SystemCallApart code env b target data →
-        GoodAt address code Inv out.postState :=
-    fun hb hout hapart => goodAt_systemCall hyp frames framesState hout hapart hb
-  obtain ⟨run, rfl⟩ := applyBody_steps h
-  obtain ⟨hBeacon, hHistory, -⟩ := apart run.transferred run.transferredOk
-  -- The DAO transfer.
-  have h₀ : P run.transferred := by
-    have hState := run.transferredOk
-    unfold daoTransfer at hState
-    split at hState
-    · exact goodAt_runAsTransaction (fun _ _ => keepsAt_applyDaoFork hyp) hState good
-    · -- With no transfer the block state is the one at the start.
-      rw [← (Except.ok.inj hState : start = run.transferred)]
-      exact good
-  -- The system calls at the start.
-  have h₁ : P run.started.blockState := by
-    obtain ⟨mid, hFirst, hNoFirst, hSecond, hNoSecond⟩ := startSystemCalls_eq_ok run.startedOk
-    have hmid : P mid.blockState := by
-      by_cases hDencun : .dencun ≤ fork
-      · obtain ⟨out, hOut, hJoin⟩ := hFirst hDencun
-        exact goodAt_joinCall (call h₀ hOut (hBeacon hDencun)) hJoin
-      · rw [hNoFirst hDencun]
-        exact h₀
-    by_cases hPectra : .pectra ≤ fork
-    · obtain ⟨out, hOut, hJoin⟩ := hSecond hPectra
-      exact goodAt_joinCall (call hmid hOut (hHistory mid hFirst hNoFirst hPectra)) hJoin
-    · rw [hNoSecond hPectra]
-      exact hmid
-  exact run.goodAt_of_started hyp apart apart
-    (fun hb hcall ha _ => call hb hcall ha)
-    (fun htx ha _ => goodAt_processTransaction hyp hfork frames framesState htx ha) h₁
+    GoodAt address code Inv (.ofBlock output.block) :=
+  goodAt_applyBody_of_checks hyp h apart apart
+    (fun hb hout hapart _ => goodAt_systemCall hyp frames framesState hout hapart hb)
+    (fun hb hout hapart _ => goodAt_systemCall hyp frames framesState hout hapart hb)
+    (fun htx ha _ => goodAt_processTransaction hyp hfork frames framesState htx ha) good
 
 /-- From Cancun, a block that passes its transition keeps the invariant and the account.
 

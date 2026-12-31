@@ -69,6 +69,7 @@ public import EthLib.Execution.Proofs.Evm.Call.SlotSurplusRun
 public import EthLib.Execution.Proofs.Evm.Call.SlotSurplusSteps
 public import EthLib.Execution.Proofs.Evm.Call.SimulatedLogs
 public import EthLib.Execution.Proofs.Evm.Call.SimulatedLogsErase
+public import EthLib.Execution.Proofs.Evm.Call.SlotWrite
 public import EthLib.Execution.Proofs.Evm.Call.StateAborts
 public import EthLib.Execution.Proofs.Evm.Call.StateErrors
 public import EthLib.Execution.Proofs.Evm.Call.StateGasRepaid
