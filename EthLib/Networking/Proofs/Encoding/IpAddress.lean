@@ -16,6 +16,8 @@ Compression replaces the first longest run of zero groups, by RFC 5952 section 4
 Text reads as an IPv4 address exactly when it is that address in dotted decimal.
 
 Each number of IPv4 text reads exactly when it is the decimal form of a number up to 255.
+
+The compressed IPv6 text is at most one character longer than any text that reads as the address.
 -/
 
 @[expose] public section
@@ -436,7 +438,7 @@ private theorem groups_eq {address : Vector UInt16 8} {gs : List UInt16} (h : gs
   simp only [Vector.length_toList, ↓reduceDIte, Option.some.injEq]
   exact Vector.ext fun i hi => by simp
 
-/-- A cut around zero groups reads back as all the groups. -/
+/-- Groups cut around one or more zero groups read back as the address. -/
 private theorem parseIpv6_of_cut {address : Vector UInt16 8} {left right : List UInt16} {m : Nat}
     (pos : 0 < m) (whole : address.toList = left ++ List.replicate m 0 ++ right) :
     parseIpv6 (String.ofList (joinGroups left ++ ':' :: ':' :: joinGroups right)) =
@@ -656,12 +658,12 @@ theorem length_compressIpv6_le (address : Vector UInt16 8) :
   have := length_compressGroups_le address.toList
   simpa [compressIpv6] using this
 
-/-! ## The shortest IPv6 text -/
+/-! ## Compressed text against every accepted text -/
 
-/-- The hexadecimal digits of groups, without the colons between them. -/
+/-- The number of hexadecimal digits of groups, without the colons between them. -/
 private def groupDigits (gs : List UInt16) : Nat := (gs.map fun g => (hexGroup g).length).sum
 
-/-- Groups separated by colons take their digits and one colon fewer than there are groups. -/
+/-- Groups joined by colons have their digits and one colon fewer than there are groups. -/
 private theorem length_joinGroups :
     ∀ gs, (joinGroups gs).length = groupDigits gs + (gs.length - 1)
   | [] => rfl
@@ -678,7 +680,7 @@ private theorem length_hexGroup_le_of_lt {g : UInt16} {k : Nat} (pos : 0 < k)
     (lt : g.toNat < 16 ^ k) : (hexGroup g).length ≤ k :=
   (Nat.length_toDigits_le_iff (by decide) pos).2 lt
 
-/-- Reading hexadecimal digits after a value gives less than that value plus one, shifted. -/
+/-- Reading `n` hexadecimal digits after a value `acc` gives less than `(acc + 1) * 16 ^ n`. -/
 private theorem hexFold_lt : ∀ (cs : List Char) (acc v : Nat),
     cs.foldlM (fun acc c => (acc * 16 + ·.toNat) <$> Base.hexValue? c) acc = some v →
       v < (acc + 1) * 16 ^ cs.length
@@ -824,7 +826,7 @@ private theorem length_of_splitDoubleColon : ∀ {cs left right : List Char},
       simp
       omega
 
-/-- An accepted text is as long as all groups joined, or as a cut around some zero groups. -/
+/-- An accepted text is at least as long as all groups joined, or as a cut around zero groups. -/
 private theorem length_of_parseIpv6 {text : String} {address : Vector UInt16 8}
     (ok : parseIpv6 text = some address) :
     (joinGroups address.toList).length ≤ text.length ∨
@@ -856,13 +858,13 @@ private theorem length_of_parseIpv6 {text : String} {address : Vector UInt16 8}
       exact .inl (by simpa using length_joinGroups_le_of_parseGroups hgs)
     · cases ok
 
-/-- A cut around zero groups leaves one digit for each zero group taken out. -/
+/-- Zero groups between two lists of groups add one digit each. -/
 private theorem groupDigits_cut (left right : List UInt16) (m : Nat) :
     groupDigits (left ++ List.replicate m 0 ++ right) =
       groupDigits left + m + groupDigits right := by
   simp [groupDigits, show (hexGroup 0).length = 1 by simp [hexGroup], Nat.add_assoc]
 
-/-- The standard text writes all groups, or cuts around the first longest run of zero groups. -/
+/-- The RFC 5952 text writes all groups, or cuts around the first longest run of zero groups. -/
 private theorem length_compressIpv6_cases (address : Vector UInt16 8) :
     (zeroRun address.toList = none ∧
       (compressIpv6 false address).length = groupDigits address.toList + 7) ∨
@@ -892,7 +894,7 @@ private theorem length_compressIpv6_cases (address : Vector UInt16 8) :
       List.length_cons, List.length_nil]
     omega
 
-/-- Size, digits and longest-run facts for a cut around zero groups. -/
+/-- A cut around zero groups has eight groups, and no more zeros than the first longest run. -/
 private theorem cut_facts {address : Vector UInt16 8} {left right : List UInt16} {m : Nat}
     (whole : address.toList = left ++ List.replicate m 0 ++ right) :
     left.length + m + right.length = 8 ∧
@@ -929,14 +931,16 @@ theorem length_compressIpv6_le_succ_of_parseIpv6 {text : String} {address : Vect
 
 /-- Some accepted text is shorter than the RFC 5952 text exactly in two cases.
 
-An inner run of zero groups ties the first longest run, which starts the address.
+RFC 5952 section 4.2.2 never writes `::` for one zero group, and 4.2.3 takes the first longest run.
 
-Or no two zero groups are adjacent, and some zero group is neither first nor last. -/
+So an inner run of zero groups may tie the first longest run, which then starts the address.
+
+Otherwise no two zero groups are adjacent, and some zero group is neither first nor last. -/
 theorem exists_parseIpv6_length_lt_compressIpv6_iff (address : Vector UInt16 8) :
     -- Some accepted text is shorter than the RFC 5952 text.
     (∃ text, parseIpv6 text = some address ∧
       text.length < (compressIpv6 false address).length) ↔
-    -- An inner run of zero groups starts after 0 and ends before 8.
+    -- A run of zero groups neither starts at the first group nor ends at the last.
     ∃ start count, 0 < start ∧ 0 < count ∧ start + count < 8 ∧
       -- Those groups are all zero.
       (address.toList.drop start).take count = List.replicate count 0 ∧

@@ -53,7 +53,7 @@ theorem intercalate_singleton_cons {α : Type} (sep : α) :
     rw [List.intercalate_cons_cons, intercalate_singleton_cons sep l' ls]
     simp
 
-/-- Lists joined by one separator take their lengths and one separator fewer than lists. -/
+/-- Nonempty lists joined by a separator: their lengths plus one each sum to its length plus one. -/
 theorem sum_map_length_add_one_intercalate {α : Type} (sep : α) :
     ∀ {ls : List (List α)}, ls ≠ [] →
       (ls.map (·.length + 1)).sum = ([sep].intercalate ls).length + 1
@@ -66,7 +66,7 @@ theorem sum_map_length_add_one_intercalate {α : Type} (sep : α) :
       List.length_nil] at rest ⊢
     omega
 
-/-- The pieces of a list split at a separator take its length and one separator more. -/
+/-- The pieces of a split list: their lengths plus one each sum to its length plus one. -/
 theorem sum_map_length_add_one_splitOn {α : Type} [BEq α] [LawfulBEq α] (sep : α) (l : List α) :
     ((l.splitOn sep).map (·.length + 1)).sum = l.length + 1 := by
   simpa [List.intercalate_splitOn] using
