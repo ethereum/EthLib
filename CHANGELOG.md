@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound from below the number of PeerDAS custody groups that pairs of nodes share ([#7778](https://github.com/ethereum/EthLib/pull/7778)).
+  `sum_pairwise_shared_custodyGroups_eq` (new, `Consensus/Proofs/DataAvailability/CustodyThreshold.lean`) counts the groups shared by each pair of nodes as the pairs of holders of each group.
+  `balanced_residue_le_sum_pairwise_shared_custodyGroups` and `balanced_residue_le_sum_pairwise_shared_getCustodyGroups` (new) bound that sum below by `G * (q * (q - 1) / 2) + r * q`, with `q = S / G` and `r = S % G` for `S` slots over `G` groups.
+  `exists_shared_getCustodyColumns_ge` (new) gives two nodes that share the columns of a whole group when the nodes ask for more groups in all than exist.
+
 - In Lean, prove that the opcode trace with every optional field determines the trace under any choice of fields ([#7775](https://github.com/ethereum/EthLib/pull/7775)).
   `traceTransaction_keepFields`, `traceTransactionAt_keepFields` and `traceBlock_keepFields` (new, `Execution/Proofs/Rpc/Trace.lean`) keep the chosen stack, storage, memory and return data fields of each entry.
   The result is the trace under that choice at the same step limit, with the same error when the trace fails.
