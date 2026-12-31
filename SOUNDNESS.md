@@ -11190,21 +11190,30 @@ So the theorem bounds the stake of payers at entry, and gives no estimate of the
 A window that starts before Gloas and ends in it is outside the departure bound, and a window that ends before Gloas with a suffix that reaches it is outside both pairs of theorems.
 
 On mainnet Electra and Fulu, `currentJustified_eq_of_massSlashing` (`Consensus/Proofs/DirectSafety/MassSlashingHalt.lean`) shows that a mass slashing can halt justification for a week.
-The current justified checkpoint at the end of the attack stays up to 1,575 epochs after its start, which is 7 days of 32 slots of 12 seconds.
-Nothing is said about the attack itself, and when the attack fills the week the conclusion is trivial.
-Slashed validators stay in the active balance until they exit, and they cannot vote.
-The exit churn of [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) is 256 ETH per epoch, so at most 8 offenders of 32 ETH exit per epoch.
-Sync committees have 512 seats and change every 256 epochs, so at most 4,096 offenders hold a seat in the 8 periods that a week meets.
+The current justified checkpoint at the end of the attack stays up to 1,575 epochs after its start.
+That is 7 days of 32 slots of 12 seconds ([mainnet configuration](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/configs/mainnet.yaml)).
+The theorem says nothing about justification during the attack; when the attack fills the week, the conclusion is trivial.
+The week is the horizon of the proof, not the length of the halt.
+Slashed validators stay in the active balance until they exit, and their votes do not count.
+The exit churn of [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) is at most 256 ETH per epoch, so at most 8 offenders of 32 ETH exit per epoch.
+Sync committees have 512 seats and change every 256 epochs ([Altair](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/altair/beacon-chain.md#sync-committee)).
+So at most 4,096 offenders hold a seat in the 8 periods that a week meets.
 The proof leaves those out: a sync committee member pays a penalty in each block it misses, which the bound below does not count.
 For each other offender, the effective balance stays at least 27 ETH during the week.
-That bound takes a balance of 31 ETH, a score of at most 100 that rises by at most 4 per epoch, the leak at the Bellatrix quotient of 2^24, the initial penalty of one 4,096th, and the missed vote penalties at 1,000,000 ETH active.
-The correlation penalty falls at least 4,096 epochs after the slashing, outside the week.
-The hypothesis bounds `unslashedVotingWeight` by 54 ETH, twice 27 ETH, per offender that may still count, so the offenders hold more than a third of the active balance.
-That weight counts validators active only in the previous epoch three times, since they vote in the previous epoch test but are not in the current active total.
+That bound takes a balance of at least 31 ETH and a score of at most 100 that rises by at most 4 per epoch.
+Both hold at the slashing step, so an offender that missed votes for long before it is outside the theorem.
+It charges the inactivity penalty at the quotient of 2^24 ([Bellatrix](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/bellatrix/beacon-chain.md#rewards-and-penalties)) and the initial penalty of one 4,096th ([EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification)).
+It charges the missed vote penalties at 1,000,000 ETH active.
+The correlation penalty falls at least 4,096 epochs after the slashing, outside the week ([Electra](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/electra/beacon-chain.md#modified-process_slashings)).
+The hypothesis bounds `unslashedVotingWeight` by 54 ETH, twice 27 ETH, per offender that may still count.
+So the offenders hold more than a third of the active balance.
+That weight counts validators active only in the previous epoch three times.
+They vote in the previous epoch test, but they are not in the current active total.
 Each offender (`MassSlashingOffender`) must be non-compounding after its slashing, so its effective balance is at most 32 ETH; a compounding offender is outside the theorem.
-The run starts at a mainnet genesis, the attack starts at Electra or later, and the run ends before Gloas.
+The run starts at a mainnet genesis, the attack starts at Electra or later, and the run ends before Gloas, so Fulu and its blob parameter forks are covered.
 For example, 450,000 offenders keep the checkpoint while the weight stays below 23,398,416 ETH.
 `finalizedEpoch_le_of_massSlashing` shows that the finalized epoch then stays at or below the justified epoch at the end of the attack.
+`finalized_of_leakRun_included_of_newlySlashedStake` (`Consensus/Proofs/LeakFinality.lean`) gives a converse: conditions under which finality resumes after a leak with newly slashed stake.
 
 `Run.slashedIn_subset` (`Consensus/Proofs/DirectSafety/FfgSlashedNames.lean`) follows a run from `x` to the state of the weight.
 A key of a set slashed there was slashed at `x`, or a slashing that a block of the run carries names it.

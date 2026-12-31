@@ -20,7 +20,7 @@ import Mathlib.Tactic.Linarith
 
 On Electra and Fulu, a mass slashing can keep mainnet from justifying a new checkpoint for a week.
 
-Slashed validators stay in the active balance until they exit, and they cannot vote.
+Slashed validators stay in the active balance until they exit, and their votes do not count.
 
 [EIP-7251] caps the exits at 256 ETH per epoch, so the slashed stake leaves slowly.
 
@@ -56,7 +56,7 @@ private def initialPenaltyDue (s : BeaconState .mainnet fork) (n : ValidatorInde
   if slashedFlagAt s n.toNat = some true then 0 else
     effectiveAt ⟨fork, s⟩ n.toNat / (parameters .mainnet fork).MIN_SLASHING_PENALTY_QUOTIENT.toNat
 
-/-- The balance up to `MIN_ACTIVATION_BALANCE` falls by at most one initial penalty. -/
+/-- The balance up to 32 ETH falls by at most one initial penalty. -/
 private def PenaltyFloor (n : ValidatorIndex) (s t : BeaconState .mainnet fork) : Prop :=
   n.toNat < s.validators.data.size → BalancesMatch s →
     n.toNat < t.validators.data.size ∧ BalancesMatch t ∧
@@ -226,13 +226,21 @@ private theorem processInactivityUpdates_score_step {al : .altair ≤ fork}
     split <;> omega
   · exact ⟨x, by rwa [keep i fun j h e => m ⟨j, h, e⟩], by omega⟩
 
-/-- With 1 million ETH active: 40,480 Gwei for the votes, and the leak penalty of the score. -/
+/-- With 1,000,000 ETH active, an epoch costs at most 40,480 Gwei of votes and the score leak. -/
 private theorem processRewardsAndPenalties_floor {al : .altair ≤ fork} (el : .bellatrix ≤ fork)
+    -- The registry fits its indices.
     (ix : s.RegistryIndexable)
+    -- The validator at `i` is `v`, with balance `b`.
     (fv : s.validators.data[i]? = some v) (hb : s.balances.data[i]? = some b)
-    (sc : (s.inactivityScores al).data[i]? = some x) (li : v.effectiveBalance.toNat ≤ 32000000000)
+    -- Its score is `x`.
+    (sc : (s.inactivityScores al).data[i]? = some x)
+    -- Its effective balance is at most 32 ETH.
+    (li : v.effectiveBalance.toNat ≤ 32000000000)
+    -- The total active balance is at least 1,000,000 ETH.
     (st : 1000000000000000 ≤ activeBalanceTotal s)
+    -- The rewards and penalties take `s` to `t`.
     (ok : processRewardsAndPenalties .mainnet s = .ok t) :
+    -- The new balance `r` loses at most 40,480 Gwei and the leak of the score.
     ∃ r, t.balances.data[i]? = some r ∧
       b.toNat ≤ r.toNat + 40480 + 32000000000 * x.toNat / 67108864 := by
   by_cases g : getCurrentEpoch s = GENESIS_EPOCH
@@ -305,7 +313,7 @@ private theorem processEpoch_slashedFloor {W : Epoch} {x : UInt64} {al}
     (ey : epochOf ⟨fork, s⟩ + 4096 < W.toNat)
     -- The validator's inactivity score before the epoch is `x`.
     (hx : (s.inactivityScores al).data[n.toNat]? = some x) :
-    -- The score rises by at most 4, balance pays vote and leak costs, and effective balance holds.
+    -- The score rises by at most 4, the balance pays votes and leak, and the effective one trails.
     ∃ y, (t.inactivityScores al).data[n.toNat]? = some y ∧ y.toNat ≤ x.toNat + 4 ∧
       actualBalanceAt ⟨fork, s⟩ n.toNat ≤
         actualBalanceAt ⟨fork, t⟩ n.toNat + 40480 + 32000000000 * y.toNat / 67108864 ∧
@@ -482,9 +490,9 @@ private def BalanceFloor (n : ValidatorIndex) (B e : ℕ) (y : ForkedBeaconState
   -- The score starts at most 100 and rises by at most the bias 4 per epoch.
   (∀ h, ∃ q, (y.state.inactivityScores h).data[n.toNat]? = some q ∧
     q.toNat ≤ 100 + 4 * (epochOf y - e)) ∧
-  -- The initial penalty is 32 ETH / 4096; the leak of a score `q` is 32 ETH times `q / 2^26`.
+  -- The initial penalty is 32 ETH / 4096 (EIP-7251); a score `q` leaks 32 ETH times `q / 2^26`.
   B * 67108864 ≤ (actualBalanceAt y n.toNat + 7812500 + 40480 * (epochOf y - e)) * 67108864 +
-    -- The leak of `k` epochs sums the scores `100 + 4 j` for `j ≤ k`, at most `102 k + 2 k²`.
+    -- The leak of `k` epochs sums the scores `100 + 4 j` for `1 ≤ j ≤ k`, at most `102 k + 2 k²`.
     32000000000 * (102 * (epochOf y - e) + 2 * (epochOf y - e) * (epochOf y - e)) ∧
   27000000000 ≤ effectiveAt y n.toNat
 
@@ -615,7 +623,7 @@ open EthLib EthLib.Base EthLib.Consensus BlockLedger EpochStage
 variable {checks : SignatureChecks} {n : ValidatorIndex} {W : Epoch} {B e : ℕ}
   {g x y z : ForkedBeaconState .mainnet} {v w : Validator}
 
-/-- The step from `y` to `z` slashes the active validator `n`, with 32 ETH and no exit before. -/
+/-- The step from `y` to `z` slashes the active validator `n`, with no exit and 32 ETH effective. -/
 private def SlashesOffender (y z : ForkedBeaconState .mainnet) (n : ValidatorIndex) : Prop :=
   ∃ v w : Validator,
   y.state.validators.data[n.toNat]? = some v ∧ v.slashed = false ∧
@@ -670,8 +678,7 @@ private theorem SlashedEntry.step (genesis : Genesis .mainnet checks g)
   rw [lc.activationEpoch (ne_farFuture_of_le_epoch act)]
   exact act.trans (UInt64.le_iff_toNat_le.mp x.forward)
 
-/-- A step keeps `OffenderFloor` for a week, for a validator with no sync committee seat after it.
--/
+/-- A step keeps the floor of an offender for a week, if it has no sync committee seat after it. -/
 private theorem OffenderFloor.step (genesis : Genesis .mainnet checks g)
     (r : Run .mainnet checks g y) (st : Step .mainnet checks y z) (k : z.fork < .glamsterdam)
     {o : ℕ} (near : epochOf z ≤ o + 1575) (alive : 1000000000000000 ≤ activeBalanceTotal y.state)
@@ -861,7 +868,7 @@ private def votingStake (s : BeaconState .mainnet fork) : ℕ :=
     (isActiveAt s (getCurrentEpoch s) i = true ∨ isActiveAt s (getPreviousEpoch s) i = true)),
       balanceAt s i
 
-/-- The balance that votes for a flag in the current or previous epoch is at most the votes. -/
+/-- The balance that votes for a flag in either epoch is at most the unslashed stake active then. -/
 private theorem participatingBalance_le_votingStake {al : .altair ≤ fork} {f : UInt64}
     {e_ : Epoch} {l : List ValidatorIndex} {b : Gwei}
     (he : e_ = getCurrentEpoch s ∨ e_ = getPreviousEpoch s)
@@ -1007,14 +1014,20 @@ section
 open EthLib EthLib.Base EthLib.Consensus Floor
 variable {checks : SignatureChecks} {n : ValidatorIndex} {g x y z m : ForkedBeaconState .mainnet}
 
-/-- An offender slashed in a run, with no seat in it, meets `OffenderFloor` at its end. -/
+/-- An offender slashed in a run, with no seat in it, meets its floor at the end of the run. -/
 private theorem OffenderFloor.of_run (genesis : Genesis .mainnet checks g)
+    -- A run from genesis reaches `x`, and the run `r` from Electra goes on to `y`.
     (before : Run .mainnet checks g x) (el : .pectra ≤ x.fork) (r : Run .mainnet checks x y)
+    -- The run ends before Gloas, within a week of `x`.
     (k : y.fork < .glamsterdam) (near : epochOf y ≤ epochOf x + 1575)
+    -- The total active balance stays at least 1,000,000 ETH.
     (alive : ∀ z ∈ r.states, 1000000000000000 ≤ activeBalanceTotal z.state)
+    -- The validator `n` holds no sync committee seat in the run.
     (seat : ∀ z ∈ r.states, ∀ h, syncSeats z.state h n.toNat = 0)
+    -- A step of the run slashes it.
     (hit : ∃ (u v : ForkedBeaconState .mainnet) (st : Step .mainnet checks u v),
       r.Contains st ∧ SlashesOffender u v n) :
+    -- It meets its floor at `y`.
     OffenderFloor (epochOf x) n y := by
   induction r with
   | nil => obtain ⟨_, _, _, c, _⟩ := hit; cases c
@@ -1060,15 +1073,21 @@ private theorem step_currentJustified_eq_of_offenders (el : .altair ≤ y.fork)
       exact currentJustified_eq_of_offenders el jO S c gone sl floor few
     · rw [eO, fc.currentJustified]
 
-/-- Offenders that meet `OffenderFloor` stay slashed with 27 ETH, and at most 8 per epoch exit. -/
+/-- Offenders that meet their floor stay slashed with 27 ETH, and at most 8 per epoch exit. -/
 private theorem offenders_slashed_and_staying (genesis : Genesis .mainnet checks g)
+    -- A run from genesis reaches `x`, and the run `r` from Electra goes on to `z` before Gloas.
     (before : Run .mainnet checks g x) (el : .pectra ≤ x.fork) (r : Run .mainnet checks x z)
+    -- The run ends before Gloas, and `S` is a set of positions.
     (k : z.fork < .glamsterdam) (S : Finset ℕ)
+    -- Each position of `S` meets its floor at `z`, and a step of `r` slashes it.
     (h : ∀ i ∈ S, ∃ n : ValidatorIndex, n.toNat = i ∧ OffenderFloor (epochOf x) n z ∧
       ∃ (u v : ForkedBeaconState .mainnet) (st : Step .mainnet checks u v),
         r.Contains st ∧ SlashesOffender u v n) :
+    -- At most 8 of them per elapsed epoch are inactive.
     (S.filter fun i => ¬ activeNow z.state i).card ≤ 8 * (epochOf z - epochOf x) ∧
+      -- All are slashed.
       (∀ i ∈ S, slashedFlagAt z.state i = some true) ∧
+      -- All keep at least 27 ETH of effective balance.
       ∀ i ∈ S, 27000000000 ≤ balanceAt z.state i := by
   classical
   refine ⟨?_, fun i m => ?_, fun i m => ?_⟩
@@ -1142,8 +1161,9 @@ open EthLib EthLib.Base EthLib.Consensus
 
 /-- The weight of the unslashed validators that can vote for justification.
 
-It is the effective balance of those active now, plus three times that of those active only in the
-previous epoch.
+It counts the effective balance of those active now.
+
+It adds three times the effective balance of those active only in the previous epoch.
 
 Those count three times: their votes add to the previous epoch test, but not to the active total.
 -/
@@ -1156,7 +1176,8 @@ Those count three times: their votes add to the previous epoch test, but not to 
     3 * (∑ i ∈ Finset.range state.state.validators.data.size with
       slashedFlagAt state.state i = some false ∧ activeOnlyBefore i, effectiveAt state i)
 
-/-- A validator slashed during an attack run with active non-compounding stake and bounded score. -/
+/-- A validator slashed during an attack run, active with bounded score, non-compounding after it.
+-/
 @[expose] def MassSlashingOffender {checks : SignatureChecks}
     {windowStart windowEnd : ForkedBeaconState .mainnet}
     (attack : Run .mainnet checks windowStart windowEnd) (index : ValidatorIndex) : Prop :=
@@ -1185,12 +1206,6 @@ Those count three times: their votes add to the previous epoch test, but not to 
 
 It stays from the end of the attack to 1,575 epochs, one week, after its start.
 
-Slashed validators stay in the active total until they exit, and at most 8 of them exit per epoch.
-
-Each offender keeps at least 27 ETH of effective balance during the week.
-
-So the votes cannot reach two thirds while the voting weight stays under twice that stake.
-
 For example, 450,000 offenders keep it while the voting weight stays below 23,398,416 ETH. -/
 theorem currentJustified_eq_of_massSlashing {checks : SignatureChecks}
     -- The genesis state, attack start, attack end, and final state.
@@ -1217,8 +1232,7 @@ theorem currentJustified_eq_of_massSlashing {checks : SignatureChecks}
     (offenders : Finset ValidatorIndex)
     -- Every offender meets the slashing, balance, inactivity-score, and credential conditions.
     (slashed : ∀ index ∈ offenders, MassSlashingOffender attack index)
-    -- The voting weight stays below 54 ETH times the offenders, less 4,096 possible sync seats
-    -- and 8 exits per epoch since the attack started.
+    -- The voting weight stays below 54 ETH per offender, less 4,096 seats and 8 exits per epoch.
     (unslashedBound : ∀ state ∈ after.states,
       unslashedVotingWeight state <
         54 * 1000000000 *
@@ -1254,10 +1268,11 @@ theorem currentJustified_eq_of_massSlashing {checks : SignatureChecks}
         (getCurrentEpoch windowStart.state).toNat / 256 + 1) at cs
     omega
 
-/-- After a mass slashing on mainnet Electra or Fulu, finality stays behind for a week.
+/-- After a mass slashing on mainnet Electra or Fulu, finality does not pass one epoch for a week.
 
-Up to 1,575 epochs after the start of the attack, the finalized epoch is at most the justified
-epoch at its end. -/
+Up to 1,575 epochs after the attack starts, the finalized epoch stays at most the justified epoch.
+
+That justified epoch is the one at the end of the attack. -/
 theorem finalizedEpoch_le_of_massSlashing {checks : SignatureChecks}
     -- The genesis state, attack start, attack end, and final state.
     {genesisState windowStart windowEnd finalState : ForkedBeaconState .mainnet}
@@ -1283,8 +1298,7 @@ theorem finalizedEpoch_le_of_massSlashing {checks : SignatureChecks}
     (offenders : Finset ValidatorIndex)
     -- Every offender meets the slashing, balance, inactivity-score, and credential conditions.
     (slashed : ∀ index ∈ offenders, MassSlashingOffender attack index)
-    -- The voting weight stays below 54 ETH times the offenders, less 4,096 possible sync seats
-    -- and 8 exits per epoch since the attack started.
+    -- The voting weight stays below 54 ETH per offender, less 4,096 seats and 8 exits per epoch.
     (unslashedBound : ∀ state ∈ after.states,
       unslashedVotingWeight state <
         54 * 1000000000 *
