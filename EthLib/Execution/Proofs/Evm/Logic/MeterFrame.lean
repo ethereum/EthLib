@@ -10,7 +10,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.MeterReach
 
 A gas-monotone counter specification on supported code carries to any lawful gas meter.
 
-From Hegotá, the code must also pass the gas monotonicity check, which excludes frame opcodes.
+From Hegotá, the code must hold no instruction of a frame transaction.
 
 Each successful step under the meter is matched by a counter step for every large enough budget.
 
@@ -1065,7 +1065,7 @@ private theorem ordinaryUp {s : Evm fork M} {op : Op}
   exact asStep sim
 
 private theorem stepUp {s : Evm fork M}
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork s.code = true) (running : s.running = true)
     {g : Nat} (ready : MeterReady (asCounter s g))
     (large : 3 ≤ g) (mono : GasMono (asCounter s g)) :
     SimUp StepHit (step fork s) (fun n => step fork (asCounter s n)) := by
@@ -1090,6 +1090,11 @@ private theorem stepUp {s : Evm fork M}
       have atPc : Op.ofByte fork (byteAtOrZero s.code s.pc) = some op := by
         simpa only [byteAtOrZero, inside, ↓reduceDIte] using dec
       have since := since_le_of_ofByte_eq_some dec
+      have noFrame : frameStep (Meter := M) fork op = none := by
+        have h := List.all_eq_true.mp checked _ pos
+        rw [(Option.filter_eq_some_iff.mp atPc).1, Option.all_some,
+          ← frameStep_isNone_meter (Meter := M)] at h
+        exact Option.isNone_iff_eq_none.mp h
       rcases meterSupported_of_supportedCode ready.1 pos atPc with ok | rfl | ⟨rfl, _⟩
       · cases call : callKindOf op with
         | some kind =>
@@ -1099,18 +1104,10 @@ private theorem stepUp {s : Evm fork M}
           simp only [hi]
           exact callUp s kind
         | none =>
-          -- The fork excludes frame instructions before Hegotá, the code check thereafter.
-          have noFrame : frameStep (Meter := M) fork op = none := by
-            by_cases late : .hegota ≤ fork
-            · have monoOp := List.all_eq_true.mp (checked late) _ pos
-              rw [(Option.filter_eq_some_iff.mp atPc).1, Option.all_some] at monoOp
-              exact frameStep_of_gasMonoOp monoOp
-            · simp only [frameStep, late, ↓reduceIte]
           obtain ⟨l, r, hl, hr, sim⟩ := dispatchUp noFrame ok since call
           exact ordinaryUp inside dec hl hr admitted (sim s)
       · -- TXPARAM can read the state gas pool, but the code check excludes it.
-        exact (decode_ne_txparam_of_gasMonoCode (checked since) pos
-          (Option.filter_eq_some_iff.mp atPc).1).elim
+        simp [frameStep, show .hegota ≤ fork from since] at noFrame
       · intro r ok
         exact (gasImpossible running inside dec ok large mono).elim
   · have past := Nat.le_of_not_lt inside
@@ -1160,7 +1157,7 @@ private theorem traceMono {s : Evm fork M} (running : s.running = true) (tr : Tr
     · exact (free hit).elim
 
 private theorem noChild {s : Evm fork M}
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork s.code = true) (running : s.running = true)
     (tr : Traces Q R s) (clear : Clear R s) {a m k}
     (child : step fork s = .ok (.child a m k)) : False := by
   obtain ⟨g, hg, ready, mono⟩ := traceMono running tr clear
@@ -1183,7 +1180,7 @@ private theorem noChild {s : Evm fork M}
 --
 -- The counter step is deterministic, so the rest of the counter run follows it.
 private theorem traceNext {s t : Evm fork M}
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true) (running : s.running = true)
+    (checked : NoFrameOps fork s.code = true) (running : s.running = true)
     (tr : Traces Q R s) (clear : Clear R s) (next : step fork s = .ok (.next t))
     (live : Live t) : Traces Q R t := by
   intro b
@@ -1214,8 +1211,8 @@ variable [LawfulGasMeter M] {bound : Nat} {runChild : MessageRunner fork M bound
 --
 -- Only a step to a next frame calls for the induction hypothesis.
 private theorem runUntil {s after : Evm fork M}
-    -- From Hegotá the code check excludes the instructions of frame transactions.
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true)
+    -- The code holds no instruction of a frame transaction.
+    (checked : NoFrameOps fork s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- The frame has counter traces for arbitrarily large budgets.
@@ -1292,10 +1289,10 @@ A stopped run halted with an error and an empty output, or it meets `Q` as a cou
 
 Before it stops or reaches that point, the frame runs no GAS and sends no message. -/
 theorem runFrame_of_hoareG_stops {P : Evm fork Nat → Prop} {s after : Evm fork M}
-    -- From Hegotá the code passes the gas monotonicity check; only its frame opcode ban is used.
+    -- The code holds no frame instruction, but it can run GAS or calls outside the triple.
     --
     -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true)
+    (checked : NoFrameOps fork s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
@@ -1326,10 +1323,10 @@ The run under the meter stops, meeting `Q` when it has no error, or it passes a 
 
 Before it stops or reaches that point, the frame runs no GAS and sends no message. -/
 theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork M}
-    -- From Hegotá the code passes the gas monotonicity check; only its frame opcode ban is used.
+    -- The code holds no frame instruction, but it can run GAS or calls outside the triple.
     --
     -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
-    (checked : .hegota ≤ fork → GasMonoCode s.code = true)
+    (checked : NoFrameOps fork s.code = true)
     -- The gas held by the frame fits the run bound.
     {within : GasMeter.gasHeld s.gas ≤ bound}
     -- Under counters of arbitrarily large gas, the frame is ready for the meter and meets `P`.
@@ -1362,17 +1359,17 @@ theorem runFrame_of_hoareG_until {P : Evm fork Nat → Prop} {s after : Evm fork
 
 The meter must be lawful and the code must pass the support scan.
 
-From Hegotá, the code must also pass the gas monotonicity check.
+From Hegotá, the code must also hold no instruction of a frame transaction.
 
 When the run of the frame ends with no error, the frame has stopped and meets the postcondition. -/
 theorem runFrame_of_hoareG {Q : TransactionState → ByteArray → Substate → Prop}
     {code : ByteArray} {B : Nat}
     {message : Message fork} {state : TransactionState} {substate : Substate}
     {meter : M} {after : Evm fork M}
-    -- From Hegotá the code passes the gas monotonicity check; only its frame opcode ban is used.
+    -- The code holds no frame instruction, but it can run GAS or calls outside the triple.
     --
     -- APPROVE spends and TXPARAM reads the state gas pool of a frame, which one counter lacks.
-    (checked : .hegota ≤ fork → GasMonoCode code = true)
+    (checked : NoFrameOps fork code = true)
     -- The gas held by the frame fits the run bound.
     (within : GasMeter.gasHeld meter ≤ bound)
     -- The code passes the meter-support scan.

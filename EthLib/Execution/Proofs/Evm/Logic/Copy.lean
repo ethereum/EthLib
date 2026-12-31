@@ -135,6 +135,49 @@ theorem mcopy
   rw [hcost, hword, charge_nat hgas]
   exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun, herr, hout, hs, hss, hrd⟩
 
+/-- A copy of a buffer to memory, at the program counter of an opcode, by a rule monotone in gas. -/
+theorem copyWithG {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → ByteArray}
+    -- The buffer, the offset in memory, the offset in the buffer, the size, and the stack below.
+    {buffer : ByteArray} {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at the program counter is `byte`.
+    (hbyte : code[pc] = byte)
+    -- At this fork, `byte` decodes to the opcode `op`.
+    (decoded : Op.ofByte fork byte = some op)
+    -- The instruction of `op` copies the data `data` of the frame to memory, at base price `base`.
+    (hrun : instruction fork op = some fun evm => copyToMemory base (data evm) evm)
+    -- A pure context admits the opcode, by EIP-8141.
+    (admitted : message.txEnv.pure = true → op.pureAdmitted = true)
+    -- The data is `buffer` in every frame that has the code and the message of this frame.
+    (hdata : ∀ evm, evm.code = code → evm.message = message → data evm = buffer)
+    -- The frame holds at least the base price, 3 gas a word and the growth of memory.
+    (hgas : base + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost ≤
+      gas) :
+    -- The rule starts from a frame at the opcode, with the two offsets and the size on top.
+    HoareG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame moves to the next opcode, with the three words popped.
+      (At code message (pc + 1) rest
+        -- Memory grows to hold the range, which gets the buffer from `offset`, padded with zeros.
+        (memoryWrite (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
+          start.toNat ⟨(bufferRead buffer offset.toNat size.toNat).toArray⟩)
+        -- The frame pays the base price, 3 gas a word and the growth of memory.
+        (gas - (base + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
+        -- The state, the substate and the return data stay.
+        state substate returnData) := by
+  apply At.ruleG_of_follows hlt hbyte decoded hrun admitted
+  · rintro _ ⟨hc, -, hm, -⟩ k low rfl
+    -- Both frames copy the same bytes, since adding gas leaves the code and message alone.
+    rw [hdata low hc hm, hdata (addGas k low) hc hm]
+    exact runMono_copyToMemory base buffer low k
+  rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, hrd⟩
+  have hword : OPCODE_COPY_PER_WORD = 3 := rfl
+  rw [copyToMemory_cons hst, hdata evm hcode hm]
+  dsimp only
+  rw [hword, hmem, hg, charge_nat hgas]
+  exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun', herr, hout, hs, hss, hrd⟩
+
 /-- A copy of a buffer to memory, at the program counter of an opcode that runs it. -/
 theorem copyWith {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → ByteArray}
     -- The buffer, the offset in memory, the offset in the buffer, the size, and the stack below.
@@ -165,14 +208,33 @@ theorem copyWith {byte : UInt8} {op : Op} {base : Nat} {data : Evm fork Nat → 
         -- The frame pays the base price, 3 gas a word and the growth of memory.
         (gas - (base + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
         -- The state, the substate and the return data stay.
-        state substate returnData) := by
-  apply At.rule hlt hbyte decoded hrun admitted
-  rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun', herr, hout, hs, hss, hrd⟩
-  have hword : OPCODE_COPY_PER_WORD = 3 := rfl
-  rw [copyToMemory_cons hst, hdata evm hcode hm]
-  dsimp only
-  rw [hword, hmem, hg, charge_nat hgas]
-  exact ⟨_, rfl, hcode, hj, hm, by simp [hpc], rfl, rfl, rfl, hrun', herr, hout, hs, hss, hrd⟩
+        state substate returnData) :=
+  (copyWithG hlt hbyte decoded hrun admitted hdata hgas).toHoare
+
+/-- CALLDATACOPY copies a range of the call data to memory, in a step monotone in gas. -/
+theorem calldatacopyG {start offset size : U256} {rest : List U256}
+    -- The program counter is inside the code.
+    (hlt : pc < code.size)
+    -- The byte at the program counter is CALLDATACOPY, 0x37.
+    (hbyte : code[pc] = 0x37)
+    -- The frame holds at least 3 gas, 3 gas a word and the growth of memory.
+    (hgas : 3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost ≤
+      gas) :
+    -- The rule starts from a frame at the opcode, with the two offsets and the size on top.
+    HoareG fork (At code message pc (start :: offset :: size :: rest) memory gas state substate
+        returnData)
+      -- The frame moves to the next opcode, with the three words popped.
+      (At code message (pc + 1) rest
+        -- Memory grows to hold the range, which gets the call data from `offset`, with zeros.
+        (memoryWrite (memoryExtend memory (extendMemory memory.size [(start, size)]).expandBy)
+          start.toNat ⟨(bufferRead message.calldata offset.toNat size.toNat).toArray⟩)
+        -- The frame pays 3, 3 gas a word and the growth of memory.
+        (gas - (3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
+        -- The state, the substate and the return data stay.
+        state substate returnData) :=
+  copyWithG (base := OPCODE_CALLDATACOPY_BASE) hlt hbyte
+    (ofByte_of_decode (op := .calldatacopy) rfl (Fork.frontier_le _)) instruction_calldatacopy
+    (fun _ => rfl) (fun _ _ hm => by rw [hm]) hgas
 
 /-- CALLDATACOPY copies a range of the call data to memory, with zeros past its end. -/
 theorem calldatacopy {start offset size : U256} {rest : List U256}
@@ -195,9 +257,7 @@ theorem calldatacopy {start offset size : U256} {rest : List U256}
         (gas - (3 + 3 * wordCount size.toNat + (extendMemory memory.size [(start, size)]).cost))
         -- The state, the substate and the return data stay.
         state substate returnData) :=
-  copyWith (base := OPCODE_CALLDATACOPY_BASE) hlt hbyte
-    (ofByte_of_decode (op := .calldatacopy) rfl (Fork.frontier_le _)) instruction_calldatacopy
-    (fun _ => rfl) (fun _ _ hm => by rw [hm]) hgas
+  (calldatacopyG hlt hbyte hgas).toHoare
 
 /-- CODECOPY copies a range of the code to memory, with zeros past its end. -/
 theorem codecopy {start offset size : U256} {rest : List U256}

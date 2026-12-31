@@ -266,7 +266,7 @@ theorem validator_checks_proof
     exact validator_response (gas := c.gas + child.gas) call.size size
       (Nat.le_trans call.retained (Nat.le_add_right _ _)) yes no
   · intro g acc mem gas
-    exact spec_append_validator h.writable h.impure acc h.length mem gas
+    exact (spec_append_validator h.writable h.impure acc h.length mem gas).toSpec
 
 /-- The builder code checks the proof before appending the record. -/
 theorem builder_checks_proof
@@ -299,7 +299,7 @@ theorem builder_checks_proof
     exact builder_response (gas := c.gas + child.gas) call.size size
       (Nat.le_trans call.retained (Nat.le_add_right _ _)) yes no
   · intro g acc mem gas
-    exact spec_append_builder h.writable h.impure acc h.length mem gas
+    exact (spec_append_builder h.writable h.impure acc h.length mem gas).toSpec
 
 /-- If the paid message returns a frame under any meter, its first child returned one too. -/
 theorem PaidCall.exists_verifier_run {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]

@@ -75,6 +75,31 @@ theorem frameStep_of_gasMonoOp {Meter : Type} [GasMeter Meter] {op : Op}
   · cases op <;> simp_all [gasMonoOp]
   · rfl
 
+/-- At the fork, no opcode position holds an EIP-8141 frame instruction; GAS and calls can. -/
+def NoFrameOps (fork : Fork) (code : ByteArray) : Bool :=
+  (opcodePositions code).all fun pc =>
+    (Op.decode (byteAtOrZero code pc)).all fun op => (frameStep (Meter := Nat) fork op).isNone
+
+/-- Whether an opcode has a frame instruction does not depend on the meter. -/
+theorem frameStep_isNone_meter {Meter : Type} [GasMeter Meter] {op : Op} :
+    (frameStep (Meter := Meter) fork op).isNone = (frameStep (Meter := Nat) fork op).isNone := by
+  unfold frameStep
+  split <;> cases op <;> rfl
+
+/-- Before Hegotá every code has no frame instruction, and from Hegotá the gas check implies it. -/
+theorem NoFrameOps.of_gasMonoCode {code : ByteArray}
+    (checked : .hegota ≤ fork → GasMonoCode code = true) : NoFrameOps fork code = true := by
+  refine List.all_eq_true.mpr fun pc pos => ?_
+  by_cases late : .hegota ≤ fork
+  · have mono := List.all_eq_true.mp (checked late) pc pos
+    cases hd : Op.decode (byteAtOrZero code pc) with
+    | none => rfl
+    | some op =>
+      rw [hd, Option.all_some] at mono
+      rw [Option.all_some, frameStep_of_gasMonoOp mono]
+      rfl
+  · cases Op.decode (byteAtOrZero code pc) <;> simp [frameStep, late]
+
 /-- Past the end of a code, the byte reads as STOP, which is no TXPARAM. -/
 theorem decode_ne_txparam_of_size_le {code : ByteArray} {pc : Nat} (past : code.size ≤ pc) :
     Op.decode (byteAtOrZero code pc) ≠ some .txparam := by

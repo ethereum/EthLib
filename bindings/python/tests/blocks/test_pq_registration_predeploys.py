@@ -154,11 +154,12 @@ def _send(
     data: bytes,
     *,
     value: int = FEE,
+    gas: int = GAS,
     chain_id: int = CHAIN_ID,
     verifier: bytes | None = CODES[VERIFIER],
 ) -> transactions.Run:
-    """Run a call of the sender to a contract on the chain, with gas for the verifier."""
-    tx = _fee_market(to, value, data, gas=GAS, chain_id=chain_id)
+    """Run a call of the sender to a contract on the chain."""
+    tx = _fee_market(to, value, data, gas=gas, chain_id=chain_id)
     return run(tx, _pre(verifier=verifier), chain_id)
 
 
@@ -187,20 +188,22 @@ def _logs(result: transactions.Run, at: bytes) -> list[tuple[list[bytes], bytes]
 
 
 @pytest.mark.parametrize(
-    ("to", "data", "record"),
+    ("to", "data", "record", "gas"),
     [
-        (VALIDATOR, VALIDATOR_REQUEST, SENDER + BLS + XMSS + EXTRA + SWEEP),
-        (BUILDER, BUILDER_REQUEST, SENDER + BLS + XMSS),
+        (VALIDATOR, VALIDATOR_REQUEST, SENDER + BLS + XMSS + EXTRA + SWEEP, GAS),
+        (BUILDER, BUILDER_REQUEST, SENDER + BLS + XMSS, GAS),
+        # Even the whole transaction has less than the 700,100 gas sufficient after verification.
+        (BUILDER, BUILDER_REQUEST, SENDER + BLS + XMSS, 650_000),
     ],
-    ids=["validator", "builder"],
+    ids=["validator", "builder", "builder-650000"],
 )
 def test_a_proof_of_possession_passes_through_the_verifier(
-    to: bytes, data: bytes, record: bytes
+    to: bytes, data: bytes, record: bytes, gas: int
 ) -> None:
     # Both contracts use the same signed prefix, even though the signature offsets differ.
     message = blocks.xmss_registration_message(CHAIN_ID, data[:48], data[48:88])
     assert message.hex() == as_str(MESSAGES, "chain_31337")
-    result = _send(to, data)
+    result = _send(to, data, gas=gas)
     assert result.succeeded is True
     # The contract logs the record without topics: 150 bytes for a validator, 108 for a builder.
     assert _logs(result, to) == [([], record)]
@@ -214,6 +217,17 @@ def test_a_proof_of_possession_passes_through_the_verifier(
     words = [first | int.from_bytes(SENDER, "big"), *_words(record[20:148])]
     assert len(words) == (5 if to == VALIDATOR else 4)
     assert [storage.get(QUEUE_OFFSET + i, 0) for i in range(6)] == (words + [0, 0])[:6]
+
+
+def test_builder_registration_runs_out_of_gas() -> None:
+    # The same signed request at a lower limit leaves the queue empty and emits no record.
+    result = _send(BUILDER, BUILDER_REQUEST, gas=600_000)
+    assert result.succeeded is False
+    assert result.gas_used == 600_000
+    builder = account_of(result, BUILDER)
+    assert builder.storage == {}
+    assert builder.balance == 0
+    assert _logs(result, BUILDER) == []
 
 
 @pytest.mark.parametrize(("extra", "sweep"), [(bytes(40), SWEEP), (EXTRA, bytes(2))])

@@ -114,7 +114,7 @@ theorem consolidation_appends
     (fun _ _ g sub budget logs => by
       have enqueue := spec_enqueue_validator (gas := g) (memory := .empty) (ss := sub)
         (S := checkedState m paid) (returnData := .empty) writable h.impure account copy
-        (.inr rfl) (by omega)
+        (.inr rfl) (by omega) |>.toSpec
       -- PUSH0 and the zero-padded threshold word give the same stack.
       rw [zero, show bitwiseShl 240 (bitwiseShr 240 0) = 0 by decide] at enqueue
       refine Spec.consequence enqueue (fun _ p => p) ?_
