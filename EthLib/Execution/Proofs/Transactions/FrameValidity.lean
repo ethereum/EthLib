@@ -255,6 +255,20 @@ private theorem validateFrameTransaction_frames_ok {fork : Fork} {tx : FrameTran
   obtain ⟨-, -, -, -, -, -, -, frames, -⟩ := validateFrameTransaction_eq_ok_iff.mp h
   exact frames
 
+/-- In a frame transaction that passes the static rules, only a SENDER frame carries value. -/
+theorem validateFrameTransaction_value {fork : Fork} {tx : FrameTransaction}
+    {v : FrameValidation} (h : validateFrameTransaction fork tx = .ok v) :
+    ∀ frame ∈ tx.frames, frame.mode = .sender ∨ frame.value = 0 := by
+  intro frame mem
+  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem mem
+  have each := validateFrames_each_ok tx tx.frames 0 false
+    (validateFrameTransaction_frames_ok h) k hk
+  rw [Nat.zero_add] at each
+  obtain ⟨_, _, checked⟩ := each
+  unfold validateFrame at checked
+  obtain ⟨_, valued, -⟩ := bind_ok_iff.mp checked
+  exact ensure_ok_iff.mp valued
+
 /-- In a frame transaction that passes the static rules, the proof frames come first.
 
 Each proof frame meets the rules of a proof frame. -/

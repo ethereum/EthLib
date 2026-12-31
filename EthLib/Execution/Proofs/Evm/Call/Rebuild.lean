@@ -1171,7 +1171,7 @@ private theorem rebuildStep_approveStep {block : BlockState} {evm after : Evm fo
   obtain ⟨-, hm, -, -, -⟩ := approveStep_eq_ok h
   rintro ⟨valid, hcur⟩
   rw [hm]
-  rcases (approveStep_writes_view h).2 with hs | ⟨view, _, _, _, -, ha⟩
+  rcases (approveStep_writes_view h).2 with hs | ⟨view, -, _, _, _, -, -, -, ha⟩
   · rw [hs]
     exact ⟨valid, hcur⟩
   rcases attemptApproval_approved ha with hs | ⟨mid, target, value, hcons, hb, -, below⟩

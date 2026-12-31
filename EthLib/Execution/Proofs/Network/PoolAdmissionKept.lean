@@ -11,7 +11,7 @@ From Cancun on, take an account with no code and a nonzero nonce.
 
 Suppose no transaction or EIP-7702 authorization in a block recovers to it.
 
-Suppose no frame transaction sends from it or lets it pay, and it is not the EIP-8141 entry point.
+Suppose no frame transaction sends from it or lets it pay.
 
 A transaction that the pool admits for it at the start of the run is still admitted at the end.
 -/
@@ -28,7 +28,7 @@ open EthLib.Execution.Transactions
 
 /-- A pooled transaction of an account that no block from Cancun on lets sign or pay stays pooled.
 
-The account has no code and a nonzero nonce, and it is not the EIP-8141 entry point.
+The account has no code and a nonzero nonce.
 
 No block lets it sign or pay.
 
@@ -52,8 +52,6 @@ theorem eoa_admitToPool_kept_of_reaches {address : Address}
         address ∉ tx.authorizations.filterMap recoverAuthority)
     -- The chain reaches `chain'` through admitted blocks.
     {chain chain' : BlockChain} (run : chain.Reaches allowed chain')
-    -- The account is not the EIP-8141 entry point, whose key nobody holds.
-    (notEntry : ENTRY_POINT ≠ address)
     -- The account starts with empty code.
     (codeless : (chain.account address).codeHash = EMPTY_CODE_HASH)
     -- The account starts with a nonzero nonce, so no creation can deploy code there.
@@ -68,8 +66,7 @@ theorem eoa_admitToPool_kept_of_reaches {address : Address}
     admitToPool fork chainId (TransactionState.ofBlock
       { preState := chain'.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
         storageClears := ∅ }) tx = .ok address := by
-  have kept := eoa_account_kept_of_reaches forks notInFrames notSigner run notEntry codeless
-    nonceNonzero
+  have kept := eoa_account_kept_of_reaches forks notInFrames notSigner run codeless nonceNonzero
   obtain ⟨gas, hc, hn, hb, hcode⟩ := admitToPool_eq_ok_iff.mp admitted
   refine admitToPool_eq_ok_iff.mpr ⟨gas, hc, ?_, ?_, fun hh => ?_⟩
   · have e := kept.2.1

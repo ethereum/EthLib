@@ -326,11 +326,19 @@ theorem rel_of_approved {P : TransactionState → TransactionState → Prop}
 
 It keeps the state, or writes it by an approval from the state of the frame.
 
-That approval reads the frame view of the message. -/
+That approval reads the frame view of the message.
+
+Its frame resolves to the account that runs the code. -/
 theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep evm = .ok after) :
+    -- Only the frame records of the substate change.
     after.substate = { evm.substate with frame := after.substate.frame } ∧
-      (after.state = evm.state ∨ ∃ view pool scope pool',
+      -- The state stays, or an approval writes it.
+      (after.state = evm.state ∨ ∃ view frame pool scope pool',
+        -- The approval reads the frame view of the message.
         evm.message.txEnv.frame = some view ∧
+        -- The current frame of that view resolves to the account that runs the code.
+        view.frame? = some frame ∧ view.env.tx.resolveTarget frame = evm.message.currentTarget ∧
+        -- The approval accepts from the state and the frame records before it.
         attemptApproval fork evm.state view pool evm.substate.frame scope =
           .approved after.state pool' after.substate.frame) := by
   obtain ⟨⟨_, e1⟩, h1, h⟩ := Base.bind_ok_iff.mp h
@@ -340,13 +348,14 @@ theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep ev
   have c := (((popWord_sameContext h1).trans (popWord_sameContext h2)).trans
     (popWord_sameContext h3)).trans (chargeGasAndMemory_sameContext h4)
   obtain ⟨view, hv, h⟩ := Base.bind_ok_iff.mp h
-  obtain ⟨_, -, h⟩ := Base.bind_ok_iff.mp h
+  obtain ⟨frame, hf, h⟩ := Base.bind_ok_iff.mp h
   dsimp only at h
   split at h
   · cases h
   split at h
   · cases h
     exact ⟨by simp only [c.substate], .inl c.state⟩
+  rename_i target
   split at h
   · cases h
     exact ⟨by simp only [c.substate], .inl c.state⟩
@@ -361,7 +370,9 @@ theorem approveStep_writes_view {evm after : Evm fork Meter} (h : approveStep ev
     cases h5
     cases h
     rw [c.state, c.substate] at happ
-    exact ⟨by simp only [c.substate], .inr ⟨view, _, _, _, c.message ▸ available_eq_ok hv, happ⟩⟩
+    exact ⟨by simp only [c.substate], .inr ⟨view, frame, _, _, _,
+      c.message ▸ available_eq_ok hv, available_eq_ok hf,
+      by rw [← Classical.not_not.mp target, c.message], happ⟩⟩
 
 /-- APPROVE changes only the records of the frame transaction in the substate.
 
@@ -372,7 +383,8 @@ theorem approveStep_writes {evm after : Evm fork Meter} (h : approveStep evm = .
         attemptApproval fork evm.state view pool evm.substate.frame scope =
           .approved after.state pool' after.substate.frame) := by
   obtain ⟨hs, hw⟩ := approveStep_writes_view h
-  exact ⟨hs, hw.imp_right fun ⟨view, pool, scope, pool', _, ha⟩ => ⟨view, pool, scope, pool', ha⟩⟩
+  exact ⟨hs, hw.imp_right fun ⟨view, _, pool, scope, pool', _, _, _, ha⟩ =>
+    ⟨view, pool, scope, pool', ha⟩⟩
 
 /-- APPROVE relates the states.
 
