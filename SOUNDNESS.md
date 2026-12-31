@@ -3309,6 +3309,7 @@ Or they reach a frame that sends a message of `S`, and the runner fails on that 
 With `HoareOn.toUnder` it gives `hoareOn_true_iff`.
 So a triple under an assumption is the case of the full set, and a smaller set gives a stronger triple.
 `HoareOn.toUnder` and `SpecOn.toUnder` prove that each such triple is a triple under the same assumption, for every set.
+`specOn_iff_specUnder_and_reaches_child_mem` characterizes `SpecOn` for a set `S`: it holds exactly when `SpecUnder` holds and, under each runner whose frames meet the assumption, which may fail with any error, every message that a running frame reached from a frame of `P` within the bound sends is in `S`.
 `hoareOn_iff_triple` proves that `HoareOn` is a `Triple` over the steps under each runner, as `hoareUnder_iff_triple` does with no set.
 The rules of `HoareUnder` hold for `HoareOn` with the same set: `of_hoare`, `of_child`, `assumption`, `of_exists`, `seq`, `consequence`, `cases`, `loop_lt` and `loop`.
 `HoareOn.of_child` asks that the message be in `S`.

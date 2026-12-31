@@ -82,6 +82,21 @@ theorem stopped_unique (running : ∀ {a b}, S a b → a.running = true)
       rw [deterministic hs hs'] at *
       exact ih hc' sb sc
 
+/-- A frame with no step of a deterministic relation is reached from each frame on the way to it.
+
+The way to it follows that relation, and the steps of a smaller one reach the frame from there. -/
+theorem of_final (larger : ∀ {a b}, S a b → S' a b)
+    (deterministic : ∀ {a b c}, S' a b → S' a c → b = c) {a b c : Evm fork Meter}
+    (hb : Reaches S' a b) (hc : Reaches S a c) (final : ∀ d, ¬ S' c d) : Reaches S b c := by
+  induction hb with
+  | refl => exact hc
+  | step hs _ ih =>
+    cases hc with
+    | refl => exact (final _ hs).elim
+    | step hs' hc' =>
+      cases deterministic hs (larger hs')
+      exact ih hc'
+
 end Reaches
 
 variable [GasMeter Meter]

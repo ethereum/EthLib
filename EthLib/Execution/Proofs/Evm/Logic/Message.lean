@@ -141,6 +141,17 @@ theorem StepBy.deterministic {a b c : Evm fork Meter} (hb : StepBy fork bound ru
       cases failed'
       rfl
 
+/-- A step under a runner is a step under any runner that gives each frame the first one gives. -/
+theorem StepBy.of_runner {other : MessageRunner fork Meter bound}
+    (same : ∀ caller message lt child, runChild caller message lt = .ok child →
+      other caller message lt = .ok child)
+    {a b : Evm fork Meter} (h : StepBy fork bound runChild a b) : StepBy fork bound other a b := by
+  cases h with
+  | step hs => exact .step hs
+  | child running sent lt ran resumed => exact .child running sent lt (same _ _ lt _ ran) resumed
+  | childHalt running sent lt ran failed halts =>
+    exact .childHalt running sent lt (same _ _ lt _ ran) failed halts
+
 /-! ## The weakest precondition under a runner of messages -/
 
 /-- A step of a running frame ends in `Q` exactly when it reaches, in one step, a frame of `Q`.
@@ -210,6 +221,23 @@ def AbortsBy (fork : Fork) (bound : Nat) (runChild : MessageRunner fork Meter bo
     step fork evm = .ok (.child caller message resume) ∧
       -- Then the whole run fails with the error of the runner.
       ∃ lt e, runChild caller message lt = .error e
+
+/-- A frame whose runner fails on its message takes no step under that runner. -/
+theorem AbortsBy.not_stepBy {a b : Evm fork Meter} (h : AbortsBy fork bound runChild a)
+    (hs : StepBy fork bound runChild a b) : False := by
+  obtain ⟨_, caller, message, resume, sent, lt, e, failed⟩ := h
+  cases hs with
+  | step hs => exact hs.not_child sent
+  | child _ sent' _ ran =>
+    rw [sent] at sent'
+    cases sent'
+    rw [failed] at ran
+    cases ran
+  | childHalt _ sent' _ ran =>
+    rw [sent] at sent'
+    cases sent'
+    rw [failed] at ran
+    cases ran
 
 /-! ## The loop of the interpreter -/
 
