@@ -20,6 +20,7 @@ public import EthLib.Execution.Proofs.Transactions.EmptyStorage
 public import EthLib.Execution.Proofs.Transactions.Envelope
 public import EthLib.Execution.Proofs.Transactions.Failed
 public import EthLib.Execution.Proofs.Transactions.FirstFrame
+public import EthLib.Execution.Proofs.Transactions.FirstFrameAuthorization
 public import EthLib.Execution.Proofs.Transactions.FirstFrameRel
 public import EthLib.Execution.Proofs.Transactions.FrameBatch
 public import EthLib.Execution.Proofs.Transactions.FrameCodes

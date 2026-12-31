@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Glamsterdam, determine the first-frame code and entry gas of a call directly from each authority's accepted EIP-7702 authorizations ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
+  `prepareFirstFrame_call_code_gas_eq` (new, `Execution/Proofs/Transactions/FirstFrameAuthorization.lean`) gives the exact first-frame code, remaining execution gas, remaining reservoir and out-of-gas threshold for `prepareFirstFrame` with `StateGasMeter`.
 - In Lean on the PQ branch, characterize when an aggregator still meets its time budgets after some aggregators are lost ([#7779](https://github.com/ethereum/EthLib/pull/7779)).
   `exists_timely_aggregator_iff` (new, `Consensus/Proofs/Time.lean`) takes vote, work and relay budgets that the caller chooses.
   After a loss of at most `maxLost` positions, some remaining position meets them exactly when three conditions hold.
