@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes can preserve transaction effects even when a contract verifier calls different precompiles.
+  `processFrameTransaction_effects_of_proofReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) takes one inclusion check and two completed runs from the same state in the same block with the standard precompiles.
+  Each replacement keeps the encoded claim and proof length.
+  The replacement passes the same inclusion check, and both runs agree on all writes, payer, receipts, ordered logs and settlement.
+  Only recorded reads may differ.
+  `ReadMap.processMessage_state` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that adding earlier reads before a message call has the same effect as adding them afterwards.
 - In Lean on the PQ branch, prove a validator that has not started to exit keeps its exact Heze registration along a run without an owner request ([#7750](https://github.com/ethereum/EthLib/pull/7750)).
   An owner request is a parent PQ request with the validator's BLS key from its withdrawal address; `Validator.NoOwnerPqRequest` and `Run.NoOwnerPqRequest` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) exclude it.
   `Run.mem_validatorPqRegistrations` (new, same file) assumes a positive withdrawability delay and a registration that names a position of the registry.

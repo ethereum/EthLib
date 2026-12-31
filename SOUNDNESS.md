@@ -3869,11 +3869,23 @@ With the same block environment, starting state and precompiles, the replacement
 The runs agree on approvals, refunds, atomic batch rollbacks and skipped frames (`runFrames_of_acceptedReplacements`).
 They give the same final state, payer, receipts, ordered logs, gas use and fee credits (`processFrameTransaction_ok_of_acceptedReplacements` in `Execution/Proofs/Transactions/FrameExecution.lean`).
 
+A replacement can also change the proof bytes sent to a contract verifier.
+Keep the same encoded claim and proof length at each position, as `ProofReplacement` requires.
+Given one inclusion check, suppose both transactions complete in the same block from the same state with the standard precompiles.
+Then the replacement passes the same inclusion check and the runs agree on the payer, receipts, ordered logs and gas settlement (`processFrameTransaction_effects_of_proofReplacements` in the same file).
+After the payer refund and the tip to the block producer, all account, storage and code writes agree.
+
+Only the recorded account and storage reads may differ.
+For example, a verifier can accept both `00` and `01` but call the identity precompile only for `01`.
+[EIP-7928][proofReads7928] includes the precompile access in the block access list.
+Later frames can write storage without consulting that record.
+
 A proof of the right length can still fail.
 Suppose a transaction passes the inclusion checks and all frames before a protocol proof at index `i` succeed.
 If the proof frame cannot pay for access or verification, or the verifier rejects the proof, the transaction is invalid.
 The error identifies the frame as `claimFailed i` (`processFrameTransaction_of_rejectedProtocolProof` in `Execution/Proofs/Transactions/FrameSubstitution.lean`).
 
+[proofReads7928]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#scope-and-inclusion
 [unsigned8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#unsigned-proof-bytes
 
 ### Transaction gas

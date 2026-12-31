@@ -1,0 +1,229 @@
+module
+
+public import EthLib.Execution.Proofs.Evm.ApprovalReads
+public import EthLib.Execution.Transactions.FrameProcess
+import EthLib.Execution.Proofs.Evm.ViewRun
+
+/-!
+# The effect of recorded reads on later frames
+
+The [default code][default] and calls of later frames do not inspect the record of reads.
+
+[default]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#default-code
+-/
+
+@[expose] public section
+
+namespace EthLib.Execution.Transactions
+
+open EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions EthLib.Execution.State
+
+variable (r : ReadMap) {fork : Fork}
+
+/-! ## Native operations -/
+
+private theorem KeyCheck.record_readMap (check : KeyCheck) (s : TransactionState) (a : Address) :
+    check.record (r.state s) a = r.state (check.record s a) := by
+  have reads (keys : List Bytes32) :
+      keys.foldl (fun t k => t.recordStorageRead a k) (r.state s) =
+        r.state (keys.foldl (fun t k => t.recordStorageRead a k) s) := by
+    induction keys generalizing s with
+    | nil => rfl
+    | cons k ks ih => simp only [List.foldl_cons, ReadMap.recordStorageRead, ih]
+  simp only [KeyCheck.record, reads]
+  rfl
+
+private theorem verifyApproval_readMap (s : TransactionState) (view : FrameView) (pool : Nat)
+    (st : FrameTxState) (f : Frame) (empty : Bool) (check : KeyCheck) :
+    verifyApproval fork (r.state s) view pool st f empty check =
+      r.approval (verifyApproval fork s view pool st f empty check) := by
+  simp only [verifyApproval, defaultVerifyCode, ReadMap.attemptApproval_state]
+  repeat' first | rfl | split
+
+private def mapDelegate : SetDelegateOutcome → SetDelegateOutcome
+  | .written s gas pool => .written (r.state s) gas pool
+  | .reverted => .reverted
+  | .halted => .halted
+  | .aborted err => .aborted err
+
+private theorem setDelegateOperation_readMap (s : TransactionState) (env : FrameTxEnv)
+    (f : Frame) (gas pool : Nat) :
+    setDelegateOperation fork (r.state s) env f gas pool =
+      mapDelegate r (setDelegateOperation fork s env f gas pool) := by
+  have charge : nonceStateGas (r.state s) env.tx = nonceStateGas s env.tx := rfl
+  simp only [setDelegateOperation, charge, ReadMap.setCode]
+  split
+  · split
+    · rfl
+    split
+    · rfl
+    split
+    · rfl
+    generalize s.setCode fork _ _ = written
+    cases written <;> rfl
+  · rfl
+
+private theorem keyedSetDelegateOperation_readMap (s : TransactionState) (env : FrameTxEnv)
+    (d : Option WalletDelegate) (check : KeyCheck) (pool : Nat) :
+    keyedSetDelegateOperation fork (r.state s) env d check pool =
+      mapDelegate r (keyedSetDelegateOperation fork s env d check pool) := by
+  simp only [keyedSetDelegateOperation, ReadMap.setCode]
+  iterate 2 (split <;> try rfl)
+  generalize s.setCode fork _ _ = written
+  cases written <;> rfl
+
+private def mapOutcome (o : FrameOutcome) : FrameOutcome :=
+  { o with run := { o.run with state := r.state o.run.state } }
+
+private theorem executeVouch_readMap (env : FrameTxEnv) (f : Frame) (run : FrameRun)
+    (a : Address) (gas : Nat) (warm : Std.ExtTreeSet Address) :
+    executeVouch fork env f { run with state := r.state run.state } a gas warm =
+      mapOutcome r (executeVouch fork env f run a gas warm) := by
+  have check : senderKeyCheck fork (r.state run.state) env a =
+      senderKeyCheck fork run.state env a := rfl
+  simp only [executeVouch, check, KeyCheck.record_readMap]
+  repeat' first | rfl | split
+
+private theorem priceKeyWords_readMap (s : TransactionState) (a : Address) (index : Nat)
+    (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) (p : KeyPayment)
+    (words : List (Bytes32 × U256)) :
+    priceKeyWords fork (r.state s) a index warm p words =
+      priceKeyWords fork s a index warm p words := by
+  induction words generalizing p with
+  | nil => rfl
+  | cons head rest ih =>
+    simp only [priceKeyWords, ih]
+    rfl
+
+private theorem writeKeyWords_readMap (s : TransactionState) (a : Address)
+    (words : List (Bytes32 × U256)) :
+    writeKeyWords a (r.state s) words = r.state <$> writeKeyWords a s words := by
+  induction words generalizing s with
+  | nil => rfl
+  | cons head rest ih =>
+    simp only [writeKeyWords, ReadMap.recordStorageRead, ReadMap.setStorage]
+    generalize TransactionState.setStorage _ _ _ _ = written
+    cases written with
+    | error => rfl
+    | ok next => exact ih next
+
+private theorem storeKey_readMap (s : TransactionState) (a : Address)
+    (words : List (Bytes32 × U256)) :
+    storeKey fork (r.state s) a words = r.state <$> storeKey fork s a words := by
+  have account : (r.state s).getAccount a = s.getAccount a := rfl
+  simp only [storeKey, account, ReadMap.setCode]
+  split
+  · generalize s.setCode fork _ _ = written
+    cases written with
+    | error => rfl
+    | ok next => exact writeKeyWords_readMap r next a words
+  · exact writeKeyWords_readMap r s a words
+
+private theorem executeSetKey_readMap (env : FrameTxEnv) (index : Nat) (f : Frame)
+    (run : FrameRun) (gas : Nat) (warm : Std.ExtTreeSet Address) :
+    executeSetKey fork env index f { run with state := r.state run.state } gas warm =
+      mapOutcome r (executeSetKey fork env index f run gas warm) := by
+  -- Prices use the original and current words and the warm keys.
+  have plan (pool : Nat) : prepareSetKey fork (r.state run.state) env index f.data gas pool
+      run.st run.journal.warmKeys =
+      prepareSetKey fork run.state env index f.data gas pool run.st run.journal.warmKeys := by
+    simp only [prepareSetKey, priceSetKey, priceKeyWords_readMap]
+    rfl
+  simp only [executeSetKey, plan, applySetKey, KeyCheck.record_readMap, storeKey_readMap]
+  split
+  · rfl
+  generalize storeKey fork _ _ _ = written
+  cases written <;> rfl
+
+/-! ## Call entry and execution -/
+
+private abbrev Entry (fork : Fork) :=
+  Except (EvmError × TransactionState) (FirstFrame fork FrameGasMeter)
+
+-- A failed entry returns the reads up to the failure.
+private def mapEntry : Entry fork → Entry fork
+  | .error (e, s) => .error (e, r.state s)
+  | .ok first => .ok { first with state := r.state first.state }
+
+private theorem bind_mapEntry {α ε : Type} {x : Except ε α} {f : ε → EvmError}
+    {s : TransactionState} {k k' : α → Entry fork} (h : ∀ a, k' a = mapEntry r (k a)) :
+    ((x.mapError fun e => (f e, r.state s)) >>= k') =
+      mapEntry r ((x.mapError fun e => (f e, s)) >>= k) := by
+  cases x with
+  | error => rfl
+  | ok a => exact h a
+
+-- A frame transaction has no EIP-7702 authorizations.
+private theorem prepareFirstFrame_readMap (chain : Nat) (m : Message fork) (s : TransactionState)
+    (sub : Substate) (paid : Std.ExtTreeSet Address) :
+    prepareFirstFrame (Meter := FrameGasMeter) chain m (r.state s) sub [] paid =
+      mapEntry r (prepareFirstFrame chain m s sub [] paid) := by
+  simp only [prepareFirstFrame, applyAuthorizations, List.foldlM_nil, pure_bind]
+  cases m.target <;> simp only [ReadMap.recordAccountRead, ← apply_ite r.state]
+  -- Each charge or code lookup can fail after recording its own reads.
+  all_goals
+    repeat' first
+      | rfl
+      | (apply bind_mapEntry r (f := id); intro a)
+      | (apply bind_mapEntry r (f := EvmError.state); intro b)
+      | (rw [apply_ite (mapEntry r)]; refine ite_congr rfl (fun _ => ?_) (fun _ => ?_))
+      | split
+
+/-- Changing the recorded reads carries through every frame outside proof verification. -/
+theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
+    {price index : Nat} {precompiles : Address → Option Address} {f : Frame}
+    (h : f.mode ≠ .proof) (run : FrameRun) :
+    executeFrame fork block env price precompiles index f { run with state := r.state run.state } =
+      (fun o => { o with run := { o.run with state := r.state o.run.state } }) <$>
+        executeFrame fork block env price precompiles index f run := by
+  change _ = mapOutcome r <$> _
+  -- Entry uses the journal's warm sets and the message carries the earlier receipts.
+  have warm (s : TransactionState) :
+      frameWarm fork block { run with state := s } = frameWarm fork block run := rfl
+  have call (s : TransactionState) :
+      frameCall fork block env price precompiles index f { run with state := s } =
+        frameCall fork block env price precompiles index f run := rfl
+  have verify (s : TransactionState) : verifyKeyCheck fork (r.state s) env f =
+      verifyKeyCheck fork s env f := rfl
+  have key (s : TransactionState) : keyedSetDelegateCheck fork (r.state s) env =
+      keyedSetDelegateCheck fork s env := rfl
+  have account (s : TransactionState) (a : Address) :
+      (r.state s).getAccount a = s.getAccount a := rfl
+  simp only [executeFrame, h, ↓reduceIte, warm, call, verify, key, account,
+    ReadMap.recordAccountRead, ← apply_ite r.state, verifyApproval_readMap,
+    keyedSetDelegateOperation_readMap, prepareFirstFrame_readMap,
+    apply_ite (Functor.map _)]
+  -- First pay for the target and check for native approval.
+  refine ite_congr rfl (fun _ => rfl) (fun _ => ?_)
+  refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
+  · generalize verifyApproval fork _ _ _ _ _ _ _ = outcome
+    cases outcome <;> simp only [ReadMap.approval, KeyCheck.record_readMap] <;> rfl
+  refine ite_congr rfl (fun _ => rfl) (fun _ => ?_)
+  -- After the balance check the sender can vouch, change its delegate or set a key.
+  generalize (if f.value ≠ 0 then _ else run.state.recordAccountRead _) = state
+  refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
+  · exact congrArg Except.ok (executeVouch_readMap r env f { run with state } _ _ _)
+  refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
+  · generalize keyedSetDelegateOperation fork _ _ _ _ _ = outcome
+    cases outcome <;> simp only [mapDelegate, KeyCheck.record_readMap] <;> rfl
+  refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
+  · exact congrArg Except.ok (executeSetKey_readMap r env index f { run with state } _ _)
+  -- The remaining frames enter the EVM, where a successful call can also set a delegate.
+  generalize prepareFirstFrame (Meter := FrameGasMeter) _ _ _ _ _ _ = entry
+  cases entry with
+  | error err =>
+    simp only [mapEntry]
+    split <;> rfl
+  | ok first =>
+    simp only [mapEntry, ReadMap.processMessage_state, bind_map_left, map_bind,
+      ReadMap.writePendingCode, setDelegateOperation_readMap]
+    refine congrArg (fun k => _ >>= k) (funext fun ended => ?_)
+    simp only [apply_ite (Functor.map _)]
+    split
+    · split
+      · generalize setDelegateOperation fork _ _ _ _ _ = outcome
+        cases outcome <;> rfl
+      · rfl
+    · rfl
+
+end EthLib.Execution.Transactions

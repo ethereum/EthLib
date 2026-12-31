@@ -4,11 +4,9 @@ public import EthLib.Execution.Proofs.Evm.ViewStep
 import EthLib.Execution.Proofs.Evm.Call.MessageCall
 
 /-!
-# Proofs: changing a frame view throughout a message call
+# Frame views and recorded reads throughout a message call
 
-A change that every instruction respects changes only the view of a message call's result.
-
-It holds at every call depth, since a child call sees the view of its caller.
+A change to the view and earlier reads commutes with calls at every depth.
 
 Source: [EIP-8141, Introspection][eip].
 
@@ -17,12 +15,12 @@ Source: [EIP-8141, Introspection][eip].
 
 @[expose] public section
 
-namespace EthLib.Execution.Evm.ViewMap
+namespace EthLib.Execution.Evm.ExecutionMap
 
+open EthLib.Execution.State
 open EthLib.Base (Address Fork)
-open EthLib.Execution.State (TransactionState)
 
-variable {fork : Fork} {Meter : Type} [GasMeter Meter] (v : ViewMap)
+variable {fork : Fork} {Meter : Type} [GasMeter Meter] (v : ExecutionMap)
 
 private theorem checkSignerCode_eq (signer : Address) (e : Evm fork Meter) :
     checkSignerCode signer (v.evm e) = v.evm <$> checkSignerCode signer e := by
@@ -30,7 +28,10 @@ private theorem checkSignerCode_eq (signer : Address) (e : Evm fork Meter) :
   cases chargeGas (accessAddress e signer).2 (externalBaseCost fork (accessAddress e signer).1)
   · rfl
   rename_i paid
-  dsimp only [evm, message, recordAccountRead, bind, Except.bind, Functor.map, Except.map]
+  have code (s : TransactionState) :
+      (v.reads.state s).getAccountCode signer = s.getAccountCode signer := rfl
+  simp only [evm, message, ViewMap.message, recordAccountRead, Functor.map, Except.map,
+    ReadMap.recordAccountRead, code, bind, Except.bind]
   split
   · rfl
   split
@@ -45,7 +46,7 @@ private theorem checkSignerCode_eq (signer : Address) (e : Evm fork Meter) :
 private theorem runPrecompile_eq (address : Nat) (e : Evm fork Meter) :
     runPrecompile fork address (v.evm e) =
       Option.map v.evm <$> runPrecompile fork address e := by
-  simp only [runPrecompile, evm, message]
+  simp only [runPrecompile, evm, message, ViewMap.message]
   split
   · rfl
   · rfl
@@ -63,19 +64,24 @@ private theorem runPrecompile_eq (address : Nat) (e : Evm fork Meter) :
   · rfl
 
 private theorem depositCode_eq (s : TransactionState) (e : Evm fork Meter) :
-    depositCode fork s (v.evm e) = v.evm <$> depositCode fork s e := by
-  dsimp only [depositCode, pendingIndicator, evm, message, bind, Except.bind, pure, Except.pure]
+    depositCode fork (v.reads.state s) (v.evm e) = v.evm <$> depositCode fork s e := by
+  have pending : pendingIndicator fork (v.evm e) = pendingIndicator fork e := rfl
+  have err : (v.evm e).error = e.error := rfl
+  simp only [depositCode, pending, err]
   split
   · rfl
   split
-  · dsimp only [depositIndicator]
+  · simp only [depositIndicator, evm, message, ViewMap.message, ReadMap.adoptCode]
     split
     · rfl
     split <;> rfl
-  repeat' first | rfl | split
+  simp only [evm, message, ViewMap.message, ReadMap.setCode, mapError_state,
+    bind_map_left]
+  dsimp only [bind, Except.bind, pure, Except.pure]
+  repeat' first | rfl | split | contradiction
 
 private theorem rollback_eq (s : TransactionState) (e : Evm fork Meter) :
-    rollbackOnError s (v.evm e) = v.evm (rollbackOnError s e) := by
+    rollbackOnError (v.reads.state s) (v.evm e) = v.evm (rollbackOnError s e) := by
   dsimp only [rollbackOnError, evm]
   split <;> rfl
 
@@ -84,12 +90,12 @@ variable [LawfulGasMeter Meter]
 private theorem runFrame_eq
     -- The gas bound and the runner of child messages below that bound.
     {bound : Nat} {run : MessageRunner fork Meter bound}
-    -- Running a child changes only the view of its final frame.
+    -- Each child run commutes with the changes to the view and recorded reads.
     (children : ∀ caller msg lt,
       run (v.evm caller) (v.message msg) lt = v.ended <$> run caller msg lt)
     -- The initial frame holds at most the bound.
     (e : Evm fork Meter) (held : GasMeter.gasHeld e.gas ≤ bound) :
-    -- Changing the view before the run equals changing it at the end.
+    -- Changing the view and earlier reads before the run equals changing them at the end.
     runFrame (step fork) (step_decreases fork) bound run (v.evm e) held =
       v.evm <$> runFrame (step fork) (step_decreases fork) bound run e held := by
   -- Each step decreases the measure, including the step that resumes after a child.
@@ -153,30 +159,48 @@ private theorem map_commutes {α : Type} {x y : Except EvmError α}
   | ok a => exact congrArg Except.ok (commute a)
 
 private theorem bind_commutes {α β : Type} {f g : α → Except EvmError β}
-    {x : Except EvmError α} {change : β → β} (same : ∀ a, g a = change <$> f a) :
-    (x >>= g) = change <$> (x >>= f) := by
+    {x y : Except EvmError α} {change : β → β} {before : α → α}
+    (hx : y = before <$> x) (same : ∀ a, g (before a) = change <$> f a) :
+    (y >>= g) = change <$> (x >>= f) := by
+  rw [hx]
   cases x with
   | error _ => rfl
   | ok a => exact same a
 
 private theorem if_bind_commutes {α β : Type} {f g : α → Except EvmError β}
-    {p : Prop} [Decidable p] {x y : Except EvmError α} {change : β → β}
-    (same : ∀ a, g a = change <$> f a) :
-    (if p then x >>= g else y >>= g) = change <$> (if p then x >>= f else y >>= f) := by
-  split <;> exact bind_commutes same
+    {p : Prop} [Decidable p] {x y x' y' : Except EvmError α} {change : β → β} {before : α → α}
+    (hx : x' = before <$> x) (hy : y' = before <$> y)
+    (same : ∀ a, g (before a) = change <$> f a) :
+    (if p then x' >>= g else y' >>= g) = change <$> (if p then x >>= f else y >>= f) := by
+  split
+  · exact bind_commutes hx same
+  · exact bind_commutes hy same
+
+private theorem start_eq (s : TransactionState) (m : Message fork) :
+    startState fork (v.message m) (v.reads.state s) = v.reads.state (startState fork m s) := by
+  simp only [startState, TransactionState.touchAccount, apply_ite v.reads.state]
+  exact ite_congr rfl (fun _ => ite_congr rfl (fun _ => rfl) (fun _ => rfl)) (fun _ => rfl)
+
+private theorem prepare_eq (s : TransactionState) (a : Address) :
+    prepareCreation fork (v.reads.state s) a = v.reads.state <$> prepareCreation fork s a := by
+  have mark (s : TransactionState) :
+      (v.reads.state s).markAccountCreated a = v.reads.state (s.markAccountCreated a) := rfl
+  simp only [prepareCreation, ReadMap.destroyStorage, mark, ReadMap.incrementNonce,
+    mapError_state, apply_ite (Functor.map _)]
+  rfl
 
 private theorem process_eq
     -- Induct on the gas of the message.
     (n : Nat) :
     -- For any message with this much gas, consider both ways to run it.
     ∀ m : Message fork, m.gas = n →
-      -- In a call, only the final view changes.
+      -- In a call, only the final view and recorded reads change.
       (∀ s sub (meter : Meter) held,
-        processMessage fork (v.message m) s sub meter held =
+        processMessage fork (v.message m) (v.reads.state s) sub meter held =
           v.ended <$> processMessage fork m s sub meter held) ∧
       -- In a creation, this still holds after the code deposit.
       (∀ s sub (meter : Meter) held,
-        processCreateMessage fork (v.message m) s sub meter held =
+        processCreateMessage fork (v.message m) (v.reads.state s) sub meter held =
           v.ended <$> processCreateMessage fork m s sub meter held) := by
   -- A creation runs its init code with the same bound.
   --
@@ -185,15 +209,19 @@ private theorem process_eq
   | _ n ih =>
   intro m gas
   have call : ∀ s sub (meter : Meter) held,
-      processMessage fork (v.message m) s sub meter held =
+      processMessage fork (v.message m) (v.reads.state s) sub meter held =
         v.ended <$> processMessage fork m s sub meter held := by
     intro s sub meter held
     erw [processMessage_unfold, processMessage_unfold fork m]
     apply map_commutes
     · intro a
       exact Subtype.ext (v.rollback_eq s a.val)
-    -- The view changes neither the value transfer nor its logs.
-    apply if_bind_commutes
+    -- The transfer moves the same value and emits the same logs.
+    apply if_bind_commutes (before := v.reads.state)
+    · simp only [start_eq, ReadMap.moveEther, mapError_state]
+      rfl
+    · rw [v.start_eq]
+      rfl
     intro state
     let logs := if m.shouldTransferValue ∧ m.value ≠ 0 then
         { sub with
@@ -244,7 +272,7 @@ private theorem process_eq
   refine ⟨call, ?_⟩
   intro s sub meter held
   erw [processCreateMessage_unfold, processCreateMessage_unfold fork m]
-  apply bind_commutes
+  apply bind_commutes (v.prepare_eq s m.currentTarget)
   intro state
   rw [call]
   cases processMessage fork m state sub meter held with
@@ -257,12 +285,81 @@ private theorem process_eq
     all_goals split <;> rename_i hy <;> erw [hy] at h
     all_goals cases h <;> rfl
 
+/-- Changing the view and earlier reads commutes with a message call. -/
+theorem processMessage_map
+    (m : Message fork) (s : TransactionState) (sub : Substate) (meter : Meter)
+    (held : GasMeter.gasHeld meter ≤ m.gas) :
+    processMessage fork (v.message m) (v.reads.state s) sub meter held =
+      v.ended <$> processMessage fork m s sub meter held :=
+  (v.process_eq m.gas m rfl).1 s sub meter held
+
+end EthLib.Execution.Evm.ExecutionMap
+
+namespace EthLib.Execution.Evm.ViewMap
+
+open EthLib.Base (Fork)
+open EthLib.Execution.State (TransactionState)
+
+variable {fork : Fork} {Meter : Type} [GasMeter Meter] (v : ViewMap)
+variable [LawfulGasMeter Meter]
+
 /-- Changing the view before a message call changes only the view of the final machine. -/
 theorem processMessage_message
     (m : Message fork) (s : TransactionState) (sub : Substate) (meter : Meter)
     (held : GasMeter.gasHeld meter ≤ m.gas) :
     processMessage fork (v.message m) s sub meter held =
       v.ended <$> processMessage fork m s sub meter held :=
-  (v.process_eq m.gas m rfl).1 s sub meter held
+  v.execution.processMessage_map m s sub meter held
 
 end EthLib.Execution.Evm.ViewMap
+
+namespace EthLib.Execution.State.ReadMap
+
+open EthLib.Base (Fork)
+open EthLib.Execution.Evm
+
+private def preserveView (r : ReadMap) : ExecutionMap where
+  map := _root_.id
+  index_map _ := rfl
+  mode_target_map w := by
+    cases h : w.frame? with
+    | none => exact .inl ⟨rfl, h⟩
+    | some f => exact .inr ⟨f, f, rfl, h, rfl, rfl⟩
+  attemptApproval_map _ _ _ _ _ _ := rfl
+  txParam_map _ _ _ := rfl
+  frameParam_map _ _ _ _ := rfl
+  frameData_map _ _ := rfl
+  hasClaim_map _ _ _ := rfl
+  reads := r
+
+private theorem preserveView_message (r : ReadMap) {fork : Fork} (m : Message fork) :
+    (preserveView r).message m = m := by
+  simp only [ExecutionMap.message, ViewMap.message, preserveView, Option.map_id, id_eq]
+
+/-- A change to earlier reads carries through a call, including its children and any rollback. -/
+theorem processMessage_state (r : ReadMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
+    [LawfulGasMeter Meter]
+    (m : Message fork) (s : TransactionState) (sub : Substate) (meter : Meter)
+    (held : GasMeter.gasHeld meter ≤ m.gas) :
+    processMessage fork m (r.state s) sub meter held =
+      (fun e => ⟨{ e.val with state := r.state e.val.state }, e.property⟩) <$>
+        processMessage fork m s sub meter held := by
+  have h := (preserveView r).processMessage_map m s sub meter held
+  have f : (preserveView r).ended (fork := fork) (Meter := Meter) (bound := m.gas) =
+      fun e => ⟨{ e.val with state := r.state e.val.state }, e.property⟩ := by
+    funext e
+    apply Subtype.ext
+    simp only [ExecutionMap.ended, ExecutionMap.evm, preserveView_message]
+    rfl
+  rw [f] at h
+  refine Eq.trans ?_ h
+  simp only [ExecutionMap.message, ViewMap.message, preserveView]
+  have frames : m.txEnv.frame.map _root_.id = m.txEnv.frame := by
+    cases m.txEnv.frame <;> rfl
+  let call : Option FrameView →
+      Except EvmError { e : Evm fork Meter // GasMeter.gasHeld e.gas ≤ m.gas } :=
+    fun frame => processMessage fork { m with txEnv := { m.txEnv with frame } }
+      (r.state s) sub meter held
+  exact congrArg call frames.symm
+
+end EthLib.Execution.State.ReadMap
