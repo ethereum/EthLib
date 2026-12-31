@@ -236,6 +236,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.ProposerHeadAnchor
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerHeadReorg
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerPayment
 public import EthLib.Consensus.Proofs.ForkChoice.PtcRetention
+public import EthLib.Consensus.Proofs.ForkChoice.PtcSeats
 public import EthLib.Consensus.Proofs.ForkChoice.Reachable
 public import EthLib.Consensus.Proofs.ForkChoice.ReachableRules
 public import EthLib.Consensus.Proofs.ForkChoice.RealizedJustification

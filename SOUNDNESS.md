@@ -9531,6 +9531,12 @@ If the block at that root is at or after the dependent slot, each such head in o
 No theorem carries that equality from one store to another.
 Among other premises, that rests on `CallObligations`, which no theorem derives, and no theorem shows that a run has such a call.
 
+A validator can hold several positions in the payload timeliness committee of a slot.
+From Gloas, a store that the handlers build holds equal votes for a block at two such positions (`Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator`, `Store.ReachableWithInvalidPayloads.payloadDataAvailabilityVote_eq_of_same_validator`, `Consensus/Proofs/ForkChoice/PtcSeats.lean`).
+This holds for the timeliness votes and for the availability votes.
+The committee is the one that the state stored for the block gives its slot.
+The store may have removed blocks with an invalid payload.
+
 `Execution.payloadAttestation_reaches_peer_seats` (`Consensus/Proofs/PtcDelivery.lean`) carries a payload vote from one honest node to another.
 The sender signs the vote under the state of its duty and sends it.
 The receiver reads at least the delay of partial synchrony after the later of the send and the stabilization time.
