@@ -1,12 +1,15 @@
 module
 
 public import EthLib.Base.Proofs.ExceptRel
+public import EthLib.Execution.Proofs.State.ReadMap
 public import EthLib.Execution.Evm.Call.MessageCall
 
 /-!
 # Changes to the frame view that preserve EVM observations
 
 A change must preserve introspection, approval and the index used for state gas.
+
+A second change can alter the record of earlier reads at the same time.
 
 Source: [EIP-8141, Introspection][view].
 
@@ -61,8 +64,37 @@ def ended [GasMeter Meter] (v : ViewMap) {bound : Nat}
     { e : Evm fork Meter // GasMeter.gasHeld e.gas ≤ bound } :=
   ⟨v.evm e.val, e.property⟩
 
-/-- One step changes the view in the caller, the child and the resumed caller. -/
-inductive Step (v : ViewMap) : StepResult fork Meter → StepResult fork Meter → Prop where
+end ViewMap
+
+/-- Change a frame view and the record of earlier reads together. -/
+structure ViewReadMap extends ViewMap where
+  /-- The change to the record of reads commutes with recording further reads. -/
+  reads : ReadMap
+
+/-- A change of view alone preserves the record of reads. -/
+def ViewMap.toViewReadMap (v : ViewMap) : ViewReadMap where
+  toViewMap := v
+  reads := .keep
+
+namespace ViewReadMap
+
+variable {fork : Fork} {Meter : Type}
+
+/-- Only the view changes in the message itself. -/
+abbrev message (v : ViewReadMap) (m : Message fork) := v.toViewMap.message m
+
+/-- Change the frame view and the recorded reads of a machine. -/
+def evm (v : ViewReadMap) (e : Evm fork Meter) : Evm fork Meter :=
+  { e with message := v.message e.message, state := v.reads.state e.state }
+
+/-- The same change preserves the gas bound on a completed call. -/
+def ended [GasMeter Meter] (v : ViewReadMap) {bound : Nat}
+    (e : { e : Evm fork Meter // GasMeter.gasHeld e.gas ≤ bound }) :
+    { e : Evm fork Meter // GasMeter.gasHeld e.gas ≤ bound } :=
+  ⟨v.evm e.val, e.property⟩
+
+/-- One step changes the view and reads in the caller, the child and the resumed caller. -/
+inductive Step (v : ViewReadMap) : StepResult fork Meter → StepResult fork Meter → Prop where
   /-- An ordinary step. -/
   | next (e : Evm fork Meter) : Step v (.next e) (.next (v.evm e))
   /-- A call or creation with a continuation that respects the same change. -/
@@ -72,9 +104,13 @@ inductive Step (v : ViewMap) : StepResult fork Meter → StepResult fork Meter �
       Step v (.child caller msg resume) (.child (v.evm caller) (v.message msg) resume')
 
 /-- Related steps also fail with the same error. -/
-def Steps (v : ViewMap) (x y : Except EvmError (StepResult fork Meter)) : Prop :=
+def Steps (v : ViewReadMap) (x y : Except EvmError (StepResult fork Meter)) : Prop :=
   ExceptRel v.Step x y
 
-end ViewMap
+/-- Mapping a machine changes the record of reads in its state. -/
+theorem state_evm (v : ViewReadMap) (e : Evm fork Meter) :
+    (v.evm e).state = v.reads.state e.state := rfl
+
+end ViewReadMap
 
 end EthLib.Execution.Evm

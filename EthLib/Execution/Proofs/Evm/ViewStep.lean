@@ -4,9 +4,11 @@ public import EthLib.Execution.Proofs.Evm.ViewInstruction
 import EthLib.Base.Proofs.Except
 
 /-!
-# Changes to the frame view across calls and creations
+# Frame views and recorded reads across calls and creations
 
 The caller passes the view to the child and keeps its own view when it resumes.
+
+The child starts with the caller's reads, and the caller keeps the child's reads.
 
 Source: [EIP-8141, Introspection][view].
 
@@ -15,15 +17,16 @@ Source: [EIP-8141, Introspection][view].
 
 @[expose] public section
 
-namespace EthLib.Execution.Evm.ViewMap
+namespace EthLib.Execution.Evm.ViewReadMap
 
+open EthLib.Execution.State
 open EthLib.Base (Address Fork U256)
 
-variable (v : ViewMap) {fork : Fork} {Meter : Type}
+variable (v : ViewReadMap) {fork : Fork} {Meter : Type}
 
 private theorem pure_eq (e : Evm fork Meter) :
     (v.evm e).message.txEnv.pure = e.message.txEnv.pure := by
-  simp only [evm, message, TransactionEnvironment.pure]
+  simp only [evm, message, ViewMap.message, TransactionEnvironment.pure]
   cases e.message.txEnv.frame with
   | none => rfl
   | some w =>
@@ -121,7 +124,9 @@ private theorem resumeCreate_eq (e : Evm fork Meter) (n : Nat) (a : Address) (c 
 private theorem finish (k : CallKind) (c : CallOperands) (callee : Callee) (g n m : Nat)
     (e : Evm fork Meter) :
     v.Steps (finishCall k c callee g n m e) (finishCall k c callee g n m (v.evm e)) := by
-  have caller : callerFrame (v.evm e) m = v.evm (callerFrame e m) := rfl
+  have caller : callerFrame (v.evm e) m = v.evm (callerFrame e m) := by
+    simp only [callerFrame, recordAccountRead, evm, ReadMap.recordAccountRead_state]
+    rfl
   have refill (a : Evm fork Meter) : refillStateGas (v.evm a) n = v.evm (refillStateGas a n) := rfl
   simp only [finishCall, finishCallUsing, genericCall, caller, refill]
   apply v.iteSteps
@@ -170,6 +175,7 @@ private theorem launch (e : Evm fork Meter) (value : U256) (code : ByteArray)
       v.evm { e with returnData := .empty } := rfl
   simp only [launchCreate, launchCreateUsing, empty, recordAccountRead_evm, accessAddress_evm,
     chargeStateGas_evm, chargeGas_evm, bind_map_left]
+  simp only [state_evm, ReadMap.incrementNonce_state, Base.map_mapError, bind_map_left]
   apply v.iteSteps
   · exact v.next (v.skip_eq _ _ _)
   apply v.bindSteps
@@ -211,7 +217,7 @@ private theorem create (k : CreateKind) (e : Evm fork Meter) :
   · exact Eq.refl _
   exact v.launch paid value _ scheme
 
-/-- Every step respects the view change, including the pure context check before dispatch. -/
+/-- Every step respects the changes to the view and reads, including the pure context check. -/
 theorem step_related (e : Evm fork Meter) :
     v.Steps (step fork e) (step fork (v.evm e)) := by
   unfold step stepWith
@@ -238,4 +244,4 @@ theorem step_related (e : Evm fork Meter) :
   · simp only [pc, code, h, dite_false, id]
     exact v.next rfl
 
-end EthLib.Execution.Evm.ViewMap
+end EthLib.Execution.Evm.ViewReadMap

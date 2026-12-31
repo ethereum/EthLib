@@ -97,6 +97,11 @@ theorem discard_ok_iff {ε α : Type} {x : Except ε α} {u : PUnit} :
     discard x = .ok u ↔ ∃ a, x = .ok a := by
   cases x <;> simp [discard, Functor.mapConst, Except.map]
 
+/-- Relabelling the error after a map equals mapping after relabelling the error. -/
+theorem map_mapError {ε ε' α β : Type} (f : α → β) (g : ε → ε') (x : Except ε α) :
+    (f <$> x).mapError g = f <$> x.mapError g := by
+  cases x <;> rfl
+
 /-- A success relabelled and passed on is the value passed on. -/
 theorem mapError_ok_bind {ε ε' α β : Type} (f : ε → ε') (a : α) (k : α → Except ε' β) :
     (Except.mapError f (.ok a) >>= k) = k a :=
