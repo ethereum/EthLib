@@ -91,7 +91,7 @@ def Appended (r : Registration) (e : Entry m) (s : TransactionState) (ss : Subst
     evm.gas.stateGasUsed - e.meter.stateGasUsed = GasCosts.STORAGE_SET_STATE_GAS *
       ((evm.state.freshSlots.card : Int) - s.freshSlots.card)
 
-/-- A failed check reverts, and a passing check appends when the run has gas for the writes. -/
+/-- A failed check reverts; a passing check with gas for the writes appends, as does any success. -/
 structure Result (r : Registration) (e : Entry m) (s : TransactionState) (ss : Substate)
     (caller child : Evm .hegota StateGasMeter) : Prop where
   -- Rollback keeps the account and storage reads through the verifier call.
