@@ -1,16 +1,18 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.PqRegistrationsLiveRun
-public import EthLib.Consensus.Proofs.Transition.ValidatorKeysPq
 import EthLib.Consensus.Proofs.Transition.BlockStep
-import EthLib.Consensus.Proofs.Transition.EpochUpdates
 import EthLib.Consensus.Proofs.Transition.PqRegistrationExits
+import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
+import EthLib.Consensus.Proofs.Transition.ValidatorKeysPq
 import EthLib.Consensus.Proofs.Transition.WithdrawalCredentials
 
 /-!
-# The exact validator registration at the end of a Heze run
+# Proofs: an unexited validator keeps its exact registration along a Heze run
 
-An exit removes the registration, and only an [authorized request][owner] can replace it.
+Only an [authorized request][owner] can replace a registration.
+
+In the Heze rules, an exit or a queued consolidation of the validator removes it.
 
 [owner]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations
 -/
@@ -31,7 +33,7 @@ def Validator.NoOwnerPqRequest (v : Validator) (qs : Array ValidatorPQRegistrati
 
 /-- The validator still holds the registration unless it has started to exit.
 
-Until the PQ requests run, also track which requests could replace it. -/
+Until the PQ requests run, none of them pairs its key with its withdrawal address. -/
 private def Tracked (r : ValidatorPQRegistration) (s : BeaconState preset .hegota)
     (qs : Array ValidatorPQRegistrationRequest := #[]) : Prop :=
   ∃ v, s.validators.data[r.validatorIndex.toNat]? = some v ∧
@@ -83,7 +85,7 @@ private theorem remove {i : ValidatorIndex} (held : Tracked r s qs)
   obtain ⟨v, read, keep⟩ := held
   refine ⟨v, (others (fun e => eq (UInt64.toNat_inj.mp e))).trans read, fun far =>
     ⟨?_, (keep far).2⟩⟩
-  -- Moving the last entry into the gap changes order but keeps every other owner.
+  -- Moving the last entry into the gap changes the order but keeps every other registration.
   rw [regs]
   exact Array.mem_def.mpr ((swapRemoveFirst_perm _ _).mem_iff.mpr
     ((List.mem_eraseP_of_neg (by simpa using Ne.symm eq)).mpr (Array.mem_def.mp (keep far).1)))
@@ -126,15 +128,10 @@ private theorem withdraw {req : WithdrawalRequest} (held : Tracked r s qs)
   rcases withdrawalRequest_cases ok with rfl | ⟨_, _, -, exited⟩ | ⟨_, _, _, -, partialOk⟩
   · exact held
   · exact held.exit delay exited
-  simp only [requestPartialWithdrawal, bind_ok_iff, liftAccessor_ok, pure, Except.pure] at partialOk
-  obtain ⟨_, _, _, _, partialOk⟩ := partialOk
-  split at partialOk
-  · simp only [bind_ok_iff, liftAccessor_ok, Except.ok.injEq] at partialOk
-    obtain ⟨_, churn, _, _, _, _, rfl⟩ := partialOk
-    obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churn
+  rcases requestPartialWithdrawal_steps partialOk with rfl | ⟨_, _, _, _, _, churned, -, -, rfl⟩
+  · exact held
+  · obtain ⟨_, ⟨⟩⟩ := computeExitEpochAndUpdateChurn_steps churned
     exact held.same
-  · cases partialOk
-    exact held
 
 private theorem request {q : ValidatorPQRegistrationRequest} (held : Tracked r s qs)
     (member : q ∈ qs)
@@ -185,7 +182,7 @@ private theorem parent {body : BeaconBlockBody preset .hegota} (held : Tracked r
     ⟨-, settled, _, _, _, _, _, _, _, _, _, payment, deposits, withdrawals, consolidations,
       builders, exits, regs, voluntary, -, rfl⟩
   · exact held
-  -- The earlier requests may remove other registrations or switch the credential prefix.
+  -- The earlier requests may start exits, including this validator's, or switch the prefix.
   let pending := fun u : BeaconState preset .hegota => Tracked r u
     ((body.parentExecutionRequests (by decide)).validatorPqRegistrations (by decide)).data
   have start : pending settled := by
@@ -323,7 +320,7 @@ private theorem registry (delay : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠
     obtain ⟨_, _, write⟩ := step
     exact prev.set read write rfl
   split at step
-  · -- A low balance can start an exit even in a slot without a block.
+  · -- An effective balance at the ejection balance or below starts an exit, even without a block.
     simp only [bind_ok_iff, liftAccessor_ok] at step
     obtain ⟨_, _, exited⟩ := step
     exact prev.exit delay exited
@@ -361,8 +358,8 @@ private theorem edge {stage : EpochStage} (delay : config.MIN_VALIDATOR_WITHDRAW
     obtain ⟨_, found, _, _, _, _, write⟩ := step
     exact prev.set (getValidatorAt_eq_ok_iff.mp found) write rfl
   all_goals
-    obtain ⟨vs, -, regs, -⟩ := ok.registration_fields ⟨nofun, nofun, nofun⟩
-    exact fun held => held.same vs regs
+    obtain ⟨-, regs, -⟩ := ok.builders_pqRegistrations_eq ⟨nofun, nofun, nofun⟩
+    exact fun held => held.same (ok.validators_eq ⟨nofun, nofun, nofun⟩) regs
 
 private theorem advance (held : Tracked r s)
     (delay : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠ 0)
@@ -397,7 +394,7 @@ def Run.NoOwnerPqRequest {first last : ForkedBeaconState preset}
           (by decide)).data
 
 private theorem Tracked.run {last : ForkedBeaconState preset}
-    -- The validator either holds the record or has started to exit.
+    -- The validator either holds the registration or has started to exit.
     (held : Tracked r s)
     -- A run starts at this Heze state.
     (steps : Run config checks { fork := .hegota, state := s } last)
@@ -431,28 +428,17 @@ private theorem Tracked.run {last : ForkedBeaconState preset}
       obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
       exact (earlier _ rfl).block delay (quiet (.last pre _)) blockRun.processedOk
 
-variable {g : ForkedBeaconState preset}
-
-private theorem Tracked.start
-    (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
-    (genesis : Genesis config checks g)
-    -- The first run ends at a Heze state.
-    (prefixRun : Run config checks g { fork := .hegota, state := s })
-    (member : r ∈ (s.validatorPqRegistrations (by decide)).data) : Tracked r s := by
-  obtain ⟨v, found, -⟩ := (reachable_pqRegistrationsLive slots genesis prefixRun).validators
-    (by dsimp only; decide) r member
-  exact ⟨v, found, fun _ => ⟨member, by simp [Validator.NoOwnerPqRequest]⟩⟩
+private theorem Tracked.start (inside : r.validatorIndex.toNat < s.validators.data.size)
+    (member : r ∈ (s.validatorPqRegistrations (by decide)).data) : Tracked r s :=
+  ⟨_, Array.getElem?_eq_getElem inside,
+    fun _ => ⟨member, by simp [Validator.NoOwnerPqRequest]⟩⟩
 
 /-- An unexited validator keeps its exact registration along a Heze run without an owner request. -/
 theorem Run.mem_validatorPqRegistrations
-    -- At least two slots per epoch give the owner invariant from genesis.
-    (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- A positive withdrawability delay keeps each new exit below the far future.
     (delay : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠ 0)
-    -- The initial state of the chain comes from genesis deposits.
-    (genesis : Genesis config checks g)
-    -- The first run ends at a Heze state.
-    (prefixRun : Run config checks g { fork := .hegota, state := s })
+    -- The registration names a position of the registry.
+    (inside : r.validatorIndex.toNat < s.validators.data.size)
     -- The state holds this registration.
     (member : r ∈ (s.validatorPqRegistrations (by decide)).data)
     -- The next blocks and slots end at Heze.
@@ -463,16 +449,19 @@ theorem Run.mem_validatorPqRegistrations
     {v : Validator} (found : t.validators.data[r.validatorIndex.toNat]? = some v)
     -- The validator has not started to exit.
     (open_ : v.exitEpoch = FAR_FUTURE_EPOCH) :
-    -- The whole record remains, including its sweep threshold and slot of registration.
+    -- The whole registration remains, including its sweep threshold and slot.
     r ∈ (t.validatorPqRegistrations (by decide)).data := by
-  have start := Tracked.start slots genesis prefixRun member
-  obtain ⟨_, read, keep⟩ := start.run steps delay quiet t rfl
+  obtain ⟨_, read, keep⟩ := (Tracked.start inside member).run steps delay quiet t rfl
   obtain rfl := Option.some.inj (read.symm.trans found)
   exact (keep open_).1
 
-/-- A self-registration survives to the upgrade unless its owner exits or sends a new request. -/
+variable {g : ForkedBeaconState preset}
+
+/-- A self-registration reaches the upgrade unless its validator starts to exit or its owner asks.
+
+The owner asks with a PQ request from the withdrawal address of the validator. -/
 theorem Run.validatorPqRegistration_at_upgrade
-    -- At least two slots per epoch give the owner invariant from genesis.
+    -- At least two slots per epoch make each registration from genesis name a validator.
     (slots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- A positive withdrawability delay keeps each new exit below the far future.
     (delay : config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY ≠ 0)
@@ -514,7 +503,9 @@ theorem Run.validatorPqRegistration_at_upgrade
     fun mem => quiet ((Run.contains_append _ _ _).mpr (.inl (.earlier mem _)))
   -- The final slot may still process an epoch before the upgrade.
   obtain ⟨pre, advanced, upgrades⟩ := bind_ok_iff.mp cross
-  have start := Tracked.start slots genesis prefixRun member
+  -- From genesis, each registration names a position of the registry.
+  have start := Tracked.start
+    ((reachable_pqRegistrationsLive slots genesis prefixRun).validatorIndex_lt member) member
   obtain ⟨v, found, keep⟩ := (start.run before delay earlier t rfl).advance delay advanced
   refine ⟨pre, v, advanced, ?_, found, fun far => ⟨(keep far).1, ?_⟩⟩
   · rw [processUpgrades] at upgrades

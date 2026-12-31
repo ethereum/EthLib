@@ -15334,16 +15334,18 @@ EthLib models no preregistration at PQ, so nothing in EthLib prevents a first de
 A later [authorized request](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8483.md#replacing-instead-of-dropping-existing-registrations) can replace a Heze registration, even when the key stays the same.
 `Run.NoOwnerPqRequest` checks each Heze block of a run against the validator at the registered index before that block.
 It excludes a parent PQ request that pairs the validator's BLS key with its withdrawal address.
-A retry from another address passes this condition, as does a consolidation by another validator into this one.
+A request from another address passes this condition, as does a consolidation by another validator into this one.
 The condition excludes even a request from the owner that would fail a later check.
 
-Under this condition, `Run.mem_validatorPqRegistrations` (`Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) preserves an exact registration from a Heze state reached from genesis.
-The validator must not have started to exit at the end of the run.
-A queued consolidation starts the exit of its source.
-The proof assumes at least two slots per epoch and a positive withdrawability delay.
-`Run.validatorPqRegistration_at_upgrade` (same file) identifies the last Heze state in the slot that enters PQ.
+Under this condition, `Run.mem_validatorPqRegistrations` (`Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) preserves an exact registration along a Heze run.
+The registration must name a position of the registry at the start, and the validator must not have started to exit at the end of the run.
+In EthLib, queuing a consolidation starts the exit of its source.
+The proof assumes a positive withdrawability delay.
+`Run.validatorPqRegistration_at_upgrade` (same file) starts from a Heze state reached from genesis and assumes at least two slots per epoch.
+It identifies the last Heze state in the slot that enters PQ.
 If the validator has not started to exit there, its self-registration still has the same key, VRF root, sweep threshold and slot.
-Only the selection of its data for migration needs the further check against legacy keys.
+The upgrade reads only the 80 bytes of data, and selects them if the key is the legacy key of no validator.
+The requests of the last Heze payload never apply: its child block is at PQ, where parent PQ requests do nothing.
 
 The upgrade to PQ keeps a registration of a validator for itself when its key is the legacy key of no validator.
 That validator then holds the registered key.
