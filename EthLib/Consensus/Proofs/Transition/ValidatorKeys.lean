@@ -303,7 +303,7 @@ theorem validatorKeys_prefix_and_distinct_of_genesis_chainSteps
 def keyAt (state : BeaconState preset fork) (i : Nat) : Cryptography.Bls.BLSPubkey :=
   ((state.validators.data[i]?).map (·.pubkey)).getD default
 
-/-- The positions that hold a key of a committee of a list are at most the keys of the list.
+/-- The positions that hold a key of a list of committees are at most the committee size per entry.
 
 The registry has distinct keys, and each committee has at most `SYNC_COMMITTEE_SIZE` keys. -/
 theorem PubkeysDistinct.listedPositions_card_le {state : BeaconState preset fork}

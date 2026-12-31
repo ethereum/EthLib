@@ -15,7 +15,9 @@ import Mathlib.Tactic.Linarith
 /-!
 # Mass slashing justification halt
 
-On Electra and Fulu, a mass slashing can keep mainnet from justifying a new checkpoint for a week.
+On mainnet Electra and Fulu, the justified checkpoint at the end of a mass slashing can stay.
+
+It can stay up to a week after the attack starts, and the proof says nothing during the attack.
 
 Slashed validators stay in the active balance until they exit, and their votes do not count.
 
@@ -888,8 +890,11 @@ Those count three times: their votes add to the previous epoch test, but not to 
     3 * (∑ i ∈ Finset.range state.state.validators.data.size with
       slashedFlagAt state.state i = some false ∧ activeOnlyBefore i, effectiveAt state i)
 
-/-- A validator slashed during an attack run, active with bounded score, non-compounding after it.
--/
+/-- A validator that a step of an attack run slashes.
+
+Before the step it is active, unslashed and not exiting, with a score of at most 100.
+
+It holds at least 31 ETH, at least 32 ETH effective, and does not compound after the step. -/
 @[expose] def MassSlashingOffender {checks : SignatureChecks}
     {windowStart windowEnd : ForkedBeaconState .mainnet}
     (attack : Run .mainnet checks windowStart windowEnd) (index : ValidatorIndex) : Prop :=
@@ -914,7 +919,7 @@ Those count three times: their votes add to the previous epoch test, but not to 
     new.slashed = true ∧
     hasCompoundingWithdrawalCredential new = false
 
-/-- After a mass slashing on mainnet Electra or Fulu, the justified checkpoint stays for a week.
+/-- After a mass slashing on mainnet Electra or Fulu, the justified checkpoint stays.
 
 It stays from the end of the attack to 1,575 epochs, one week, after its start.
 
