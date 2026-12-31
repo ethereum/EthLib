@@ -30,7 +30,7 @@ open EthLib.Networking.Quic.Tls.Crypto
 open EthLib.Networking.Quic.Tls.Handshake
 open Wire
 
-/-! ## The client's key shares -/
+/-! ## Encoded extension payloads -/
 
 /-- An encoded payload carries the extension type of its form. -/
 theorem encodedPayload_kind {payload : Payload} {extension : Extension}
@@ -47,57 +47,117 @@ private theorem encodedPayload_decode {payload : Payload} {extension : Extension
     decodePayload payload.form extension = .ok payload :=
   EthLib.Networking.Quic.Tls.decodePayload_encodePayload (mapError_ok_iff.mp accepted)
 
+/-- Encoded payloads keep the extension types of their forms, in order. -/
+theorem map_kind_of_mapM_encodedPayload {payloads : List Payload} {extensions : List Extension}
+    (encoded : payloads.mapM encodedPayload = .ok extensions) :
+    extensions.map (·.kind) = payloads.map (·.form.type) :=
+  map_of_mapM_ok (fun _ _ => encodedPayload_kind) encoded
+
+/-- Each payload reads back from a block of encoded payloads without a repeated type. -/
+theorem payload_of_mapM_encodedPayload {payloads : List Payload} {extensions : List Extension}
+    (encoded : payloads.mapM encodedPayload = .ok extensions)
+    (distinct : (payloads.map (·.form.type)).Nodup) {value : Payload} (member : value ∈ payloads) :
+    payload value.form extensions = .ok value := by
+  induction payloads generalizing extensions with
+  | nil => simp at member
+  | cons head tail ih =>
+    obtain ⟨first, rest, hfirst, hrest, rfl⟩ := mapM_cons_ok.mp encoded
+    have kind := encodedPayload_kind hfirst
+    rw [List.map_cons, List.nodup_cons] at distinct
+    rcases List.mem_cons.mp member with rfl | member
+    · simp [payload, extension, kind, required, liftWireError, encodedPayload_decode hfirst, bind,
+        Except.bind]
+    · -- The first extension has another type, so the search goes on to the rest.
+      have other : head.form.type ≠ value.form.type := fun same =>
+        distinct.1 (same ▸ List.mem_map_of_mem member)
+      simpa [payload, extension, kind, other] using ih hrest distinct.2 member
+
+/-- Payloads without a repeated type encode as one block when its length is within bounds.
+
+Each payload comes with the length of its body, and its extension adds four bytes. -/
+theorem encodeExtensions_ok_of_payloads {minimum : Nat} (sized : List (Payload × Nat))
+    -- Each body encodes, with the given length.
+    (written : ∀ entry ∈ sized, ∃ data, encodePayloadBody entry.1 = .ok data ∧
+      data.length = entry.2)
+    -- No extension type repeats.
+    (distinct : (sized.map (·.1.form.type)).Nodup)
+    -- The extensions take at least the minimum.
+    (lower : minimum ≤ (sized.map (4 + ·.2)).sum)
+    -- They take at most `2 ^ 16 - 1` bytes.
+    (upper : (sized.map (4 + ·.2)).sum ≤ 65535) :
+    -- The payloads encode as extensions, and the extensions as one block.
+    ∃ extensions block, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
+      encodeExtensions minimum extensions = .ok block ∧
+      -- The block is its two-byte length and the extensions.
+      block.length = 2 + (sized.map (4 + ·.2)).sum := by
+  have encoded : ∃ extensions, (sized.map (·.1)).mapM encodedPayload = .ok extensions ∧
+      extensions.map (4 + ·.data.size) = sized.map (4 + ·.2) := by
+    clear distinct lower
+    induction sized with
+    | nil => exact ⟨[], rfl, rfl⟩
+    | cons entry rest ih =>
+      rw [List.map_cons, List.sum_cons] at upper
+      obtain ⟨data, hdata, length⟩ := written entry List.mem_cons_self
+      obtain ⟨extensions, hrest, sizes⟩ :=
+        ih (fun other member => written other (List.mem_cons_of_mem _ member)) (by omega)
+      exact ⟨_, mapM_cons_ok.mpr ⟨_, _, mapError_ok_iff.mpr
+        (encodePayload_eq_ok hdata (by omega)), hrest, rfl⟩, by simp [sizes, length]⟩
+  obtain ⟨extensions, made, sizes⟩ := encoded
+  have kinds : extensions.map (·.kind) = sized.map (·.1.form.type) := by
+    simpa [Function.comp_def] using map_kind_of_mapM_encodedPayload made
+  obtain ⟨block, hblock, length⟩ :=
+    encodeExtensions_ok (kinds ▸ distinct) (sizes ▸ lower) (sizes ▸ upper)
+  exact ⟨extensions, block, made, hblock, sizes ▸ length⟩
+
+/-! ## The client's ClientHello -/
+
+/-- What a server reads from a generated ClientHello is the client's configuration. -/
+theorem makeClientHello_read {config : Config} {hello : ClientHello}
+    -- The client generates the ClientHello `hello`.
+    (made : makeClientHello config = .ok hello) :
+    -- The configured shares of the initial groups are `keyShares`.
+    ∃ keyShares, config.initialShares.mapM (localShare config) = .ok keyShares ∧
+      -- The session ID is empty, and the suites are those of the policy.
+      hello.legacySessionId = .empty ∧ hello.cipherSuites = config.policy.cipherSuites ∧
+      -- The six extensions have these types, in order.
+      hello.extensions.map (·.kind) = [43, 10, 13, 51, 16, 57] ∧
+      -- The one version is 0x0304, TLS 1.3 (RFC 9846 §4.3.1).
+      payload .supportedVersions hello.extensions = .ok (.supportedVersions [0x0304]) ∧
+      -- The groups are those of the policy,
+      groups hello.extensions = .ok config.policy.groups ∧
+      -- and so are the signature schemes.
+      offeredSignatureSchemes hello.extensions = .ok config.policy.signatureSchemes ∧
+      -- The key shares are `keyShares`.
+      shares hello.extensions = .ok keyShares ∧
+      -- The one application protocol is libp2p.
+      alpn hello.extensions = .ok [libp2pAlpn] ∧
+      -- The QUIC transport parameters are the configured ones.
+      payload .quicTransportParameters hello.extensions =
+        .ok (.quicTransportParameters config.transportParameters) := by
+  simp only [makeClientHello, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
+  obtain ⟨keyShares, shared, extensions, encoded, rfl⟩ := made
+  have read := fun value member => payload_of_mapM_encodedPayload encoded
+    (by simp [Payload.form, PayloadForm.type]) (value := value) member
+  refine ⟨keyShares, shared, rfl, rfl, map_kind_of_mapM_encodedPayload encoded,
+    read (.supportedVersions _) (by simp),
+    bind_ok_iff.mpr ⟨_, read (.supportedGroups _) (by simp), rfl⟩,
+    bind_ok_iff.mpr ⟨_, read (.signatureAlgorithms _) (by simp), rfl⟩,
+    bind_ok_iff.mpr ⟨_, read (.clientKeyShare _) (by simp), rfl⟩, ?_,
+    read (.quicTransportParameters _) (by simp)⟩
+  -- ALPN reads its extension with another error for an absent one.
+  obtain ⟨_, present, decoded⟩ := bind_ok_iff.mp (read (.alpn [libp2pAlpn]) (by simp))
+  exact bind_ok_iff.mpr ⟨_, (required_eq_ok_iff ..).mpr ((required_eq_ok_iff ..).mp present),
+    bind_ok_iff.mpr ⟨_, decoded, rfl⟩⟩
+
 /-- The key shares of a generated ClientHello are the configured shares of its initial groups. -/
 theorem shares_makeClientHello {config : Config} {hello : ClientHello}
     (made : makeClientHello config = .ok hello) :
     shares hello.extensions = config.initialShares.mapM (localShare config) := by
-  simp only [makeClientHello, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at made
-  obtain ⟨localShares, hlocal, extensions, hextensions, rfl⟩ := made
-  simp [List.mapM, List.mapM.loop, encodedPayload, bind_ok_iff] at hextensions
-  obtain ⟨version, hversion, groups, hgroups, algorithms, halgorithms, keyShares, hkeyShares,
-    alpn, halpn, transport, htransport, rfl⟩ := hextensions
-  have versionKind := encodedPayload_kind hversion
-  have groupsKind := encodedPayload_kind hgroups
-  have algorithmsKind := encodedPayload_kind halgorithms
-  have keySharesKind := encodedPayload_kind hkeyShares
-  have alpnKind := encodedPayload_kind halpn
-  have transportKind := encodedPayload_kind htransport
-  have decodedKeyShares : decodePayload PayloadForm.clientKeyShare keyShares =
-      .ok (.clientKeyShare localShares) := by
-    simpa [Payload.form, PayloadForm.type] using encodedPayload_decode hkeyShares
-  have decodedPayload :
-      payload .clientKeyShare [version, groups, algorithms, keyShares, alpn, transport] =
-        .ok (.clientKeyShare localShares) := by
-    simp [payload, extension, Payload.form, PayloadForm.type, versionKind, groupsKind,
-      algorithmsKind, keySharesKind, required, liftWireError, decodedKeyShares, bind,
-      Except.bind]
-  rw [hlocal]
-  simp [shares, decodedPayload, bind, Except.bind, pure, Except.pure]
-
-/-- A member of mapped local shares comes from the corresponding group. -/
-private theorem mapM_localShare_source (config : Config) (groups : List Wire.CodePoint)
-    (shares : List KeyShareEntry)
-    (accepted : List.mapM (localShare config) groups = .ok shares)
-    {share : KeyShareEntry} (member : share ∈ shares) :
-    ∃ group, group ∈ groups ∧ localShare config group = .ok share := by
-  induction groups generalizing shares with
-  | nil =>
-    simp only [List.mapM] at accepted
-    cases accepted
-    simp at member
-  | cons head tail ih =>
-    rw [List.mapM_cons] at accepted
-    simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
-    obtain ⟨headShare, headAccepted, tailShares, tailAccepted, same⟩ := accepted
-    cases same
-    simp only [List.mem_cons] at member
-    rcases member with rfl | member
-    · exact ⟨head, by simp, headAccepted⟩
-    · obtain ⟨group, groupMember, groupAccepted⟩ := ih tailShares tailAccepted member
-      exact ⟨group, by simp [groupMember], groupAccepted⟩
+  obtain ⟨keyShares, shared, _, _, _, _, _, _, read, _⟩ := makeClientHello_read made
+  rw [read, shared]
 
 /-- An accepted local share names the group whose key generated it. -/
-private theorem localShare_group {config : Config} {group : Wire.CodePoint}
+theorem localShare_group {config : Config} {group : Wire.CodePoint}
     {share : KeyShareEntry} (accepted : localShare config group = .ok share) :
     share.group = group := by
   simp only [localShare, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
@@ -142,33 +202,11 @@ theorem sharedSecret_agree_of_localShares
       Crypto.sharedSecret group serverSecret clientShare.keyExchange = .ok serverShared) :
     -- The two results are equal.
     clientShared = serverShared := by
-  have clientKey := localShare_keyShare clientEphemeral clientLocal
-  have serverKey := localShare_keyShare serverEphemeral serverLocal
-  by_cases x25519 : group.val = 0x001d
-  · have groupEq : group = 0x001d := by ext; exact x25519
-    subst group
-    have agree := Crypto.sharedSecret_x25519_agree clientSecret serverSecret
-    have clientKey' : bytesOfVector (EthLib.Cryptography.X25519.publicKey clientSecret) =
-        clientShare.keyExchange := by
-      simpa only [Crypto.keyShare, show (0x001d : Wire.CodePoint).val = 0x001d from rfl,
-        ↓reduceIte, pure, Except.pure, Except.ok.injEq] using clientKey
-    have serverKey' : bytesOfVector (EthLib.Cryptography.X25519.publicKey serverSecret) =
-        serverShare.keyExchange := by
-      simpa only [Crypto.keyShare, show (0x001d : Wire.CodePoint).val = 0x001d from rfl,
-        ↓reduceIte, pure, Except.pure, Except.ok.injEq] using serverKey
-    have same :
-        Crypto.sharedSecret (0x001d : Wire.CodePoint) clientSecret serverShare.keyExchange =
-          Crypto.sharedSecret (0x001d : Wire.CodePoint) serverSecret clientShare.keyExchange := by
-      simpa only [clientKey', serverKey'] using agree
-    exact Except.ok.inj (clientComputed.symm.trans (same.trans serverComputed))
-  · by_cases p256 : group.val = 0x0017
-    · have groupEq : group = 0x0017 := by ext; exact p256
-      subst group
-      obtain ⟨_, _, _, _, _, _, _, clientResult, serverResult⟩ :=
-        Crypto.sharedSecret_p256_agree clientKey serverKey
-      exact Except.ok.inj
-        (clientComputed.symm.trans (clientResult.trans (serverResult.symm.trans serverComputed)))
-    · simp [Crypto.keyShare, x25519, p256] at clientKey
+  obtain ⟨_, client, server⟩ := Crypto.sharedSecret_agree
+    (localShare_keyShare clientEphemeral clientLocal)
+    (localShare_keyShare serverEphemeral serverLocal)
+  exact Except.ok.inj
+    (clientComputed.symm.trans (client.trans (server.symm.trans serverComputed)))
 
 /-! ## The negotiated values of the steps -/
 
@@ -559,8 +597,8 @@ theorem handshake_agree_of_start
       have serverHelloTranscript := serverHelloTranscript_of_not_retry serverConfigNotRetry
       -- The client share `share` is the configured share of its group.
       have sharesEq := (shares_makeClientHello made).symm.trans hkeyShares
-      obtain ⟨sourceGroup, _, sourceLocal⟩ := mapM_localShare_source clientConfig
-        clientConfig.initialShares keyShares sharesEq (List.mem_of_find?_eq_some hfound)
+      obtain ⟨sourceGroup, _, sourceLocal⟩ :=
+        mapM_ok_mem sharesEq share (List.mem_of_find?_eq_some hfound)
       have shareGroup : share.group = group := by
         simpa using (List.find?_eq_some_iff_getElem.mp hfound).1
       have sourceEq : sourceGroup = group := (localShare_group sourceLocal).symm.trans shareGroup

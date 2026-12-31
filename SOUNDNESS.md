@@ -1192,6 +1192,7 @@ So the theorem needs no premise on `P`.
 `addOrderOf_basePoint` proves that the base point `(9, v)` has order `ℓ`, from one run of the ladder that the kernel evaluates.
 `uCoord_decodeScalar_smul_ne_zero` proves that `[k] B` has a u-coordinate other than `0` for every clamped scalar `k`, since `k` is a multiple of 8 with `2 ^ 254 ≤ k < 2 ^ 255 < 8 ℓ`.
 `x25519_agree` proves the agreement of RFC 7748 §6.1: X25519 of the key `a` on the public key of `b` equals X25519 of `b` on the public key of `a`, for every pair of keys.
+`x25519_publicKey_ne_zero` (`Proofs/X25519/Agreement.lean`) proves that this output is never the all-zero value, since the prime `ℓ` divides neither clamped scalar.
 `x25519_eq_encodeUCoordinate_zero_of_decodeUCoordinate_eq_zero` covers the input u-coordinate `0`, which `ladder_represents` excludes.
 X25519 of every encoding of `0` is 32 zero bytes, for every key, and `x25519_encodeUCoordinate_zero` states it for the canonical encoding.
 With `u = 0`, each step sets the second coordinate of both pairs to `0`, so the final division gives `0` for every key.
@@ -1550,8 +1551,34 @@ It has no PSK, resumption or 0-RTT, by EthLib's choice, and each side sends a ce
 A step out of the wait for the peer's Finished reports a completion.
 A retry step requires that no HelloRetryRequest is saved, and a saved one stays saved, so a run takes at most one.
 
+`clientHello_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientHello.lean`) proves that a fresh server accepts the ClientHello of a fresh client.
+The server answers with its six messages, ServerHello through Finished.
+Its hypotheses are facts about the two configurations and the ClientHello, and none says that the server's step, or a part of it, succeeds:
+
+- Both endpoints start, so both configurations pass `validateConfig`, and the server's random is not that of a HelloRetryRequest.
+- The ClientHello fits the handshake message bound of 64 KiB.
+- The two policies share a cipher suite and a group.
+  The server selects the first of its own policy that the client lists.
+- The client sends a key share of the selected group, so the server needs no HelloRetryRequest.
+- If the selected group is P-256, the server's ephemeral key for it is a scalar in `[1, n - 1]`.
+  Validation checks only that the key exists.
+- The server's transport parameters take at most 65518 bytes, its policy lists at most 32764 signature schemes, and its certificate takes at most 16777206 bytes.
+  Validation checks none of these.
+  One more byte or scheme overflows a length field of EncryptedExtensions, CertificateRequest or Certificate, so the step fails.
+
+These hypotheses fix the exact encodings of the server's first four messages, and so the digest that the server signs.
+If `Secp256r1.Ecdsa.sign` returns a signature of that digest, the server accepts the ClientHello.
+Its output is then exactly the six messages, and the theorem gives the encodings of CertificateVerify and Finished too.
+If `Secp256r1.Ecdsa.sign` returns none, the server's step fails with the nonce error, so no weaker condition on signing suffices.
+Signing tries at most 16 nonces of RFC 6979 (`MAX_NONCES`), and each is unusable with probability about `2^-32`.
+No theorem excludes that all of them are unusable.
+ECDHE needs no hypothesis: by `sharedSecret_agree` (below), it never fails between two honest key shares.
+The signature scheme and ALPN need none either, since validation allows one scheme only and both sides use the name `libp2p`.
+The theorem covers neither a HelloRetryRequest nor a ClientHello changed in transit.
+
 `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) follows `handshake_agree_of_start` through the server's ServerHello, EncryptedExtensions, CertificateRequest, Certificate, CertificateVerify and Finished.
 Besides the hypotheses of `handshake_agree_of_start`, which include the client accepting the ServerHello, it assumes that the server sends exactly those six messages, so no HelloRetryRequest.
+`clientHello_accepted_of_start` gives those messages, and the server's step that sends them, from the configurations.
 It also assumes that each message fits the handshake message bound, 64 KiB by EthLib's choice, and that the client's policy authenticates the server's chain.
 It proves that the client accepts the next four messages, and that the server's Finished passes the client's check.
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
@@ -1583,6 +1610,7 @@ The third condition always holds once the first two do, since `n` is prime and t
 `keyShare_p256_eq_ok_of_valid` shows that the key share succeeds for every key in range.
 `sharedSecret_p256_agree` derives agreement: when both key shares succeed, both peers accept one shared secret, the x-coordinate of `(d e) G`.
 It takes each peer's share as the other made it, so it does not cover a share changed in transit.
+`sharedSecret_agree` states this for both groups: two key shares of one group always give both peers the same accepted secret.
 `Point.mul_mul` (`Cryptography/Proofs/Secp256r1/Ecdsa.lean`) gives the step `d (e G) = (d e) G`, and `d e` is not `0` modulo the prime `n`, so `(d e) G` is not the point at infinity.
 `sharedSecret_p256_eq_iff` takes a private key in `[1, n - 1]` and a point `P` on the curve.
 The peer shares that give the same secret as the encoding of `P` are exactly the encodings of `P` and `-P`.

@@ -11,7 +11,7 @@ public import EthLib.Serialization.Proofs.Der
 /-!
 # Proofs: handshake cryptographic checks
 
-X25519 and P-256 exchanges agree.
+X25519 and P-256 exchanges agree, and never fail between two honest key shares.
 
 X25519 rejects an all-zero result, as RFC 9846 §7.4.2 requires.
 
@@ -183,6 +183,48 @@ theorem sharedSecret_p256_agree {a b : Vector UInt8 32} {shareA shareB : ByteArr
     (sharedSecret_p256_eq_ok_iff a _ _).mpr ⟨d, _, x, y, hd, decodedB, sideA, rfl⟩,
     (sharedSecret_p256_eq_ok_iff b _ _).mpr ⟨e, _, x, y, he, decodedA, sideB, rfl⟩⟩
 
+/-- An X25519 key share is the public key, for every secret, RFC 9846 §4.3.8.2. -/
+theorem keyShare_x25519_eq_ok (secret : Vector UInt8 32) :
+    keyShare 0x001d secret = .ok (bytesOfVector (X25519.publicKey secret)) :=
+  rfl
+
+/-- Only X25519 and P-256 give a key share. -/
+private theorem group_eq_of_keyShare {group : Wire.CodePoint} {secret : Vector UInt8 32}
+    {share : ByteArray} (made : keyShare group secret = .ok share) :
+    group = 0x001d ∨ group = 0x0017 := by
+  by_cases x25519 : group.val = 0x001d
+  · exact .inl (Fin.ext x25519)
+  by_cases p256 : group.val = 0x0017
+  · exact .inr (Fin.ext p256)
+  · simp [keyShare, x25519, p256] at made
+
+/-- A key share has 32 bytes for X25519 and 65 for P-256. -/
+theorem size_keyShare {group : Wire.CodePoint} {secret : Vector UInt8 32} {share : ByteArray}
+    (made : keyShare group secret = .ok share) :
+    share.size = if group = 0x001d then 32 else 65 := by
+  rcases group_eq_of_keyShare made with rfl | rfl
+  · rw [keyShare_x25519_eq_ok, Except.ok.injEq] at made
+    exact made ▸ size_bytesOfVector _
+  · obtain ⟨_, x, y, _, _, rfl⟩ := (keyShare_p256_eq_ok_iff _ _).mp made
+    exact Secp256r1.Point.size_encodeUncompressed x y
+
+/-- Two honest key shares of one group give both peers the same accepted shared secret.
+
+So ECDHE never fails between two honest peers, for X25519 as for P-256. -/
+theorem sharedSecret_agree {group : Wire.CodePoint} {a b : Vector UInt8 32}
+    {shareA shareB : ByteArray} (madeA : keyShare group a = .ok shareA)
+    (madeB : keyShare group b = .ok shareB) :
+    ∃ shared, sharedSecret group a shareB = .ok shared ∧
+      sharedSecret group b shareA = .ok shared := by
+  rcases group_eq_of_keyShare madeA with rfl | rfl
+  · rw [keyShare_x25519_eq_ok, Except.ok.injEq] at madeA madeB
+    subst madeA madeB
+    -- X25519 rejects only the all-zero output, which an honest public key never gives.
+    simp only [← sharedSecret_x25519_agree a b, and_self]
+    exact ⟨_, (sharedSecret_x25519_eq_ok_iff ..).mpr ⟨rfl, X25519.x25519_publicKey_ne_zero a b⟩⟩
+  · obtain ⟨_, _, _, _, _, _, _, resultA, resultB⟩ := sharedSecret_p256_agree madeA madeB
+    exact ⟨_, resultA, resultB⟩
+
 /-- The 32-octet coordinate encoding is injective on P-256 field elements. -/
 private theorem coordinate_inj {u v : Secp256r1.Fp} (same : coordinate u = coordinate v) :
     u = v :=
@@ -248,6 +290,18 @@ theorem verifyCertificateVerify_eq_true_iff (algorithm : Wire.CodePoint)
     verifyCertificateVerify algorithm spki content signature = true ↔
       algorithm.val = 0x0403 ∧ Libp2p.Tls.verifyP256 spki content signature = true := by
   simp [verifyCertificateVerify]
+
+/-- With a key in range, signing returns the DER signature, or fails when no nonce is usable. -/
+theorem signCertificateVerify_eq_of_readScalar {privateKey : Vector UInt8 32}
+    {secret : Secp256r1.Fn} (content : ByteArray)
+    (key : readScalar privateKey .privateKey = .ok secret) :
+    signCertificateVerify 0x0403 privateKey content =
+      match Secp256r1.Ecdsa.sign secret (Hash.Sha256.hash32 content) with
+      | none => .error .nonce
+      | some (r, s) => .ok (Der.encodeEcdsaSignature r.val s.val) := by
+  simp only [signCertificateVerify, ensure, show (0x0403 : Wire.CodePoint).val = 0x0403 from rfl,
+    ↓reduceIte, key, ok_bind]
+  rfl
 
 /-- A generated CertificateVerify verifies under the matching P-256 certificate key. -/
 theorem verifyCertificateVerify_signCertificateVerify (privateKey : Vector UInt8 32)
