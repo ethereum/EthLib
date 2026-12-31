@@ -19,9 +19,7 @@ Not yet released.
   `createdRead_processMessageCall` and `createdAccounts_buyGas` (`Execution/Proofs/Transactions/NoninterferenceRun.lean`) are now public.
   `transactionMessage_agrees` (new, same file) gives the gas purchase and the message call of `runTransaction_agrees` on a state that agrees on what the run reads.
   `keepsCodeOrigin_runTransaction` (`Execution/Proofs/Transactions/CodeOrigin.lean`) is now public.
-- In Lean, prove that pairwise-disjoint transactions in a block give the same result in every order from Dencun on ([#7744](https://github.com/ethereum/EthLib/pull/7744)).
-  `processTransactions_perm_eq` (new, `Execution/Proofs/Transactions/Commute.lean`) covers any permutation of transactions whose non-beneficiary writes are disjoint from other transactions' accesses.
-  Each transaction keeps its inclusion check, gas, logs, status, refund, and output, and the final block state keeps the same accounts, storage, and codes.
+
 - In Lean, prove that a fresh libp2p QUIC TLS client accepts the ServerHello of a server that answers with its whole flight ([#7755](https://github.com/ethereum/EthLib/pull/7755)).
   `serverHello_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) assumes fresh starts and a server that accepts the ClientHello and sends exactly the six messages of its flight.
   `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` now derive that step from it.
