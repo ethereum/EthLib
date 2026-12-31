@@ -18,7 +18,7 @@ Assume that each held block built on a held full parent finds that payload verif
 
 Then the replay keeps the batch head exactly when a full head's payload was verified or is replayed.
 
-The two runs then differ only in payloads that no held block takes as its full parent.
+The two runs then verify the same payloads, except those no held block takes as its full parent.
 -/
 
 @[expose] public section
@@ -428,7 +428,7 @@ theorem getHead_foldlM_onExecutionPayloadEnvelope_iff
     -- The handler accepts the replay from the same initial store and returns `v`.
     (replay : xs.foldlM (fun u e => u.onExecutionPayloadEnvelope cfg checks sources gloas e) s =
       .ok v) :
-    -- The replay keeps the head exactly when a full head's payload is verified before or replayed.
+    -- The replay keeps the head exactly when it is not full or its payload is verified or replayed.
     v.getHead cfg = .ok h ↔
       (h.payloadStatus = .full →
         s.isPayloadVerified gloas h.root = true ∨

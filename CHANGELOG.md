@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Gloas, characterize a store that accepts only part of an accepted batch of signed execution payload envelopes, in any order ([#7772](https://github.com/ethereum/EthLib/pull/7772)).
+- In Lean, from Gloas, prove that a store accepts any part of an accepted batch of signed execution payload envelopes, in any order, and say when it keeps the head ([#7772](https://github.com/ethereum/EthLib/pull/7772)).
   `Store.foldlM_onExecutionPayloadEnvelope_ok_of_subset` (new, `Consensus/Proofs/ForkChoice/EnvelopeReplay.lean`) shows that any list drawn from the batch is accepted from the same store, whatever envelopes it omits, repeats or reorders.
   `Store.getHead_foldlM_onExecutionPayloadEnvelope_iff` (new, same file) shows that such a list keeps the head after the batch exactly when that head is not full, or its payload was verified before or is in the list.
   It assumes that each held block built on a held full parent finds that payload verified, which holds in a reachable store with no block at the anchor's parent root.
