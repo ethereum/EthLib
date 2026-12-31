@@ -75,9 +75,7 @@ theorem frameStep_of_gasMonoOp {Meter : Type} [GasMeter Meter] {op : Op}
   · cases op <;> simp_all [gasMonoOp]
   · rfl
 
-/-- No opcode position of the code holds an instruction of an EIP-8141 frame transaction.
-
-Unlike the gas monotonicity check, it admits GAS and calls. -/
+/-- No opcode position of the code holds an EIP-8141 frame instruction, but GAS and calls can. -/
 def NoFrameOps (fork : Fork) (code : ByteArray) : Bool :=
   (opcodePositions code).all fun pc =>
     (Op.decode (byteAtOrZero code pc)).all fun op => (frameStep (Meter := Nat) fork op).isNone

@@ -99,9 +99,8 @@ structure Result (r : Registration) (e : Entry m) (s : TransactionState) (ss : S
     ∀ evm, run e s ss = .ok evm → evm.state = child.state.restoreTxState s
   -- This conservative bound covers all state charges even with an empty reservoir.
   accept : Accepted child → 700100 ≤ caller.gas.gasLeft + child.gas.gasLeft → Appended r e s ss
-  -- A passing check with a run that ends with no error appended, whatever gas it had left.
-  success : Accepted child → ∀ last, run e s ss = .ok last → last.error = none →
-    Appended r e s ss
+  -- A run that ends with no error appended, whatever gas it had left after the check.
+  success : ∀ last, run e s ss = .ok last → last.error = none → Appended r e s ss
 
 /-- The first call and the outcome for every response of the actual interpreter. -/
 structure Verification (r : Registration) (e : Entry m) (s paid : TransactionState)
@@ -244,6 +243,15 @@ private theorem frame_of_success (kind : r = validator ∨ r = builder) (h : Pai
   · rw [eq]
     exact hz
 
+/-- A rejected check reverts, so a run with no error passed it. -/
+private theorem accepted_of_rollback (reject : ¬ Accepted child → RolledBack e s ss)
+    (ran : run e s ss = .ok last) (ok : last.error = none) : Accepted child := by
+  apply Classical.byContradiction
+  intro bad
+  obtain ⟨_, ran', ⟨err, -⟩, -⟩ := reject bad
+  rw [Except.ok.inj (ran.symm.trans ran'), err] at ok
+  contradiction
+
 private theorem result_of_resume
     -- The paid call goes to one of the two registration contracts.
     (kind : r = validator ∨ r = builder) (h : PaidCall r m s paid)
@@ -298,8 +306,9 @@ private theorem result_of_resume
     · exact spec_append_validator h.writable h.impure acc h.length (by omega) (by omega)
     · exact spec_append_builder h.writable h.impure acc h.length (by omega) (by omega)
   have active := start.2.2.2.2.2.2.2.1
-  refine ⟨?_, ?_, ?_⟩
-  · intro bad
+  have reject : ¬ Accepted child → RolledBack e s ss ∧
+      ∀ evm, run e s ss = .ok evm → evm.state = child.state.restoreTxState s := by
+    intro bad
     have spec := response retained (Rejected child.state sub) (fun ok => (bad ok).elim)
       (fun _ _ hz => hz)
     obtain ⟨z, meter, ⟨err, out, st, hl⟩, ran⟩ := finish h.gasFits path ready active follows
@@ -309,12 +318,14 @@ private theorem result_of_resume
     rw [Except.ok.inj
       (result.symm.trans (h.result h.nonzero (h.plain kind) (h.pre kind) ran))]
     simp only [rollbackOnError, withStateGas, err, Option.isSome_some, ↓reduceIte, st]
+  refine ⟨reject, ?_, ?_⟩
   · intro ok gas
     have spec := writes ok _ (Nat.le_trans gas (enough ok.1))
     obtain ⟨z, meter, stored, ran⟩ := finish h.gasFits path ready active follows start spec.toSpec
       (fun _ hz => .inl hz.1)
     exact append kind h storage (logs empty) stored ran
-  · intro accepted z ran ok
+  · intro z ran ok
+    have accepted := accepted_of_rollback (fun bad => (reject bad).1) ran ok
     have frame := frame_of_success kind h ran ok
     -- The prefix ends at the actual resume, so the remaining run succeeds with its own meter.
     have suffix := (runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq path
@@ -444,12 +455,8 @@ theorem checks_proof (e : Entry m)
 
 /-- Only a successful call returning exactly one word equal to one can pass the test. -/
 theorem Result.accepted_of_success (h : Result r e s ss caller child)
-    (ran : run e s ss = .ok last) (ok : last.error = none) : Accepted child := by
-  apply Classical.byContradiction
-  intro bad
-  obtain ⟨_, ran', ⟨err, -⟩, -⟩ := (h.reject bad).1
-  rw [Except.ok.inj (ran.symm.trans ran'), err] at ok
-  contradiction
+    (ran : run e s ss = .ok last) (ok : last.error = none) : Accepted child :=
+  accepted_of_rollback (fun bad => (h.reject bad).1) ran ok
 
 /-- With gas for the writes the contract appends exactly when its verifier check passes. -/
 theorem Result.appended_iff (h : Result r e s ss caller child)
@@ -515,7 +522,7 @@ theorem appended_of_success
   obtain ⟨_, _, check⟩ := checks_proof (ss := ss) e kind h (nonzero_of_success h ran ok) lookup
     direct
   obtain ⟨z, hr⟩ := check.returned last ran
-  exact (check.result z hr).success ((check.result z hr).accepted_of_success ran ok) last ran ok
+  exact (check.result z hr).success last ran ok
 
 /-- With an empty verifier, every paid registration reverts. -/
 theorem rolledBack_of_empty_verifier (e : Entry m)
