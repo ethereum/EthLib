@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that reading a longer framed Snappy stream for at least as many bytes goes on from a read that succeeded ([#7764](https://github.com/ethereum/EthLib/pull/7764)).
+- In Lean, prove that a read of a longer framed Snappy stream, for at least as many bytes, keeps the output of a read that succeeded and reads on from where it stopped ([#7764](https://github.com/ethereum/EthLib/pull/7764)).
   `readFrames_resume` (new, `Networking/Proofs/Snappy/Read.lean`) keeps the first output when it holds the bytes needed.
   Otherwise the reader reads the bytes still needed from the unread bytes and the bytes after them.
   `readChunks_fuel_congr` (new, same file) proves that any two fuels at least the stream's length give the same result, errors included.

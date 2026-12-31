@@ -10,9 +10,7 @@ Properties of the reader that stops a framed stream once it holds a given number
 
 The chunks it reads form a stream on their own, and that stream decodes to its output.
 
-When those chunks hold the bytes it needs, bytes after them are left unread.
-
-On a longer stream, a read for at least as many bytes goes on from a read that succeeded.
+A longer stream keeps the output of a read that succeeded, and the reader reads on if it needs more.
 
 The encoders write a stream that the reader reads whole, with no bytes left after it.
 
@@ -258,10 +256,19 @@ theorem readChunks_append {need fuel : Nat} {a b : List UInt8} {out : ByteArray}
             rw [List.cons_append, readChunks_cons_succ, ← List.cons_append, hra]
             simp [hno, this, Except.map]
 
-/-- A read on a longer stream, for at least as many bytes, goes on from a read that succeeded. -/
+/-- A read on a longer stream, for at least as many bytes, keeps a successful read's output. -/
 private theorem readChunks_resume {f g n m : Nat} {bs rest : List UInt8} {out : ByteArray}
-    (h : readChunks n bs f = .ok (out, rest)) (hnm : n ≤ m) (extra : List UInt8)
-    (hactive : bs ≠ [] ∨ 0 < n) (hfuel : (bs ++ extra).length ≤ g) :
+    -- A read for `n` bytes from `bs` succeeds with `out`, possibly shorter, and leaves `rest`.
+    (h : readChunks n bs f = .ok (out, rest))
+    -- The later read needs at least as many bytes.
+    (hnm : n ≤ m)
+    -- Any bytes may follow `bs`.
+    (extra : List UInt8)
+    -- The first read read a chunk: an empty stream read for 0 bytes reads none.
+    (hactive : bs ≠ [] ∨ 0 < n)
+    -- The fuel covers the longer stream.
+    (hfuel : (bs ++ extra).length ≤ g) :
+    -- The output is kept when it holds `m` bytes, else the reader reads on after it.
     readChunks m (bs ++ extra) g =
       if m ≤ out.size then .ok (out, rest ++ extra)
       else (readChunks (m - out.size) (rest ++ extra) (rest ++ extra).length).map
@@ -309,11 +316,13 @@ private theorem readChunks_resume {f g n m : Nat} {bs rest : List UInt8} {out : 
             cases readChunks (m - (o.length + y.size)) (r ++ extra) (r ++ extra).length <;>
               simp [Except.map, ByteArray.append_assoc]
 
-/-- A read on a longer stream, for at least as many bytes, goes on from a read that succeeded.
+/-- A read on a longer stream, for at least as many bytes, keeps a successful read's output.
 
-Its output stands when it holds the bytes needed, else the reader reads on after it. -/
+The first output is kept when it holds the bytes needed.
+
+Otherwise the reader reads the rest after that output. -/
 theorem readFrames_resume {n m : Nat} {bs rest : List UInt8} {out : ByteArray}
-    -- The read of `n` bytes from `bs` gives `out` and leaves `rest`.
+    -- A read for `n` bytes from `bs` succeeds with `out`, possibly shorter, and leaves `rest`.
     (h : readFrames n bs = .ok (out, rest))
     -- The later read needs at least as many bytes.
     (hnm : n ≤ m)
@@ -322,7 +331,7 @@ theorem readFrames_resume {n m : Nat} {bs rest : List UInt8} {out : ByteArray}
     -- When `out` holds `m` bytes, the reader stops there, and leaves `rest` and the bytes after.
     readFrames m (bs ++ extra) =
       if m ≤ out.size then .ok (out, rest ++ extra)
-      -- Else it reads the bytes still needed from `rest` and the bytes after, as `readFrames` does.
+      -- Else the chunk loop reads the bytes still needed from `rest` and the bytes after it.
       else (readChunks (m - out.size) (rest ++ extra) (rest ++ extra).length).map
         fun r => (out ++ r.1, r.2) := by
   match bs with
