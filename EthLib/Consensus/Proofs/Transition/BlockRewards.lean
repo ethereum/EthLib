@@ -359,8 +359,8 @@ private theorem sum_map_filter_signed (reward proposerReward : Gwei) (proposer :
 /-- One sync reward step succeeds when its indices name balances and every balance has room. -/
 private theorem applySyncReward_ok_of_room {reward proposerReward : Gwei}
     {proposer : ValidatorIndex} {member : ValidatorIndex × Bool}
-    -- The proposer index names a balance.
-    (proposerInside : proposer.toNat < state.balances.data.size)
+    -- If the member signed, the proposer index names a balance.
+    (proposerInside : member.2 = true → proposer.toNat < state.balances.data.size)
     -- The index of the member names a balance.
     (memberInside : member.1.toNat < state.balances.data.size)
     -- Every balance plus what the member adds to it fits in 64 bits.
@@ -373,6 +373,7 @@ private theorem applySyncReward_ok_of_room {reward proposerReward : Gwei}
     exact ⟨_, (applySyncReward_ok_iff_of_unsigned signed).mpr
       (decreaseBalance_eq_ok_iff.mpr ⟨memberInside, rfl⟩)⟩
   | true =>
+    have proposerInside := proposerInside signed
     have memberRoom := room member.1.toNat _ (Array.getElem?_eq_getElem memberInside)
     have proposerRoom := room proposer.toNat _ (Array.getElem?_eq_getElem proposerInside)
     simp only [syncMemberGain, signed, ↓reduceIte] at memberRoom proposerRoom
@@ -395,8 +396,8 @@ private theorem foldlM_applySyncReward_ok_of_room (reward proposerReward : Gwei)
     (proposer : ValidatorIndex) :
     -- The statement holds for each list of members and each state.
     ∀ (members : List (ValidatorIndex × Bool)) (state : BeaconState preset fork),
-      -- The proposer index names a balance.
-      proposer.toNat < state.balances.data.size →
+      -- If a member signed, the proposer index names a balance.
+      ((∃ member ∈ members, member.2 = true) → proposer.toNat < state.balances.data.size) →
       -- The index of each member names a balance.
       (∀ member ∈ members, member.1.toNat < state.balances.data.size) →
       -- Every balance plus all that the members add to it fits in 64 bits.
@@ -408,7 +409,8 @@ private theorem foldlM_applySyncReward_ok_of_room (reward proposerReward : Gwei)
   | [], state, _, _, _ => ⟨state, rfl⟩
   | member :: members, state, proposerInside, membersInside, room => by
     obtain ⟨middle, stepped⟩ := applySyncReward_ok_of_room (reward := reward)
-      (proposerReward := proposerReward) proposerInside
+      (proposerReward := proposerReward)
+      (fun signed => proposerInside ⟨member, List.mem_cons_self, signed⟩)
       (membersInside member List.mem_cons_self) (fun j balance found => by
         have := room j balance found
         simp only [List.map_cons, List.sum_cons] at this
@@ -422,7 +424,9 @@ private theorem foldlM_applySyncReward_ok_of_room (reward proposerReward : Gwei)
     obtain ⟨-, balances⟩ := foldlM_applySyncReward_balance (chosen := proposer)
       (fun _ read => (Except.ok.inj read).symm) single
     obtain ⟨after, folded⟩ := foldlM_applySyncReward_ok_of_room reward proposerReward proposer
-      members middle (by omega)
+      members middle
+      (fun ⟨other, later, signed⟩ =>
+        sizes ▸ proposerInside ⟨other, List.mem_cons_of_mem _ later, signed⟩)
       (fun other later => sizes ▸ membersInside other (List.mem_cons_of_mem _ later))
       (fun j balance found => by
         have inside := (Array.getElem?_eq_some_iff.mp found).1
@@ -438,27 +442,25 @@ private theorem foldlM_applySyncReward_ok_of_room (reward proposerReward : Gwei)
         omega)
     exact ⟨after, by rw [List.foldlM_cons, stepped, ok_bind]; exact folded⟩
 
-/-- Every order of the sync reward steps succeeds with the same balances.
+/-- Every order of the sync reward steps succeeds and ends at the same closed form.
 
-Each balance then loses all its debits, stopping at zero, then gains all its credits.
+Each balance loses all its debits, stopping at zero, then gains all its credits.
 
-With every index in range, this holds exactly when two conditions hold at each balance.
+With every index in range, this holds exactly when each balance fits its credits in 64 bits.
 
-The balance plus its credits stays below `2^64`.
-
-A balance with any credit covers its debits. -/
+It also needs each credited balance to cover its debits. -/
 theorem foldlM_applySyncReward_perm_iff (reward proposerReward : Gwei) (proposer : ValidatorIndex)
     (state : BeaconState preset fork) (seats : List (ValidatorIndex × Bool))
-    -- The proposer index names a balance.
-    (proposerInRange : proposer.toNat < state.balances.data.size)
+    -- If a seat signed, the proposer index names a balance.
+    (proposerInRange : (∃ seat ∈ seats, seat.2 = true) → proposer.toNat < state.balances.data.size)
     -- The index of each seat names a balance.
     (seatsInRange : ∀ seat ∈ seats, seat.1.toNat < state.balances.data.size) :
     -- What the signed seats add to the balance at `j`: their rewards and the proposer shares.
-    let gain := fun j => (seats.map fun seat =>
+    let credits := fun j => (seats.map fun seat =>
       if seat.2 then (if seat.1.toNat = j then reward.toNat else 0) +
         (if proposer.toNat = j then proposerReward.toNat else 0) else 0).sum
     -- What the seats that did not sign take from the balance at `j`: their rewards.
-    let loss := fun j => (seats.map fun seat =>
+    let debits := fun j => (seats.map fun seat =>
       if seat.2 then 0 else if seat.1.toNat = j then reward.toNat else 0).sum
     -- Every order succeeds.
     (∀ reordered : List (ValidatorIndex × Bool), reordered.Perm seats →
@@ -467,10 +469,10 @@ theorem foldlM_applySyncReward_perm_iff (reward proposerReward : Gwei) (proposer
         -- Each balance loses its debits, stopping at zero, then gains its credits.
         ∀ j balance, state.balances.data[j]? = some balance →
           ∃ final, after.balances.data[j]? = some final ∧
-            final.toNat = balance.toNat - loss j + gain j) ↔
+            final.toNat = balance.toNat - debits j + credits j) ↔
     -- Each balance fits all its credits in 64 bits, and covers all its debits if it has a credit.
     ∀ j balance, state.balances.data[j]? = some balance →
-      balance.toNat + gain j < 2 ^ 64 ∧ (gain j = 0 ∨ loss j ≤ balance.toNat) := by
+      balance.toNat + credits j < 2 ^ 64 ∧ (credits j = 0 ∨ debits j ≤ balance.toNat) := by
   change (∀ reordered : List (ValidatorIndex × Bool), reordered.Perm seats →
     ∃ after, reordered.foldlM (applySyncReward reward proposerReward (.ok proposer)) state =
       .ok after ∧
@@ -511,7 +513,8 @@ theorem foldlM_applySyncReward_perm_iff (reward proposerReward : Gwei) (proposer
     have gains j := (perm.map (syncMemberGain reward proposerReward proposer j)).sum_nat
     have losses j := (perm.map (syncMemberLoss reward j)).sum_nat
     obtain ⟨after, folded⟩ := foldlM_applySyncReward_ok_of_room reward proposerReward proposer
-      reordered state proposerInRange
+      reordered state
+      (fun ⟨seat, member, signed⟩ => proposerInRange ⟨seat, perm.mem_iff.mp member, signed⟩)
       (fun seat member => seatsInRange seat (perm.mem_iff.mp member))
       (fun j balance found => by rw [gains]; exact (safe j balance found).1)
     refine ⟨after, folded, fun j balance found => ?_⟩
