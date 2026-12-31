@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound competing eth/70 receipt replies against a block cut by the 10 MiB limit ([#7762](https://github.com/ethereum/EthLib/pull/7762)).
+  `Message.receiptsResponse_prefix_of_cut` (new, `Execution/Proofs/Network/Message.lean`) proves
+  that a fitting reply with a no-shorter encoded request ID cannot finish a cut block.
+  `Message.receiptsResponse_incomplete_of_cut` (new, same file) proves it sets the incomplete
+  flag if it reaches that block.
 - In Lean, prove that the fees of the receipt objects of a block bound its drop in supply, exactly from Glamsterdam ([#7761](https://github.com/ethereum/EthLib/pull/7761)).
   `ChainView.Valid.supply_add_receiptBurnedWei` (new, `Execution/Proofs/Rpc/ReceiptSupply.lean`) takes a canonical block after the lowest in a valid view.
   The supply after it plus `BlockRecord.receiptBurnedWei` (new, same file) is at most the supply before plus the created wei.

@@ -6141,6 +6141,7 @@ The section says only that the flag "indicates" the overflow, so this condition,
 The rule does not bound the size of the response itself, which is a limit of the receiver.
 `receiptsResponse_eq_true_iff` (`Execution/Proofs/Network/Message.lean`) states when an answer passes.
 `receiptsResponse_of_fits` states that a set flag fails when that message fits in 10 MiB, and `receiptsResponse_serveReceipts` that, from eth/70, every prefix of the complete answer passes with the flag clear.
+From eth/70, `receiptsResponse_prefix_of_cut` and `receiptsResponse_incomplete_of_cut` bound any fitting reply with a no-shorter encoded request ID against a block cut by an accepted flagged reply.
 A cut last list may be empty, and a first index past the end of the first list leaves that list empty; the sources say nothing of either case.
 
 From eth/70, `Message.boundedReceipts` (`Execution/Network/Message.lean`) builds a size-limited answer.
