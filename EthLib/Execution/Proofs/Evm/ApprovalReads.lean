@@ -18,7 +18,7 @@ namespace EthLib.Execution.State.ReadMap
 open EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions
 
 /-- Change only the recorded reads of a successful approval. -/
-def approval (r : ReadMap) : ApprovalOutcome → ApprovalOutcome
+def mapApproval (r : ReadMap) : ApprovalOutcome → ApprovalOutcome
   | .approved s pool st => .approved (r.state s) pool st
   | .refused => .refused
   | .halted => .halted
@@ -28,11 +28,11 @@ def approval (r : ReadMap) : ApprovalOutcome → ApprovalOutcome
 theorem attemptApproval_state (r : ReadMap) (fork : Fork) (s : TransactionState) (w : FrameView)
     (pool : Nat) (st : FrameTxState) (scope : Nat) :
     attemptApproval fork (r.state s) w pool st scope =
-      r.approval (attemptApproval fork s w pool st scope) := by
+      r.mapApproval (attemptApproval fork s w pool st scope) := by
   have account (a : Address) : (r.state s).getAccount a = s.getAccount a := rfl
   have gas : nonceStateGas (r.state s) w.env.tx = nonceStateGas s w.env.tx := rfl
   -- All checks before the nonce increment take the same branches.
-  simp only [attemptApproval, Id.run, account, gas, ReadMap.incrementNonce]
+  simp only [attemptApproval, Id.run, account, gas, ReadMap.incrementNonce_state]
   cases w.frame? with
   | none => rfl
   | some f =>
@@ -41,7 +41,7 @@ theorem attemptApproval_state (r : ReadMap) (fork : Fork) (s : TransactionState)
     cases s.incrementNonce fork w.env.tx.sender with
     | error => rfl
     | ok next =>
-      simp only [Functor.map, Except.map, ReadMap.setAccountBalance]
+      simp only [Functor.map, Except.map, ReadMap.setAccountBalance_state]
       generalize next.setAccountBalance fork _ _ = paid
       cases paid <;> rfl
 

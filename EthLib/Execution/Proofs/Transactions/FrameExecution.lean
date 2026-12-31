@@ -294,15 +294,16 @@ private theorem executeFrame_effects {other : FrameRun} {a b : FrameOutcome}
   subst g
   rw [executeFrame_same changes] at right
   -- Add each run's reads to the other and compare both results with that one execution.
-  obtain ⟨r, q, join⟩ := ReadMap.join
+  have join := ReadMap.join
     (show other.state = run.state.withReadsOf other.state from
       congrArg FrameRun.state (sameRun before))
-  have joined : { run with state := r.state run.state } =
-      { other with state := q.state other.state } := by
+  have joined : { run with state := (ReadMap.addReads other.state).state run.state } =
+      { other with state := (ReadMap.addReads run.state).state other.state } := by
     rw [join]
-    exact congrArg (fun x => { x with state := q.state other.state }) before
+    exact congrArg (fun x => { x with state := (ReadMap.addReads run.state).state other.state })
+      before
   have eq := congrArg (executeFrame fork block env gasPrice precompiles index f) joined
-  rw [executeFrame_readMap r mode, executeFrame_readMap q mode, left, right, map_ok, map_ok] at eq
+  rw [executeFrame_readMap _ mode, executeFrame_readMap _ mode, left, right, map_ok, map_ok] at eq
   have paired := congrArg outcomeEffects (Except.ok.inj eq)
   exact paired
 
@@ -435,42 +436,34 @@ private theorem credit_effects {s t u v : TransactionState} {address : Address} 
     (left : s.createEther fork address amount = .ok u)
     (right : t.createEther fork address amount = .ok v) :
     v = u.withReadsOf v := by
-  obtain ⟨r, q, join⟩ := ReadMap.join before
-  have h := congrArg (fun z => z.createEther fork address amount) join
-  rw [ReadMap.createEther, ReadMap.createEther, left, right, map_ok, map_ok] at h
+  have h := congrArg (fun z => z.createEther fork address amount) (ReadMap.join before)
+  rw [ReadMap.createEther_state, ReadMap.createEther_state, left, right, map_ok, map_ok] at h
   have eq := congrArg (fun z => z.withReadsOf v) (Except.ok.inj h).symm
   exact eq
 
 /-- Replacing proof bytes in two completed runs preserves all effects except recorded reads. -/
-theorem processFrameTransaction_effects_of_proofReplacements
-    {chainId : UInt64} {used : BlockGas} {state : TransactionState}
-    {tx : FrameTransaction} {included : FrameIncluded fork} {out other : FrameTxOutput}
-    -- One inclusion check fixes the gas limits, prices and initial state of both executions.
-    (admitted : checkFrameInclusion chainId block used state tx = .ok included)
+theorem processFrameTransaction_effects_of_proofReplacements {out other : FrameTxOutput}
     -- Each changed proof keeps the encoded claim and the proof length.
-    (changes : List.Forall₂ ProofReplacement tx.frames frames)
-    -- The original transaction completes with the standard precompiles.
-    (left : processFrameTransaction fork block included.validation (included.env tx)
-      included.fees (baseFeeOf block) (blobGasPriceOf block) included.state some = .ok out)
-    -- The replacement completes from the same state with the same precompiles.
-    (right : processFrameTransaction fork block included.validation
-      (included.env { tx with frames })
-      included.fees (baseFeeOf block) (blobGasPriceOf block) included.state some = .ok other) :
-    -- The replacement passes the same inclusion checks.
-    checkFrameInclusion chainId block used state { tx with frames } = .ok included ∧
+    (changes : List.Forall₂ ProofReplacement env.tx.frames frames)
+    -- Both transactions use the same validation, prices, state and precompile map.
+    {validation : FrameValidation} {fees : FrameFees} {baseFee blobBaseFee : Nat}
+    {state : TransactionState} {precompiles : Address → Option Address}
+    -- The original transaction completes.
+    (left : processFrameTransaction fork block validation env fees baseFee blobBaseFee state
+      precompiles = .ok out)
+    -- The replacement transaction also completes.
+    (right : processFrameTransaction fork block validation { env with tx := { env.tx with frames } }
+      fees baseFee blobBaseFee state precompiles = .ok other) :
     -- Only the recorded reads can differ after both fee credits.
     other = { out with state := out.state.withReadsOf other.state } := by
-  refine ⟨(checkFrameInclusion_of_proofReplacements chainId block used state changes).trans
-    admitted, ?_⟩
   unfold processFrameTransaction at left right
   obtain ⟨x, hx, left⟩ := bind_ok_iff.mp left
   obtain ⟨y, hy, right⟩ := bind_ok_iff.mp right
-  have paired := runFrames_effects (env := included.env tx) (frames := frames)
-    changes changes (l := .start tx included.state) (l' := .start { tx with frames } included.state)
-    rfl hx hy
+  have paired := runFrames_effects (frames := frames) changes changes
+    (l := .start env.tx state) (l' := .start { env.tx with frames } state) rfl hx hy
   -- The receipt at each position is paired with the same limits in both transactions.
   rw [sameRun paired] at right
-  simp only [FrameIncluded.env, unusedGas_eq changes, frameDisbursement_withFrames] at left right
+  simp only [unusedGas_eq changes, frameDisbursement_withFrames] at left right
   split at left <;> rename_i payerEq <;> try cases left
   rw [payerEq] at right
   obtain ⟨paid, hp, left⟩ := bind_ok_iff.mp left

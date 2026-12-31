@@ -3871,8 +3871,8 @@ They give the same final state, payer, receipts, ordered logs, gas use and fee c
 
 A replacement can also change the proof bytes sent to a contract verifier.
 Keep the same encoded claim and proof length at each position, as `ProofReplacement` requires.
-Given one inclusion check, suppose both transactions complete in the same block from the same state with the standard precompiles.
-Then the replacement passes the same inclusion check and the runs agree on the payer, receipts, ordered logs and gas settlement (`processFrameTransaction_effects_of_proofReplacements` in the same file).
+Suppose both transactions complete in the same block, with the same validation, prices, starting state and precompiles.
+Then the runs agree on the payer, receipts, ordered logs and gas settlement (`processFrameTransaction_effects_of_proofReplacements` in the same file).
 After the payer refund and the tip to the block producer, all account, storage and code writes agree.
 
 Only the recorded account and storage reads may differ.

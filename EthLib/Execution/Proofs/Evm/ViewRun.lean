@@ -15,12 +15,12 @@ Source: [EIP-8141, Introspection][eip].
 
 @[expose] public section
 
-namespace EthLib.Execution.Evm.ExecutionMap
+namespace EthLib.Execution.Evm.ViewReadMap
 
 open EthLib.Execution.State
 open EthLib.Base (Address Fork)
 
-variable {fork : Fork} {Meter : Type} [GasMeter Meter] (v : ExecutionMap)
+variable {fork : Fork} {Meter : Type} [GasMeter Meter] (v : ViewReadMap)
 
 private theorem checkSignerCode_eq (signer : Address) (e : Evm fork Meter) :
     checkSignerCode signer (v.evm e) = v.evm <$> checkSignerCode signer e := by
@@ -31,7 +31,7 @@ private theorem checkSignerCode_eq (signer : Address) (e : Evm fork Meter) :
   have code (s : TransactionState) :
       (v.reads.state s).getAccountCode signer = s.getAccountCode signer := rfl
   simp only [evm, message, ViewMap.message, recordAccountRead, Functor.map, Except.map,
-    ReadMap.recordAccountRead, code, bind, Except.bind]
+    ReadMap.recordAccountRead_state, code, bind, Except.bind]
   split
   · rfl
   split
@@ -71,11 +71,11 @@ private theorem depositCode_eq (s : TransactionState) (e : Evm fork Meter) :
   split
   · rfl
   split
-  · simp only [depositIndicator, evm, message, ViewMap.message, ReadMap.adoptCode]
+  · simp only [depositIndicator, evm, message, ViewMap.message, ReadMap.adoptCode_state]
     split
     · rfl
     split <;> rfl
-  simp only [evm, message, ViewMap.message, ReadMap.setCode, mapError_state,
+  simp only [evm, message, ViewMap.message, ReadMap.setCode_state, Base.map_mapError,
     bind_map_left]
   dsimp only [bind, Except.bind, pure, Except.pure]
   repeat' first | rfl | split | contradiction
@@ -185,8 +185,8 @@ private theorem prepare_eq (s : TransactionState) (a : Address) :
     prepareCreation fork (v.reads.state s) a = v.reads.state <$> prepareCreation fork s a := by
   have mark (s : TransactionState) :
       (v.reads.state s).markAccountCreated a = v.reads.state (s.markAccountCreated a) := rfl
-  simp only [prepareCreation, ReadMap.destroyStorage, mark, ReadMap.incrementNonce,
-    mapError_state, apply_ite (Functor.map _)]
+  simp only [prepareCreation, ReadMap.destroyStorage_state, mark, ReadMap.incrementNonce_state,
+    Base.map_mapError, apply_ite (Functor.map _)]
   rfl
 
 private theorem process_eq
@@ -218,7 +218,7 @@ private theorem process_eq
       exact Subtype.ext (v.rollback_eq s a.val)
     -- The transfer moves the same value and emits the same logs.
     apply if_bind_commutes (before := v.reads.state)
-    · simp only [start_eq, ReadMap.moveEther, mapError_state]
+    · simp only [start_eq, ReadMap.moveEther_state, Base.map_mapError]
       rfl
     · rw [v.start_eq]
       rfl
@@ -293,7 +293,7 @@ theorem processMessage_map
       v.ended <$> processMessage fork m s sub meter held :=
   (v.process_eq m.gas m rfl).1 s sub meter held
 
-end EthLib.Execution.Evm.ExecutionMap
+end EthLib.Execution.Evm.ViewReadMap
 
 namespace EthLib.Execution.Evm.ViewMap
 
@@ -309,7 +309,7 @@ theorem processMessage_message
     (held : GasMeter.gasHeld meter ≤ m.gas) :
     processMessage fork (v.message m) s sub meter held =
       v.ended <$> processMessage fork m s sub meter held :=
-  v.execution.processMessage_map m s sub meter held
+  v.toViewReadMap.processMessage_map m s sub meter held
 
 end EthLib.Execution.Evm.ViewMap
 
@@ -318,7 +318,7 @@ namespace EthLib.Execution.State.ReadMap
 open EthLib.Base (Fork)
 open EthLib.Execution.Evm
 
-private def preserveView (r : ReadMap) : ExecutionMap where
+private def preserveView (r : ReadMap) : ViewReadMap where
   map := _root_.id
   index_map _ := rfl
   mode_target_map w := by
@@ -334,7 +334,7 @@ private def preserveView (r : ReadMap) : ExecutionMap where
 
 private theorem preserveView_message (r : ReadMap) {fork : Fork} (m : Message fork) :
     (preserveView r).message m = m := by
-  simp only [ExecutionMap.message, ViewMap.message, preserveView, Option.map_id, id_eq]
+  simp only [ViewReadMap.message, ViewMap.message, preserveView, Option.map_id, id_eq]
 
 /-- A change to earlier reads carries through a call, including its children and any rollback. -/
 theorem processMessage_state (r : ReadMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
@@ -349,11 +349,11 @@ theorem processMessage_state (r : ReadMap) {fork : Fork} {Meter : Type} [GasMete
       fun e => ⟨{ e.val with state := r.state e.val.state }, e.property⟩ := by
     funext e
     apply Subtype.ext
-    simp only [ExecutionMap.ended, ExecutionMap.evm, preserveView_message]
+    simp only [ViewReadMap.ended, ViewReadMap.evm, preserveView_message]
     rfl
   rw [f] at h
   refine Eq.trans ?_ h
-  simp only [ExecutionMap.message, ViewMap.message, preserveView]
+  simp only [ViewReadMap.message, ViewMap.message, preserveView]
   have frames : m.txEnv.frame.map _root_.id = m.txEnv.frame := by
     cases m.txEnv.frame <;> rfl
   let call : Option FrameView →

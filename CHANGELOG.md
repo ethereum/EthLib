@@ -9,12 +9,16 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes can preserve transaction effects even when a contract verifier calls different precompiles.
-  `processFrameTransaction_effects_of_proofReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) takes one inclusion check and two completed runs from the same state in the same block with the standard precompiles.
+- In Lean on the PQ branch, replacing unsigned EIP-8141 proof bytes preserves every transaction effect except recorded reads when both transactions complete, even when a contract verifier calls different precompiles ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
+  `processFrameTransaction_effects_of_proofReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) takes two completed runs in the same block, with the same validation, prices, starting state and precompile map.
   Each replacement keeps the encoded claim and proof length.
-  The replacement passes the same inclusion check, and both runs agree on all writes, payer, receipts, ordered logs and settlement.
+  Both runs agree on all writes, payer, receipts, ordered logs and settlement.
   Only recorded reads may differ.
-  `ReadMap.processMessage_state` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that adding earlier reads before a message call has the same effect as adding them afterwards.
+  `ReadMap` (new, `Execution/Proofs/State/ReadMap.lean`) is a change to the recorded reads that commutes with recording further reads.
+  `ReadMap.join` (new, same file) shows that two states that differ only in their reads coincide after `ReadMap.addReads` adds each one's reads to the other.
+  `ReadMap.processMessage_state` (new, `Execution/Proofs/Evm/ViewRun.lean`) proves that such a change before a message call has the same effect as the change afterwards.
+  `executeFrame_readMap` (new, `Execution/Proofs/Transactions/FrameReads.lean`) proves the same for each frame outside proof verification.
+  `Base.map_mapError` (new, `Base/Proofs/Except.lean`) moves a relabelling of the error through a map.
 - In Lean on the PQ branch, prove a validator that has not started to exit keeps its exact Heze registration along a run without an owner request ([#7750](https://github.com/ethereum/EthLib/pull/7750)).
   An owner request is a parent PQ request with the validator's BLS key from its withdrawal address; `Validator.NoOwnerPqRequest` and `Run.NoOwnerPqRequest` (new, `Consensus/Proofs/Transition/PqRegistrationPersistence.lean`) exclude it.
   `Run.mem_validatorPqRegistrations` (new, same file) assumes a positive withdrawability delay and a registration that names a position of the registry.
@@ -8769,6 +8773,11 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean on the PQ branch, the frame view lemmas of EVM execution also change the recorded reads ([#7747](https://github.com/ethereum/EthLib/pull/7747)).
+  `ViewReadMap` (new, `Execution/Proofs/Evm/ViewMap.lean`) pairs a change of frame view with a `ReadMap`, and `ViewMap.toViewReadMap` (new) keeps the reads.
+  `ViewMap.popWord_evm`, `pushWord_evm`, `chargeGas_evm`, `chargeStateGas_evm`, `chargeGasAndMemory_evm`, `accessAddress_evm`, `recordAccountRead_evm`, `instruction_evm` and `step_related` (removed) now live under `ViewReadMap` with the same names; apply them to `v.toViewReadMap`.
+  `ViewMap.Step` and `ViewMap.Steps` (removed) become `ViewReadMap.Step` and `ViewReadMap.Steps`.
+  `ViewMap.processMessage_message` keeps its statement, and `ViewReadMap.processMessage_map` (new) is its general form.
 - In Lean on the PQ branch, the run of a frame under any meter needs no frame instruction in its code instead of the gas monotonicity check ([#7749](https://github.com/ethereum/EthLib/pull/7749)).
   `runFrame_of_hoareG`, `runFrame_of_hoareG_stops` and `runFrame_of_hoareG_until` (changed, `Execution/Proofs/Evm/Logic/MeterFrame.lean`) take `Logic.NoFrameOps` (new, `Execution/Proofs/Evm/Logic/GasMonoCode.lean`), which admits GAS and calls; `Logic.NoFrameOps.of_gasMonoCode` turns the old hypothesis into the new one, and `Logic.frameStep_isNone_meter` shows that the scan does not depend on the meter.
   `PqRegistrations.spec_append_validator`, `PqRegistrations.spec_append_builder` and `PqRegistrations.spec_enqueue_validator` (changed, `Execution/Proofs/Blocks/SystemCall/PqAppend.lean`) now state `SpecG`; callers that need `Spec` add `.toSpec`.

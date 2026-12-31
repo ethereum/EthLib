@@ -1,8 +1,8 @@
 module
 
 public import EthLib.Execution.Proofs.Evm.ViewMap
-public import EthLib.Execution.Proofs.Evm.ApprovalReads
 import EthLib.Base.Proofs.Except
+import EthLib.Execution.Proofs.Evm.ApprovalReads
 
 /-!
 # Frame views and recorded reads in EVM instructions
@@ -16,12 +16,12 @@ The change keeps all frame information that [EIP-8141, Introspection][eip] makes
 
 @[expose] public section
 
-namespace EthLib.Execution.Evm.ExecutionMap
+namespace EthLib.Execution.Evm.ViewReadMap
 
 open EthLib.Execution.State
 open EthLib.Base (Address Bytes32 Fork U256)
 
-variable (v : ExecutionMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
+variable (v : ViewReadMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
 
 omit [GasMeter Meter] in
 /-- A pop keeps the view, and the view has no effect on the word popped. -/
@@ -85,12 +85,12 @@ omit [GasMeter Meter] in
 /-- Recording an account read keeps the view. -/
 theorem recordAccountRead_evm (e : Evm fork Meter) (a : Address) :
     recordAccountRead (v.evm e) a = v.evm (recordAccountRead e a) := by
-  simp only [recordAccountRead, evm, ReadMap.recordAccountRead]
+  simp only [recordAccountRead, evm, ReadMap.recordAccountRead_state]
 
 omit [GasMeter Meter] in
 private theorem recordStorageRead_eq (e : Evm fork Meter) (a : Address) (key : Bytes32) :
     recordStorageRead (v.evm e) a key = v.evm (recordStorageRead e a key) := by
-  simp only [recordStorageRead, evm, ReadMap.recordStorageRead]
+  simp only [recordStorageRead, evm, ReadMap.recordStorageRead_state]
 
 private theorem map_keepReads (e : Evm fork Meter) (rest : Except EvmError (Evm fork Meter)) :
     v.evm <$> keepReads e id rest = keepReads (v.evm e) id (v.evm <$> rest) := by
@@ -130,8 +130,8 @@ private theorem available_eq (e : Evm fork Meter) :
 omit [GasMeter Meter] in
 private theorem transfer_eq (r : ReadMap) (s : TransactionState) (a b : Address) :
     selfdestructTransfer fork (r.state s) a b = r.state <$> selfdestructTransfer fork s a b := by
-  simp only [selfdestructTransfer, ReadMap.moveEther, ReadMap.createEther, bind_map_left,
-    ReadMap.setAccountBalance, map_bind, map_pure, apply_ite (Functor.map _)]
+  simp only [selfdestructTransfer, ReadMap.moveEther_state, ReadMap.createEther_state, bind_map_left,
+    ReadMap.setAccountBalance_state, map_bind, map_pure, apply_ite (Functor.map _)]
   rfl
 
 -- Push the view through the stack and gas operations, then compare the two continuations.
@@ -141,11 +141,11 @@ local macro "move_view" : tactic =>
                map_bind, map_pure,
                bind_assoc, accessAddress_evm, accessStorageKey_eq, recordAccountRead_evm,
                recordStorageRead_eq, map_keepReads, refillSlotStateGas_eq, chargeSlotStateGas_eq,
-               state_evm, ReadMap.setStorage, transfer_eq, mapError_state,
-               selfDelegateState, ReadMap.storeCode,
+               state_evm, ReadMap.setStorage_state, transfer_eq, Base.map_mapError,
+               selfDelegateState, ReadMap.storeCode_state,
                available_eq, ViewMap.txParam_map, ViewMap.frameParam_map,
                ViewMap.frameData_map, ViewMap.hasClaim_map, pure_bind]
-             try dsimp only [ExecutionMap.evm, ExecutionMap.message, ViewMap.message]
+             try dsimp only [ViewReadMap.evm, ViewReadMap.message, ViewMap.message]
              repeat' (first
                | rfl
                | refine congrArg (fun k => _ >>= k) (funext fun _ => ?_)
@@ -307,57 +307,4 @@ theorem instruction_evm {op : Op} {run : Evm fork Meter → Except EvmError (Evm
     v.transientStorageStep_eq v.logOpStep_eq v.selfdestructOpStep_eq v.frameStep_eq
     v.setselfdelegateOpStep_eq e
 
-end EthLib.Execution.Evm.ExecutionMap
-
-namespace EthLib.Execution.Evm.ViewMap
-
-open EthLib.Base (Address Fork U256)
-
-variable (v : ViewMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
-
-omit [GasMeter Meter] in
-/-- A pop keeps the view, and the view has no effect on the word popped. -/
-theorem popWord_evm (e : Evm fork Meter) :
-    popWord (v.evm e) = (fun p => (p.1, v.evm p.2)) <$> popWord e :=
-  v.execution.popWord_evm e
-
-omit [GasMeter Meter] in
-/-- A push keeps the view. -/
-theorem pushWord_evm (e : Evm fork Meter) (x : U256) :
-    pushWord (v.evm e) x = v.evm <$> pushWord e x :=
-  v.execution.pushWord_evm e x
-
-/-- The execution gas charge is independent of the view. -/
-theorem chargeGas_evm (e : Evm fork Meter) (amount : Nat) :
-    chargeGas (v.evm e) amount = v.evm <$> chargeGas e amount :=
-  v.execution.chargeGas_evm e amount
-
-/-- The state gas charge is independent of the view. -/
-theorem chargeStateGas_evm (e : Evm fork Meter) (amount : Nat) :
-    chargeStateGas (v.evm e) amount = v.evm <$> chargeStateGas e amount :=
-  v.execution.chargeStateGas_evm e amount
-
-/-- Expanding memory also costs the same under the changed view. -/
-theorem chargeGasAndMemory_evm (e : Evm fork Meter) (cost : Nat)
-    (ranges : List (U256 × U256)) :
-    chargeGasAndMemory (v.evm e) cost ranges = v.evm <$> chargeGasAndMemory e cost ranges :=
-  v.execution.chargeGasAndMemory_evm e cost ranges
-
-omit [GasMeter Meter] in
-/-- The warm or cold access and the resulting warm set are independent of the view. -/
-theorem accessAddress_evm (e : Evm fork Meter) (a : Address) :
-    accessAddress (v.evm e) a = ((accessAddress e a).1, v.evm (accessAddress e a).2) :=
-  v.execution.accessAddress_evm e a
-
-omit [GasMeter Meter] in
-/-- Recording an account read keeps the view. -/
-theorem recordAccountRead_evm (e : Evm fork Meter) (a : Address) :
-    recordAccountRead (v.evm e) a = v.evm (recordAccountRead e a) := rfl
-
-/-- Changing the view before an ordinary instruction changes only the view in its result. -/
-theorem instruction_evm {op : Op} {run : Evm fork Meter → Except EvmError (Evm fork Meter)}
-    (h : instruction fork op = some run) (e : Evm fork Meter) :
-    run (v.evm e) = v.evm <$> run e :=
-  v.execution.instruction_evm h e
-
-end EthLib.Execution.Evm.ViewMap
+end EthLib.Execution.Evm.ViewReadMap

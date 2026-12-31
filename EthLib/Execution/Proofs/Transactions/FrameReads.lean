@@ -1,7 +1,8 @@
 module
 
-public import EthLib.Execution.Proofs.Evm.ApprovalReads
+public import EthLib.Execution.Proofs.State.ReadMap
 public import EthLib.Execution.Transactions.FrameProcess
+import EthLib.Execution.Proofs.Evm.ApprovalReads
 import EthLib.Execution.Proofs.Evm.ViewRun
 
 /-!
@@ -29,14 +30,14 @@ private theorem KeyCheck.record_readMap (check : KeyCheck) (s : TransactionState
         r.state (keys.foldl (fun t k => t.recordStorageRead a k) s) := by
     induction keys generalizing s with
     | nil => rfl
-    | cons k ks ih => simp only [List.foldl_cons, ReadMap.recordStorageRead, ih]
+    | cons k ks ih => simp only [List.foldl_cons, ReadMap.recordStorageRead_state, ih]
   simp only [KeyCheck.record, reads]
   rfl
 
 private theorem verifyApproval_readMap (s : TransactionState) (view : FrameView) (pool : Nat)
     (st : FrameTxState) (f : Frame) (empty : Bool) (check : KeyCheck) :
     verifyApproval fork (r.state s) view pool st f empty check =
-      r.approval (verifyApproval fork s view pool st f empty check) := by
+      r.mapApproval (verifyApproval fork s view pool st f empty check) := by
   simp only [verifyApproval, defaultVerifyCode, ReadMap.attemptApproval_state]
   repeat' first | rfl | split
 
@@ -51,7 +52,7 @@ private theorem setDelegateOperation_readMap (s : TransactionState) (env : Frame
     setDelegateOperation fork (r.state s) env f gas pool =
       mapDelegate r (setDelegateOperation fork s env f gas pool) := by
   have charge : nonceStateGas (r.state s) env.tx = nonceStateGas s env.tx := rfl
-  simp only [setDelegateOperation, charge, ReadMap.setCode]
+  simp only [setDelegateOperation, charge, ReadMap.setCode_state]
   split
   · split
     · rfl
@@ -67,7 +68,7 @@ private theorem keyedSetDelegateOperation_readMap (s : TransactionState) (env : 
     (d : Option WalletDelegate) (check : KeyCheck) (pool : Nat) :
     keyedSetDelegateOperation fork (r.state s) env d check pool =
       mapDelegate r (keyedSetDelegateOperation fork s env d check pool) := by
-  simp only [keyedSetDelegateOperation, ReadMap.setCode]
+  simp only [keyedSetDelegateOperation, ReadMap.setCode_state]
   iterate 2 (split <;> try rfl)
   generalize s.setCode fork _ _ = written
   cases written <;> rfl
@@ -101,7 +102,7 @@ private theorem writeKeyWords_readMap (s : TransactionState) (a : Address)
   induction words generalizing s with
   | nil => rfl
   | cons head rest ih =>
-    simp only [writeKeyWords, ReadMap.recordStorageRead, ReadMap.setStorage]
+    simp only [writeKeyWords, ReadMap.recordStorageRead_state, ReadMap.setStorage_state]
     generalize TransactionState.setStorage _ _ _ _ = written
     cases written with
     | error => rfl
@@ -111,7 +112,7 @@ private theorem storeKey_readMap (s : TransactionState) (a : Address)
     (words : List (Bytes32 × U256)) :
     storeKey fork (r.state s) a words = r.state <$> storeKey fork s a words := by
   have account : (r.state s).getAccount a = s.getAccount a := rfl
-  simp only [storeKey, account, ReadMap.setCode]
+  simp only [storeKey, account, ReadMap.setCode_state]
   split
   · generalize s.setCode fork _ _ = written
     cases written with
@@ -159,7 +160,7 @@ private theorem prepareFirstFrame_readMap (chain : Nat) (m : Message fork) (s : 
     prepareFirstFrame (Meter := FrameGasMeter) chain m (r.state s) sub [] paid =
       mapEntry r (prepareFirstFrame chain m s sub [] paid) := by
   simp only [prepareFirstFrame, applyAuthorizations, List.foldlM_nil, pure_bind]
-  cases m.target <;> simp only [ReadMap.recordAccountRead, ← apply_ite r.state]
+  cases m.target <;> simp only [ReadMap.recordAccountRead_state, ← apply_ite r.state]
   -- Each charge or code lookup can fail after recording its own reads.
   all_goals
     repeat' first
@@ -190,14 +191,14 @@ theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
   have account (s : TransactionState) (a : Address) :
       (r.state s).getAccount a = s.getAccount a := rfl
   simp only [executeFrame, h, ↓reduceIte, warm, call, verify, key, account,
-    ReadMap.recordAccountRead, ← apply_ite r.state, verifyApproval_readMap,
+    ReadMap.recordAccountRead_state, ← apply_ite r.state, verifyApproval_readMap,
     keyedSetDelegateOperation_readMap, prepareFirstFrame_readMap,
     apply_ite (Functor.map _)]
   -- First pay for the target and check for native approval.
   refine ite_congr rfl (fun _ => rfl) (fun _ => ?_)
   refine ite_congr rfl (fun _ => ?_) (fun _ => ?_)
   · generalize verifyApproval fork _ _ _ _ _ _ _ = outcome
-    cases outcome <;> simp only [ReadMap.approval, KeyCheck.record_readMap] <;> rfl
+    cases outcome <;> simp only [ReadMap.mapApproval, KeyCheck.record_readMap] <;> rfl
   refine ite_congr rfl (fun _ => rfl) (fun _ => ?_)
   -- After the balance check the sender can vouch, change its delegate or set a key.
   generalize (if f.value ≠ 0 then _ else run.state.recordAccountRead _) = state
@@ -216,7 +217,7 @@ theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
     split <;> rfl
   | ok first =>
     simp only [mapEntry, ReadMap.processMessage_state, bind_map_left, map_bind,
-      ReadMap.writePendingCode, setDelegateOperation_readMap]
+      ReadMap.writePendingCode_state, setDelegateOperation_readMap]
     refine congrArg (fun k => _ >>= k) (funext fun ended => ?_)
     simp only [apply_ite (Functor.map _)]
     split

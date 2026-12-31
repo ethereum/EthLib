@@ -17,12 +17,12 @@ Source: [EIP-8141, Introspection][view].
 
 @[expose] public section
 
-namespace EthLib.Execution.Evm.ExecutionMap
+namespace EthLib.Execution.Evm.ViewReadMap
 
 open EthLib.Execution.State
 open EthLib.Base (Address Fork U256)
 
-variable (v : ExecutionMap) {fork : Fork} {Meter : Type}
+variable (v : ViewReadMap) {fork : Fork} {Meter : Type}
 
 private theorem pure_eq (e : Evm fork Meter) :
     (v.evm e).message.txEnv.pure = e.message.txEnv.pure := by
@@ -125,7 +125,7 @@ private theorem finish (k : CallKind) (c : CallOperands) (callee : Callee) (g n 
     (e : Evm fork Meter) :
     v.Steps (finishCall k c callee g n m e) (finishCall k c callee g n m (v.evm e)) := by
   have caller : callerFrame (v.evm e) m = v.evm (callerFrame e m) := by
-    simp only [callerFrame, recordAccountRead, evm, ReadMap.recordAccountRead]
+    simp only [callerFrame, recordAccountRead, evm, ReadMap.recordAccountRead_state]
     rfl
   have refill (a : Evm fork Meter) : refillStateGas (v.evm a) n = v.evm (refillStateGas a n) := rfl
   simp only [finishCall, finishCallUsing, genericCall, caller, refill]
@@ -175,7 +175,7 @@ private theorem launch (e : Evm fork Meter) (value : U256) (code : ByteArray)
       v.evm { e with returnData := .empty } := rfl
   simp only [launchCreate, launchCreateUsing, empty, recordAccountRead_evm, accessAddress_evm,
     chargeStateGas_evm, chargeGas_evm, bind_map_left]
-  simp only [state_evm, ReadMap.incrementNonce, mapError_state, bind_map_left]
+  simp only [state_evm, ReadMap.incrementNonce_state, Base.map_mapError, bind_map_left]
   apply v.iteSteps
   · exact v.next (v.skip_eq _ _ _)
   apply v.bindSteps
@@ -244,24 +244,4 @@ theorem step_related (e : Evm fork Meter) :
   · simp only [pc, code, h, dite_false, id]
     exact v.next rfl
 
-end EthLib.Execution.Evm.ExecutionMap
-
-namespace EthLib.Execution.Evm.ViewMap
-
-open EthLib.Base (Fork)
-
-variable (v : ViewMap) {fork : Fork} {Meter : Type} [GasMeter Meter]
-
-/-- Every step respects the view change, including the pure context check before dispatch. -/
-theorem step_related (e : Evm fork Meter) :
-    v.Steps (step fork e) (step fork (v.evm e)) := by
-  have h : v.execution.Steps (step fork e) (step fork (v.evm e)) := v.execution.step_related e
-  generalize step fork e = x at h ⊢
-  generalize step fork (v.evm e) = y at h ⊢
-  cases x <;> cases y <;>
-    simp only [Steps, ExecutionMap.Steps, Base.ExceptRel] at h ⊢ <;> try exact h
-  cases h with
-  | next => exact .next _
-  | child _ _ _ _ commutes => exact .child _ _ _ _ commutes
-
-end EthLib.Execution.Evm.ViewMap
+end EthLib.Execution.Evm.ViewReadMap

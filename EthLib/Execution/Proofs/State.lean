@@ -11,6 +11,7 @@ public import EthLib.Execution.Proofs.State.CodeAvailability
 public import EthLib.Execution.Proofs.State.Credited
 public import EthLib.Execution.Proofs.State.RandomOracle
 public import EthLib.Execution.Proofs.State.Root
+public import EthLib.Execution.Proofs.State.ReadMap
 public import EthLib.Execution.Proofs.State.Rebuild
 public import EthLib.Execution.Proofs.State.Tracker
 public import EthLib.Execution.Proofs.State.Errors
