@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove one induction principle for the registry updates at every fork ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
+  `processRegistryUpdates_induction` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) carries a reflexive, transitive relation across the registry updates, before and from Electra.
+  The relation must hold across three steps, each with a guard.
+  An eligibility write keeps an assigned eligibility epoch, an activated validator is unactivated and eligible by the finalized epoch, and an exiting validator is activated by the current epoch.
+  `registryLifecycle_processRegistryUpdates` now follows from it.
 - In Lean, unify guarded induction for `processRegistryUpdates` across Electra ([#7770](https://github.com/ethereum/EthLib/pull/7770)).
   `processRegistryUpdates_ind` (new, `Consensus/Proofs/Transition/RegistryLifecycle.lean`) lifts any reflexive, transitive state relation across both pre-Electra and Electra passes from three local write rules.
 - In Lean, prove that the RFC 5952 text of an IPv6 address without a dotted tail is at most one character longer than any accepted text ([#7769](https://github.com/ethereum/EthLib/pull/7769)).

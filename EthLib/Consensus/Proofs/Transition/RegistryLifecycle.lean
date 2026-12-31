@@ -745,44 +745,12 @@ theorem registryLifecycle_processBlock {block : BeaconBlock preset fork}
 
 /-! ## The steps of an epoch -/
 
-/-- Joining the activation queue changes only the eligibility epoch. -/
-private theorem validatorLifecycle_queueForActivation {validator queued : Validator}
-    (computed : queueForActivation state validator = .ok queued) :
-    ValidatorLifecycle validator queued := by
-  obtain ⟨_, rfl, -⟩ := queueForActivation_ok computed
-  exact ⟨fun _ => rfl, fun _ => rfl⟩
-
-private theorem registryLifecycle_updateRegistryEntry {index : Nat}
-    (computed : updateRegistryEntry config state index = .ok after) :
-    RegistryLifecycle state after := by
-  simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨validator, found, queued, queuedOk, marked, markedOk, computed⟩ := computed
-  have set := RegistryLifecycle.setValidatorAt found markedOk
-    (validatorLifecycle_queueForActivation queuedOk)
-  split at computed
-  · simp only [bind_ok_iff, liftAccessor_ok] at computed
-    obtain ⟨_, _, exited⟩ := computed
-    exact set.trans (registryLifecycle_initiateValidatorExit exited)
-  · simp only [pure, Except.pure, Except.ok.injEq] at computed
-    exact computed ▸ set
-
 /-- A validator eligible for activation has no activation epoch yet. -/
 theorem activationEpoch_of_isEligibleForActivation {validator : Validator}
     (eligible : isEligibleForActivation state validator = true) :
     validator.activationEpoch = FAR_FUTURE_EPOCH := by
   simp only [isEligibleForActivation, Bool.and_eq_true, beq_iff_eq] at eligible
   exact eligible.2
-
-/-- Activating a validator that has no activation epoch yet. -/
-private theorem registryLifecycle_activateValidator {index : ValidatorIndex} {validator : Validator}
-    (found : getValidator state index = .ok validator)
-    (far : validator.activationEpoch = FAR_FUTURE_EPOCH)
-    (computed : activateValidator state index = .ok after) : RegistryLifecycle state after := by
-  simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at computed
-  obtain ⟨old, oldFound, _, _, set⟩ := computed
-  have same := Except.ok.inj (oldFound.symm.trans found)
-  subst same
-  exact .setValidator oldFound set ⟨fun set => absurd far set, fun _ => rfl⟩
 
 /-- Each index in the activation queue is that of a validator eligible for activation. -/
 theorem mem_activationQueue {index : ValidatorIndex}
@@ -886,34 +854,6 @@ private theorem foldActivateValidator_of_predicate
     exact ⟨otherValidator, (getValidator_setValidator_of_ne set distinct).trans otherFound,
       otherFar, otherProperty⟩
 
-/-- Fold distinct activations through a relation using their initially unassigned validators. -/
-private theorem foldActivateValidator_of_unassigned
-    -- A relation between two states of the fork.
-    (R : BeaconState preset fork → BeaconState preset fork → Prop)
-    -- The relation is reflexive.
-    (refl : ∀ s, R s s)
-    -- The relation is transitive.
-    (trans : ∀ {a b c}, R a b → R b c → R a c)
-    -- It holds across the activation of a validator with no activation epoch yet.
-    (activate : ∀ {s t : BeaconState preset fork} {i : ValidatorIndex} {v : Validator},
-      getValidator s i = .ok v → v.activationEpoch = FAR_FUTURE_EPOCH →
-      activateValidator s i = .ok t → R s t) :
-    -- For validator indices and two states, the indices are distinct.
-    ∀ {indices : List ValidatorIndex} {state after : BeaconState preset fork},
-      indices.Nodup →
-      -- Each index reads an unactivated validator in `state`.
-      (∀ index ∈ indices, ∃ validator, getValidator state index = .ok validator ∧
-        validator.activationEpoch = FAR_FUTURE_EPOCH) →
-      -- Activating the indices in turn takes `state` to `after`, so the relation holds.
-      indices.foldlM activateValidator state = .ok after → R state after := by
-  -- The relation supplies its own activation invariant, so the predicate version applies with True.
-  intro indices state after unique eligible computed
-  apply foldActivateValidator_of_predicate R refl trans (fun _ _ => True)
-    (fun _ found far ok => activate found far ok) unique ?_ computed
-  intro index member
-  obtain ⟨v, found, far⟩ := eligible index member
-  exact ⟨v, found, far, trivial⟩
-
 /-- The activation callback can read the original queue record's eligibility epoch. -/
 theorem foldActivateValidator_of_queue
     -- A relation between two states of the fork.
@@ -950,38 +890,107 @@ theorem foldActivateValidator_of_queue
     obtain ⟨v, found, far⟩ := eligible index member
     exact ⟨v, found, far, member, v, found, rfl⟩
 
+/-- The registry updates keep a reflexive, transitive relation that holds across three steps.
+
+The steps are an eligibility write, an activation and an exit, each with the guard stated below. -/
+theorem processRegistryUpdates_induction {s t : BeaconState preset fork}
+    -- The registry updates take `s` to `t`.
+    (run : processRegistryUpdates config s = .ok t)
+    -- The relation to carry across the registry updates.
+    (R : BeaconState preset fork → BeaconState preset fork → Prop)
+    -- The relation is reflexive.
+    (refl : ∀ a, R a a)
+    -- The relation is transitive.
+    (trans : ∀ {a b c}, R a b → R b c → R a c)
+    -- It holds across an eligibility write that keeps an eligibility epoch already assigned.
+    (queue : ∀ {a b : BeaconState preset fork} {i v e}, getValidatorAt a i = .ok v →
+      a.setValidatorAt i { v with activationEligibilityEpoch := e } = .ok b →
+      (v.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH → e = v.activationEligibilityEpoch) →
+      R a b)
+    -- It holds across the activation of an unactivated validator, eligible by the finalized epoch.
+    (activate : ∀ {a b : BeaconState preset fork} {i v e}, getValidatorAt a i = .ok v →
+      a.setValidatorAt i { v with activationEpoch := e } = .ok b →
+      v.activationEpoch = FAR_FUTURE_EPOCH →
+      v.activationEligibilityEpoch ≤ a.finalizedCheckpoint.epoch → R a b)
+    -- It holds across the exit of a validator activated by the current epoch.
+    (eject : ∀ {a b i v}, getValidator a i = .ok v →
+      v.activationEpoch ≤ getCurrentEpoch a → initiateValidatorExit config a i = .ok b → R a b) :
+    -- The relation holds from `s` to `t`.
+    R s t := by
+  -- A validator with an assigned eligibility epoch is not eligible for the activation queue.
+  have held {v : Validator} (set : v.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH) :
+      isEligibleForActivationQueue preset fork v = false := by
+    change (v.activationEligibilityEpoch == FAR_FUTURE_EPOCH && _) = false
+    simp [set]
+  by_cases electra : .pectra ≤ fork
+  · refine processRegistryUpdates_invariant_of_electra electra (R s)
+      (fun _ _ _ _ _ prior step => trans prior ?_) (refl s) run
+    obtain ⟨v, read, ⟨eligible, _, -, write⟩ | ⟨-, active, i, converted, exit⟩ |
+        ⟨-, -, ready, write⟩ | ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps step
+    · exact queue read write fun set => by simp [held set] at eligible
+    · have same := (ofNatChecked_ok_iff.mp converted).2
+      refine eject (by simpa [getValidator_eq_getValidatorAt, same] using read) ?_ exit
+      exact activationLe_of_active (Bool.and_eq_true_iff.mp active).1
+    · refine activate read write (activationEpoch_of_isEligibleForActivation ready) ?_
+      simp only [isEligibleForActivation, Bool.and_eq_true, decide_eq_true_eq] at ready
+      exact ready.1
+    · exact refl _
+  obtain ⟨mid, _, first, _, last⟩ :=
+    processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) run
+  -- Before Electra the registry is within its limit, far below `2^64`.
+  have small : mid.validators.data.size < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (mid.validators.size_le (Nat.lt_trans (Nat.lt_of_not_le electra)
+      (by decide))) (UInt64.toNat_lt _)
+  -- Activations keep the finalized checkpoint, so the relation is carried with it.
+  let Kept (a b : BeaconState preset fork) : Prop :=
+    a.finalizedCheckpoint = mid.finalizedCheckpoint →
+      R a b ∧ b.finalizedCheckpoint = mid.finalizedCheckpoint
+  have activated : Kept mid t := by
+    refine foldActivateValidator_of_predicate Kept (fun a same => ⟨refl a, same⟩)
+      (fun one two same => ?_)
+      (fun _ v => v.activationEligibilityEpoch ≤ mid.finalizedCheckpoint.epoch)
+      (fun low found far ok same => ?_)
+      (List.Nodup.sublist (List.take_sublist _ _) (activationQueue_nodup small))
+      (fun index member => ?_) last
+    · exact ⟨trans (one same).1 (two (one same).2).1, (two (one same).2).2⟩
+    · simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at ok
+      obtain ⟨_, read, _, _, write⟩ := ok
+      obtain rfl := Except.ok.inj (found.symm.trans read)
+      rw [getValidator_eq_getValidatorAt] at read
+      rw [setValidator_eq_setValidatorAt] at write
+      refine ⟨activate read write far (by rw [same]; exact low), ?_⟩
+      obtain ⟨_, rfl⟩ := setValidatorAt_ok write
+      exact same
+    · obtain ⟨j, v, equal, read, eligible⟩ := mem_activationQueue (List.mem_of_mem_take member)
+      refine ⟨v, ?_, activationEpoch_of_isEligibleForActivation eligible, ?_⟩
+      · have inside := (Array.getElem?_eq_some_iff.mp read).1
+        have same : index.toNat = j := by rw [← equal, Uint64.toNat_toUInt64 (by omega)]
+        simp [getValidator, same, read]
+      · simp only [isEligibleForActivation, Bool.and_eq_true, decide_eq_true_eq] at eligible
+        exact eligible.1
+  refine trans (foldlM_ok_rel R refl trans (fun _ _ _ step => ?_) first) (activated rfl).1
+  simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at step
+  obtain ⟨_, read, _, joined, _, write, step⟩ := step
+  obtain ⟨_, rfl, _, kept⟩ := queueForActivation_ok joined
+  have mark := queue read write fun set => kept (held set)
+  split at step
+  · simp only [bind_ok_iff, liftAccessor_ok] at step
+    rename_i active
+    obtain ⟨i, converted, exit⟩ := step
+    have same := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
+    rw [← same, ← setValidator_eq_setValidatorAt] at write
+    exact trans mark (eject (getValidator_setValidator_self write)
+      (activationLe_of_active (Bool.and_eq_true_iff.mp active).1) exit)
+  · cases step; exact mark
+
 theorem registryLifecycle_processRegistryUpdates
     (computed : processRegistryUpdates config state = .ok after) :
-    RegistryLifecycle state after := by
-  by_cases electra : .pectra ≤ fork
-  · refine processRegistryUpdates_invariant_of_electra electra (RegistryLifecycle state)
-      (fun _ _ state _ _ before ok => before.trans ?_) (.refl state) computed
-    obtain ⟨_, found, ⟨-, _, -, set⟩ | ⟨-, -, _, -, exited⟩ | ⟨-, -, eligible, set⟩ |
-        ⟨-, -, -, rfl⟩⟩ := updateRegistryEntryElectra_steps ok
-    · exact .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩
-    · exact registryLifecycle_initiateValidatorExit exited
-    · have far := activationEpoch_of_isEligibleForActivation eligible
-      exact .setValidatorAt found set ⟨fun set => absurd far set, fun _ => rfl⟩
-    · exact .refl _
-  obtain ⟨updated, _, updatedOk, _, activated⟩ :=
-    processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) computed
-  -- Before Electra the registry is within its limit, far below `2^64`.
-  have before : fork < .glamsterdam := Nat.lt_trans (Nat.lt_of_not_le electra) (by decide)
-  have small : updated.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (updated.validators.size_le before) (UInt64.toNat_lt _)
-  refine (RegistryLifecycle.foldlM (fun _ _ _ ok => registryLifecycle_updateRegistryEntry ok)
-    updatedOk).trans (foldActivateValidator_of_unassigned RegistryLifecycle RegistryLifecycle.refl
-      (fun one two => one.trans two)
-      (fun found far ok => registryLifecycle_activateValidator found far ok)
-      (List.Nodup.sublist (List.take_sublist _ _) (activationQueue_nodup small))
-      (fun index member => ?_) activated)
-  obtain ⟨position, validator, equal, found, eligible⟩ :=
-    mem_activationQueue (List.mem_of_mem_take member)
-  refine ⟨validator, ?_, activationEpoch_of_isEligibleForActivation eligible⟩
-  have inside := (Array.getElem?_eq_some_iff.mp found).1
-  have exact : index.toNat = position := by
-    rw [← equal, Uint64.toNat_toUInt64 (by omega)]
-  simp [getValidator, exact, found]
+    RegistryLifecycle state after :=
+  processRegistryUpdates_induction computed RegistryLifecycle RegistryLifecycle.refl
+    (fun one two => one.trans two)
+    (fun found set _ => .setValidatorAt found set ⟨fun _ => rfl, fun _ => rfl⟩)
+    (fun found set far _ => .setValidatorAt found set ⟨fun set => absurd far set, fun _ => rfl⟩)
+    (fun _ _ exited => registryLifecycle_initiateValidatorExit exited)
 
 /-- An update of effective balances changes only the effective balances. -/
 theorem registryLifecycle_processEffectiveBalanceUpdates
@@ -1552,115 +1561,5 @@ def WithdrawableKept {f g : Fork} (s : BeaconState preset f) (t : BeaconState pr
     v.exitEpoch ≠ FAR_FUTURE_EPOCH →
       v.withdrawableEpoch ≤ w.withdrawableEpoch ∧
         (w.slashed = true ∨ w.withdrawableEpoch = v.withdrawableEpoch)
-
-/-- An epoch registry pass preserves any reflexive, transitive relation closed under three writes.
-
-Eligibility writes keep any assigned epoch, and both pre-Electra and Electra passes use one rule. -/
-theorem processRegistryUpdates_ind {config : Config} {f : Fork}
-    {s t : BeaconState preset f}
-    -- The epoch registry pass succeeds.
-    (run : processRegistryUpdates config s = .ok t)
-    -- The state relation to lift across the pass.
-    (R : BeaconState preset f → BeaconState preset f → Prop)
-    -- The relation is reflexive.
-    (refl : ∀ a, R a a)
-    -- The relation is transitive.
-    (trans : ∀ {a b c}, R a b → R b c → R a c)
-    -- An eligibility write preserves the relation when any existing eligibility epoch stays fixed.
-    (queue : ∀ {a b : BeaconState preset f} {i v e}, getValidatorAt a i = .ok v →
-      a.setValidatorAt i { v with activationEligibilityEpoch := e } = .ok b →
-      (v.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH → e = v.activationEligibilityEpoch) →
-      R a b)
-    -- An activation write preserves the relation for a finalized unassigned validator.
-    (activate : ∀ {a b : BeaconState preset f} {i v e}, getValidatorAt a i = .ok v →
-      a.setValidatorAt i { v with activationEpoch := e } = .ok b →
-      v.activationEpoch = FAR_FUTURE_EPOCH →
-      v.activationEligibilityEpoch ≤ a.finalizedCheckpoint.epoch → R a b)
-    -- An exit initiation preserves the relation for an already activated validator.
-    (eject : ∀ {a b i v}, getValidator a i = .ok v →
-      v.activationEpoch ≤ getCurrentEpoch a → initiateValidatorExit config a i = .ok b → R a b) :
-    -- The relation holds between the initial and final states.
-    R s t := by
-  have held {v : Validator} (set : v.activationEligibilityEpoch ≠ FAR_FUTURE_EPOCH) :
-      isEligibleForActivationQueue preset f v = false := by
-    change (v.activationEligibilityEpoch == FAR_FUTURE_EPOCH && _) = false
-    simp [set]
-  by_cases h : .pectra ≤ f
-  · refine processRegistryUpdates_invariant_of_electra h (R s)
-      (fun _ _ _ _ _ prior step => trans prior ?_) (refl s) run
-    simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at step
-    obtain ⟨v, read, step⟩ := step
-    split at step
-    · rename_i eligible
-      simp only [bind_ok_iff, liftAccessor_ok] at step
-      obtain ⟨_, _, write⟩ := step
-      exact queue read write fun set => by simp [held set] at eligible
-    split at step
-    · simp only [bind_ok_iff, liftAccessor_ok] at step
-      rename_i active
-      obtain ⟨i, converted, exit⟩ := step
-      have eq := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
-      refine eject (v := v) (by simpa [getValidator_eq_getValidatorAt, eq] using read) ?_ exit
-      exact activationLe_of_active (Bool.and_eq_true_iff.mp active).1
-    split at step
-    · rename_i eligible
-      refine activate read (liftAccessor_ok.mp step)
-        (activationEpoch_of_isEligibleForActivation eligible) ?_
-      simp only [isEligibleForActivation, Bool.and_eq_true, decide_eq_true_eq] at eligible
-      exact eligible.1
-    · cases step; exact refl _
-  obtain ⟨mid, _, first, _, last⟩ :=
-    processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le h) run
-  have small : mid.validators.data.size < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (mid.validators.size_le (Nat.lt_trans (Nat.lt_of_not_le h)
-      (show Fork.pectra < .glamsterdam by decide))) (UInt64.toNat_lt _)
-  have applyQueue {xs : List ValidatorIndex} {a b : BeaconState preset f}
-      (unique : xs.Nodup)
-      (all : ∀ i ∈ xs, ∃ v, getValidator a i = .ok v ∧ isEligibleForActivation a v = true)
-      (ok : xs.foldlM activateValidator a = .ok b) : R a b := by
-    induction xs generalizing a with
-    | nil => cases ok; exact refl _
-    | cons i rest ih =>
-      rw [List.foldlM_cons, bind_ok_iff] at ok
-      obtain ⟨m, first, tail⟩ := ok
-      obtain ⟨v, found, eligible⟩ := all i List.mem_cons_self
-      obtain ⟨absent, unique⟩ := List.nodup_cons.mp unique
-      simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at first
-      obtain ⟨_, read, _, _, write⟩ := first
-      obtain rfl := Except.ok.inj (found.symm.trans read)
-      refine trans ?_ (ih unique (fun j mem => ?_) tail)
-      · rw [getValidator_eq_getValidatorAt] at read
-        rw [setValidator_eq_setValidatorAt] at write
-        simp only [isEligibleForActivation, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-          at eligible
-        exact activate read write eligible.2 eligible.1
-      · obtain ⟨w, old, ready⟩ := all j (List.mem_cons_of_mem _ mem)
-        refine ⟨w, (getValidator_setValidator_of_ne write
-          (fun eq => absent (eq ▸ mem))).trans old, ?_⟩
-        rw [setValidator_eq_setValidatorAt] at write
-        obtain ⟨_, rfl⟩ := setValidatorAt_ok write
-        exact ready
-  refine trans (foldlM_ok_rel R refl trans (fun _ _ _ step => ?_) first)
-    (applyQueue
-      (List.Nodup.sublist (List.take_sublist _ _) (activationQueue_nodup small))
-      (fun index member => ?_) last)
-  · simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at step
-    obtain ⟨_, read, _, joined, _, write, step⟩ := step
-    obtain ⟨_, rfl, _, kept⟩ := queueForActivation_ok joined
-    have mark := queue read write fun set => kept (held set)
-    split at step
-    · simp only [bind_ok_iff, liftAccessor_ok] at step
-      rename_i active
-      obtain ⟨i, converted, exit⟩ := step
-      have eq := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
-      rw [← eq, ← setValidator_eq_setValidatorAt] at write
-      exact trans mark (eject (getValidator_setValidator_self write)
-        (activationLe_of_active (Bool.and_eq_true_iff.mp active).1) exit)
-    · cases step; exact mark
-  · obtain ⟨j, v, eq, read, eligible⟩ := mem_activationQueue (List.mem_of_mem_take member)
-    refine ⟨v, ?_, eligible⟩
-    have inside := (Array.getElem?_eq_some_iff.mp read).1
-    have same : index.toNat = j := by rw [← eq, Uint64.toNat_toUInt64 (by omega)]
-    simp [getValidator, same, read]
 
 end EthLib.Consensus
