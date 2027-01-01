@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Engine.Node
 public import EthLib.Engine.Proofs.Node
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 import EthLib.Engine.Proofs.Node.Custody
@@ -31,40 +30,42 @@ open EthLib.Base EthLib.Engine
 open EthLib.Execution.Blocks
 open EthLib.Execution.Evm (SupplyRoom)
 open EthLib.Execution.State (State)
-open EthLib.Execution.Transactions (Transaction)
 
-variable {n start : Node} {x : Hash32} {b : KnownBlock} {v : Nat} {p : Lean.Json}
+variable {node start : Node} {version : Nat} {params : Lean.Json}
 
 /-- A valid result carries the two state invariants needed to run its child. -/
 private abbrev Settled (z : Validity) (bound : Nat) : Prop :=
   z.isAccepted = false ∧ ∀ s, z = .valid s → s.HasCodes ∧ s.supply ≤ bound
 
 /-- Executing a checked block over a bounded parent records a settled verdict. -/
-private theorem executeOn_settles {c : CheckedBlock v} {st : State} {bound : Nat}
+private theorem executeOn_settles {c : CheckedBlock version} {parentBlock : KnownBlock}
+    {parentState : State} {bound : Nat}
     -- The stored request passes pre-execution checks.
-    (check : checkNewPayload n.config v p = .ok (.ok c))
+    (check : checkNewPayload node.config version params = .ok (.ok c))
     -- The node holds the parent block.
-    (hb : n.blocks[c.block.header.parentHash]? = some b)
+    (hb : node.blocks[c.block.header.parentHash]? = some parentBlock)
     -- The parent header hashes to the parent hash.
-    (hh : b.toRecentBlock.header.hash = .ok c.block.header.parentHash)
+    (hh : parentBlock.toRecentBlock.header.hash = .ok c.block.header.parentHash)
     -- The parent state has all account code and bounded supply.
-    (codes : st.HasCodes) (small : st.supply ≤ bound)
+    (codes : parentState.HasCodes) (small : parentState.supply ≤ bound)
     -- Credits fit after adding everything the block creates.
     (room : SupplyRoom c.fork (bound + createdWei c.block))
     -- The block environment numbers fit in EVM words.
-    (fit : ∀ hashes, (blockEnvironment n.config hashes c.block.header).WordsFit) (x : Hash32) :
+    (fit : ∀ hashes, (blockEnvironment node.config hashes c.block.header).WordsFit)
+    (hash : Hash32) :
     -- Execution records a settled verdict and extends the supply bound.
-    ∃ z, (n.executeOn x ⟨c.fork, c.block⟩ st v p).2 = n.recordBlock x
+    ∃ z, (node.executeOn hash ⟨c.fork, c.block⟩ parentState version params).2 =
+      node.recordBlock hash
       { full := ⟨c.fork, c.block⟩, powTotalDifficulty := none, validity := z } ∧
       Settled z (bound + createdWei c.block) := by
-  let chain := n.chainAt c.block.header.parentHash st
-  let td := n.totalDifficulty c.block.header.parentHash
-  have last := (chainAt_last st hb).1
-  have hc : checkNewPayload chain.config v p = .ok (.ok c) := check
-  cases ht : passesTerminalCheck n.transition td b.toRecentBlock with
+  let chain := node.chainAt c.block.header.parentHash parentState
+  let parentDifficulty := node.totalDifficulty c.block.header.parentHash
+  have last := (chainAt_last parentState hb).1
+  have hc : checkNewPayload chain.config version params = .ok (.ok c) := check
+  cases ht : passesTerminalCheck node.transition parentDifficulty parentBlock.toRecentBlock with
   | false =>
     refine ⟨.invalid, ?_, rfl, fun _ h => by cases h⟩
-    dsimp [td] at ht
+    dsimp [parentDifficulty] at ht
     simp [executeOn, newPayloadOnChain, check, recentTo_getLast? hb, hh, ht,
       bind, Except.bind, pure, Except.pure, Except.toOption, recordExecution, chainAt]
   | true =>
@@ -78,10 +79,10 @@ private theorem executeOn_settles {c : CheckedBlock v} {st : State} {bound : Nat
       · intro s eq
         cases eq
         obtain ⟨_, _, _, _, _, _, supply⟩ := stateTransition_supply_eq he
-        change _ = st.supply + _ at supply
+        change _ = parentState.supply + _ at supply
         exact ⟨stateTransition_hasCodes codes he, by omega⟩
     | error e =>
-      have noAbort := (stateTransition_eq_error_invalid codes
+      have noAbort := (stateTransition_eq_error_invalid (chain := chain) (block := c.block) codes
         (room.mono (Nat.add_le_add_right small _)) fit he).1
       have h := newPayloadOnChain_of_stateTransition_error hc last hh ht he noAbort
       refine ⟨.invalid, ?_, rfl, fun _ eq => by cases eq⟩
@@ -89,38 +90,41 @@ private theorem executeOn_settles {c : CheckedBlock v} {st : State} {bound : Nat
       rw [h]
       rfl
 
-private abbrev totalCreated (q : List (Hash32 × KnownBlock)) : Nat :=
-  (q.map fun e => createdWei e.2.full.2).sum
+/-- The wei that the blocks of a branch create, summed. -/
+private abbrev totalCreated (branch : List (Hash32 × KnownBlock)) : Nat :=
+  (branch.map fun e => createdWei e.2.full.2).sum
 
 /-- Chain validation settles a bounded branch of accepted blocks from its valid base up to top. -/
-private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfiguration}
-    {anchor : RecentBlock} {initial : State} {td : Nat}
+private theorem validateChain_settles_branch {config : ChainConfig}
+    {transition : TransitionConfiguration}
+    {anchor : RecentBlock} {initial : State} {total : Nat}
     -- The node is reachable from an anchor.
-    (hs : ofAnchor cfg tc anchor initial td = some start)
-    (reach : Reachable start n) {q : List (Hash32 × KnownBlock)} {base top : Hash32}
+    (anchored : ofAnchor config transition anchor initial total = some start)
+    (reached : Reachable start node) {branch : List (Hash32 × KnownBlock)} {base top : Hash32}
     -- The valid base supplies the starting state with all code.
-    {st : State} {fuel cap : Nat} (par : n.validPostState base = some st) (codes : st.HasCodes)
+    {baseState : State} {fuel cap : Nat} (par : node.validPostState base = some baseState)
+    (codes : baseState.HasCodes)
     -- The walk reaches the base within the validator fuel.
-    (path : q.map Prod.fst ++ [base] <+: ancestors n.payloadTree fuel top)
+    (path : branch.map Prod.fst ++ [base] <+: ancestors node.payloadTree fuel top)
     -- One cap bounds supply along the branch.
-    (budget : st.supply + totalCreated q ≤ cap)
+    (budget : baseState.supply + totalCreated branch ≤ cap)
     -- Every entry is accepted and meets the bounds at its fork.
-    (ready : ∀ e ∈ q, n.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted ∧
+    (ready : ∀ e ∈ branch, node.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted ∧
       SupplyRoom e.2.full.1 cap ∧ ∀ hashes,
-        (blockEnvironment n.config hashes e.2.full.2.header).WordsFit) :
+        (blockEnvironment node.config hashes e.2.full.2.header).WordsFit) :
     -- Validating up to the top settles the top and every entry on the branch.
-    let m := n.validateChain fuel top
+    let m := node.validateChain fuel top
     ∃ b, m.blocks[top]? = some b ∧ b.toRecentBlock.header.hash = .ok top ∧
-      Settled b.validity (st.supply + totalCreated q) ∧
-      ∀ e ∈ q, ∃ d, m.blocks[e.1]? = some d ∧ d.validity.isAccepted = false := by
-  have cons := reach.consistent (consistent_of_ofAnchor hs)
-  induction q generalizing fuel top with
+      Settled b.validity (baseState.supply + totalCreated branch) ∧
+      ∀ e ∈ branch, ∃ d, m.blocks[e.1]? = some d ∧ d.validity.isAccepted = false := by
+  have cons := reached.consistent (consistent_of_ofAnchor anchored)
+  induction branch generalizing fuel top with
   | nil =>
     obtain ⟨d, hd, hv⟩ := validPostState_eq_some_iff.mp par
     cases fuel with
     | zero => simp [ancestors] at path
     | succ fuel =>
-      cases hk : n.payloadTree[top]?
+      cases hk : node.payloadTree[top]?
       · simp [ancestors, hk] at path
       simp only [ancestors, hk, List.map_nil, List.nil_append] at path
       obtain ⟨rfl, _⟩ := List.cons_prefix_cons.mp path
@@ -133,13 +137,13 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
     cases z with
     | valid | invalid => cases a
     | accepted w j =>
-      obtain ⟨c, check, eq⟩ := reach.decodes hs x _ w j held rfl
+      obtain ⟨c, check, eq⟩ := reached.decodes anchored x _ w j held rfl
       dsimp only at eq held room fit
       subst blk
       cases fuel with
       | zero => simp [ancestors] at path
       | succ fuel =>
-        cases hk : n.payloadTree[top]?
+        cases hk : node.payloadTree[top]?
         · simp [ancestors, hk] at path
         simp only [List.map_cons, List.cons_append, ancestors, hk] at path
         obtain ⟨rfl, trail⟩ := List.cons_prefix_cons.mp path
@@ -148,20 +152,19 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
         -- The bound for the tail omits the credits of the block about to run.
         let entry : KnownBlock :=
           { full := ⟨c.fork, c.block⟩, powTotalDifficulty := pow, validity := .accepted w j }
-        have sum : st.supply + totalCreated ((x, entry) :: rest) =
-            st.supply + totalCreated rest + createdWei c.block := by
+        have sum : baseState.supply + totalCreated ((x, entry) :: rest) =
+            baseState.supply + totalCreated rest + createdWei c.block := by
           simp only [totalCreated, entry, List.map_cons, List.sum_cons]
           rw [Nat.add_comm (createdWei c.block), Nat.add_assoc]
         rw [sum] at budget ⊢
-        let m := n.validateChain fuel c.block.header.parentHash
-        obtain ⟨d, hd, hash, good, doneTail⟩ := ih trail (by omega) (fun e h =>
+        let m := node.validateChain fuel c.block.header.parentHash
+        obtain ⟨d, hd, hashed, good, doneTail⟩ := ih trail (by omega) (fun e h =>
           ready e (List.mem_cons_of_mem _ h))
-        change (n.validateChain fuel c.block.header.parentHash).blocks[c.block.header.parentHash]? =
-          some d at hd
-        let record := fun v => m.recordBlock x
-          { full := ⟨c.fork, c.block⟩, powTotalDifficulty := none, validity := v }
-        have next : ∃ v, n.validateChain (fuel + 1) x = record v ∧
-            Settled v (st.supply + totalCreated rest + createdWei c.block) := by
+        change m.blocks[c.block.header.parentHash]? = some d at hd
+        let record := fun verdict => m.recordBlock x
+          { full := ⟨c.fork, c.block⟩, powTotalDifficulty := none, validity := verdict }
+        have next : ∃ verdict, node.validateChain (fuel + 1) x = record verdict ∧
+            Settled verdict (baseState.supply + totalCreated rest + createdWei c.block) := by
           obtain ⟨full, work, val⟩ := d
           rw [validateChain, held]
           dsimp only
@@ -171,12 +174,12 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
           | accepted => cases good.1
           | valid post =>
             obtain ⟨available, small⟩ := good.2 post rfl
-            have cm : m.config = n.config := validateChain_config _ _ _
-            exact executeOn_settles (n := m) (c := c) (v := w) (p := j) (cm.symm ▸ check) hd hash
-              available small (room.mono budget) (by rwa [cm]) x
-        obtain ⟨v, next, ok⟩ := next
+            have cm : m.config = node.config := validateChain_config _ _ _
+            exact executeOn_settles (node := m) (c := c) (version := w) (params := j)
+              (cm.symm ▸ check) hd hashed available small (room.mono budget) (by rwa [cm]) x
+        obtain ⟨verdict, next, ok⟩ := next
         simp only [next]
-        have stored : (record v).blocks[x]? = some _ := Std.TreeMap.getElem?_insert_self
+        have stored : (record verdict).blocks[x]? = some _ := Std.TreeMap.getElem?_insert_self
         refine ⟨_, stored, (cons _ _ held).1, ok, ?_⟩
         intro e he
         by_cases hx : e.1 = x
@@ -189,32 +192,37 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
 
 /-- One forkchoice update over a bounded branch of accepted payloads settles every block on it. -/
 theorem forkchoiceUpdatedCustodyStep_settled_of_branch
-    {cfg : ChainConfig} {tc : TransitionConfiguration} {anchor : RecentBlock}
-    {initial st : State} {td : Nat} {start n : Node} {base : Hash32}
-    {v : Nat} {p : Lean.Json} {state : ForkchoiceState} {attr : Option Lean.Json}
-    (builder : Builder) (q : List (Hash32 × KnownBlock))
+    {config : ChainConfig} {transition : TransitionConfiguration} {anchor : RecentBlock}
+    {initial baseState : State} {total : Nat} {base : Hash32}
+    {state : ForkchoiceState} {attributes : Option Lean.Json}
+    (builder : Builder) (branch : List (Hash32 × KnownBlock))
     -- The node is reachable from an anchored starting block.
-    (hs : ofAnchor cfg tc anchor initial td = some start) (reach : Reachable start n)
+    (anchored : ofAnchor config transition anchor initial total = some start)
+    (reached : Reachable start node)
     -- The update parameters decode.
-    (hp : forkchoiceUpdatedParams v p = .ok (state, attr))
+    (hp : forkchoiceUpdatedParams version params = .ok (state, attributes))
     -- The branch hashes lead from the requested head to the base.
-    (path : q.map Prod.fst ++ [base] <+: chainOf n.payloadTree state.headBlockHash)
+    (path : branch.map Prod.fst ++ [base] <+: chainOf node.payloadTree state.headBlockHash)
     -- The base is valid and its state holds the code of every account.
-    (par : n.validPostState base = some st) (codes : st.HasCodes)
+    (par : node.validPostState base = some baseState) (codes : baseState.HasCodes)
     -- The node holds every listed block as accepted.
-    (held : ∀ e ∈ q, n.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted)
+    (held : ∀ e ∈ branch, node.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted)
     -- Each fork allows credits at the base supply plus all wei created on the branch.
-    (room : ∀ e ∈ q, SupplyRoom e.2.full.1
-      (st.supply + (q.map fun d => createdWei d.2.full.2).sum))
+    (room : ∀ e ∈ branch, SupplyRoom e.2.full.1
+      (baseState.supply + (branch.map fun d => createdWei d.2.full.2).sum))
     -- Each block environment fits its numbers in EVM words for any list of hashes.
-    (fit : ∀ e ∈ q, ∀ hashes, (blockEnvironment n.config hashes e.2.full.2.header).WordsFit) :
+    (fit : ∀ e ∈ branch, ∀ hashes,
+      (blockEnvironment node.config hashes e.2.full.2.header).WordsFit) :
     -- After the update, every block on the branch is valid or invalid.
-    ∀ e ∈ q, ∃ d, (n.forkchoiceUpdatedCustodyStep builder v p).2.blocks[e.1]? = some d ∧
-      d.validity.isAccepted = false := by
+    ∀ e ∈ branch, ∃ d,
+      (node.forkchoiceUpdatedCustodyStep builder version params).2.blocks[e.1]? = some d ∧
+        d.validity.isAccepted = false := by
   simp only [chainOf, payloadTree, Std.TreeMap.size_map] at path
-  obtain ⟨b, hb, _, doneHead, doneAll⟩ := validateChain_settles hs reach par codes path
-    (Nat.le_refl _) (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
-  have val : n.validateHead v p = n.validateChain n.blocks.size state.headBlockHash := by
+  obtain ⟨-, -, -, -, doneAll⟩ :=
+    validateChain_settles_branch anchored reached par codes path (Nat.le_refl _)
+      (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
+  have val : node.validateHead version params =
+      node.validateChain node.blocks.size state.headBlockHash := by
     simp [validateHead, hp]
   rw [← val] at doneAll
   rw [forkchoiceUpdatedCustodyStep_blocks]
@@ -222,33 +230,38 @@ theorem forkchoiceUpdatedCustodyStep_settled_of_branch
 
 /-- A forkchoice update over a bounded branch of accepted payloads does not answer syncing. -/
 theorem forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch
-    {cfg : ChainConfig} {tc : TransitionConfiguration} {anchor : RecentBlock}
-    {initial st : State} {td : Nat} {start n : Node} {base : Hash32}
-    {v : Nat} {p : Lean.Json} {state : ForkchoiceState} {attr : Option Lean.Json}
-    {{r : ForkchoiceUpdatedResponse}} (builder : Builder) (q : List (Hash32 × KnownBlock))
+    {config : ChainConfig} {transition : TransitionConfiguration} {anchor : RecentBlock}
+    {initial baseState : State} {total : Nat} {base : Hash32}
+    {state : ForkchoiceState} {attributes : Option Lean.Json}
+    {response : ForkchoiceUpdatedResponse}
+    (builder : Builder) (branch : List (Hash32 × KnownBlock))
     -- The node is reachable from an anchored starting block.
-    (hs : ofAnchor cfg tc anchor initial td = some start) (reach : Reachable start n)
+    (anchored : ofAnchor config transition anchor initial total = some start)
+    (reached : Reachable start node)
     -- The update parameters decode.
-    (hp : forkchoiceUpdatedParams v p = .ok (state, attr))
+    (hp : forkchoiceUpdatedParams version params = .ok (state, attributes))
     -- The branch hashes lead from the requested head to the base.
-    (path : q.map Prod.fst ++ [base] <+: chainOf n.payloadTree state.headBlockHash)
+    (path : branch.map Prod.fst ++ [base] <+: chainOf node.payloadTree state.headBlockHash)
     -- The base is valid and its state holds the code of every account.
-    (par : n.validPostState base = some st) (codes : st.HasCodes)
+    (par : node.validPostState base = some baseState) (codes : baseState.HasCodes)
     -- The node holds every listed block as accepted.
-    (held : ∀ e ∈ q, n.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted)
+    (held : ∀ e ∈ branch, node.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted)
     -- Each fork allows credits at the base supply plus all wei created on the branch.
-    (room : ∀ e ∈ q, SupplyRoom e.2.full.1
-      (st.supply + (q.map fun d => createdWei d.2.full.2).sum))
+    (room : ∀ e ∈ branch, SupplyRoom e.2.full.1
+      (baseState.supply + (branch.map fun d => createdWei d.2.full.2).sum))
     -- Each block environment fits its numbers in EVM words for any list of hashes.
-    (fit : ∀ e ∈ q, ∀ hashes, (blockEnvironment n.config hashes e.2.full.2.header).WordsFit)
+    (fit : ∀ e ∈ branch, ∀ hashes,
+      (blockEnvironment node.config hashes e.2.full.2.header).WordsFit)
     -- The update returns a response.
-    (hr : (n.forkchoiceUpdatedCustodyStep builder v p).1 = .ok r) :
+    (hr : (node.forkchoiceUpdatedCustodyStep builder version params).1 = .ok response) :
     -- Its payload status is not syncing.
-    r.payloadStatus.status ≠ .syncing := by
+    response.payloadStatus.status ≠ .syncing := by
   simp only [chainOf, payloadTree, Std.TreeMap.size_map] at path
-  obtain ⟨b, hb, _, doneHead, doneAll⟩ := validateChain_settles hs reach par codes path
-    (Nat.le_refl _) (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
-  have val : n.validateHead v p = n.validateChain n.blocks.size state.headBlockHash := by
+  obtain ⟨headBlock, hb, -, doneHead, -⟩ :=
+    validateChain_settles_branch anchored reached par codes path (Nat.le_refl _)
+      (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
+  have val : node.validateHead version params =
+      node.validateChain node.blocks.size state.headBlockHash := by
     simp [validateHead, hp]
   rw [← val] at hb
   rw [forkchoiceUpdatedCustodyStep_answer] at hr
