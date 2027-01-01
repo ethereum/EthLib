@@ -104,6 +104,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueReader
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueueServed
+public import EthLib.Execution.Proofs.Blocks.SystemCall.SenderReads
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalFrames
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCallFollow
