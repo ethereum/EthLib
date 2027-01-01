@@ -19,10 +19,7 @@ Not yet released.
   Only dishonest equivocators are left out, and an honest signer's vote stays this one or gets a later target epoch.
   `Store.validatePayloadVote_of_validateOnAttestation` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) shows that passed checks give a valid payload vote from Gloas.
   `Store.validateOnAttestation_fromBlock_of_facts` (new) gives the checks of a carried vote from the facts they read.
-  `Store.validateOnAttestation_fromBlock_of_facts` and `Store.validatePayloadVote_of_validateOnAttestation` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) state the checks of a carried vote.
-- In Lean on the PQ branch, characterize delayed replay of carried block attestations and lasting signer rank retention.
-  After one network delay past observation and stabilization, the peer accepts the vote exactly when it holds the voted block.
-  Acceptance leaves the peer store unchanged and retains at least that vote's rank for every counted non-equivocating signer.
+
 - In Lean on the PQ branch, account for the pending deposits of a pass from PQ ([#7816](https://github.com/ethereum/EthLib/pull/7816)).
   `processPendingDeposits_accounting_pq` (new, `Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) says which deposits a successful pass postpones.
   It postpones those whose validator at the start exits and is not withdrawn.
