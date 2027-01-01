@@ -7396,9 +7396,9 @@ The store of the validator fixes the data of that vote.
 An execution in which the check forbids that vote at every event of such a deadline does not satisfy `Votes`, so no theorem that takes `Votes` covers it.
 `Execution.isSlashableAttestationData_honest` does not take `Votes`, so it holds for such an execution too.
 
-`Execution.mem_equivocatingIndices_of_pq` (`Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) proves, from PQ, that an equivocator known to an honest node is known to every honest node a delay `Δ` after the later of that step and `GST`, and at every step after.
-It assumes a partially synchronous network, and honest nodes that start from one anchor and are up to date at the later step.
-It assumes that every honest store at that step holds each block that an honest node received in its view and held before.
+`Execution.mem_equivocatingIndices_of_pq` (`Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) proves, from PQ, that an equivocator known to an honest node is known to any other honest node a delay `Δ` after the later of that step and `GST`, and at every step after.
+It assumes a partially synchronous network, a sender that starts from the anchor, and a receiver that is up to date at the later step.
+It assumes that the receiver then holds each block that the sender received in its view and held before.
 It also assumes that the sender's justified state when it accepted the slashing and the receiver's justified state keep the signing context of a common state that holds every signer, and that both registries hold the keys of their fork.
 No theorem derives that common state from the execution.
 

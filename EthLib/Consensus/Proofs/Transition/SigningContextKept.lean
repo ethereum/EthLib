@@ -165,7 +165,7 @@ theorem SigningContextKept.xmssPubkey_eq {common one other : BeaconState preset 
   simp only [Option.map_some, Option.some.injEq]
   exact requestPubkey_injective (wAt.symm.trans (wKey.trans (vKey.symm.trans vAt)))
 
-/-- From PQ, an indexed attestation valid in one state is valid in another of the same origin. -/
+/-- From PQ, an indexed attestation valid in one state is valid in another from a common state. -/
 theorem SigningContextKept.isValidIndexedAttestation_of_pq
     {common one other : BeaconState preset fork} {indexed : IndexedAttestation preset fork}
     -- The fork is PQ or later.
