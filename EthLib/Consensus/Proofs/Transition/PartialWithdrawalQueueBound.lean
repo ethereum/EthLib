@@ -245,7 +245,8 @@ private theorem pendingPartialsKept_processBlock (gloas : .glamsterdam ≤ fork)
     {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (computed : processBlock config checks engine s block = .ok t) :
     PendingPartialsKept electra s t := by
-  obtain ⟨p, h, w, _, r, v, o, _, payload, header, withdrawals, bid, reveal, vote, ops, sync⟩ :=
+  obtain ⟨p, h, w, _, r, v, o, _, payload, header, withdrawals, bid, reveal, vote, skipped, ops,
+    sync⟩ :=
     processBlock_gloas_ok gloas computed
   have before : PendingPartialsKept electra s h := by
     obtain ⟨_, _, rfl⟩ := processBlockHeader_eq header
@@ -255,8 +256,12 @@ private theorem pendingPartialsKept_processBlock (gloas : .glamsterdam ≤ fork)
     obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
     exact id
   have voted : PendingPartialsKept electra r v := by
-    rw [← (processEth1Data_eq vote).2.2]
-    exact id
+    -- Before Heze the vote keeps the queue; from Heze no step runs.
+    by_cases early : fork < .heze
+    · rw [← (processEth1Data_eq (vote early)).2.2]
+      exact id
+    · rw [skipped (Nat.le_of_not_lt early)]
+      exact id
   have synced : PendingPartialsKept electra o t := by
     obtain ⟨_, rfl⟩ := processSyncAggregate_eq sync
     exact id
@@ -288,9 +293,12 @@ private theorem ForkedPartialsBounded.step {x y : ForkedBeaconState preset}
       (property := fun _ state gloas =>
         (state.pendingPartialWithdrawals (Nat.le_trans (by decide) gloas)).data.size ≤
           preset.PENDING_PARTIAL_WITHDRAWALS_LIMIT.toNat)
-      (fun {pre _} upgraded => ?_) (fun gloas => ?_) upgraded
+      (fun {pre _} upgraded => ?_) (fun {pre _} held upgraded => ?_) (fun gloas => ?_) upgraded
     · rw [upgradeToGloas_pendingPartialWithdrawals upgraded]
       exact (pre.pendingPartialWithdrawals _).size_le (by decide)
+    -- The upgrade to Heze copies the queue.
+    · obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+      exact held
     · exact pendingPartialsKept_of_same
         (partialsSame_advanceSlot (Nat.le_trans (by decide) gloas) advancedOk) (fits gloas)
   | block _ _ _ computed =>

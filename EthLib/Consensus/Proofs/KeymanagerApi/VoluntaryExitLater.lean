@@ -137,9 +137,11 @@ theorem processVoluntaryExit_ok_iff_of_signVoluntaryExit
     -- Its attestations take `slashed` to `attested`.
     (attestationsOk : block.body.attestations.data.toList.foldlM
       (processAttestation config .bls · advanced.latestBlockHeader.slot ·) slashed = .ok attested)
+    -- The block is before Heze, so it has deposits.
+    (before : fork < .heze)
     -- Its deposits take `attested` to `deposited`.
-    (depositsOk : block.body.deposits.data.toList.foldlM
-      (processDeposit config .bls) attested = .ok deposited)
+    (depositsOk : (block.body.deposits before).data.toList.foldlM
+      (processDeposit config .bls before) attested = .ok deposited)
     -- The first `j` entries of its exit list, or all if fewer, take `deposited` to `turn`.
     (exitsOk : (block.body.voluntaryExits.data.toList.take j).foldlM
       (processVoluntaryExit config .bls) deposited = .ok turn)

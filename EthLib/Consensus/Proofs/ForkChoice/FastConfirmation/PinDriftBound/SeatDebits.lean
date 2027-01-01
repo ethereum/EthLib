@@ -243,8 +243,12 @@ theorem gloasBlockReplay_sync_split {fork : Fork} {a t : BeaconState preset fork
   obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
   have four := three.carry revealedOk
   obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
-  -- The vote on the deposit contract records nothing.
-  have five : NoSync voted := four.carry votedOk
+  -- The vote on the deposit contract, before Heze, records nothing.
+  have five : NoSync voted := by
+    split at votedOk
+    · exact four.carry votedOk
+    · cases votedOk
+      exact four
   obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
   have six := foldlM_ok_invariant NoSync
     (fun _ _ _ prior computed => prior.record computed (by decide)) five proposedOk
@@ -520,7 +524,11 @@ private theorem replay_stage_noSync {fork : Fork} {k : EpochStage}
   · simp only [epochReplayAction] at ok
     exact held.record ok (by decide)
   · simp only [epochReplayAction] at ok
-    exact held.carry ok
+    split at ok
+    · exact held.carry ok
+    · simp only [pure, Except.pure, Except.ok.injEq] at ok
+      subst ok
+      exact held
   -- The pending deposits and the pending consolidations each append one event of their source.
   all_goals
     simp only [epochReplayAction] at ok

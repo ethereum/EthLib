@@ -238,7 +238,7 @@ private theorem Runs.executeOn {hash : Hash32} {version : Nat} {params : Lean.Js
       exact hR.recordBlock hv hFresh hRoot fun _ h => by
         cases h
         exact .inl ⟨post, hp,
-          (exists_acceptsNewPayloadFork_iff checked.fork).mp ⟨_, checked.accepted⟩, hST⟩
+          ((exists_acceptsNewPayloadFork_iff checked.fork).mp ⟨_, checked.accepted⟩).1, hST⟩
 
 /-- The answer to a payload over a new or accepted hash keeps the transitions of valid blocks. -/
 private theorem Runs.newPayloadOnParent {hash : Hash32} {version : Nat} {params : Lean.Json}

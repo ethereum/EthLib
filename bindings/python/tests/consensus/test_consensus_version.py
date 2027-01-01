@@ -43,6 +43,8 @@ TIMELINE = [
     ("bpo4", "fulu"),
     ("bpo5", "fulu"),
     ("glamsterdam", "gloas"),
+    # The pinned Beacon API schema names no version for Heze.
+    ("heze", None),
 ]
 
 

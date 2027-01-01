@@ -214,7 +214,7 @@ theorem mixesKeptBut_processBlock {block : BeaconBlock preset fork}
     (fun _ ok => Writes.of_kept ⟨randaoMixes_processBlockExecution ok,
       (frame_processBlockExecution ok).slot⟩)
     randao
-    (fun ok => Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data ok)))
+    (fun _ ok => Writes.of_kept (Kept.of_payloadInputs (payloadInputs_processEth1Data ok)))
   -- From Altair the sync aggregate keeps the mixes and the slot.
   have tail : Writes run.operated run.result := run.syncedStep_of Writes Writes.refl fun _ synced =>
     Writes.of_kept (Kept.of_payloadInputs (payloadInputsLaws.processSyncAggregate synced))
@@ -251,8 +251,12 @@ theorem getRandaoMix_processBlock {block : BeaconBlock preset fork}
   have before : Kept state run.executed :=
     Kept.laws.trans parented (Kept.laws.trans headed executed)
   -- The steps after it keep them too.
-  have voted : Kept run.revealed run.voted :=
-    Kept.of_payloadInputs (payloadInputs_processEth1Data run.votedOk)
+  have voted : Kept run.revealed run.voted := by
+    -- Before Heze the votes on the deposit contract keep them; Heze skips that step.
+    by_cases early : fork < .heze
+    · exact Kept.of_payloadInputs (payloadInputs_processEth1Data (run.votedOk early))
+    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
+      exact Kept.laws.refl _
   have operated : Kept whole.input.result whole.operated :=
     Kept.of_payloadInputs (payloadInputs_processOperations whole.operatedOk)
   have synced : Kept whole.operated whole.result := whole.syncedStep_of Kept Kept.laws.refl

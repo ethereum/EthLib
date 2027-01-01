@@ -560,7 +560,7 @@ private theorem applySignedBlock_queue {E : ExecutionEngine p f} {B : SignedBeac
   have early : ¬ .glamsterdam ≤ f := Nat.not_le_of_lt g
   simp only [partialWithdrawalPlaces, queuedBuilderCharges, early, ↓reduceDIte, Nat.sub_zero]
     at h1 h2
-  obtain ⟨-, -, ve⟩ := processEth1Data_eq run.input.votedOk
+  obtain ⟨-, -, ve⟩ := processEth1Data_eq (run.input.votedOk (Nat.lt_trans g (by decide)))
   obtain ⟨_, re⟩ := processRandao_eq run.input.revealedOk
   have G := (operations_queue run.operatedOk).1
   obtain ⟨_, se⟩ := processSyncAggregate_eq (run.syncedOk (Nat.le_trans (by decide) el))
@@ -676,6 +676,9 @@ private theorem upgradeNext_queue {x : ForkedBeaconState p}
   · obtain ⟨_, h, rfl⟩ := ok
     obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps h
     exact .inl ⟨show Fork.pectra ≤ .fusaka by decide, rfl, rfl⟩
+  · obtain ⟨_, h, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp h
+    exact .inl ⟨show Fork.pectra ≤ .glamsterdam by decide, rfl, rfl⟩
 
 private theorem queueSorted_processUpgrades {x y : ForkedBeaconState p}
     (ok : processUpgrades c K x = .ok y)
@@ -802,8 +805,10 @@ private theorem keeps_afterWithdrawals {g : .glamsterdam ≤ f} {B : BeaconBlock
     (bid : processExecutionPayloadBid c K s g (B.signedExecutionPayloadBid g) = .ok a)
     -- The reveal updates the randomness.
     (reveal : processRandao c K a B = .ok b)
-    -- The block votes on the deposit contract.
-    (vote : processEth1Data b B = .ok d)
+    -- Before Heze the block votes on the deposit contract.
+    (vote : ∀ before : f < .heze, processEth1Data before b B = .ok d)
+    -- From Heze no vote changes the state.
+    (skipped : .heze ≤ f → d = b)
     -- The operations read the parent slot.
     (ops : processOperations c K d B n = .ok e)
     -- The sync aggregate gives the final state.
@@ -814,8 +819,11 @@ private theorem keeps_afterWithdrawals {g : .glamsterdam ≤ f} {B : BeaconBlock
   refine Keeps.trans (.same fun el => ?_) (((operations_queue ops).2 g).trans (.same fun _ => ?_))
   · obtain ⟨_, rfl⟩ := processExecutionPayloadBid_eq bid
     obtain ⟨_, rfl⟩ := processRandao_eq reveal
-    have same := congrArg (departureQueues el) (processEth1Data_eq vote).2.2
-    exact same
+    by_cases early : f < .heze
+    · have same := congrArg (departureQueues el) (processEth1Data_eq (vote early)).2.2
+      exact same
+    · rw [skipped (Nat.le_of_not_lt early)]
+      rfl
   · rw [(processSyncAggregate_eq sync).choose_spec]
     rfl
 
@@ -855,8 +863,8 @@ private theorem gloas_block_queue {E : ExecutionEngine p f} {B : SignedBeaconBlo
   obtain ⟨sr, rfl⟩ := applySignedBlock_steps ok
   have computed := sr.processedOk
   obtain ⟨parented, headed, withdrawn, _, _, _, _, payload, parentOk, header, withdrawals,
-    bid, reveal, vote, ops, sync⟩ := processBlock_gloas_ok g computed
-  have rest := keeps_afterWithdrawals bid reveal vote ops sync
+    bid, reveal, vote, skipped, ops, sync⟩ := processBlock_gloas_ok g computed
+  have rest := keeps_afterWithdrawals bid reveal vote skipped ops sync
   obtain ⟨_, _, he⟩ := processBlockHeader_eq header
   have front : Appends c s headed := (appends_parent parentOk).trans
     (.same fun _ => by rw [he]; rfl)

@@ -21,13 +21,14 @@ open Base
 variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : SignatureChecks}
   {state after : BeaconState preset fork} {gloas : .glamsterdam ≤ fork}
 
-/-- From Gloas, a payload holds no request exactly when each of its five lists is empty. -/
+/-- From Gloas, a payload holds no request exactly when each of its lists is empty. -/
 theorem ExecutionRequests.isEmpty_iff {requests : ExecutionRequests preset fork} :
     requests.isEmpty gloas = true ↔
       requests.deposits.data = #[] ∧ requests.withdrawals.data = #[] ∧
         requests.consolidations.data = #[] ∧ (requests.builderDeposits gloas).data = #[] ∧
-        (requests.builderExits gloas).data = #[] := by
-  simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff, and_assoc]
+        (requests.builderExits gloas).data = #[] ∧ requests.pqCount = 0 := by
+  simp only [ExecutionRequests.isEmpty, Bool.and_eq_true, Array.isEmpty_iff, beq_iff_eq,
+    and_assoc]
 
 /-- An empty parent leaves the state as it is when the block carries no request. -/
 theorem processParentExecutionPayload_of_empty {body : BeaconBlockBody preset fork}
@@ -85,13 +86,24 @@ theorem applyParentExecutionPayload_ok
         -- The latest block hash is the block hash of the parent bid.
         latestBlockHash := fun _ => (state.latestExecutionPayloadBid gloas).blockHash } := by
   simp only [bind_ok_iff, applyParentExecutionPayload, processParentRequests, pure, Except.pure,
-    Except.ok.injEq, ← Array.foldlM_toList] at computed
-  obtain ⟨settled, settledOk, _, ⟨deposited, depositsOk,
+    Except.ok.injEq, ← Array.foldlM_toList, ensure_ok_iff, exists_const] at computed
+  obtain ⟨settled, settledOk, _, ⟨-, deposited, depositsOk,
     withdrawn, withdrawalsOk, consolidated, consolidationsOk, builderDeposited, buildersOk,
     exitsOk⟩, bits, written, rfl⟩ := computed
   exact ⟨settled, deposited, withdrawn, consolidated, builderDeposited, _, bits, settledOk,
     depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, liftAccessor_ok.mp written,
     rfl⟩
+
+/-- From Heze, the requests of a parent payload fail on any PQ registration request.
+
+EthLib does not hold the rules of these requests yet. -/
+theorem processParentRequests_eq_error_of_pqCount_ne_zero {requests : ExecutionRequests preset fork}
+    -- The payload carries a PQ registration request.
+    (registered : requests.pqCount ≠ 0) :
+    -- The requests fail as not yet specified.
+    processParentRequests config checks state gloas requests =
+      .error (.accessor (.forkNotYetSpecified fork)) := by
+  simp [processParentRequests, ensure, registered, bind, Except.bind]
 
 /-- A block applies the requests of a full parent only after checking the bid commitment. -/
 theorem processParentExecutionPayload_cases {body : BeaconBlockBody preset fork}
@@ -105,7 +117,8 @@ theorem processParentExecutionPayload_cases {body : BeaconBlockBody preset fork}
     ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash ∧
       -- The requests match the root in that bid.
-      Serialization.Ssz.SszType.hashTreeRoot (body.parentExecutionRequests gloas) =
+      parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+        (body.parentExecutionRequests gloas) =
         .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot ∧
       -- The block applies these requests.
       applyParentExecutionPayload config checks state gloas (body.parentExecutionRequests gloas) =
@@ -120,7 +133,7 @@ theorem processParentExecutionPayload_cases {body : BeaconBlockBody preset fork}
   rename_i full
   simp only [bind_ok_iff, ensure_ok_iff] at computed
   obtain ⟨_, root, -, rfl, applied⟩ := computed
-  exact .inr ⟨Decidable.of_not_not full, liftSsz_ok.mp root, applied⟩
+  exact .inr ⟨Decidable.of_not_not full, root, applied⟩
 
 /-- A parent payload step that succeeds finds the parent empty or full. -/
 theorem processParentExecutionPayload_ok {body : BeaconBlockBody preset fork}
@@ -176,7 +189,8 @@ def ParentBuilderDepositsStart (config : Config) (state : BeaconState preset for
   -- The block builds on the parent and carries requests that match its bid.
   (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
     (state.latestExecutionPayloadBid gloas).blockHash ∧
-  Serialization.Ssz.SszType.hashTreeRoot (body.parentExecutionRequests gloas) =
+  parentRequestsRoot config (state.latestExecutionPayloadBid gloas)
+    (body.parentExecutionRequests gloas) =
     .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot ∧
   -- The payment settles, then the three lists of validator requests run in order.
   ∃ settled deposited withdrawn,

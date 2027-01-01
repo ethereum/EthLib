@@ -88,6 +88,13 @@ structure ForkList (switch fork : Fork) (α : Type) (limit : Nat) (progressive :
   /-- The count stays within the limit at the fork, if there is one. -/
   bound : withinBound (forkLimit switch fork limit progressive) data.size
 
+/-- A list at a fork past the switch, as the same list at another fork past the switch. -/
+def ForkList.castPastSwitch {switch fork fork' : Fork} {α : Type} {limit : Nat}
+    {progressive : Option Nat} (list : ForkList switch fork α limit progressive)
+    (after : switch ≤ fork) (after' : switch ≤ fork') : ForkList switch fork' α limit progressive :=
+  -- Both forks take the limit of the progressive list.
+  ⟨list.data, by simpa [forkLimit, after, after'] using list.bound⟩
+
 /-- A bitlist with a limit before the switch fork, and a progressive bitlist from it on.
 
 The progressive bitlist may declare a limit of its own. -/

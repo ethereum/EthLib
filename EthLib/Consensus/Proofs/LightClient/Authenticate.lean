@@ -328,7 +328,9 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
     -- The fork schedule gives that fork at the epoch of the slot.
     (scheduled : config.consensusForkAtEpoch (computeEpochAtSlot preset slot) = stateFork)
     -- The fork schedule must start Electra no later than Fulu.
-    (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH) :
+    (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
+    -- At Heze, the fork schedule must start Gloas no later than Heze.
+    (gloasHeze : stateFork = .heze → config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH) :
     -- The finalized root sits at its index for the fork of the slot, as the theorems below assume.
     finalizedRootGindexAtSlot (preset := preset) (fork := fork) config slot =
         -- From Electra the three are the deeper indices of Electra, and from Gloas those of Gloas.
@@ -353,7 +355,7 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
       | rfl
       | (exfalso
          simp only [order, Fork.ctorIdx, UInt64.le_iff_toNat_le,
-           not_and, Nat.not_le] at *
+           not_and, Nat.not_le, true_implies, false_implies, reduceCtorEq] at *
          omega)
   unfold finalizedRootGindexAtSlot currentSyncCommitteeGindexAtSlot nextSyncCommitteeGindexAtSlot
   rw [forkAt]
@@ -364,7 +366,9 @@ theorem stateForkAtSlot_gindices {config : Config} {slot : Slot} {stateFork : Fo
 
 /-- When a client reads the current committee at the index of its own fork, at a slot of that fork.
 
-Under any fork schedule, only a Fulu slot before the Electra fork epoch reads another one. -/
+Under any fork schedule, only a Fulu slot before the Electra fork epoch reads another one.
+
+So does a Heze slot before the Gloas fork epoch. -/
 theorem currentSyncCommitteeGindexAtSlot_eq_iff {config : Config} {slot : Slot}
     -- The fork of the client is Altair or later.
     (altair : .altair ≤ fork)
@@ -374,7 +378,9 @@ theorem currentSyncCommitteeGindexAtSlot_eq_iff {config : Config} {slot : Slot}
     currentSyncCommitteeGindexAtSlot (preset := preset) (fork := fork) config slot =
         .ok (currentSyncCommitteeGindex fork) ↔
       -- That holds unless the fork is Fulu and the slot is before the Electra fork epoch.
-      (fork = .fusaka → config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset slot) := by
+      (fork = .fusaka → config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset slot) ∧
+        -- And at Heze, the slot is at or after the Gloas fork epoch.
+        (fork = .heze → config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset slot) := by
   unfold currentSyncCommitteeGindexAtSlot
   simp only [stateForkAtSlot, LightClientError.requireFork, altair, ↓reduceIte, bind,
     Except.bind, pure, Except.pure]
@@ -383,7 +389,7 @@ theorem currentSyncCommitteeGindexAtSlot_eq_iff {config : Config} {slot : Slot}
   by_cases gloas : config.GLOAS_FORK_EPOCH ≤ epoch <;>
     by_cases electra : config.ELECTRA_FORK_EPOCH ≤ epoch <;>
     simp only [gloas, electra, ↓reduceIte] at scheduled <;>
-    (try split_ifs at scheduled) <;> subst scheduled <;>
+    split_ifs at scheduled <;> subst scheduled <;>
     first
     | exact absurd altair (by decide)
     | simp +decide [currentSyncCommitteeGindex, Functor.map, Except.map, gloas, electra]

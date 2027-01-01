@@ -417,7 +417,8 @@ theorem stateTransition_payloadHashes
   have paid := execution.payloadOk range (.inl capella)
   constructor
   · -- The reveal, vote, operations and sync aggregate keep the header the payload wrote.
-    have rest := (payloadInputs_processEth1Data run.input.votedOk).trans <|
+    have rest := (payloadInputs_processEth1Data
+      (run.input.votedOk (Nat.lt_trans range.2 (by decide)))).trans <|
       (payloadInputs_processOperations run.operatedOk).trans <|
         run.syncedStep_of PayloadInputs PayloadInputs.refl fun _ ok =>
           payloadInputsLaws.processSyncAggregate ok

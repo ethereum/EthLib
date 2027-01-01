@@ -179,7 +179,11 @@ private theorem epochBeforePayments_registryLoad_le
     · exact loadKeptLaws.processInactivityUpdates scoredOk
     · simp only [pure, Except.pure, Except.ok.injEq] at scoredOk
       exact scoredOk ▸ ⟨rfl, rfl⟩
-  have resetKept : LoadKept slashed reset := loadKeptLaws.processEth1DataReset resetOk
+  have resetKept : LoadKept slashed reset := by
+    split at resetOk
+    · exact loadKeptLaws.processEth1DataReset resetOk
+    · simp only [pure, Except.pure, Except.ok.injEq] at resetOk
+      exact resetOk ▸ ⟨rfl, rfl⟩
   refine Nat.le_trans (processPendingBalances_registryLoad_le pendingOk) (Nat.le_of_eq ?_)
   rw [LoadKept.registryLoad_eq resetKept,
     LoadKept.registryLoad_eq (loadKeptLaws.processSlashings slashedOk),

@@ -81,7 +81,8 @@ def action (config : Config) (checks : SignatureChecks) (stage : EpochStage)
   | .rewards => processRewardsAndPenalties config state
   | .registry => processRegistryUpdates config state
   | .slashings => processSlashings state
-  | .eth1Reset => processEth1DataReset state
+  | .eth1Reset =>
+    if before : fork < .heze then processEth1DataReset before state else pure state
   | .pendingDeposits =>
     if electra : .pectra ≤ fork then processPendingDeposits config checks state electra
     else pure state
@@ -118,7 +119,8 @@ def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
   | .rewards => processRewardsAndPenalties config s = .ok t
   | .registry => processRegistryUpdates config s = .ok t
   | .slashings => processSlashings s = .ok t
-  | .eth1Reset => processEth1DataReset s = .ok t
+  | .eth1Reset =>
+    if h : fork < .heze then processEth1DataReset h s = .ok t else s = t
   | .pendingDeposits =>
     if h : .pectra ≤ fork then processPendingDeposits config checks s h = .ok t else s = t
   | .pendingConsolidations =>
@@ -143,7 +145,9 @@ def Edge (config : Config) (checks : SignatureChecks) (stage : EpochStage)
 
 /-- The lower fork bound of a stage, before which the stage keeps the state.
 
-A stage with no lower fork bound starts at the first fork. -/
+A stage with no lower fork bound starts at the first fork.
+
+A stage can stop at a later fork, as the reset of the deposit votes stops at Heze. -/
 def startsAt : EpochStage → Fork
   | .justification | .rewards | .registry | .slashings | .eth1Reset | .effectiveBalances
   | .slashingsReset | .randaoReset | .history | .participation => .frontier
@@ -280,7 +284,7 @@ def epochBeforePayments (config : Config) (checks : SignatureChecks)
   let state ← processRewardsAndPenalties config state
   let state ← processRegistryUpdates config state
   let state ← processSlashings state
-  let state ← processEth1DataReset state
+  let state ← (if before : fork < .heze then processEth1DataReset before state else pure state)
   processPendingBalances config checks state
 
 /-- The payment prefix is the first eight stages, including its error results. -/
@@ -322,8 +326,9 @@ theorem processEpoch_eq_run (config : Config) (checks : SignatureChecks)
       fun h => altair (Nat.le_trans (by decide) h)
     have capella : ¬ Fork.shapella ≤ fork :=
       fun h => altair (Nat.le_trans (by decide) h)
+    have before : fork < .heze := Nat.lt_trans (Nat.lt_of_not_le altair) (by decide)
     simp [processEpoch, run, epochStages, prefixStages, middleStages, tailStages,
-      List.foldlM_cons, action, altair, electra, gloas, fulu, capella]
+      List.foldlM_cons, action, altair, electra, gloas, fulu, capella, before]
 
 /-- A successful epoch exposes the equations of all its stages. -/
 theorem processEpoch_trace {config : Config} {checks : SignatureChecks}
@@ -426,7 +431,7 @@ structure EpochPrefix (config : Config) (checks : SignatureChecks)
   rewardedOk : processRewardsAndPenalties config scored = .ok rewarded
   registeredOk : processRegistryUpdates config rewarded = .ok registered
   slashedOk : processSlashings registered = .ok slashed
-  -- The reset of the votes on the deposit contract.
+  -- The reset of the votes on the deposit contract, before Heze.
   resetOk : Edge config checks .eth1Reset slashed reset
 
 /-- The six stages of an epoch before the pending deposits form one trace. -/

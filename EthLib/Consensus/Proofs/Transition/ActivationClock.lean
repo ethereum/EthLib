@@ -146,10 +146,10 @@ private theorem fieldsKept_slashValidator {n : ValidatorIndex} {o}
   rw [r.validators_result, increaseBalance_validators r.whistleblowerPaidOk,
     increaseBalance_validators r.raisedOk, decreaseBalance_validators r.loweredOk]
 
-private theorem fieldsKept_processDeposit {d : Deposit}
-    (ok : processDeposit config checks s d = .ok t) : StateFieldsKept s t := by
+private theorem fieldsKept_processDeposit {before : fork < .heze} {d : Deposit}
+    (ok : processDeposit config checks before s d = .ok t) : StateFieldsKept s t := by
   obtain ⟨_, _, n, _, ap⟩ := processDeposit_ok ok
-  refine (fieldsKept_of_validators (t := { s with eth1DepositIndex := n })).trans ?_
+  refine (fieldsKept_of_validators (t := { s with eth1DepositIndex := fun _ => n })).trans ?_
   rcases applyDeposit_cases ap with rfl | ⟨_, m, _, rfl | ⟨-, ad⟩, -, rfl⟩ | ⟨_, ad⟩
   exacts [fieldsKept_refl _, fieldsKept_of_validators,
     (fieldsKept_applyPendingDeposit.push ad).trans (fieldsKept_of_validators (s := m)),
@@ -212,7 +212,7 @@ private theorem fieldsKept_processBlock {engine : ExecutionEngine preset fork}
     (fun h => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq h; exact fieldsKept_of_validators)
     (fun _ h => fieldsKept_of_validators (processBlockExecution_validators h))
     (fun h => by obtain ⟨_, rfl⟩ := processRandao_eq h; exact fieldsKept_of_validators)
-    (fun h => by obtain ⟨_, _, r⟩ := processEth1Data_eq h; exact r ▸ fieldsKept_of_validators))
+    (fun _ h => by obtain ⟨_, _, r⟩ := processEth1Data_eq h; exact r ▸ fieldsKept_of_validators))
     (fun h => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq h; exact fieldsKept_of_validators) ok
 
 /-- An epoch stage other than the registry updates keeps both activation fields of a validator. -/

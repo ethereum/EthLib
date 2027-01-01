@@ -28,7 +28,9 @@ open Base Serialization.Ssz
 
 /-- The consensus version that the Builder API gives a fork, if it gives one.
 
-The Builder API starts at the Merge, so it names no earlier version. -/
+The Builder API starts at the Merge, so it names no earlier version.
+
+Heze has no consensus version yet, so it has none here either. -/
 def builderVersion? (fork : Fork) : Option ConsensusVersion :=
   -- The version of the fork from Bellatrix on, and none before.
   if .bellatrix ≤ fork then fork.consensusVersion? else none

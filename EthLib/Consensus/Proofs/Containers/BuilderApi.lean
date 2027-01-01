@@ -41,9 +41,10 @@ theorem BlindedBeaconBlockBody.names_nodup : (BlindedBeaconBlockBody.names fork)
       "execution_requests"] : List String).Nodup := by decide
   refine all.sublist ?_
   unfold BlindedBeaconBlockBody.names
-  exact (((((List.Sublist.refl _).append (sinceNames_sublist _)).append
-    (duringNames_sublist _)).append (sinceNames_sublist _)).append (duringNames_sublist _)).append
-    (duringNames_sublist _)
+  exact (((((((((List.Sublist.refl _).append (untilNames_sublist _)).append
+    (List.Sublist.refl _)).append (untilNames_sublist _)).append (List.Sublist.refl _)).append
+    (sinceNames_sublist _)).append (duringNames_sublist _)).append (sinceNames_sublist _)).append
+    (duringNames_sublist _)).append (duringNames_sublist _)
 
 instance : LawfulSszType ValidatorRegistrationV1 :=
   .container ⟨rfl, by simp, by decide⟩ (fun _ => rfl) (fun _ => rfl)
@@ -84,8 +85,9 @@ instance : LawfulSszType (BlindedBeaconBlockBody preset fork) :=
       by_cases altair : Fork.altair ≤ fork <;> by_cases bellatrix : Fork.bellatrix ≤ fork <;>
         by_cases capella : Fork.shapella ≤ fork <;> by_cases deneb : Fork.dencun ≤ fork <;>
         by_cases electra : Fork.pectra ≤ fork <;> by_cases gloas : Fork.glamsterdam ≤ fork <;>
-        simp [BlindedBeaconBlockBody.names, sinceNames, duringNames,
-          SszFields.descs, altair, bellatrix, capella, deneb, electra, gloas,
+        by_cases heze : Fork.heze ≤ fork <;>
+        simp [BlindedBeaconBlockBody.names, sinceNames, untilNames, duringNames,
+          SszFields.descs, altair, bellatrix, capella, deneb, electra, gloas, heze,
           not_lt_of_switch, lt_of_not_switch],
      by simp [BlindedBeaconBlockBody.names],
      BlindedBeaconBlockBody.names_nodup⟩

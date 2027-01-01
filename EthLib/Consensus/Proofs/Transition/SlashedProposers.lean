@@ -80,13 +80,25 @@ theorem Run.proposerLookahead_iff_of_slashed
       cases step with
       | slot ok =>
         obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
-        -- No upgrade follows Gloas.
-        have same := processUpgrades_eq_of_fork_le upgraded (Nat.le_trans (Fork.le_last _) gloas)
-        subst last
+        -- An upgrade from Gloas keeps the lookahead, the epoch and the slashed flags.
+        have moved := processUpgrades_fork_le upgraded
+        have later : Fork.glamsterdam ≤ last.fork := Nat.le_trans gloas moved
+        have kept := processUpgrades_read_of_glamsterdam_le
+          (read := fun fork state => ((if h : .glamsterdam ≤ fork then
+            some (state.proposerLookahead (Nat.le_trans (by decide) h)) else none),
+            currentEpochStart state, slashedFlag state index))
+          (fun _ => rfl) upgraded gloas
+        dsimp only at kept
+        simp only [gloas, later, ↓reduceDIte, Prod.mk.injEq, Option.some.injEq] at kept
+        obtain ⟨lookahead, start, flag⟩ := kept
+        rw [lookahead, start] at found
+        rw [flag] at stays
         apply proposerLookahead_of_advanceSlot_of_slashed gloas advancedOk stays _ found
-        refine Nat.le_trans ?_ early
-        rw [currentEpochStart, getCurrentEpoch_toNat]
-        exact Nat.div_mul_le_self _ _
+        have low : currentEpochStart advanced ≤ advanced.slot.toNat := by
+          rw [currentEpochStart, getCurrentEpoch_toNat]
+          exact Nat.div_mul_le_self _ _
+        rw [processUpgrades_slot upgraded] at early
+        exact Nat.le_trans low early
       | block engine signed due ok =>
         -- A block keeps both the lookahead and the epoch.
         obtain ⟨block, rfl⟩ := applySignedBlock_steps ok

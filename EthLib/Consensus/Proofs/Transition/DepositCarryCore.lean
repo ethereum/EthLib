@@ -148,11 +148,14 @@ private theorem kept_upgradeNext {s : ForkedBeaconState preset}
       Except.ok.injEq] at upgraded
     obtain ⟨_, _, rfl⟩ := upgraded
     rfl
-  -- Onboarding the builders at Gloas leaves the carry alone.
+  -- Onboarding the builders at Gloas leaves the carry alone, and Heze carries every field.
   · obtain ⟨_, upgraded, rfl⟩ := ok
     simp only [show Fork.pectra ≤ .glamsterdam from by decide,
       show Fork.pectra ≤ .fusaka from by decide, ↓reduceDIte]
     rw [(upgradeToGloas_kept upgraded).2.2]
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    rfl
 
 /-- The upgrades of a slot keep the deposit carry, at every fork. -/
 theorem depositCarry_processUpgrades {s t : ForkedBeaconState preset}

@@ -282,6 +282,10 @@ private theorem upgradeNext_historyCarried {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := ok
     obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  case glamsterdam =>
+    obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- An epoch keeps roots and slot, and adds one entry when the next epoch starts a span. -/
 private theorem processEpoch_history {s t : BeaconState preset fork}

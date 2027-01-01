@@ -298,6 +298,10 @@ private theorem ledgerCarried_upgrade {pre : ForkedBeaconState preset}
     obtain ⟨_, upgraded, rfl⟩ := ok
     obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     exact ⟨rfl, rfl⟩
+  case glamsterdam =>
+    obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact ⟨rfl, rfl⟩
 
 /-- Advancing a slot across upgrades keeps the next withdrawal index and recorded withdrawals. -/
 private theorem ledgerCarried_slot {x y : ForkedBeaconState preset}
@@ -450,17 +454,20 @@ private theorem ledgerKept_block
     obtain ⟨revealed, eq⟩ := processRandao_eq run.revealedOk
     have one : LedgerKept run.executed run.revealed := by rw [eq]; exact ⟨rfl, rfl, rfl, rfl⟩
     refine one.trans ?_
-    have voted := run.votedOk
-    unfold processEth1Data at voted
-    simp only at voted
-    split at voted
-    · obtain ⟨_, -, voted⟩ := bind_ok_iff.mp voted
+    by_cases early : fork < .heze
+    · have voted := run.votedOk early
+      unfold processEth1Data at voted
+      simp only at voted
       split at voted
-      · rw [← Except.ok.inj voted]
-        exact ⟨rfl, rfl, rfl, rfl⟩
-      · rw [← Except.ok.inj voted]
-        exact ⟨rfl, rfl, rfl, rfl⟩
-    · cases voted
+      · obtain ⟨_, -, voted⟩ := bind_ok_iff.mp voted
+        split at voted
+        · rw [← Except.ok.inj voted]
+          exact ⟨rfl, rfl, rfl, rfl⟩
+        · rw [← Except.ok.inj voted]
+          exact ⟨rfl, rfl, rfl, rfl⟩
+      · cases voted
+    · rw [run.votedSkipped (Nat.le_of_not_lt early)]
+      exact .refl _
   obtain ⟨exec, execEq⟩ := processBlockExecution_ok (run.executedOk bellatrix)
   have rest : LedgerKept run.executed t := vote.trans ((LedgerKept.operations operated).trans tail)
   refine ⟨run, exec, head, header, by rw [rest.1, execEq], by rw [rest.2.1, execEq],

@@ -162,10 +162,10 @@ private theorem queueGrows_parentPayload {g : .glamsterdam ≤ fork}
     (QueueGrows.fold queueGrows_consolidationRequest o3).trans <| four.trans <|
     five.trans (by rw [fin]; exact .of_eq)
 
-private theorem queueGrows_deposit (e : .pectra ≤ fork) {d : Deposit}
-    (ok : processDeposit config checks s d = .ok t) : QueueGrows s t := by
+private theorem queueGrows_deposit (e : .pectra ≤ fork) {before : fork < .heze} {d : Deposit}
+    (ok : processDeposit config checks before s d = .ok t) : QueueGrows s t := by
   obtain ⟨_, _, n, _, ap⟩ := processDeposit_ok ok
-  refine (QueueGrows.of_eq (t := { s with eth1DepositIndex := n })).trans ?_
+  refine (QueueGrows.of_eq (t := { s with eth1DepositIndex := fun _ => n })).trans ?_
   rcases applyDeposit_cases ap with h | ⟨e, m, p, ad, pu, rfl⟩ | ⟨lt, _⟩
   · rw [h]
     exact .refl _
@@ -193,7 +193,7 @@ private theorem queueGrows_block (e : .pectra ≤ fork) {engine : ExecutionEngin
       executionRequests := queueGrows_executionRequests }
   refine laws.processBlock (fun st => st.step_of QueueGrows QueueGrows.refl QueueGrows.trans
     (fun _ h => queueGrows_parentPayload h) (fun h => ?_)
-    (fun _ h => .of_eq (loadKept_processBlockExecution h).2) (fun h => ?_) (fun h => ?_))
+    (fun _ h => .of_eq (loadKept_processBlockExecution h).2) (fun h => ?_) (fun _ h => ?_))
     (fun h => ?_) ok
   · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq h
     exact .of_eq
@@ -378,6 +378,8 @@ private theorem stillQueued_upgradeNext {z : {z : ForkedBeaconState preset // x.
     | exact absurd fu (by dsimp only; decide)
     | cases ok
     | obtain ⟨u, uO, ⟨⟩⟩ := bind_ok_iff.mp ok
+  -- The upgrade to Heze copies the queue.
+  case glamsterdam.refl => exact ⟨l, m, q, .refl l⟩
   have pn := nb.resolve_right (by
     rintro (w | w)
     · exact absurd w (by dsimp only; decide)

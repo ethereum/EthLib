@@ -399,4 +399,18 @@ def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 :=
   -- The byte 0x04.
   #v[Base.RequestType.builderExit.toByte]
 
+/-- From Heze: the type of a validator post-quantum (PQ) registration request.
+
+The Heze beacon chain specification sets it, §Constants, Execution-layer triggered requests.
+
+EIP-8483 at the pinned commit gives 0x06, marked provisional, §Constants. -/
+def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x05]
+
+/-- From Heze: the type of a builder PQ registration request.
+
+The Heze beacon chain specification sets it, §Constants, Execution-layer triggered requests.
+
+EIP-8483 at the pinned commit gives 0x07, marked provisional, §Constants. -/
+def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x06]
+
 end EthLib.Consensus

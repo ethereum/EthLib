@@ -19,8 +19,8 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "parameter
 
 PRESETS = ("mainnet", "minimal")
 
-# The forks of the beacon chain up to Gloas, in order, as consensus-specs names them.
-FORKS = ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas")
+# The forks of the beacon chain up to Heze, in order, as consensus-specs names them.
+FORKS = ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
 
 # Each fork of the shared timeline from Phase 0 on, with the fork of the beacon chain in force.
 TIMELINE = {
@@ -39,6 +39,7 @@ TIMELINE = {
     "bpo1": "fulu",
     "bpo2": "fulu",
     "glamsterdam": "gloas",
+    "heze": "heze",
 }
 
 # The preset values that a fork replaces.
@@ -60,14 +61,12 @@ NEW_WITH_SUFFIX = {"MAX_EFFECTIVE_BALANCE_ELECTRA"}
 
 # Configuration values that EthLib does not hold in the configuration.
 # The gossip message ID defines the two message domains as constants.
-# Heze and Izar, the forks after Gloas in the release, are not forks of EthLib.
-# So their values are left out.
+# Izar, the fork after Heze in the release, is not a fork of EthLib.
+# So its values are left out.
 # The rest belong to the feature forks of EIP-8198 and EIP-7805, which no fork includes.
 NOT_IN_CONFIG = {
     "MESSAGE_DOMAIN_INVALID_SNAPPY",
     "MESSAGE_DOMAIN_VALID_SNAPPY",
-    "HEZE_FORK_VERSION",
-    "HEZE_FORK_EPOCH",
     "IZAR_FORK_VERSION",
     "IZAR_FORK_EPOCH",
     "UNREGISTERED_VALIDATOR_WITHDRAWABILITY_DELAY",
@@ -178,9 +177,15 @@ NETWORKS = {
 }
 
 # The values that a network file lacks, which keep their mainnet values in Lean.
+# Neither file schedules Heze yet.
 NOT_IN_NETWORK = {
-    "sepolia": {"MIN_TRANSACTION_GAS", "CONFIRMATION_BYZANTINE_THRESHOLD"},
-    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD"},
+    "sepolia": {
+        "MIN_TRANSACTION_GAS",
+        "CONFIRMATION_BYZANTINE_THRESHOLD",
+        "HEZE_FORK_VERSION",
+        "HEZE_FORK_EPOCH",
+    },
+    "hoodi": {"CONFIRMATION_BYZANTINE_THRESHOLD", "HEZE_FORK_VERSION", "HEZE_FORK_EPOCH"},
 }
 
 # The values that a network file derives from others, which the configuration in Lean leaves out.

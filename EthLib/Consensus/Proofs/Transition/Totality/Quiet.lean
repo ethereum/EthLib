@@ -275,6 +275,12 @@ private theorem upgradeNext_quiet {pre : ForkedBeaconState preset}
     obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps afterOk
     exact quiet_of_flags (fork := .fusaka) (fork' := .glamsterdam) (by decide) (by decide)
       (kept_of_eq rfl) (kept_of_eq rfl)
+  | glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨after, afterOk, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp afterOk
+    exact quiet_of_flags (fork := .glamsterdam) (fork' := .heze) (by decide) (by decide)
+      (kept_of_eq rfl) (kept_of_eq rfl)
   | _ => cases computed
 
 /-- The upgrades due at a slot keep the absence of signers in the current epoch. -/

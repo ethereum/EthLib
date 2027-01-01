@@ -202,9 +202,9 @@ private theorem bls {signed : SignedBLSToExecutionChange}
   have set := run.nextOk
   exact setValidator set
 
-private theorem deposit {deposit : Deposit}
+private theorem deposit {before : fork < .heze} {deposit : Deposit}
     (electra : .pectra ≤ fork)
-    (ok : processDeposit config checks state deposit = .ok after) :
+    (ok : processDeposit config checks before state deposit = .ok after) :
     QueueKept state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
@@ -344,9 +344,9 @@ theorem bls {signed : SignedBLSToExecutionChange}
     SamePendingQueue state after :=
   (QueueKept.bls ok).queue
 
-theorem deposit {deposit : Deposit}
+theorem deposit {before : fork < .heze} {deposit : Deposit}
     (electra : .pectra ≤ fork)
-    (ok : processDeposit config checks state deposit = .ok after) :
+    (ok : processDeposit config checks before state deposit = .ok after) :
     SamePendingQueue state after :=
   (QueueKept.deposit electra ok).queue
 
@@ -433,6 +433,10 @@ theorem upgradeNext_pending
     obtain ⟨_, _, _, _, rfl, -⟩ := upgradeToGloas_steps upgraded
     exact carried (s := state) (show Fork.pectra ≤ .fusaka by decide)
       (show Fork.pectra ≤ .glamsterdam by decide) rfl rfl rfl rfl holds
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact carried (s := state) (show Fork.pectra ≤ .glamsterdam by decide)
+      (show Fork.pectra ≤ .heze by decide) rfl rfl rfl rfl holds
 
 /-- Every pending consolidation names a source inside the registry. -/
 def PendingSources {f : Fork} (s : BeaconState preset f) : Prop :=
@@ -834,9 +838,9 @@ private theorem attestation {attestation : Attestation preset fork} {parentSlot 
   of_data (congrArg (·.data) (processAttestation_registry ok).1)
 
 /-- From Electra, a block deposit keeps every validator or appends one. -/
-private theorem blockDeposit {deposit : Deposit}
+private theorem blockDeposit {before : fork < .heze} {deposit : Deposit}
     (electra : .pectra ≤ fork)
-    (ok : processDeposit config checks state deposit = .ok after) :
+    (ok : processDeposit config checks before state deposit = .ok after) :
     WithdrawalKept state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨early, _⟩
@@ -1767,7 +1771,7 @@ private theorem block
       (fun revealed => by
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact id)
-      (fun voted h => by
+      (fun _ voted h => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         rw [← rest] at h
         exact h)
@@ -2295,8 +2299,8 @@ private theorem appendStep_processAttestation {attestation : Attestation preset 
     (congrArg (·.data) (processAttestation_registry ok).1)
     (fun electra => SamePendingQueue.attestation electra ok)
 
-private theorem appendStep_processDeposit {deposit : Deposit}
-    (ok : processDeposit config checks s deposit = .ok t) : AppendStep s t :=
+private theorem appendStep_processDeposit {before : f < .heze} {deposit : Deposit}
+    (ok : processDeposit config checks before s deposit = .ok t) : AppendStep s t :=
   AppendStep.of_same (frame_processDeposit ok).toFrame (registryLifecycle_processDeposit ok)
     (fun electra => SamePendingQueue.deposit electra ok)
 
@@ -2440,7 +2444,7 @@ theorem appendStep_processBlock {engine : ExecutionEngine preset f}
         have frame := (frame_processRandao revealed).toFrame
         obtain ⟨_, rfl⟩ := processRandao_eq revealed
         exact AppendStep.of_data frame rfl fun _ => rfl)
-      (fun voted => by
+      (fun _ voted => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq voted
         exact AppendStep.of_data (frame_processEth1Data voted).toFrame (by rw [← rest])
           (fun _ => by unfold SamePendingQueue; rw [← rest]))

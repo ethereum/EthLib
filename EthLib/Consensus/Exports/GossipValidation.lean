@@ -365,7 +365,7 @@ def gossipCaseStore {preset : Preset} {fork : Fork} (config : Config) (checks : 
 
 The caller gives the block hash of the payload of an envelope.
 
-Every topic is specified here up to Gloas. -/
+Every topic is specified here up to Heze. -/
 def gossipValidationOf (blockHashOf : {preset : Preset} → {fork : Fork} → BlockHashOf preset fork)
     (args : String × String × ByteArray × ByteArray × List GossipBlockInput ×
     Option (UInt64 × Root) × String × List GossipInput × Option PyValue × Bool) :

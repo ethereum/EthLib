@@ -1717,8 +1717,12 @@ private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset f
               ⟨nofun, nofun, nofun, nofun⟩, by simp⟩)
           step⟩
     case eth1Reset =>
-      exact carried (fun _ _ ok => kept (k := .eth1Reset) ok ⟨nofun, nofun, nofun⟩
-        (frame_processEth1DataReset ok).toFrame) step
+      split at step
+      · rename_i before
+        exact carried (fun _ _ ok => kept (k := .eth1Reset)
+          (by simp only [EpochStage.Edge, before, ↓reduceDIte]; exact ok) ⟨nofun, nofun, nofun⟩
+          (frame_processEth1DataReset ok).toFrame) step
+      · cases step; exact held
     case pendingDeposits =>
       split at step
       · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
@@ -1780,7 +1784,12 @@ private theorem intervalLoss_sites_epoch {fork : Fork} {s : BeaconState preset f
   case slashings =>
     exact lateHeld.record (fun t ok => keptLate (k := .slashings) ok ⟨nofun, nofun, nofun⟩) step
   case eth1Reset =>
-    exact lateHeld.carry (fun t ok => keptLate (k := .eth1Reset) ok ⟨nofun, nofun, nofun⟩) step
+    split at step
+    · rename_i before
+      exact lateHeld.carry (fun t ok => keptLate (k := .eth1Reset)
+        (by simp only [EpochStage.Edge, before, ↓reduceDIte]; exact ok) ⟨nofun, nofun, nofun⟩)
+        step
+    · cases step; exact lateHeld
   case pendingDeposits =>
     split at step
     · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
@@ -2130,16 +2139,20 @@ private theorem intervalLoss_sites_block_gloas {fork : Fork} {s : BeaconState pr
     simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at randaoOk
     obtain ⟨_, randaoComputed, rfl⟩ := randaoOk
     exact (sameSizes_processRandao randaoComputed).1.trans executedSize
-  -- The vote on the deposit contract keeps the sites and the registry size.
+  -- The vote runs only before Heze.
   obtain ⟨votedSites, votedSize⟩ : intervalLoss_BlockSites (config := config) (checks := checks)
       s voted ∧ voted.1.validators.data.size = s.validators.data.size := by
-    refine ⟨intervalLoss_block_carry (fun _ _ ok => ⟨.of_frame
-      (registryLifecycle_processEth1Data ok) (frame_processEth1Data ok).toFrame,
-      .of_data (congrArg (·.validators.data) (processEth1Data_eq ok).2.2)⟩)
-      randaoSites votedOk, ?_⟩
-    simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at votedOk
-    obtain ⟨_, votedComputed, rfl⟩ := votedOk
-    exact (sameSizes_processEth1Data votedComputed).1.trans randaoSize
+    split at votedOk
+    · refine ⟨intervalLoss_block_carry (fun _ _ ok => ⟨.of_frame
+        (registryLifecycle_processEth1Data ok) (frame_processEth1Data ok).toFrame,
+        .of_data (congrArg (·.validators.data) (processEth1Data_eq ok).2.2)⟩)
+        randaoSites votedOk, ?_⟩
+      simp only [carryBalance, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at votedOk
+      obtain ⟨_, votedComputed, rfl⟩ := votedOk
+      exact (sameSizes_processEth1Data votedComputed).1.trans randaoSize
+    · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
+      subst votedOk
+      exact ⟨randaoSites, randaoSize⟩
   have proposedSites := foldlM_ok_invariant
     (fun pre => intervalLoss_BlockSites (config := config) (checks := checks) s pre ∧
       pre.1.validators.data.size = s.validators.data.size)
@@ -3419,8 +3432,12 @@ private theorem gloasBlockBalanceReplay_no_penalties {fork : Fork}
       decide
   have one := intervalLoss_carry_event P paidFree headedOk
   have two := intervalLoss_carry_event P (record (by decide) one executedOk) revealedOk
-  -- The vote on the deposit contract records no event.
-  have votedFree : ∀ e ∈ voted.2, P e := intervalLoss_carry_event P two votedOk
+  -- The vote runs only before Heze.
+  have votedFree : ∀ e ∈ voted.2, P e := by
+    split at votedOk
+    · exact intervalLoss_carry_event P two votedOk
+    · simp only [pure, Except.pure, Except.ok.injEq] at votedOk
+      exact votedOk ▸ two
   have three := fold (by decide) (fold (by decide) votedFree proposedOk) slashedOk
   have four := intervalLoss_carry_event P (intervalLoss_carry_event P
     (fold (by decide) three attestedOk) exitedOk) changedOk

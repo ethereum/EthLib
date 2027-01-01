@@ -43,15 +43,15 @@ theorem upgradeNext_fork {pre : ForkedBeaconState preset}
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed <;>
     (obtain ⟨_, -, rfl⟩ := computed; rfl)
 
-/-- From Gloas, no upgrade succeeds, since Gloas has no next consensus fork. -/
-theorem upgradeNext_ne_ok_of_glamsterdam_le {pre : ForkedBeaconState preset}
+/-- From Heze, no upgrade succeeds, since EthLib models no consensus fork after Heze. -/
+theorem upgradeNext_ne_ok_of_heze_le {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
-    (gloas : .glamsterdam ≤ pre.fork) : upgradeNext config checks pre ≠ .ok post := by
+    (heze : .heze ≤ pre.fork) : upgradeNext config checks pre ≠ .ok post := by
   intro computed
   have next := upgradeNext_fork computed
   obtain ⟨fork, state⟩ := pre
-  dsimp only at gloas next
-  cases fork <;> first | exact absurd gloas (by decide) | simp [Config.nextConsensusFork] at next
+  dsimp only at heze next
+  cases fork <;> first | exact absurd heze (by decide) | simp [Config.nextConsensusFork] at next
 
 /-- With no upgrade due, the state stays as it is. -/
 theorem processUpgrades_of_not_due {forked : ForkedBeaconState preset}
@@ -316,6 +316,10 @@ theorem upgradeFrame_upgradeNext {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact upgradeFrame_upgradeToGloas upgraded
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    exact upgradeFrame_upgradeToHeze upgraded
   all_goals
     simp only [upgradeNext] at computed
     cases computed
@@ -340,6 +344,9 @@ theorem upgradeNext_validators_size_eq {s : ForkedBeaconState preset}
     exact congrArg Array.size (upgradeToFulu_spec upgraded).1
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact congrArg Array.size (upgradeToGloas_spec upgraded).1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    rfl
 
 /-- An upgrade keeps the invariant and the finalized checkpoint. -/
 theorem upgradeNext_invariant {pre : ForkedBeaconState preset}
@@ -375,13 +382,48 @@ theorem processUpgrades_induction {property : ForkedBeaconState preset → Prop}
     (computed : processUpgrades config checks forked = .ok after) : property after :=
   processUpgrades_induction_due (fun _ => step) holds computed
 
-/-- An upgrade keeps a property of the states from Gloas that the upgrade to Gloas establishes. -/
+/-- From Gloas, the upgrades due at a slot keep what the upgrade to Heze keeps.
+
+A reading of the state that the upgrade to Heze leaves unchanged has the same value after them. -/
+theorem processUpgrades_read_of_glamsterdam_le {α : Type}
+    -- A reading of a state of any fork.
+    (read : (fork : Base.Fork) → BeaconState preset fork → α)
+    -- The upgrade to Heze keeps the reading.
+    (heze : ∀ pre : BeaconState preset .glamsterdam, read _ (upgradeHezeFields config pre) =
+      read _ pre)
+    {forked after : ForkedBeaconState preset}
+    -- The upgrades due at its slot take it to `after`.
+    (computed : processUpgrades config checks forked = .ok after)
+    -- The state is at Gloas or later.
+    (gloas : .glamsterdam ≤ forked.fork) :
+    -- The reading is the same after the upgrades.
+    read _ after.state = read _ forked.state := by
+  refine (processUpgrades_induction
+    (property := fun reached => .glamsterdam ≤ reached.fork ∧
+      read _ reached.state = read _ forked.state)
+    (fun {pre post} ⟨later, same⟩ ok => ?_) ⟨gloas, rfl⟩ computed).2
+  obtain ⟨fork, state⟩ := pre
+  cases fork <;> dsimp only at later <;> try exact absurd later (by decide)
+  -- From Gloas the only upgrade is to Heze; Heze has none.
+  · simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at ok
+    obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact ⟨show Fork.glamsterdam ≤ .heze by decide, (heze state).trans same⟩
+  · simp [upgradeNext, throw, throwThe, MonadExceptOf.throw] at ok
+
+/-- An upgrade keeps a property of the states from Gloas that the upgrade to Gloas establishes.
+
+The upgrade to Heze must keep it. -/
 private theorem upgradeNext_fromGloas
     -- A property of the states from Gloas.
     {property : (fork : Base.Fork) → BeaconState preset fork → .glamsterdam ≤ fork → Prop}
     -- The upgrade to Gloas establishes it.
     (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
       upgradeToGloas config checks pre = .ok post → property _ post (by decide))
+    -- The upgrade to Heze keeps it.
+    (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .heze},
+      property _ pre (by decide) → upgradeToHeze config pre = .ok post →
+        property _ post (by decide))
     -- The state `pre` is of any fork.
     {pre : ForkedBeaconState preset}
     -- The state `post` is of a later fork than `pre`.
@@ -396,13 +438,14 @@ private theorem upgradeNext_fromGloas
   cases fork <;>
     simp only [Consensus.upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq, throw,
       throwThe, MonadExceptOf.throw, reduceCtorEq] at computed
-  -- Only the upgrade to Gloas reaches Gloas from an earlier fork.
+  -- Only the upgrade to Gloas reaches Gloas from an earlier fork; the upgrade to Heze keeps it.
   all_goals first
     | (subst computed; intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
     | (obtain ⟨_, upgraded, rfl⟩ := computed
        first
         | (intro gloas; dsimp only at gloas; exact absurd gloas (by decide))
-        | exact fun _ => toGloas upgraded)
+        | exact fun _ => toGloas upgraded
+        | exact fun _ => toHeze (holds (Nat.le_refl _)) upgraded)
 
 /-- The upgrades due at a slot keep a property of the states from Gloas. -/
 theorem processUpgrades_fromGloas
@@ -411,6 +454,10 @@ theorem processUpgrades_fromGloas
     -- The upgrade to Gloas establishes it.
     (toGloas : ∀ {pre : BeaconState preset .fusaka} {post : BeaconState preset .glamsterdam},
       upgradeToGloas config checks pre = .ok post → property _ post (by decide))
+    -- The upgrade to Heze keeps it.
+    (toHeze : ∀ {pre : BeaconState preset .glamsterdam} {post : BeaconState preset .heze},
+      property _ pre (by decide) → upgradeToHeze config pre = .ok post →
+        property _ post (by decide))
     {forked after : ForkedBeaconState preset}
     -- The property holds at `forked` if its fork is Gloas or later.
     (holds : ∀ gloas : .glamsterdam ≤ forked.fork, property _ forked.state gloas)
@@ -421,7 +468,7 @@ theorem processUpgrades_fromGloas
   processUpgrades_induction
     (property := fun upgraded => ∀ gloas : .glamsterdam ≤ upgraded.fork,
       property _ upgraded.state gloas)
-    (fun held stepOk => upgradeNext_fromGloas toGloas held stepOk) holds computed
+    (fun held stepOk => upgradeNext_fromGloas toGloas toHeze held stepOk) holds computed
 
 /-- The upgrades due at a slot keep the slot. -/
 theorem processUpgrades_slot {forked after : ForkedBeaconState preset}
@@ -598,7 +645,9 @@ theorem processUpgrades_eq_of_window {z z' : ForkedBeaconState preset}
                   throwThe, MonadExceptOf.throw, reduceCtorEq] at nextOk
                  first
                    | done
-                   | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _))
+                   | (obtain ⟨_, -, rfl⟩ := nextOk; exact Nat.le_refl _)
+                   | (obtain ⟨_, -, rfl⟩ := nextOk
+                      exact Nat.le_of_lt (by decide : Fork.glamsterdam < Fork.heze)))
         exact absurd (Nat.lt_of_le_of_lt (Nat.le_trans reached later) early) (Nat.lt_irrefl _)
       · cases ok
         exact Nat.le_refl _

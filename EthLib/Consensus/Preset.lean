@@ -23,7 +23,7 @@ namespace EthLib.Consensus
 
 open Base
 
-/-- The values of a preset, from Phase 0 to Gloas. -/
+/-- The values of a preset, from Phase 0 to Heze. -/
 structure Preset where
   /-- The most committees in one slot.
 
@@ -372,6 +372,14 @@ structure Preset where
 
   [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#withdrawals-processing -/
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP : UInt64
+  /-- From Heze: the most validator PQ registration requests in one execution payload.
+
+  The Heze beacon chain specification sets `2^10` on mainnet, §Presets, Execution. -/
+  MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
+  /-- From Heze: the most builder PQ registration requests in one execution payload.
+
+  The Heze beacon chain specification sets `2^10` on mainnet, §Presets, Execution. -/
+  MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD : UInt64
   /-- EthLib requires at least one slot in an epoch, which its sources do not state.
 
   So the epoch of a slot never divides by 0. -/
@@ -481,6 +489,8 @@ def mainnet : Preset where
   MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD := 2 ^ 6
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD := 2 ^ 4
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP := 2 ^ 14
+  MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 10
+  MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD := 2 ^ 10
 
 /-- The minimal preset, which shrinks the mainnet preset for tests. -/
 def minimal : Preset :=

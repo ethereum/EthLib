@@ -327,10 +327,11 @@ theorem getExecutionRequests_rows
         requestList .withdrawal withdrawalData ++ requestList .consolidation consolidationData ++
         requestList .builderDeposit builderDepositData ++
         requestList .builderExit builderExitData) =
-      .ok ({
-        deposits, withdrawals, consolidations
-        builderDeposits := fun _ => builderDeposits
-        builderExits := fun _ => builderExits } : ExecutionRequests preset .glamsterdam) := by
+      .ok {
+        ExecutionRequests.empty preset .glamsterdam with
+          deposits, withdrawals, consolidations
+          builderDeposits := fun _ => builderDeposits
+          builderExits := fun _ => builderExits } := by
   apply getExecutionRequests_eq_ok_iff.mpr
   have sa := SszType.serialize_deserialize depositsRead
   have sb := SszType.serialize_deserialize withdrawalsRead
@@ -339,6 +340,7 @@ theorem getExecutionRequests_rows
   have se := SszType.serialize_deserialize builderExitsRead
   -- Use the encoder in type order so each emptiness test is independent.
   unfold getExecutionRequestsList ExecutionRequests.typedLists
+  simp only [(by decide : ¬Fork.heze ≤ Fork.glamsterdam), ↓reduceDIte, List.append_nil]
   rw [List.append_assoc, List.append_assoc, List.append_assoc]
   refine row_cons .deposit rfl sa (forkList_size_eq_zero_iff sa) ?_
   refine row_cons .withdrawal rfl sb (forkList_size_eq_zero_iff sb) ?_
@@ -523,10 +525,11 @@ theorem getExecutionRequests_of_applyBodyRun
       SszType.deserialize _ (CONSOLIDATION_REQUEST.payload run.withdrawn.blockState) =
         .ok consolidations ∧
       -- The actual rows decode to the three earlier lists and the two builder lists.
-      getExecutionRequests run.requests = .ok ({
-        deposits, withdrawals, consolidations
-        builderDeposits := fun _ => builderDeposits
-        builderExits := fun _ => builderExits } : ExecutionRequests .mainnet .glamsterdam) ∧
+      getExecutionRequests run.requests = .ok {
+        ExecutionRequests.empty .mainnet .glamsterdam with
+          deposits, withdrawals, consolidations
+          builderDeposits := fun _ => builderDeposits
+          builderExits := fun _ => builderExits } ∧
       -- The oldest deposits up to the cap give one typed request each, in order.
       List.Forall₂ IsDeposit (waitingDeposits.take BuilderDeposits.MAX_DEPOSIT_REQUESTS_PER_BLOCK)
         builderDeposits.data.toList ∧

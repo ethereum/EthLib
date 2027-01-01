@@ -133,7 +133,9 @@ def consensusVersion? (fork : Fork) : Option ConsensusVersion :=
     | .pectra => some .electra
     | .fusaka => some .fulu
     | .glamsterdam => some .gloas
-    -- The consensus fork of a fork is one of those above, so no other case is reached.
+    -- Heze: the Beacon API schema at the pinned commit names no version after Gloas.
+    --
+    -- No other consensus fork reaches this case.
     | _ => none
 
 end EthLib.Base.Fork

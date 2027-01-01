@@ -334,7 +334,7 @@ theorem processLightClientUpdate_finalizedHeader_on_node
         have light : .altair ≤ fork := Nat.le_trans (by decide) era.1
         have layout := (stateForkAtSlot_gindices (preset := preset) light (Nat.le_refl _)
           (slot := round.1.attestedHeader.beacon.slot) (by rw [atSlot]; exact dated _ _ held)
-          schedule.2.2).1
+          schedule.2.2 fun heze => absurd era.2 (by rw [heze]; decide)).1
         obtain ⟨leaf, value, proved, valueOk, equal⟩ :=
           validateLightClientUpdate_finalizedCheckpoint accepted finality light state rooted layout
         obtain rfl : state.finalizedCheckpoint.root = value :=

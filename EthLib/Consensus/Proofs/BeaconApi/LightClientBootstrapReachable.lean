@@ -18,6 +18,8 @@ It serves exactly the blocks from the Altair fork epoch on whose slot has the fo
 
 A Fulu store also needs the block to be from the Electra fork epoch on.
 
+A Heze store also needs it from the Gloas fork epoch on.
+
 An invalid payload keeps the answer of each root whose block stays, so the bootstrap still works.
 
 The validity and the served roots also hold for stores reached with invalid payloads removed.
@@ -44,11 +46,12 @@ theorem bootstrapFor_valid_of_reachableWithInvalidPayloads
     -- The handlers build the store from the anchor, with invalid payloads removed.
     (reachable : Store.ReachableWithInvalidPayloads config anchorState anchorBlock store)
     {root : Root} {bootstrap : LightClientBootstrap preset fork}
-    -- The fork schedule puts the epochs of the forks from Capella to Gloas in order.
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
+      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
+      config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     -- The store serves the bootstrap for the block of `root`.
     (served : bootstrapFor config store root = .ok bootstrap) :
     -- A light client that trusts the block of `root` starts from the bootstrap.
@@ -73,11 +76,12 @@ theorem bootstrapFor_valid_of_reachable
     -- The handlers build the store from an anchor block and the state after it.
     (reachable : Store.Reachable config anchorState anchorBlock store) {root : Root}
     {bootstrap : LightClientBootstrap preset fork}
-    -- The fork schedule puts the epochs of the forks from Capella to Gloas in order.
+    -- The fork schedule puts the epochs of the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
+      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
+      config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     -- The store serves the bootstrap for the block of `root`.
     (served : bootstrapFor config store root = .ok bootstrap) :
     -- A light client that trusts the block of `root` starts from the bootstrap.
@@ -114,7 +118,10 @@ theorem bootstrapFor_ok_iff_of_reachableWithInvalidPayloads
         config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
         -- At Fulu, the block is also from the Electra fork epoch on.
         (fork = .fusaka →
-          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
+          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) ∧
+        -- At Heze, the block is also from the Gloas fork epoch on.
+        (fork = .heze →
+          config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
   constructor
   · rintro ⟨bootstrap, served⟩
     obtain ⟨block, state, held, heldState, scheduled, created⟩ := bootstrapFor_created served
@@ -128,7 +135,7 @@ theorem bootstrapFor_ok_iff_of_reachableWithInvalidPayloads
       scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl fromAltair
     exact ⟨block, held, fromAltair, scheduled,
       (currentSyncCommitteeGindexAtSlot_eq_iff altair scheduled).mp indexed⟩
-  · rintro ⟨block, held, fromAltair, scheduled, electraAtFulu⟩
+  · rintro ⟨block, held, fromAltair, scheduled, layoutEpochs⟩
     -- The store holds the state of the block, with the state root that the block names.
     obtain ⟨state, heldState, -, stated⟩ := reachable.exists_blockState held
     obtain ⟨atBlock, slotHeld, proposerHeld, parentHeld, bodyHeld⟩ :=
@@ -136,7 +143,7 @@ theorem bootstrapFor_ok_iff_of_reachableWithInvalidPayloads
     -- The fork schedule gives the fork of the store at an epoch from Altair on, so from Altair.
     have altair : Fork.altair ≤ fork :=
       scheduled ▸ Config.le_consensusForkAtEpoch (fork := .altair) rfl fromAltair
-    have layout := (currentSyncCommitteeGindexAtSlot_eq_iff altair scheduled).mpr electraAtFulu
+    have layout := (currentSyncCommitteeGindexAtSlot_eq_iff altair scheduled).mpr layoutEpochs
     rw [← atBlock] at layout
     -- The state gives the header of the block, since its root is the state root of the block.
     have headed : state.blockHeader =
@@ -186,7 +193,10 @@ theorem bootstrapFor_eq_noBootstrap_iff_of_reachableWithInvalidPayloads
         config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
         -- At Fulu, the block is also from the Electra fork epoch on.
         (fork = .fusaka →
-          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
+          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) ∧
+        -- At Heze, the block is also from the Gloas fork epoch on.
+        (fork = .heze →
+          config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
   rw [← bootstrapFor_ok_iff_of_reachableWithInvalidPayloads reachable anchorSlot anchorHeader
     root]
   constructor
@@ -228,7 +238,10 @@ theorem bootstrapFor_ok_iff_of_reachable
         config.consensusForkAtEpoch (computeEpochAtSlot preset block.slot) = fork ∧
         -- At Fulu, the block is also from the Electra fork epoch on.
         (fork = .fusaka →
-          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
+          config.ELECTRA_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) ∧
+        -- At Heze, the block is also from the Gloas fork epoch on.
+        (fork = .heze →
+          config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset block.slot) := by
   have withInvalid := reachable.reachableWithInvalidPayloads
   rw [bootstrapFor_ok_iff_of_reachableWithInvalidPayloads withInvalid anchorSlot anchorHeader]
   constructor
@@ -258,6 +271,8 @@ theorem bootstrapFor_ok_of_reachable
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     -- The fork schedule puts Electra at or before Fulu.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
+    -- It puts Gloas at or before Heze.
+    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block of the root.
     (held : store.blocks[root]? = some block)
@@ -272,12 +287,18 @@ theorem bootstrapFor_ok_of_reachable
   obtain ⟨atBlock, -⟩ :=
     reachable.blockState_latestBlockHeader anchorSlot anchorHeader held heldState
   refine (bootstrapFor_ok_iff_of_reachable reachable anchorSlot anchorHeader root).mpr
-    ⟨block, state, held, heldState, atBlock ▸ fromAltair, scheduled, fun fulu => ?_⟩
-  -- At Fulu, the epoch is from the Fulu fork epoch on, so from the Electra fork epoch on.
-  subst fulu
-  unfold Config.consensusForkAtEpoch at scheduled
-  split_ifs at scheduled with gloas fulu
-  exact UInt64.le_trans electraFulu fulu
+    ⟨block, state, held, heldState, atBlock ▸ fromAltair, scheduled, fun fulu => ?_,
+      fun heze => ?_⟩
+  · -- At Fulu, the epoch is from the Fulu fork epoch on, so from the Electra fork epoch on.
+    subst fulu
+    unfold Config.consensusForkAtEpoch at scheduled
+    split_ifs at scheduled with heze gloas fulu
+    exact UInt64.le_trans electraFulu fulu
+  · -- At Heze, the epoch is from the Heze fork epoch on, so from the Gloas fork epoch on.
+    subst heze
+    unfold Config.consensusForkAtEpoch at scheduled
+    split_ifs at scheduled with heze
+    exact UInt64.le_trans gloasHeze heze
 
 /-- A reachable store answers a held root with code 404 exactly when its block has another fork. -/
 theorem bootstrapFor_error_iff_of_reachable
@@ -298,6 +319,8 @@ theorem bootstrapFor_error_iff_of_reachable
       SszType.hashTreeRoot anchorBlock.body = .ok anchorState.latestBlockHeader.bodyRoot)
     -- The fork schedule puts Electra at or before Fulu.
     (electraFulu : config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH)
+    -- It puts Gloas at or before Heze.
+    (gloasHeze : config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     {root : Root} {block : BeaconBlock preset fork} {state : BeaconState preset fork}
     -- The store holds the block of the root.
     (held : store.blocks[root]? = some block)
@@ -312,7 +335,7 @@ theorem bootstrapFor_error_iff_of_reachable
   constructor
   · intro refused scheduled
     obtain ⟨bootstrap, served⟩ := bootstrapFor_ok_of_reachable reachable anchorSlot
-      anchorHeader electraFulu held heldState fromAltair scheduled
+      anchorHeader electraFulu gloasHeze held heldState fromAltair scheduled
     rw [served] at refused
     cases refused
   · intro other
@@ -345,11 +368,12 @@ theorem bootstrapFor_valid_of_onInvalidPayload
     -- The handler of an invalid payload turns the store into `after`.
     (invalidated : store.onInvalidPayload invalid latestValidHash = .ok after)
     {root : Root} {bootstrap : LightClientBootstrap preset fork}
-    -- The fork schedule puts the forks from Capella to Gloas in order.
+    -- The fork schedule puts the forks from Capella to Heze in order.
     (ordered : config.CAPELLA_FORK_EPOCH ≤ config.DENEB_FORK_EPOCH ∧
       config.DENEB_FORK_EPOCH ≤ config.ELECTRA_FORK_EPOCH ∧
       config.ELECTRA_FORK_EPOCH ≤ config.FULU_FORK_EPOCH ∧
-      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH)
+      config.FULU_FORK_EPOCH ≤ config.GLOAS_FORK_EPOCH ∧
+      config.GLOAS_FORK_EPOCH ≤ config.HEZE_FORK_EPOCH)
     -- The store `after` serves the bootstrap for the block of `root`.
     (served : bootstrapFor config after root = .ok bootstrap) :
     -- A light client that trusts the block of `root` starts from the bootstrap.

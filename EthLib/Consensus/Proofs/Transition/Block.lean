@@ -115,6 +115,7 @@ private def ctorIdxOfCode : UInt32 → Nat
   | 87 => 79
   | 88 => 80
   | 89 => 81
+  | 90 => 82
   | _ => 0
 
 /-- Two errors with one code come from one constructor. -/
@@ -248,19 +249,20 @@ theorem sameSizes_processRandao {config : Config} {checks : SignatureChecks}
 
 /-- The vote step appends the vote, adopts it on a majority, and changes nothing else. -/
 theorem processEth1Data_eq
-    {state after : BeaconState preset fork}
+    -- The fork is before Heze.
+    {before : fork < .heze} {state after : BeaconState preset fork}
     {body : BeaconBlockBody preset fork}
     -- The vote step takes `state` to `after`.
-    (computed : processEth1Data state body = .ok after) :
+    (computed : processEth1Data before state body = .ok after) :
     -- The votes after are the votes before with the vote of the block appended.
-    after.eth1DataVotes.data =
-        state.eth1DataVotes.data.push body.eth1Data ∧
+    (after.eth1DataVotes before).data =
+        (state.eth1DataVotes before).data.push (body.eth1Data before) ∧
       -- The vote is adopted once more than half the slots of the period cast it.
-      after.eth1Data =
+      after.eth1Data before =
         (if preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
-            (state.eth1DataVotes.data.push body.eth1Data).count
-              body.eth1Data * 2
-          then body.eth1Data else state.eth1Data) ∧
+            ((state.eth1DataVotes before).data.push (body.eth1Data before)).count
+              (body.eth1Data before) * 2
+          then body.eth1Data before else state.eth1Data before) ∧
       -- Nothing else changes.
       { after with eth1DataVotes := state.eth1DataVotes, eth1Data := state.eth1Data } = state := by
   simp only [processEth1Data] at computed
@@ -276,9 +278,9 @@ theorem processEth1Data_eq
         try (intro; omega)
   · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at computed
 
-theorem sameSizes_processEth1Data
+theorem sameSizes_processEth1Data {before : fork < .heze}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data state body = .ok after) :
+    (computed : processEth1Data before state body = .ok after) :
     SameSizes state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
@@ -293,9 +295,9 @@ private theorem eth1VoteCounts_add_le (votes : List Eth1Data) {v w : Eth1Data} (
   simp only [beq_iff_eq] at same
   simp [same, Ne.symm distinct]
 
-private theorem eth1VotingPeriod_mulChecked_of_ok
+private theorem eth1VotingPeriod_mulChecked_of_ok {before : fork < .heze}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data state body = .ok after) :
+    (computed : processEth1Data before state body = .ok after) :
     ∃ slots, mulChecked preset.EPOCHS_PER_ETH1_VOTING_PERIOD
       preset.SLOTS_PER_EPOCH = .ok slots := by
   simp only [processEth1Data] at computed
@@ -306,14 +308,14 @@ private theorem eth1VotingPeriod_mulChecked_of_ok
   · simp [throw, throwThe, MonadExcept.throw, MonadExceptOf.throw] at computed
 
 /-- After one successful vote, any next vote succeeds if the period has room for it. -/
-theorem processEth1Data_exists_ok_of_size_lt
+theorem processEth1Data_exists_ok_of_size_lt {before : fork < .heze}
     {state after : BeaconState preset fork} {body nextBody : BeaconBlockBody preset fork}
-    (computed : processEth1Data state body = .ok after)
-    (room : after.eth1DataVotes.data.size <
+    (computed : processEth1Data before state body = .ok after)
+    (room : (after.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    ∃ next, processEth1Data after nextBody = .ok next := by
+    ∃ next, processEth1Data before after nextBody = .ok next := by
   obtain ⟨slots, checked⟩ := eth1VotingPeriod_mulChecked_of_ok computed
-  have fits : (after.eth1DataVotes.data.push (nextBody.eth1Data)).size ≤
+  have fits : ((after.eth1DataVotes before).data.push (nextBody.eth1Data before)).size ≤
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
     rw [Array.size_push]
     omega
@@ -322,19 +324,19 @@ theorem processEth1Data_exists_ok_of_size_lt
   split <;> exact ⟨_, rfl⟩
 
 /-- A vote on a full list returns the capacity error with the attempted size and the limit. -/
-theorem processEth1Data_eq_error_of_votes_full
+theorem processEth1Data_eq_error_of_votes_full {before : fork < .heze}
     {state : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    (full : state.eth1DataVotes.data.size =
+    (full : (state.eth1DataVotes before).data.size =
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat) :
-    processEth1Data state body = .error (.tooManyEth1Votes
+    processEth1Data before state body = .error (.tooManyEth1Votes
       (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat + 1)
       (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
-  have exceeds : ¬ (state.eth1DataVotes.data.push body.eth1Data).size ≤
+  have exceeds : ¬ ((state.eth1DataVotes before).data.push (body.eth1Data before)).size ≤
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat := by
     rw [Array.size_push, full]
     omega
-  have rejected : processEth1Data state body = .error (.tooManyEth1Votes
-      (state.eth1DataVotes.data.push body.eth1Data).size
+  have rejected : processEth1Data before state body = .error (.tooManyEth1Votes
+      ((state.eth1DataVotes before).data.push (body.eth1Data before)).size
       (preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)) := by
     unfold processEth1Data
     simp only [exceeds, ↓reduceDIte]
@@ -342,51 +344,54 @@ theorem processEth1Data_eq_error_of_votes_full
   simpa only [Array.size_push, full] using rejected
 
 /-- A successful vote raises its count by one. -/
-theorem processEth1Data_count_vote
+theorem processEth1Data_count_vote {before : fork < .heze}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data state body = .ok after) :
-    after.eth1DataVotes.data.count body.eth1Data =
-      state.eth1DataVotes.data.count body.eth1Data + 1 := by
+    (computed : processEth1Data before state body = .ok after) :
+    (after.eth1DataVotes before).data.count (body.eth1Data before) =
+      (state.eth1DataVotes before).data.count (body.eth1Data before) + 1 := by
   rw [(processEth1Data_eq computed).1]
   exact Array.count_push_self
 
 /-- A vote gains its majority exactly when its earlier count is half the slots, rounded down. -/
 theorem processEth1Data_crosses_majority_iff
+    -- The fork is before Heze.
+    {before : fork < .heze}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     -- The vote step takes `state` to `after`.
-    (computed : processEth1Data state body = .ok after) :
+    (computed : processEth1Data before state body = .ok after) :
     -- The earlier count of the vote is half the slots of the voting period, rounded down.
-    state.eth1DataVotes.data.count body.eth1Data =
+    (state.eth1DataVotes before).data.count (body.eth1Data before) =
         preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat / 2 ↔
       -- Twice its earlier count is at most the slots of the period.
-      2 * state.eth1DataVotes.data.count body.eth1Data ≤
+      2 * (state.eth1DataVotes before).data.count (body.eth1Data before) ≤
           preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat ∧
         -- Twice its later count is more than the slots of the period.
         preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
-          2 * after.eth1DataVotes.data.count body.eth1Data := by
+          2 * (after.eth1DataVotes before).data.count (body.eth1Data before) := by
   rw [processEth1Data_count_vote computed]
   omega
 
 /-- Adopted data that holds more than half the period's slots stays adopted after a vote. -/
 theorem processEth1Data_preserves_majority
-    {data : Eth1Data}
+    -- The fork is before Heze.
+    {before : fork < .heze} {data : Eth1Data}
     {state after : BeaconState preset fork} {body : BeaconBlockBody preset fork}
     -- The vote step takes `state` to `after`.
-    (computed : processEth1Data state body = .ok after)
+    (computed : processEth1Data before state body = .ok after)
     -- The state has adopted `data`.
-    (adopted : state.eth1Data = data)
+    (adopted : state.eth1Data before = data)
     -- More than half the slots of the voting period cast `data`.
     (majority : preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
-      state.eth1DataVotes.data.count data * 2) :
+      (state.eth1DataVotes before).data.count data * 2) :
     -- The data stays adopted.
-    after.eth1Data = data ∧
+    after.eth1Data before = data ∧
       -- It keeps its majority.
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat <
-        after.eth1DataVotes.data.count data * 2 := by
+        (after.eth1DataVotes before).data.count data * 2 := by
   obtain ⟨votes, result, -⟩ := processEth1Data_eq computed
   -- A vote never lowers the count of any data.
-  have grows : state.eth1DataVotes.data.count data ≤
-      after.eth1DataVotes.data.count data := by
+  have grows : (state.eth1DataVotes before).data.count data ≤
+      (after.eth1DataVotes before).data.count data := by
     rw [votes, Array.count_push]
     split <;> omega
   refine ⟨?_, by omega⟩
@@ -394,12 +399,12 @@ theorem processEth1Data_preserves_majority
   rw [result]
   split
   · rename_i wins
-    by_cases same : body.eth1Data = data
+    by_cases same : body.eth1Data before = data
     · exact same
     -- Two distinct data with a majority each would need more votes than the period has slots.
-    · have disjoint := eth1VoteCounts_add_le state.eth1DataVotes.data.toList (Ne.symm same)
+    · have disjoint := eth1VoteCounts_add_le (state.eth1DataVotes before).data.toList (Ne.symm same)
       rw [Array.count_toList, Array.count_toList, ← Array.size_eq_length_toList] at disjoint
-      have size := after.eth1DataVotes.bound
+      have size := (after.eth1DataVotes before).bound
       rw [votes, Array.size_push] at size
       rw [processEth1Data_count_vote computed] at wins
       omega

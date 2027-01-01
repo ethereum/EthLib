@@ -421,10 +421,12 @@ theorem builders_advanceSlotAcross {before after : ForkedBeaconState preset}
     (computed : advanceSlotAcross config checks before = .ok after) :
     after.state.builders later = before.state.builders gloas := by
   obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp computed
-  obtain rfl := processUpgrades_induction
-    (property := fun reached => reached = ⟨before.fork, advanced⟩)
-    (fun same ok => absurd ok (upgradeNext_ne_ok_of_glamsterdam_le (by rw [same]; exact gloas)))
-    rfl upgraded
+  -- The upgrade to Heze copies the registry, and no other upgrade follows Gloas.
+  have kept := processUpgrades_read_of_glamsterdam_le
+    (read := fun fork state => if h : .glamsterdam ≤ fork then some (state.builders h) else none)
+    (fun _ => rfl) upgraded gloas
+  simp only [later, gloas, ↓reduceDIte, Option.some.injEq] at kept
+  rw [kept]
   exact advanceSlot_builders gloas advancedOk
 
 /-- From Gloas, a step of a chain runs some deposits of builders, then keeps every registration. -/

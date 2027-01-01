@@ -205,7 +205,7 @@ private theorem block {engine : ExecutionEngine preset f} {b : BeaconBlock prese
       (fun _ h => frame (.blockExecution h)
         (.of_data (congrArg (·.data) (processBlockExecution_validators h))))
       (fun h => by obtain ⟨_, rfl⟩ := processRandao_eq h; exact fun _ p => p)
-      (fun h => by
+      (fun _ h => by
         obtain ⟨_, _, eq⟩ := processEth1Data_eq h
         rw [← eq]
         exact fun _ p => p) (.of_run run.input)

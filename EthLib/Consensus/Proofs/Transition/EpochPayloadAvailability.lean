@@ -209,9 +209,9 @@ private theorem processSlashings_withAvailability :
       (fun _ _ => applySlashingPenalty_withAvailability)]
   rfl
 
-private theorem processEth1DataReset_withAvailability :
-    processEth1DataReset (withAvailability bits s) =
-      withAvailability bits <$> processEth1DataReset s := by
+private theorem processEth1DataReset_withAvailability {before : fork < .heze} :
+    processEth1DataReset before (withAvailability bits s) =
+      withAvailability bits <$> processEth1DataReset before s := by
   simp only [processEth1DataReset, map_bind, map_pure, except_map_ite]
   rfl
 

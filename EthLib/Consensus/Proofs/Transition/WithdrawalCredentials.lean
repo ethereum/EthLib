@@ -202,10 +202,10 @@ private theorem of_applyDeposit {k : BLSPubkey} {c : Bytes32} {a : Gwei} {g : BL
   · exact (of_push (addValidatorToRegistry_validators_eq_push added)).trans (of_data rfl)
   · exact of_applyPendingDeposit ok
 
-private theorem of_processDeposit {d : Deposit}
-    (ok : processDeposit config checks s d = .ok t) : CredentialMoves P s t := by
+private theorem of_processDeposit {before : fork < .heze} {d : Deposit}
+    (ok : processDeposit config checks before s d = .ok t) : CredentialMoves P s t := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  exact (of_data (s := s) (t := { s with eth1DepositIndex := next }) rfl).trans
+  exact (of_data (s := s) (t := { s with eth1DepositIndex := fun _ => next }) rfl).trans
     (of_applyDeposit applied)
 
 private theorem of_requestPartialWithdrawal {electra : .pectra ≤ fork} {i : ValidatorIndex}

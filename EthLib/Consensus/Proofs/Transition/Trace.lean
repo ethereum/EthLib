@@ -59,8 +59,8 @@ theorem Genesis.active_of_isValidGenesisState {g : ForkedBeaconState preset}
   exact initializeBeaconStateFromEth1_active_of_isValidGenesisState computed valid
 
 private theorem header_deposit {fork : Fork} {before after : BeaconState preset fork}
-    {deposit : Deposit}
-    (ok : processDeposit config checks before deposit = .ok after) :
+    {early : fork < .heze} {deposit : Deposit}
+    (ok : processDeposit config checks early before deposit = .ok after) :
     after.latestBlockHeader = before.latestBlockHeader := by
   obtain ⟨_, _, _, _, applied⟩ := processDeposit_ok ok
   exact (frame_applyDeposit applied).latestBlockHeader

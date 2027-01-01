@@ -12,6 +12,8 @@ From Gloas the builder of a block pays its proposer through a pending payment.
 
 A run of slots and blocks from Gloas on releases each payment at most once.
 
+The run may cross the upgrade to Heze.
+
 A payment is paid here when its withdrawal joins the queue of the withdrawals of the builders.
 
 [EIP-7732] adds the builders, their bids and their payments.
@@ -55,6 +57,18 @@ theorem paymentFacts_upgradeToGloas {pre : BeaconState preset .fusaka}
     fun pending member => by
       rw [(upgradeToGloas_builderFields computed).2.1] at member
       simp at member⟩
+
+/-- The upgrade to Heze keeps the facts on the payments. -/
+theorem PaymentFacts.upgradeToHeze {pre : BeaconState preset .glamsterdam}
+    {post : BeaconState preset .heze} (holds : PaymentFacts pre (by decide))
+    (computed : upgradeToHeze config pre = .ok post) : PaymentFacts post (by decide) :=
+  ⟨BuilderDebtCovered.upgradeToHeze holds.covered computed,
+    WeightedPaymentsFunded.upgradeToHeze holds.funded computed,
+    GenesisFirstHalfEmpty.upgradeToHeze holds.genesis computed,
+    ValuedBidAtLatestBlock.upgradeToHeze holds.bidAt computed, by
+      -- The upgrade carries the queue of builder withdrawals.
+      obtain rfl := upgradeToHeze_ok_iff.mp computed
+      exact holds.queued⟩
 
 /-- From Gloas, with a positive quorum, one slot keeps the facts on the payments. -/
 theorem PaymentFacts.advanceSlot (positive : preset.PaymentQuorumPositive)
@@ -205,9 +219,37 @@ theorem PaymentRun.nodup {gloas : .glamsterdam ≤ fork} {released : List Slot}
 
 /-! ## Upgrades keep the payments -/
 
+/-- From Gloas on, the upgrade to the next fork is the upgrade from Gloas to Heze. -/
+theorem upgradeNext_eq_upgradeToHeze {pre : ForkedBeaconState preset}
+    {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
+    -- The upgrade takes `pre` to `post`.
+    (computed : upgradeNext config checks pre = .ok post)
+    -- The state `pre` is at Gloas or later.
+    (early : .glamsterdam ≤ pre.fork) :
+    -- The state `pre` is a Gloas state.
+    ∃ state : BeaconState preset .glamsterdam, pre = ⟨.glamsterdam, state⟩ ∧
+      -- The state `post` is its Heze state.
+      post.val = ⟨.heze, upgradeHezeFields config state⟩ := by
+  obtain ⟨fork, state⟩ := pre
+  cases fork
+  -- Only Heze follows Gloas.
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact ⟨state, rfl, rfl⟩
+  case heze =>
+    simp only [upgradeNext] at computed
+    cases computed
+  all_goals
+    dsimp only at early
+    exact absurd early (by decide)
+
 /-- From Gloas on, a payment open after the upgrades due at a slot was open before them.
 
-No upgrade follows Gloas, so the upgrades that succeed leave the state as it is. -/
+The upgrade to Heze copies the slot, the pending payments and the latest block header.
+
+Of the latest bid, it keeps the slot and the value. -/
 theorem paymentOpen_of_processUpgrades {forked after : ForkedBeaconState preset}
     (computed : processUpgrades config checks forked = .ok after)
     (early : .glamsterdam ≤ forked.fork) (late : .glamsterdam ≤ after.fork) {slot : Slot}
@@ -215,10 +257,14 @@ theorem paymentOpen_of_processUpgrades {forked after : ForkedBeaconState preset}
   refine (processUpgrades_induction (property := fun upgraded : ForkedBeaconState preset =>
     .glamsterdam ≤ upgraded.fork ∧ ∀ (late : .glamsterdam ≤ upgraded.fork) (slot : Slot),
       PaymentOpen upgraded.state late slot → PaymentOpen forked.state early slot)
-    (fun {pre post} ⟨since, _⟩ stepOk => ?_) ⟨early, fun _ _ held => held⟩ computed).2
+    (fun {pre post} ⟨since, back⟩ stepOk => ?_) ⟨early, fun _ _ held => held⟩ computed).2
     late slot held
-  -- No upgrade follows Gloas.
-  exact absurd stepOk (upgradeNext_ne_ok_of_glamsterdam_le since)
+  -- The upgrade to Heze copies every field that a payment reads.
+  obtain ⟨state, rfl, same⟩ := upgradeNext_eq_upgradeToHeze stepOk since
+  obtain ⟨post, _⟩ := post
+  dsimp only at same
+  subst same
+  exact ⟨show Base.Fork.glamsterdam ≤ .heze by decide, fun _ slot held => back since slot held⟩
 
 /-! ## Chains -/
 
@@ -246,6 +292,8 @@ inductive PaymentChain (config : Config) (checks : SignatureChecks)
     -- So a slot lists only payments that reach the quorum.
     (∀ slot ∈ more, ReachesQuorum config checks second gloas slot) →
     -- A slot releases on the state it reaches, before the upgrades due at that slot.
+    --
+    -- So the last slot of Gloas releases on a Gloas state, and the upgrade to Heze then follows.
     --
     -- Each released payment is closed after the slot, before the upgrades.
     (∀ slot ∈ more, ¬ PaymentOpen advanced gloas slot) →
@@ -296,7 +344,7 @@ private theorem PaymentChain.nodup_closed {first last : ForkedBeaconState preset
       fun slot old => ⟨(ih.2 slot old).1 gloas, (ih.2 slot old).2⟩
     exact ⟨nodup, fun slot member => ⟨fun _ => (closed slot member).1, (closed slot member).2⟩⟩
 
-/-- A run of slots and blocks releases each payment at most once. -/
+/-- A run of slots and blocks releases each payment at most once, across the upgrade to Heze. -/
 theorem PaymentChain.nodup {first last : ForkedBeaconState preset} {released : List Slot}
     {queued : List BuilderPendingWithdrawal}
     (chain : PaymentChain config checks first last released queued) : released.Nodup :=

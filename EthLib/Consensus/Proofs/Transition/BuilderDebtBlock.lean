@@ -63,6 +63,31 @@ theorem builderDebtCovered_upgradeToGloas {pre : BeaconState preset .fusaka}
   have ⟨payments, withdrawals, value⟩ := upgradeToGloas_builderFields computed
   .of_empty payments withdrawals value
 
+/-- The upgrade to Heze keeps each builder's debt covered. -/
+theorem BuilderDebtCovered.upgradeToHeze {pre : BeaconState preset .glamsterdam}
+    {post : BeaconState preset .heze} (holds : BuilderDebtCovered pre (by decide))
+    (computed : upgradeToHeze config pre = .ok post) : BuilderDebtCovered post (by decide) := by
+  obtain rfl := upgradeToHeze_ok_iff.mp computed
+  -- The upgrade copies every field that the invariant reads, and the bid keeps its value.
+  have position : parentPaymentPosition (upgradeHezeFields config pre) =
+      parentPaymentPosition pre := rfl
+  have total : ∀ index, pendingBuilderTotal (upgradeHezeFields config pre) (by decide) index =
+      pendingBuilderTotal pre (by decide) index := fun _ => rfl
+  have late : ∀ index, lateBidValue (upgradeHezeFields config pre) (by decide) index =
+      lateBidValue pre (by decide) index := fun _ => by
+    simp only [lateBidValue, latePaymentOpen, position]
+    rfl
+  have balance : ∀ index, builderBalance (upgradeHezeFields config pre) (by decide) index =
+      builderBalance pre (by decide) index := fun _ => rfl
+  refine ⟨fun index => ?_, fun index builder found exited => ?_, fun p found => ?_,
+    fun k later => ?_⟩
+  · rw [total, late, balance]
+    exact holds.covered index
+  · rw [total, late]
+    exact holds.exitedClear index builder found exited
+  · exact holds.parentFresh p (position ▸ found)
+  · exact holds.laterEmpty k fun parent found => later parent (position ▸ found)
+
 /-! ## Blocks -/
 
 /-- The parent payload keeps or grows the registry of builders.
@@ -156,13 +181,16 @@ theorem processBlock_gloas_steps
     obtain ⟨_, revealed⟩ := processRandao_eq revealedOk
     rw [revealed]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  -- The vote on the deposit contract writes no field of the builders.
+  -- Heze drops the vote on the deposit contract.
   have votedFrame : BuilderFrame run.input.revealed run.input.voted ∧
       BlockFrame run.input.revealed run.input.voted := by
-    refine ⟨?_, frame_processEth1Data run.input.votedOk⟩
-    obtain ⟨_, _, rest⟩ := processEth1Data_eq run.input.votedOk
-    rw [← rest]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    by_cases before : fork < .heze
+    · refine ⟨?_, frame_processEth1Data (run.input.votedOk before)⟩
+      obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.input.votedOk before)
+      rw [← rest]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [run.input.votedSkipped (Nat.le_of_not_lt before)]
+      exact ⟨BuilderFrame.refl _, BlockFrame.refl _⟩
   -- Here, from Altair, the sync aggregate runs.
   have synced := run.syncedOk (Nat.le_trans (by decide) gloas)
   have syncedFrame := builderFrame_processSyncAggregate synced
@@ -474,7 +502,7 @@ theorem ForkedBuilderDebtCovered.processUpgrades {forked after : ForkedBeaconSta
     (computed : Consensus.processUpgrades config checks forked = .ok after) :
     ForkedBuilderDebtCovered after :=
   processUpgrades_fromGloas (property := fun _ state gloas => BuilderDebtCovered state gloas)
-    builderDebtCovered_upgradeToGloas holds
+    builderDebtCovered_upgradeToGloas (fun held upgraded => held.upgradeToHeze upgraded) holds
     computed
 
 /-- With a positive quorum, one slot keeps each builder's debt covered, with its upgrades. -/

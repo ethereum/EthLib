@@ -284,10 +284,10 @@ private theorem NonSlashingStep.of_requests {b : BeaconBlockBody .mainnet f} {e 
       exact .trans (.of_set a.sourceAt ⟨.trans (t := r.churn.result.1) churnMono_of_unchanged p.1,
         p.2⟩ rfl fun h => absurd a.sourceStays h) .of_unchanged
 
-private theorem NonSlashingStep.of_deposit {d : Deposit}
-    (ok : processDeposit Config.mainnet checks s d = .ok t) : NonSlashingStep s t := by
+private theorem NonSlashingStep.of_deposit {before : f < .heze} {d : Deposit}
+    (ok : processDeposit Config.mainnet checks before s d = .ok t) : NonSlashingStep s t := by
   have ⟨_, _, n, _, h⟩ := processDeposit_ok ok
-  refine .trans (t := { s with eth1DepositIndex := n }) .of_unchanged ?_
+  refine .trans (t := { s with eth1DepositIndex := fun _ => n }) .of_unchanged ?_
   rcases applyDeposit_cases h with h | ⟨_, _, _, rfl | ⟨-, a⟩, -, rfl⟩ | ⟨_, h⟩
   · exact h ▸ .of_unchanged
   · exact .of_unchanged
@@ -312,7 +312,7 @@ private theorem registryUnchanged_of_input (g : f < .glamsterdam)
     (h : OperationsInput Config.mainnet checks E s b t) : RegistryUnchanged s t := by
   refine h.step_of RegistryUnchanged .refl .trans (fun g' _ => absurd g' (Nat.not_le.mpr g))
     (fun h => ?_) (fun _ h => processBlockExecution_of_writes RegistryUnchanged (.refl _) .trans
-      (fun ok => ?_) (fun _ _ => .refl _) h) (fun h => ?_) (fun h => ?_)
+      (fun ok => ?_) (fun _ _ => .refl _) h) (fun h => ?_) (fun _ h => ?_)
   · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq h
     exact .refl _
   · refine processWithdrawals_of RegistryUnchanged (.refl _) (fun _ h => ?_) ok
@@ -504,6 +504,10 @@ private theorem processUpgrades_churnMono (e : ElectraFulu x.1 y.1)
     obtain ⟨_, _, rfl⟩ := ok
     exact ⟨show Fork.pectra ≤ .fusaka by decide, c, b⟩
   case fusaka =>
+    simp only [upgradeNext, bind_ok_iff, pure_eq_ok, Except.ok.injEq] at ok
+    obtain ⟨_, ok, rfl⟩ := ok
+    exact absurd g (by dsimp only; decide)
+  case glamsterdam =>
     simp only [upgradeNext, bind_ok_iff, pure_eq_ok, Except.ok.injEq] at ok
     obtain ⟨_, ok, rfl⟩ := ok
     exact absurd g (by dsimp only; decide)
@@ -773,16 +777,21 @@ private theorem step_potential (st : Step Config.mainnet checks x y) (e : Electr
     obtain ⟨r, rfl⟩ := applySignedBlock_steps ok
     exact processBlock_potentialLaw e r.processedOk
 
-/-- From Gloas, a slot keeps the entries after the window zero, as no upgrade follows. -/
+/-- From Gloas, a slot keeps the entries after the window zero, across an upgrade too. -/
 private theorem advanceSlotAcross_zero_of_gloas (gloas : .glamsterdam ≤ x.1)
     (ok : advanceSlotAcross Config.mainnet checks x = .ok y) (z : SlashingsZeroAfter E x.2) :
     SlashingsZeroAfter E y.2 := by
   obtain ⟨advanced, h, up⟩ := bind_ok_iff.mp ok
-  -- Gloas is the last fork, so there is no upgrade after the reset.
-  have le : y.fork ≤ x.fork := Nat.le_trans (Fork.le_last _) gloas
-  obtain rfl := processUpgrades_eq_of_fork_le up le
   obtain ⟨r, rfl⟩ := advanceSlot_steps h
-  exact advanceSlot_zero (Nat.le_trans (by decide) gloas) r z
+  have reset := advanceSlot_zero (Nat.le_trans (by decide) gloas) r z
+  -- An upgrade from Gloas keeps the epoch and the slashings.
+  have kept := processUpgrades_read_of_glamsterdam_le
+    (read := fun _ state => (currentEpochNat state, state.slashings.elements.toList))
+    (fun _ => rfl) up gloas
+  simp only [Prod.mk.injEq] at kept
+  intro k above reached
+  rw [kept.2]
+  exact reset k above (kept.1 ▸ reached)
 
 /-- A step that sets no new flag keeps the entries after the window zero, if its slot does. -/
 private theorem step_zero (st : Step Config.mainnet checks x y)

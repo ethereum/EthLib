@@ -475,9 +475,12 @@ private theorem PaymentOwed.processBlock {engine : ExecutionEngine preset fork}
       rw [same]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     have frame : BuilderFrame run.input.revealed run.input.voted := by
-      obtain ⟨_, _, rest⟩ := processEth1Data_eq run.input.votedOk
-      rw [← rest]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      by_cases early : fork < .heze
+      · obtain ⟨_, _, rest⟩ := processEth1Data_eq (run.input.votedOk early)
+        rw [← rest]
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · rw [run.input.votedSkipped (Nat.le_of_not_lt early)]
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact (bidded.of_frame revealed).of_frame frame
   have synced := run.syncedOk altair
   have first : SlashedPersistence state run.input.voted :=

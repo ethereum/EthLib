@@ -46,7 +46,8 @@ theorem PayloadError.code_injective (e₁ e₂ : PayloadError) (h : e₁.code = 
 
 /-- Some version of the method takes a fork exactly when the fork is from Paris to Glamsterdam. -/
 theorem exists_acceptsNewPayloadFork_iff (fork : Fork) :
-    (∃ version, acceptsNewPayloadFork version fork = true) ↔ .paris ≤ fork := by
+    (∃ version, acceptsNewPayloadFork version fork = true) ↔
+      .paris ≤ fork ∧ fork ≤ .glamsterdam := by
   constructor
   · rintro ⟨version, h⟩
     revert h
@@ -70,14 +71,17 @@ theorem acceptsNewPayloadFork_five_iff (fork : Fork) : acceptsNewPayloadFork 5 f
 
 Versions 3 to 5 start at the forks that add their parameters: Dencun, Pectra and Glamsterdam.
 
-Each ends where the next one starts, and version 5 ends after Glamsterdam.
+Each ends where the next one starts, and version 5 ends with Glamsterdam.
 
-Version 2 takes Paris and Shapella, and version 1 Paris alone. -/
+Version 2 takes Paris and Shapella, and version 1 Paris alone.
+
+No version takes Heze, whose rules of the execution layer are missing. -/
 theorem acceptsNewPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
     acceptsNewPayloadFork version fork = true ↔
       1 ≤ version ∧ version ≤ 5 ∧ .paris ≤ fork ∧
         (version = 1 → fork < .shapella) ∧ (3 ≤ version ↔ .dencun ≤ fork) ∧
-        (4 ≤ version ↔ .pectra ≤ fork) ∧ (5 ≤ version ↔ .glamsterdam ≤ fork) := by
+        (4 ≤ version ↔ .pectra ≤ fork) ∧ (5 ≤ version ↔ .glamsterdam ≤ fork) ∧
+        fork ≤ .glamsterdam := by
   match version with
   | 0 | 1 | 2 | 3 | 4 | 5 => cases fork <;> decide
   | n + 6 => simp [acceptsNewPayloadFork]

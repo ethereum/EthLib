@@ -68,7 +68,7 @@ private theorem operations_validators {state input after : BeaconState preset fo
       Array.foldlM_empty, pure, Except.pure, Except.ok.injEq] at changesOk
     subst requestsOk changesOk
     rw [foldlM_nil_ok honest.voluntaryExits exitsOk,
-      foldlM_nil_ok (honest.deposits_eq_empty_of_fusaka fulu) depositsOk, attested attestedOk,
+      foldlM_nil_ok (honest.deposits_eq_empty_of_fusaka fulu _) depositsOk, attested attestedOk,
       foldlM_nil_ok honest.attesterSlashings attestersOk,
       foldlM_nil_ok honest.proposerSlashings proposersOk]
 
@@ -81,7 +81,7 @@ private theorem parent_validators {state after : BeaconState preset fork}
   rcases processParentExecutionPayload_ok computed with ⟨_, _, rfl⟩ | ⟨_, settled, _, _, _, _, _,
     _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, _, rfl⟩
   · rfl
-  obtain ⟨deposits, withdrawals, consolidations, builders, exits⟩ :=
+  obtain ⟨deposits, withdrawals, consolidations, builders, exits, -⟩ :=
     ExecutionRequests.isEmpty_iff.mp noRequest
   rw [foldlM_nil_ok exits exitsOk, foldlM_nil_ok builders buildersOk,
     foldlM_nil_ok consolidations consolidationsOk, foldlM_nil_ok withdrawals withdrawalsOk,
@@ -105,7 +105,7 @@ private theorem honestBlock_validators {engine : ExecutionEngine preset fork}
       (fun ok => by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok; rfl)
       (fun _ ok => processBlockExecution_validators ok)
       (fun ok => by obtain ⟨_, rfl⟩ := processRandao_eq ok; rfl)
-      (fun ok => by obtain ⟨-, -, rest⟩ := processEth1Data_eq ok; rw [← rest]))
+      (fun _ ok => by obtain ⟨-, -, rest⟩ := processEth1Data_eq ok; rw [← rest]))
     (fun ok => operations_validators honest fulu ok)
     (fun _ => rfl)
     (fun ok => by obtain ⟨_, rfl⟩ := processSyncAggregate_eq ok; rfl)

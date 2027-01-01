@@ -300,8 +300,8 @@ Its fields follow those of the body, so that blinding copies each field as it is
 structure BlindedBeaconBlockBody (preset : Preset) (fork : Fork) where
   /-- The proposer's signature of the epoch, which feeds the RANDAO mix. -/
   randaoReveal : BLSSignature
-  /-- The proposer's vote on the deposit contract of the execution layer. -/
-  eth1Data : Eth1Data
+  /-- Before Heze: the proposer's vote on the deposit contract of the execution layer. -/
+  eth1Data : Until .heze fork Eth1Data
   /-- Free bytes that the proposer chooses. -/
   graffiti : Bytes32
   /-- The proposer slashings. -/
@@ -310,8 +310,8 @@ structure BlindedBeaconBlockBody (preset : Preset) (fork : Fork) where
   attesterSlashings : AttesterSlashings preset fork
   /-- The attestations. -/
   attestations : Attestations preset fork
-  /-- The deposits. -/
-  deposits : Deposits preset fork
+  /-- Before Heze: the deposits. -/
+  deposits : Until .heze fork (Deposits preset fork)
   /-- The voluntary exits. -/
   voluntaryExits : VoluntaryExits preset fork
   /-- From Altair: the signature of the sync committee on the parent block. -/
@@ -329,8 +329,9 @@ namespace BlindedBeaconBlockBody
 
 /-- The names of the fields of a blinded body at a fork, in their order. -/
 def names (fork : Fork) : List String :=
-  ["randao_reveal", "eth1_data", "graffiti", "proposer_slashings", "attester_slashings",
-    "attestations", "deposits", "voluntary_exits"] ++
+  ["randao_reveal"] ++ untilNames .heze fork ["eth1_data"] ++
+  ["graffiti", "proposer_slashings", "attester_slashings", "attestations"] ++
+  untilNames .heze fork ["deposits"] ++ ["voluntary_exits"] ++
   sinceNames .altair fork ["sync_aggregate"] ++
   duringNames .bellatrix .glamsterdam fork ["execution_payload_header"] ++
   sinceNames .shapella fork ["bls_to_execution_changes"] ++
