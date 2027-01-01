@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, bound EIP-8141 gas used and coinbase tip from a replayed validation prefix.
+  `applyFrameTransaction_gasUsed_bounds_of_prefix` (new, `Execution/Proofs/Blocks/FramePrefixTip.lean`) takes a simulated native validation prefix that sets a payer.
+  When the actual block applies the transaction, even at a different base fee, cumulative gas stays between the prefix floor and the remaining-limits ceiling.
+  `applyFrameTransaction_coinbase_balance_ge_of_prefix` (same file) lower-bounds the coinbase balance after settlement by the implied priority tip plus any payer refund.
+
 - In Lean on the PQ branch, prove that an equivocator known to one honest node reaches every honest node after a network delay ([#7805](https://github.com/ethereum/EthLib/pull/7805)).
   `Models.Network.Execution.mem_equivocatingIndices_of_pq` (new, `Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows it from PQ under partial synchrony, with an up-to-date receiver that holds each block the sender received and held with a slashing of that validator.
   For each slashing of that validator the sender's store would accept before, it assumes that both justified states keep the signing context of a common state that holds the signers, and that both registries hold the keys of their fork.
