@@ -378,6 +378,39 @@ theorem calculateBaseFeePerGas_lt_iff {limit used fee bound : Nat}
     have hT : 0 < bound * (8 * (limit / 2)) := Nat.mul_pos hbound (by omega)
     omega
 
+/-- Take a positive gas target and a bound of at least 9.
+
+After a full parent, the next fee is below the bound exactly when `8 f + f (l - t) / t < 8 bound`.
+
+Here `f` is the parent fee, `l` its gas limit and `t` its target.
+
+The left side is `9 f` for an even gas limit, and `9 f + f / t` for an odd one.
+
+It gives the least fee reaching the bound in closed form, for a full parent. -/
+theorem calculateBaseFeePerGas_full_lt_iff {parentGasLimit parentBaseFeePerGas bound : Nat}
+    -- The gas target of the parent is positive.
+    (ht : 0 < parentGasLimit / ELASTICITY_MULTIPLIER)
+    -- The bound is at least 9; below it, a fee of 7 rises by 1 yet `9 * 7` is below `8 * 8`.
+    (large : 9 ≤ bound) :
+    -- After a full parent, the next base fee is below `bound`.
+    calculateBaseFeePerGas parentGasLimit parentGasLimit parentBaseFeePerGas < bound ↔
+      -- Eight times the parent fee, plus the scaled distance, is below eight times `bound`.
+      8 * parentBaseFeePerGas
+          + parentBaseFeePerGas * (parentGasLimit - parentGasLimit / ELASTICITY_MULTIPLIER)
+            / (parentGasLimit / ELASTICITY_MULTIPLIER)
+        < 8 * bound := by
+  rw [calculateBaseFeePerGas_of_gt _ (by unfold ELASTICITY_MULTIPLIER at ht ⊢; omega)]
+  -- A full parent is at least its target above it, so the scaled distance is at least the fee.
+  have hscaled : parentBaseFeePerGas ≤ parentBaseFeePerGas
+      * (parentGasLimit - parentGasLimit / ELASTICITY_MULTIPLIER)
+        / (parentGasLimit / ELASTICITY_MULTIPLIER) :=
+    (Nat.le_div_iff_mul_le ht).mpr
+      (Nat.mul_le_mul_left _ (by unfold ELASTICITY_MULTIPLIER at ht ⊢; omega))
+  generalize parentBaseFeePerGas * (parentGasLimit - parentGasLimit / ELASTICITY_MULTIPLIER)
+    / (parentGasLimit / ELASTICITY_MULTIPLIER) = scaled at *
+  unfold BASE_FEE_MAX_CHANGE_DENOMINATOR
+  omega
+
 /-! ## Monotonicity and positivity -/
 
 /-- With the same gas limit and base fee, a parent that used more gas never gives a lower fee. -/
@@ -882,77 +915,6 @@ theorem calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target
   have hdiv : f / t * 8 ≤ f :=
     Nat.le_trans (Nat.mul_le_mul_left _ target) (Nat.div_mul_le_self f t)
   unfold BASE_FEE_MAX_CHANGE_DENOMINATOR at rise
-  omega
-
-/-- A full parent keeps the next base fee below `2^64` iff the scaled fee fits in `8 * 2^64 - 1`.
-
-For an even gas limit the threshold is `9 * f ≤ 8 * 2^64 - 1`; for an odd limit it adds `f / t`. -/
-theorem calculateBaseFeePerGas_full_lt_two_pow_64_iff
-    {parentGasLimit parentBaseFeePerGas : Nat}
-    -- The parent gas limit is at least 2 so the gas target is positive.
-    (limit : 2 ≤ parentGasLimit) :
-    -- After a full parent, the next base fee stays below `2^64` iff the exact parity bound holds.
-    calculateBaseFeePerGas parentGasLimit parentGasLimit parentBaseFeePerGas < 2 ^ 64 ↔
-      (if parentGasLimit % 2 = 0 then
-        9 * parentBaseFeePerGas
-      else
-        9 * parentBaseFeePerGas +
-          parentBaseFeePerGas / (parentGasLimit / ELASTICITY_MULTIPLIER)) ≤ 8 * 2 ^ 64 - 1 := by
-  have keyOdd : ∀ B Q s : Nat, 9 < B →
-      (Q + max ((Q + s) / 8) 1 < B ↔ 9 * Q + s ≤ 8 * B - 1) := by
-    intro B Q s hB; omega
-  have keyEven : ∀ B Q : Nat, 9 < B →
-      (Q + max (Q / 8) 1 < B ↔ 9 * Q ≤ 8 * B - 1) := by
-    intro B Q hB; omega
-  have ht : 0 < parentGasLimit / ELASTICITY_MULTIPLIER := by
-    unfold ELASTICITY_MULTIPLIER; omega
-  have hB : 9 < (2 : Nat) ^ 64 := by omega
-  by_cases hev : parentGasLimit % 2 = 0
-  · have hfull := calculateBaseFeePerGas_two_mul (parentGasLimit := parentGasLimit)
-      parentBaseFeePerGas ht
-    have h2t : 2 * (parentGasLimit / ELASTICITY_MULTIPLIER) = parentGasLimit := by
-      unfold ELASTICITY_MULTIPLIER; omega
-    rw [h2t] at hfull
-    rw [hfull]
-    simp only [hev, ite_true]
-    change parentBaseFeePerGas + max (parentBaseFeePerGas / 8) 1 < 2 ^ 64 ↔ _
-    exact keyEven (2 ^ 64) parentBaseFeePerGas hB
-  · have hodd : parentGasLimit % 2 = 1 := by omega
-    have hfull := calculateBaseFeePerGas_odd_full (parentGasLimit := parentGasLimit)
-      parentBaseFeePerGas hodd ht
-    rw [hfull]
-    simp only [hev, ite_false]
-    change parentBaseFeePerGas +
-      max ((parentBaseFeePerGas + parentBaseFeePerGas / (parentGasLimit / 2)) / 8) 1 < 2 ^ 64 ↔ _
-    exact keyOdd (2 ^ 64) parentBaseFeePerGas (parentBaseFeePerGas / (parentGasLimit / 2)) hB
-
-/-- The next base fee stays below `2^64` when `supply / (t + 1)` meets the exact full-block bound.
-
-This holds for every parent gas limit from 2, generalizing the `2^63` and `7 * 2^61` bounds. -/
-theorem calculateBaseFeePerGas_lt_two_pow_64_of_exact_bound
-    {parentGasLimit parentGasUsed parentBaseFeePerGas supply : Nat}
-    -- The parent gas limit is at least 2 so the gas target is positive.
-    (limit : 2 ≤ parentGasLimit)
-    -- The parent uses at most its gas limit.
-    (used : parentGasUsed ≤ parentGasLimit)
-    -- The parent's gas cost at most `supply` wei at its base fee.
-    (paid : parentBaseFeePerGas * parentGasUsed ≤ supply)
-    -- The parent's own base fee is below `2^64`.
-    (fee : parentBaseFeePerGas < 2 ^ 64)
-    -- The supply quotient `supply / (t + 1)` satisfies the exact full-block 64-bit threshold.
-    (bound :
-      (if parentGasLimit % 2 = 0 then
-        9 * (supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1))
-      else
-        9 * (supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1)) +
-          (supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1)) /
-            (parentGasLimit / ELASTICITY_MULTIPLIER)) ≤ 8 * 2 ^ 64 - 1) :
-    -- The next base fee stays below `2^64`.
-    calculateBaseFeePerGas parentGasLimit parentGasUsed parentBaseFeePerGas < 2 ^ 64 := by
-  have hle := calculateBaseFeePerGas_le_of_mul_le used paid
-  have hQ : calculateBaseFeePerGas parentGasLimit parentGasLimit
-      (supply / (parentGasLimit / ELASTICITY_MULTIPLIER + 1)) < 2 ^ 64 :=
-    (calculateBaseFeePerGas_full_lt_two_pow_64_iff limit).mpr bound
   omega
 
 /-- The next base fee stays below `2^256` when twice the fee of the parent is below it.
