@@ -834,8 +834,8 @@ theorem isAncestor_of_getAncestor_root {root : Root} {node reached : ForkChoiceN
     simp_all
   exact same ▸ isAncestor_of_getAncestor walk
 
-/-- The walk to a slot reaches a held block at or before it exactly in these cases. -/
-theorem getAncestor_root_eq_iff {root common : Root} {slot : Slot}
+/-- The walk from a root to a slot reaches its last ancestor at or before the slot, and no other. -/
+theorem getAncestor_root_eq_iff_of_le {root common : Root} {slot : Slot}
     {block : BeaconBlock preset fork}
     -- The store holds the block `common`.
     (found : store.blocks[common]? = some block)
