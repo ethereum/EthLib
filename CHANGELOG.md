@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that two light clients accepting the same updates converge ([#7806](https://github.com/ethereum/EthLib/pull/7806)).
+  `lightClientStore_eq_except_optimisticHeader_of_shared_updates` (new, `Consensus/Proofs/LightClient/Convergence.lean`) starts from any two stores with the same configuration, and the updates may arrive at different slots.
+  The first client must end two sync committee periods past the later finalized period where the shared updates start.
+  The stores then differ at most in the optimistic header, and the second accepts every continuation that the first accepts at the same slots.
+  `lightClientStore_eq_of_shared_updates` (new, same file) starts both clients from bootstraps and histories that may contain forced updates.
+  Once the optimistic header of the first client is three such periods past, the two stores are equal.
 - In Lean, show that two light clients sharing updates converge after two and three period advances.
   `lightClientStore_converge_of_shared_updates` (new, `Consensus/Proofs/LightClient/Convergence.lean`) starts from arbitrary bootstraps and earlier histories.
   Once both accept the same updates across two period advances, even at different local slots, every continuation accepted by the first transfers to the second.
