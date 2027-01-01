@@ -12751,6 +12751,28 @@ The payload then skips the entry of that key and reads one more entry of `i` tha
 The key `i` then ends below the floor, by the amount of that entry.
 A possible strengthening is to carry the bound in the state, for example as a limit on the index of each deposit request, and to derive the premise from it.
 
+### BLS withdrawal credentials from Heze
+
+[EIP-8365](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8365.md#deposit-processing) stops new deposits from adding validators with BLS withdrawal credentials (prefix `0x00`).
+The Heze specification exempts a deposit queued before the fork epoch ([consensus-specs v1.7.5, Modified `apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/beacon-chain.md#modified-apply_pending_deposit)).
+EIP-8365 rejects such a deposit instead; EthLib follows the specification.
+So the number of such validators can still grow after the fork, until those deposits leave the queue.
+Once no such deposit is queued, it never grows again.
+Take a run that starts from such a Heze state, on the fork schedule.
+A validator has BLS credentials at its end exactly when it had them at its start and no accepted block changed them (`Run.mem_blsValidatorIndices_last_iff`, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`).
+Each accepted BLS-to-execution change lowers the count by one, and nothing else moves it (`Run.card_blsValidatorIndices_add_changes`, same file).
+Acceptance uses the signature checks supplied to the run.
+
+The default mainnet configuration has no reachable Heze epoch yet, since it sets the epoch to `2^64 - 1`.
+The result applies to a configuration with a reachable one.
+The specification sets the same value while the date is to be decided ([consensus-specs v1.7.5, Heze Configs](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/fork.md#configs)).
+
+Membership depends only on the current prefix, not on exit status or balance.
+The theorems assume that the queue holds no exempt deposit (`PreHezeBlsDepositsDrained`, same file), and do not show when the last one leaves it.
+That condition also counts a top-up of an existing validator, which could not add one.
+A top-up of an exiting validator waits in the queue until that validator is withdrawable ([consensus-specs v1.7.5, Electra `process_pending_deposits`](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/electra/beacon-chain.md#new-process_pending_deposits)).
+So an exempt top-up can keep the condition false even when no queued deposit can add another `0x00` validator.
+
 ### Engine API
 
 The Engine API is the interface through which the consensus layer drives the execution layer.

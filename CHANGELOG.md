@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, from Heze the set of validators with `0x00` withdrawal credentials only shrinks, once no such deposit from before the fork epoch is queued ([#7845](https://github.com/ethereum/EthLib/pull/7845)).
+  `Run.mem_blsValidatorIndices_last_iff` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) shows that the validators with these credentials at the end of a run are those at its start that no accepted BLS-to-execution change names.
+  `Run.card_blsValidatorIndices_add_changes` (new, same file) shows that their number falls by exactly one for each accepted change.
+  Both start from a Heze state on the fork schedule (`OnForkSchedule`) whose queue holds no such deposit (`PreHezeBlsDepositsDrained`, new, same file).
+  `blsValidatorIndices` and `Step.blsChangeIndices` (new, same file) give the validators with `0x00` credentials and the indices that the changes of a block name.
+
 - In Lean, characterize which RPC block lookups change after an `INVALID` forkchoice update ([#7810](https://github.com/ethereum/EthLib/pull/7810)).
   `Node.forkchoiceUpdatedCustodyStep_invalid_canonical` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) shows that canonical block records stay unchanged in order, including receipts and logs, whatever the latest valid hash.
   `Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` (new, same file) shows that, when the answer names a nonzero latest valid hash, RPC block answers differ exactly for prior misses by hash on the chain of that block.
@@ -9841,6 +9847,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `applyPendingDeposit_blsValidator` (`Consensus/Proofs/Transition/Operations.lean`) needs its slot condition only for a deposit with BLS credentials ([#7845](https://github.com/ethereum/EthLib/pull/7845)).
+  Its hypothesis `postFork` now takes a proof that the deposit has these credentials.
+  A switch to compounding credentials can queue a deposit with slot 0, which fails the old condition unless the fork epoch is 0.
+  Migration: pass `fun _ => postFork` in place of `postFork`.
 
 - In Lean and the Python bindings, from Gloas, gossip ignores a column sidecar or a partial one at or before the finalized slot, as consensus-specs v1.7.5 specifies ([#7837](https://github.com/ethereum/EthLib/pull/7837)).
   `validateGloasDataColumnSidecar` (`Consensus/Gossip/Sidecar.lean`) checks the slot of the sidecar after the clock and before the block lookup, against the first slot of the finalized epoch of the store.
