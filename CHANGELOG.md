@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, show that one forkchoice update settles a whole branch of deferred payloads ([#7807](https://github.com/ethereum/EthLib/pull/7807)).
-  `Node.forkchoiceUpdatedCustodyStep_settles_branch` (new, `Engine/Proofs/Node/DeferredBranch.lean`) takes a reachable node whose requested head reaches a valid base along accepted blocks.
+  `Node.forkchoiceUpdatedCustodyStep_settled_of_branch` and `Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` (new, `Engine/Proofs/Node/DeferredBranch.lean`) takes a reachable node whose requested head reaches a valid base along accepted blocks.
   Under code availability, supply room and word bounds, every block on the branch ends valid or invalid, and any response is not syncing.
   `Node.forkchoiceUpdatedStep_ne_syncing_of_settled` (new, `Engine/Proofs/Node.lean`) shows that an update whose validated head is valid or invalid never answers syncing.
   `Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` and `Node.newPayloadStep_settled_of_forkchoiceUpdatedCustodyStep_branch` (new, `Engine/Proofs/Node/DeferredBranch.lean`) take a reachable node whose requested head reaches a valid base along accepted blocks.

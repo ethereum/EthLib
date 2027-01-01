@@ -13128,8 +13128,9 @@ The property follows from EthLib's model of these steps: each run reads the head
 `Engine/Proofs/Node/DeferredBranch.lean` settles an entire branch of accepted payloads in one forkchoice update.
 Take a reachable node whose requested head reaches a valid base along a branch of accepted payloads.
 Assume the base state has all account code, each fork has supply room for the branch, and each block environment fits in EVM words.
-`Node.forkchoiceUpdatedCustodyStep_settles_branch` shows that every block on the branch is then valid or invalid, and that any response from the update is not syncing.
-The [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) answers `SYNCING` when the requisite data for validation is missing; here the node holds all of it.
+`Node.forkchoiceUpdatedCustodyStep_settled_of_branch` shows that every block on the branch is then valid or invalid.
+`Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` shows that any response from the update is not syncing.
+The [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) answers `SYNCING` when the requisite data for validation is missing; here the node holds that data, and under the bounds no run aborts.
 
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).

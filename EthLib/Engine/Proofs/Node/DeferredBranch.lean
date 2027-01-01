@@ -13,9 +13,9 @@ A node may hold a chain of accepted payloads above a valid base block.
 
 A forkchoice update whose head reaches that base runs the branch from the base up to the head.
 
-Under supply room and word bounds, every block on the branch ends valid or invalid.
+Under code availability, supply room and word bounds, no run aborts.
 
-So the update does not answer syncing: the node holds all the data it needs.
+So every block on the branch ends valid or invalid, and the update does not answer syncing.
 
 See [the update, step 4][update] and [payload validation, step 1][validation].
 
@@ -187,8 +187,8 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
         · exact absurd rfl hx
         exact doneTail e he
 
-/-- One forkchoice update settles a bounded branch of accepted payloads and does not sync. -/
-theorem forkchoiceUpdatedCustodyStep_settles_branch
+/-- One forkchoice update over a bounded branch of accepted payloads settles every block on it. -/
+theorem forkchoiceUpdatedCustodyStep_settled_of_branch
     {cfg : ChainConfig} {tc : TransitionConfiguration} {anchor : RecentBlock}
     {initial st : State} {td : Nat} {start n : Node} {base : Hash32}
     {v : Nat} {p : Lean.Json} {state : ForkchoiceState} {attr : Option Lean.Json}
@@ -209,21 +209,49 @@ theorem forkchoiceUpdatedCustodyStep_settles_branch
     -- Each block environment fits its numbers in EVM words for any list of hashes.
     (fit : ∀ e ∈ q, ∀ hashes, (blockEnvironment n.config hashes e.2.full.2.header).WordsFit) :
     -- After the update, every block on the branch is valid or invalid.
-    (∀ e ∈ q, ∃ d, (n.forkchoiceUpdatedCustodyStep builder v p).2.blocks[e.1]? = some d ∧
-      d.validity.isAccepted = false) ∧
-    -- Any response of the update is not syncing.
-    ∀ r, (n.forkchoiceUpdatedCustodyStep builder v p).1 = .ok r →
-      r.payloadStatus.status ≠ .syncing := by
+    ∀ e ∈ q, ∃ d, (n.forkchoiceUpdatedCustodyStep builder v p).2.blocks[e.1]? = some d ∧
+      d.validity.isAccepted = false := by
   simp only [chainOf, payloadTree, Std.TreeMap.size_map] at path
   obtain ⟨b, hb, _, doneHead, doneAll⟩ := validateChain_settles hs reach par codes path
     (Nat.le_refl _) (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
   have val : n.validateHead v p = n.validateChain n.blocks.size state.headBlockHash := by
     simp [validateHead, hp]
-  rw [← val] at hb doneAll
-  refine ⟨fun e mem => ?_, fun r hr => ?_⟩
-  · rw [forkchoiceUpdatedCustodyStep_blocks]
-    exact doneAll e mem
-  · rw [forkchoiceUpdatedCustodyStep_answer] at hr
-    exact forkchoiceUpdatedStep_ne_syncing_of_settled hp hb doneHead.1 hr
+  rw [← val] at doneAll
+  rw [forkchoiceUpdatedCustodyStep_blocks]
+  exact doneAll
+
+/-- A forkchoice update over a bounded branch of accepted payloads does not answer syncing. -/
+theorem forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch
+    {cfg : ChainConfig} {tc : TransitionConfiguration} {anchor : RecentBlock}
+    {initial st : State} {td : Nat} {start n : Node} {base : Hash32}
+    {v : Nat} {p : Lean.Json} {state : ForkchoiceState} {attr : Option Lean.Json}
+    {{r : ForkchoiceUpdatedResponse}} (builder : Builder) (q : List (Hash32 × KnownBlock))
+    -- The node is reachable from an anchored starting block.
+    (hs : ofAnchor cfg tc anchor initial td = some start) (reach : Reachable start n)
+    -- The update parameters decode.
+    (hp : forkchoiceUpdatedParams v p = .ok (state, attr))
+    -- The branch hashes lead from the requested head to the base.
+    (path : q.map Prod.fst ++ [base] <+: chainOf n.payloadTree state.headBlockHash)
+    -- The base is valid and its state holds the code of every account.
+    (par : n.validPostState base = some st) (codes : st.HasCodes)
+    -- The node holds every listed block as accepted.
+    (held : ∀ e ∈ q, n.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted)
+    -- Each fork allows credits at the base supply plus all wei created on the branch.
+    (room : ∀ e ∈ q, SupplyRoom e.2.full.1
+      (st.supply + (q.map fun d => createdWei d.2.full.2).sum))
+    -- Each block environment fits its numbers in EVM words for any list of hashes.
+    (fit : ∀ e ∈ q, ∀ hashes, (blockEnvironment n.config hashes e.2.full.2.header).WordsFit)
+    -- The update returns a response.
+    (hr : (n.forkchoiceUpdatedCustodyStep builder v p).1 = .ok r) :
+    -- Its payload status is not syncing.
+    r.payloadStatus.status ≠ .syncing := by
+  simp only [chainOf, payloadTree, Std.TreeMap.size_map] at path
+  obtain ⟨b, hb, _, doneHead, doneAll⟩ := validateChain_settles hs reach par codes path
+    (Nat.le_refl _) (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
+  have val : n.validateHead v p = n.validateChain n.blocks.size state.headBlockHash := by
+    simp [validateHead, hp]
+  rw [← val] at hb
+  rw [forkchoiceUpdatedCustodyStep_answer] at hr
+  exact forkchoiceUpdatedStep_ne_syncing_of_settled hp hb doneHead.1 hr
 
 end EthLib.Engine.Node
