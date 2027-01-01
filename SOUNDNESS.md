@@ -12761,8 +12761,9 @@ A validator has BLS credentials at its end exactly when it had them at its start
 Each accepted BLS-to-execution change lowers the count by one, and nothing else moves it (`Run.card_blsValidatorIndices_add_changes`, same file).
 Acceptance uses the signature checks supplied to the run.
 
-The default mainnet configuration has no reachable Heze epoch yet, since it sets the epoch to `2^64 - 1`, as the specification does while the date is to be decided ([consensus-specs v1.7.5, Heze Configs](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/fork.md#configs)).
+The default mainnet configuration has no reachable Heze epoch yet, since it sets the epoch to `2^64 - 1`.
 The result applies to a configuration with a reachable one.
+The specification sets the same value while the date is to be decided ([consensus-specs v1.7.5, Heze Configs](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/fork.md#configs)).
 
 Membership depends only on the current prefix, not on exit status or balance.
 The theorems assume that the queue holds no exempt deposit (`PreHezeBlsDepositsDrained`, same file), and do not show when the last one leaves it.

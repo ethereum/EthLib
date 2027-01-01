@@ -31,9 +31,7 @@ So an execution address stays fixed.
 
 Every expected withdrawal of that validator, other than a builder withdrawal, pays it.
 
-From Heze, once no exempt deposit is queued, the validators with BLS credentials only leave.
-
-Each one that leaves is named by an accepted change.
+From Heze, once no exempt deposit is queued, only an accepted change removes BLS credentials.
 -/
 
 @[expose] public section
