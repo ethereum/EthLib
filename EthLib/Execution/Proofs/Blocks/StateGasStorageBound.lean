@@ -2,51 +2,27 @@ module
 
 public import EthLib.Execution.Proofs.Blocks.Transition
 public import Mathlib.Data.Finset.Card
-import EthLib.Execution.Proofs.Evm.Call.StorageAt
 import EthLib.Execution.Proofs.Transactions.StateGasUsed
 import EthLib.Execution.Proofs.Transactions.StorageAt
 
 /-!
 # Glamsterdam state gas bound on new storage slots
 
-Every accepted Glamsterdam block bounds settled zero-to-nonzero storage slot writes by state gas.
+In an accepted Glamsterdam block, state gas bounds the storage slots that transactions take from
+zero to nonzero.
 -/
 
 @[expose] public section
 
 namespace EthLib.Execution.Blocks
 
-
-open EthLib.Base EthLib.Execution.Evm EthLib.Execution.Blocks EthLib.Execution.State
+open EthLib.Base EthLib.Execution.Evm EthLib.Execution.State
 open EthLib.Execution.Transactions
 open EthLib.Execution.State.TransactionState
 open EthLib.Execution.Evm.GasCosts (STORAGE_SET_STATE_GAS)
 
-/-- Preparing the first frame leaves nonnegative state gas used, even after rollback. -/
-private theorem prepared {m : Message .glamsterdam} {state : TransactionState}
-    {sub : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    {first : FirstFrame .glamsterdam StateGasMeter} {id : Nat}
-    (h : prepareFirstFrame id m state sub auths paid = .ok first) :
-    0 ≤ min first.meter.stateGasUsed first.meter.restore.stateGasUsed := by
-  rw [← min_stateGasUsed_start m.gas m.reservoir]
-  let lower (a : StateGasMeter) := min a.stateGasUsed a.restore.stateGasUsed
-  refine meter_prepareFirstFrame (Q := fun a b => lower a ≤ lower b)
-    (fun _ => le_rfl) (fun h1 h2 => le_trans h1 h2) ?_ ?_ ?_ h
-  · intro a b n hc
-    obtain ⟨-, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hc
-    exact le_rfl
-  · intro a b n hc
-    -- A charge raises current usage but leaves the rollback value unchanged.
-    simp only [GasMeter.chargeState, StateGasMeter.chargeState] at hc
-    split_ifs at hc <;> cases hc <;>
-      simp only [lower, StateGasMeter.stateGasUsed, StateGasMeter.restore] <;> omega
-  · intro a
-    change lower a ≤ lower a.commit
-    simp only [lower, StateGasMeter.commit, StateGasMeter.stateGasUsed, StateGasMeter.restore]
-    omega
-
 /-- A message keeps or wipes storage at every address left without nonce or code. -/
-private theorem kept_messages (n : Nat) :
+private theorem keptOrWiped_processMessage_of_not_hasNonceOrCode (n : Nat) :
     -- An address without nonce or code cannot have gained a nonzero word.
     let plain (s t : TransactionState) := ∀ a, ¬HasNonceOrCode t a → KeptOrWiped a s t
     -- A call must run its code at an account with nonce or code.
@@ -131,9 +107,10 @@ private theorem kept_messages (n : Nat) :
       exact init hx
     · exact (init (hx ∘ (keepsNonceOrCode_setCode pos h).2 x)).trans (keptOrWiped_setCode h)
 
-private theorem paid_call {m : Message .glamsterdam} {state : TransactionState}
-    {sub : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
-    {out : CallOutput} {id : Nat}
+/-- A transaction message pays for its fresh slots, and keeps the storage of plain accounts. -/
+private theorem processMessageCall_newStorageSlots {m : Message .glamsterdam}
+    {state : TransactionState} {sub : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {out : CallOutput} {id : Nat}
     -- No storage has been written, and a call runs at its recipient.
     (empty : state.freshSlots = ∅) (target : ∀ t, m.target = some t → t = m.currentTarget)
     -- The message returns an output, possibly a halt.
@@ -142,40 +119,24 @@ private theorem paid_call {m : Message .glamsterdam} {state : TransactionState}
     out.state.blockState = state.blockState ∧
       (∀ a, ¬HasNonceOrCode out.state a → KeptOrWiped a state out.state) ∧
       STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots out.state).card ≤ out.stateGasUsed.toNat := by
+  have pay := processMessageCall_nonceOrCodeFreshSlots_le (by decide) empty target h
+  suffices out.state.blockState = state.blockState ∧
+      ∀ a, ¬HasNonceOrCode out.state a → KeptOrWiped a state out.state from
+    ⟨this.1, this.2, by omega⟩
   rcases hfirst : prepareFirstFrame (Meter := StateGasMeter) id m state sub auths paid with
     ⟨e, read⟩ | first <;> rw [processMessageCall_unfold, hfirst] at h <;> dsimp only at h
   · split at h <;> cases h
-    refine ⟨rfl, fun _ _ => .inl rfl, ?_⟩
-    change STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots state).card ≤ 0
-    simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, empty]
-  obtain ⟨parent, fresh⟩ := rel_prepareFirstFrame
-    (R := fun s t => t.blockState = s.blockState ∧ t.freshSlots ⊆ s.freshSlots)
-    (fun _ => ⟨rfl, subset_rfl⟩) (fun h k => ⟨k.1.trans h.1, k.2.trans h.2⟩)
-    (fun s a => ⟨rfl, subset_of_eq (s.freshSlots_recordAccountRead a)⟩)
-    (fun h => ⟨blockState_modifyState h, freshSlots_modifyState h⟩)
-    (fun h => ⟨blockState_setCode h, freshSlots_setCode h⟩) hfirst
-  rw [empty, Finset.subset_empty] at fresh
-  have zero : nonceOrCodeFreshSlots first.state = ∅ := by
-    simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, fresh]
-  have cost : ∀ (e : Evm .glamsterdam StateGasMeter),
-      MessagePays first.message first.state first.substate first.meter e →
-      STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots e.state).card ≤ e.gas.stateGasUsed.toNat := by
-    intro e hp
-    have hs := hp.2.2
-    rw [zero, Finset.card_empty, Int.natCast_zero, Int.sub_zero, ← Int.natCast_mul] at hs
-    have hf := prepared hfirst
-    omega
-  obtain ⟨calls, creates⟩ := kept_messages first.message.gas
+    exact ⟨rfl, fun _ _ => .inl rfl⟩
+  have parent := rel_prepareFirstFrame (R := fun s t => t.blockState = s.blockState)
+    (fun _ => rfl) (fun h k => k.trans h) (fun _ _ => rfl)
+    (fun h => blockState_modifyState h) (fun h => blockState_setCode h) hfirst
+  obtain ⟨calls, creates⟩ := keptOrWiped_processMessage_of_not_hasNonceOrCode first.message.gas
   cases ht : m.target <;> rw [ht] at h <;> dsimp only at h <;>
-    obtain ⟨⟨e, held⟩, hr, h⟩ := bind_ok_iff.mp h <;> cases h <;>
-    rw [state_ofFrame, stateGasUsed_ofFrame]
+    obtain ⟨⟨e, held⟩, hr, h⟩ := bind_ok_iff.mp h <;> cases h <;> rw [state_ofFrame]
   · obtain ⟨hk, hw⟩ := creates _ _ _ _ _ rfl _ hr (by
       rw [prepareFirstFrame_create_nonce ht hfirst]
       decide)
-    refine ⟨hk.2.trans parent, fun a ha => (keptOrWiped_prepareFirstFrame hfirst).trans (hw a ha),
-      cost e (processCreateMessage_messagePays (by decide) ?_ hr)⟩
-    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps ht hfirst
-    exact not_hasNonceOrCode_iff.mpr (accountDeployable_eq_true_iff.mp run.deployable)
+    exact ⟨hk.2.trans parent, fun a ha => (keptOrWiped_prepareFirstFrame hfirst).trans (hw a ha)⟩
   · rename_i t
     have code : first.message.code.size ≠ 0 →
         HasNonceOrCode first.state first.message.currentTarget := by
@@ -184,11 +145,11 @@ private theorem paid_call {m : Message .glamsterdam} {state : TransactionState}
       exact call t ht
     obtain ⟨hk, hw⟩ := calls _ _ _ _ _ rfl _ hr
     exact ⟨hk.1.2.trans parent,
-      fun a ha => (keptOrWiped_prepareFirstFrame hfirst).trans (hw code a ha),
-      cost e (processMessage_messagePays (by decide) code hr)⟩
+      fun a ha => (keptOrWiped_prepareFirstFrame hfirst).trans (hw code a ha)⟩
 
 /-- A wipe preserves an initial zero. A nonzero result must therefore be a paid slot. -/
-private theorem fresh_of_growth {tx : TransactionState} {b : BlockState} {a : Address} {k : Bytes32}
+private theorem mem_nonceOrCodeFreshSlots_of_getStorage_ne_zero {tx : TransactionState}
+    {b : BlockState} {a : Address} {k : Bytes32}
     (parent : tx.blockState = b) (plain : ¬HasNonceOrCode tx a → KeptOrWiped a (.ofBlock b) tx)
     (hz : (ofBlock b).getStorage a k = 0) (hn : tx.getStorage a k ≠ 0) :
     (a, k) ∈ nonceOrCodeFreshSlots tx := by
@@ -203,19 +164,20 @@ private theorem fresh_of_growth {tx : TransactionState} {b : BlockState} {a : Ad
     · rfl
     · exact hz
 
-private theorem paid_tx {env : BlockEnvironment .glamsterdam} {b : BlockState}
+/-- A transaction pays state gas for each slot that it takes from zero to nonzero. -/
+private theorem processTransaction_newStorageSlots {env : BlockEnvironment .glamsterdam}
+    {b : BlockState}
     {tx : Transaction} {out : TransactionOutput} {inc : Included}
     (h : processTransaction env b inc tx = .ok out) :
     ∃ s : Finset (Address × Bytes32), STORAGE_SET_STATE_GAS * s.card ≤ out.blockGas.state ∧
       ∀ a k, (a, k) ∈ s ↔ (ofBlock b).getStorage a k = 0 ∧ out.state.getStorage a k ≠ 0 := by
   rw [processTransaction_of_glamsterdam (by decide)] at h
   obtain ⟨t, bought, msg, output, settled, ht, hb, hm, hc, hg, hs, hd⟩ := runTransaction_eq_ok h
-  obtain ⟨mid, h1, h2⟩ := bind_ok_iff.mp hb
-  have he := (freshSlots_modifyState h2).trans (freshSlots_modifyState h1)
+  have he := freshSlots_buyGas hb
   rw [freshSlots_ofBlock, Finset.subset_empty] at he
   let m := { msg with reservoir := (allocateGas .glamsterdam tx inc.intrinsicGas).reservoir }
   have target := recipient_of_transactionMessage ht hm
-  obtain ⟨parent, plain, pay⟩ := paid_call (m := m) he target hc
+  obtain ⟨parent, plain, pay⟩ := processMessageCall_newStorageSlots (m := m) he target hc
   -- Settlement and deletion can erase a fresh slot but cannot supply a new nonzero value.
   let s := (nonceOrCodeFreshSlots output.state).filter fun p =>
     (ofBlock b).getStorage p.1 p.2 = 0 ∧ out.state.getStorage p.1 p.2 ≠ 0
@@ -224,14 +186,16 @@ private theorem paid_tx {env : BlockEnvironment .glamsterdam} {b : BlockState}
     exact (Nat.mul_le_mul_left _ (Finset.card_le_card (Finset.filter_subset _ _))).trans pay
   · refine Finset.mem_filter.trans (and_iff_right_of_imp ?_)
     rintro ⟨hz, hn⟩
-    refine fresh_of_growth (parent.trans ((blockState_modifyState h2).trans
-      (blockState_modifyState h1))) (fun h => (keptOrWiped_buyGas hb).trans (plain a h)) hz ?_
+    refine mem_nonceOrCodeFreshSlots_of_getStorage_ne_zero (parent.trans (blockState_buyGas hb))
+      (fun h => (keptOrWiped_buyGas hb).trans (plain a h)) hz ?_
     rcases (keptOrWiped_settleGas (address := a) hs).trans (keptOrWiped_deleteAccounts hd) with
       kept | wiped
     · rwa [← kept]
     · exact absurd (congrFun wiped k) hn
 
-private theorem paid_step {env : BlockEnvironment .glamsterdam} {i : Nat} {tx : Transaction}
+/-- A body step adds state gas for each slot that its transaction takes from zero to nonzero. -/
+private theorem applyTransaction_newStorageSlots {env : BlockEnvironment .glamsterdam} {i : Nat}
+    {tx : Transaction}
     {x y : BodyOutput .glamsterdam}
     (h : applyTransaction env i x tx = .ok y) :
     ∃ s : Finset (Address × Bytes32), x.gas.state + STORAGE_SET_STATE_GAS * s.card ≤ y.gas.state ∧
@@ -241,7 +205,7 @@ private theorem paid_step {env : BlockEnvironment .glamsterdam} {i : Nat} {tx : 
   obtain ⟨_, -, joined⟩ := bind_ok_iff.mp run.bodyOk
   have hj : run.result.block = run.out.state.incorporateTxIntoBlock.blockState :=
     congrArg BodyState.blockState (Except.ok.inj joined).symm
-  obtain ⟨s, hp, mem⟩ := paid_tx run.outOk
+  obtain ⟨s, hp, mem⟩ := processTransaction_newStorageSlots run.outOk
   refine ⟨s, Nat.add_le_add_left hp _, fun a k => ?_⟩
   rw [hj]
   change (a, k) ∈ s ↔ _ ∧ run.out.state.incorporateTxIntoBlock.getStorage a k ≠ 0
@@ -267,14 +231,9 @@ theorem applyTransactions_newStorageSlots_le {env : BlockEnvironment .glamsterda
     cases h
     exact ⟨∅, by simp, by simp⟩
   | append_singleton xs t ih =>
-    have hr := h
-    rw [applyTransactions_unfold, List.zipIdx_append, List.foldlM_append] at hr
-    obtain ⟨mid, hbefore, hlast⟩ := bind_ok_iff.mp hr
-    have hm : applyTransactions env body xs = .ok mid := hbefore
+    obtain ⟨mid, hm, hstep⟩ := bind_ok_iff.mp (applyTransactions_append ▸ h)
     obtain ⟨s, hs, ms⟩ := ih hm
-    have hstep : applyTransaction env xs.length mid t = .ok out := by
-      simpa [List.zipIdx] using hlast
-    obtain ⟨fresh, hf, mf⟩ := paid_step hstep
+    obtain ⟨fresh, hf, mf⟩ := applyTransaction_newStorageSlots hstep
     -- Tag the last step so that recreating a cleared slot counts again.
     let last := fresh.image (Prod.mk xs.length)
     refine ⟨s ∪ last, ?_, fun i a k => ?_⟩
@@ -315,12 +274,8 @@ theorem stateTransition_newStorageSlots_le {chain : BlockChain}
       startSystemCalls env block.header.parentHash (.init start) = .ok started ∧
       -- Run the transactions of this block from that state.
       applyTransactions env started block.transactions = .ok txs ∧
-      -- EIP-8037 prices a new slot at 64 bytes times 1,530 state gas per byte, or 97,920.
+      -- At most gas used over 97,920 such changes, the state gas of a new slot in EIP-8037.
       s.card ≤ block.header.gasUsed / STORAGE_SET_STATE_GAS ∧
-      -- The transactions pay for these changes in state gas alone.
-      STORAGE_SET_STATE_GAS * s.card ≤ txs.gas.state ∧
-      -- The header uses the larger of the execution and state gas totals.
-      txs.gas.state ≤ block.header.gasUsed ∧
       -- A slot counts once per transaction that takes it from zero to nonzero.
       ∀ i a k, (i, a, k) ∈ s ↔ i < block.transactions.length ∧ ∃ x y,
         applyTransactions env started (block.transactions.take i) = .ok x ∧
@@ -338,7 +293,7 @@ theorem stateTransition_newStorageSlots_le {chain : BlockChain}
   have header : r.txs.gas.state ≤ block.header.gasUsed := by
     rw [← (of_outputChecks run.outputChecksOk).1, hOutput]
     exact Nat.le_max_right r.txs.gas.execution r.txs.gas.state
-  refine ⟨hashes, r.started, r.txs, s, hh, hstart, r.txsOk, ?_, hb, header, ms⟩
+  refine ⟨hashes, r.started, r.txs, s, hh, hstart, r.txsOk, ?_, ms⟩
   rw [Nat.le_div_iff_mul_le (by decide), Nat.mul_comm]
   exact hb.trans header
 
