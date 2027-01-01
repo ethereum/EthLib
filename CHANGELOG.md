@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound the discv5 bucket sizes and show when a bucket asks to revalidate ([#7808](https://github.com/ethereum/EthLib/pull/7808)).
+  `Bucket.length_le_two_pow` (new, `Networking/Proofs/Discv5/TableCapacity.lean`) bounds bucket `i`, at logarithmic distance `i + 1`, by `2^i` entries, when its IDs are distinct and all at bucket index `i`.
+  `Table.exists_insert_eq_full_iff` (same file) shows, under the same two conditions, that bucket `i` asks to revalidate on some insertion exactly when it holds `K_BUCKET_SIZE` entries and `5 ≤ i`.
+  So buckets 0 to 4 never ask to revalidate.
+
 - In Lean, bound the stake of offline validators after `n` inactivity leak epochs ([#7802](https://github.com/ethereum/EthLib/pull/7802)).
   `stake_le_exp_of_leakRun` (new, `Consensus/Proofs/Transition/InactivityLeakDecay.lean`) counts the offline validators still active at the end, from Altair.
   Their stake at the end is at most their stake at the start times `exp(-n * (n + 1) / (2 * q))`, where `q` is the penalty quotient.
