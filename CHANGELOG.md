@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, characterize which target-quorum streaks advance Casper FFG finality past a cutoff.
+- In Lean on the PQ branch, characterize which target-quorum streaks advance Casper FFG finality past a cutoff ([#7814](https://github.com/ethereum/EthLib/pull/7814)).
   `DirectSafety.lt_finalizedEpoch_iff_quorumStreak` (new, `Consensus/Proofs/FinalityStreaks.lean`) shows that on a run from genesis, the finalized epoch exceeds a cutoff exactly when a quorum streak starts above it.
-  Two consecutive passing target quorums suffice when the first passes in its own epoch, and three consecutive targets suffice at any timing.
+  The streak is two consecutive passing target quorums, the first passing at the end of its own epoch, or three consecutive passing target quorums at any timing.
+  `weighJustificationAndFinalization_finalizesCurrentJustified` (new, `Consensus/Proofs/LivenessPqLate.lean`) shows that a rule of the old current justified checkpoint that applies finalizes it.
+  `QuorumCall.source_epoch_lt_target` and `JustificationHistory.exists_call_target` (`Consensus/Proofs/DirectSafety/Fields.lean`) are now public.
 
 - In Lean on the PQ branch, bound the gas and the coinbase tip of an EIP-8141 frame transaction from a simulated prefix that sets a payer ([#7809](https://github.com/ethereum/EthLib/pull/7809)).
   `applyFrameTransaction_gasUsed_tip_of_prefix` (new, `Execution/Proofs/Blocks/FramePrefixTip.lean`) takes a prefix that sets a payer and runs only protocol proofs and `VERIFY` frames on the default code.

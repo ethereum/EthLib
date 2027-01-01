@@ -791,6 +791,37 @@ theorem weighJustificationAndFinalization_finalizesPrevious {fork : Fork}
     cases h₃
     simp at notPrevious
 
+/-- A rule of the old current justified checkpoint that applies finalizes it. -/
+theorem weighJustificationAndFinalization_finalizesCurrentJustified {fork : Fork}
+    {state after : BeaconState preset fork} {total previous current : Gwei}
+    -- The weighing of justification and finalization succeeds.
+    (computed : weighJustificationAndFinalization state total previous current = .ok after)
+    -- Bit 0 is set after the step.
+    (bit0 : after.justificationBits.bits[0] = true)
+    -- Bit 1 is set after the step.
+    (bit1 : after.justificationBits.bits[1] = true)
+    -- The old current justified checkpoint is one epoch back, or two with bit 2 set.
+    (rule : state.currentJustifiedCheckpoint.epoch.toNat + 1 = (getCurrentEpoch state).toNat ∨
+      (after.justificationBits.bits[2] = true ∧
+        state.currentJustifiedCheckpoint.epoch.toNat + 2 = (getCurrentEpoch state).toNat)) :
+    -- The new finalized checkpoint is the old current justified one.
+    after.finalizedCheckpoint = state.currentJustifiedCheckpoint := by
+  simp only [weighJustificationAndFinalization, bind_ok_iff, liftAccessor_ok, liftArith,
+    mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, c₂, h₂, c₁, h₁, rfl⟩ := computed
+  dsimp only at bit0 bit1 rule ⊢
+  split
+  · rfl
+  rename_i notCurrent
+  rcases rule with one | ⟨bit2, two⟩
+  · rw [bit0, bit1, Bool.and_true, finalizes_true (by simpa using one)] at h₁
+    cases h₁
+    simp at notCurrent
+  · rw [bit0, bit1, bit2, Bool.and_true, Bool.and_true, finalizes_true (by simpa using two)]
+      at h₂
+    cases h₂
+    simp at notCurrent
+
 /-- One end of an epoch where honest validators with two thirds justify the previous epoch.
 
 Bit 1 is set, and the current justified checkpoint is that of one of the two epochs.
