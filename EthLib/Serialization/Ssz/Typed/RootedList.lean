@@ -103,48 +103,6 @@ def spineWrite (level position : Nat) (node : Bytes) :
     if position < 4 ^ level then updateLevels 0 position node levels :: rest
     else levels :: spineWrite (level + 1) (position - 4 ^ level) node rest
 
-/-- Writing into a progressive spine adds one tree iff the position passes all trees. -/
-theorem length_spineWrite (level position : Nat) (node : Bytes)
-    (trees : List (List (Array Bytes))) :
-    -- The spine grows by one tree iff `4 ^ (level + trees.length) ≤ 3 * position + 4 ^ level`.
-    (spineWrite level position node trees).length =
-      if 4 ^ (level + trees.length) ≤ 3 * position + 4 ^ level then
-        trees.length + 1
-      else
-        trees.length := by
-  induction trees generalizing level position with
-  | nil =>
-    have hlen : (spineWrite level position node []).length = 1 := rfl
-    rw [hlen]
-    simp only [List.length_nil, Nat.add_zero]
-    split <;> omega
-  | cons levels rest ih =>
-    by_cases here : position < 4 ^ level
-    · have hlen : (spineWrite level position node (levels :: rest)).length = rest.length + 1 := by
-        rw [spineWrite, ite_eq_left here]
-        rfl
-      have hpow : 4 ^ (level + 1) ≤ 4 ^ (level + (rest.length + 1)) :=
-        Nat.pow_le_pow_right (by omega) (by omega)
-      have hstep : (4 : Nat) ^ (level + 1) = 4 * 4 ^ level := by
-        rw [Nat.pow_succ]
-        omega
-      rw [hlen]
-      simp only [List.length_cons]
-      split <;> omega
-    · have hlen : (spineWrite level position node (levels :: rest)).length =
-          (spineWrite (level + 1) (position - 4 ^ level) node rest).length + 1 := by
-        rw [spineWrite, ite_eq_right here]
-        rfl
-      have hstep : (4 : Nat) ^ (level + 1) = 4 * 4 ^ level := by
-        rw [Nat.pow_succ]
-        omega
-      have hexp : level + 1 + rest.length = level + (rest.length + 1) := by omega
-      have hrec := ih (level := level + 1) (position := position - 4 ^ level)
-      rw [hexp] at hrec
-      rw [hlen, hrec]
-      simp only [List.length_cons]
-      split <;> split <;> omega
-
 /--
 The root of a progressive spine from the levels of its trees, closed by a zero node.
 

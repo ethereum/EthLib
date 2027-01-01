@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Serialization.Ssz.Typed.RootedList
+public import EthLib.Serialization.Proofs.Ssz.Merkle.ProgressiveLevels
 public import EthLib.Serialization.Proofs.Ssz.Typed.ForkKind
 public import EthLib.Serialization.Proofs.Ssz.Typed.Rooted
 
@@ -10,6 +11,8 @@ public import EthLib.Serialization.Proofs.Ssz.Typed.Rooted
 Before the switch, the top of the levels, raised to the depth of the limit, is the bounded root.
 
 From the switch on, the tops of the spine trees fold to the progressive root.
+
+A write adds a spine tree exactly when it lands past every tree.
 
 With the length mixed in, either is the root of the list.
 
@@ -162,6 +165,33 @@ theorem spineRoot_spineLevels (leaves : Array Bytes) :
     rw [spineLevels_unfold leaves, ite_eq_right outside, spineRoot_nil,
       merkleizeProgressiveUnchecked_unfold, List.drop_eq_nil_of_le (by simp; omega)]
     rfl
+
+/-- A write into a progressive spine adds one tree exactly when it lies past every tree. -/
+theorem length_spineWrite (level position : Nat) (node : Bytes)
+    (trees : List (List (Array Bytes))) :
+    (spineWrite level position node trees).length =
+      -- Both sides count from chunk zero: where the trees end, and where the position lands.
+      if levelStart (level + trees.length) ≤ levelStart level + position then trees.length + 1
+      else trees.length := by
+  induction trees generalizing level position with
+  | nil => simp [spineWrite]
+  | cons levels rest ih =>
+    -- The first tree ends no later than the whole spine does.
+    have later : levelStart (level + 1) ≤ levelStart (level + (rest.length + 1)) := by
+      have below := levelStart_capacity (level + 1)
+      have above := levelStart_capacity (level + (rest.length + 1))
+      have grow : 4 ^ (level + 1) ≤ 4 ^ (level + (rest.length + 1)) :=
+        Nat.pow_le_pow_right (by omega) (by omega)
+      omega
+    rw [levelStart_succ] at later
+    rw [spineWrite]
+    split
+    · rw [List.length_cons, List.length_cons]
+      split <;> omega
+    -- Past the first tree, the rest of the spine starts one level up and ends at the same level.
+    · rw [List.length_cons, ih, List.length_cons, Nat.add_right_comm level 1, Nat.add_assoc,
+        levelStart_succ]
+      split <;> split <;> omega
 
 namespace RootedForkList
 
