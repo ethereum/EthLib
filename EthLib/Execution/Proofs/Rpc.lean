@@ -28,7 +28,7 @@ public import EthLib.Execution.Proofs.Rpc.ReceiptSupply
 public import EthLib.Execution.Proofs.Rpc.ReceiptGasBounds
 public import EthLib.Execution.Proofs.Rpc.Filter
 public import EthLib.Execution.Proofs.Rpc.FilterChanges
-public import EthLib.Execution.Proofs.Rpc.FilterHash
+public import EthLib.Execution.Proofs.Rpc.FilterCommonHash
 public import EthLib.Execution.Proofs.Rpc.FilterLogReplay
 public import EthLib.Execution.Proofs.Rpc.Subscribe
 public import EthLib.Execution.Proofs.Rpc.Fees
