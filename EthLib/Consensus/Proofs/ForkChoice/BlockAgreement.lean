@@ -343,7 +343,7 @@ theorem Execution.exists_envelope_of_verified
 theorem Execution.exists_envelope_of_payloads
     -- The execution `e` runs the fork choice with the honest set `J`.
     (e : Execution (forkChoice config checks sources signed sends) J)
-    -- The fork is Gloas or later, and `v` is a holder.
+    -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork) {v : ν} {n : ℕ} {message : ExecutionPayloadEnvelope preset fork}
     -- After `n` events, the store of `v` holds `message` at the block root that it names.
     (stored : (((e.world n).state v).payloads gloas)[message.beaconBlockRoot]? = some message) :
@@ -355,7 +355,7 @@ theorem Execution.exists_envelope_of_payloads
         .envelope gloas envelope ∈ (e.world i).view v ∧
         -- It carries `message`.
         envelope.message = message ∧
-        -- The envelope handler of that store accepted the envelope.
+        -- The handler accepted it in the store of `v` after `i` events, giving `after`.
         ((e.world i).state v).onExecutionPayloadEnvelope config checks sources gloas envelope =
           .ok after := by
   induction n with
@@ -392,9 +392,9 @@ theorem Execution.exists_envelope_of_payloads
       · exact .inr ⟨n, Nat.lt_succ_self n, envelope, _, mem, by simpa using stored, h⟩
       · exact absurd stored held
 
-/-- From Gloas, a payload message stored at a block passed the data and engine checks.
+/-- From Gloas, a payload message stored at the root of a held block passed data and engine checks.
 
-Both checks run against the bid of that block, which is not the anchor block. -/
+Both checks run against the bid of that block, when it is not the anchor block. -/
 theorem Execution.validatePayloadData_and_newPayload_of_payloads
     -- The execution `e` runs the fork choice with the honest set `J`.
     (e : Execution (forkChoice config checks sources signed sends) J)

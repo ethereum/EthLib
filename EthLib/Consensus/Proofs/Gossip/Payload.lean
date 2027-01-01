@@ -271,9 +271,11 @@ theorem validateExecutionPayloadEnvelope_of_failed
       .ok (.reject "envelope's block failed validation") := by
   simp [validateExecutionPayloadEnvelope, fresh, known, failed, pure, Except.pure]
 
-/-- An accepted envelope names a held block and state, and passes the checks of its import.
+/-- An accepted envelope names a held block and state, and agrees with that block and its bid.
 
-Only the data check and the execution engine are left out. -/
+These are the checks of its import, stated against the block rather than the state.
+
+The check of the block root against the state, the data check and the engine are not covered. -/
 theorem validateExecutionPayloadEnvelope_checks_of_accept
     -- The envelope is accepted.
     (accepted : validateExecutionPayloadEnvelope config checks blockHashOf seen store gloas signed =

@@ -10,13 +10,18 @@ Not yet released.
 ### Proof additions
 
 - In Lean, show when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
+  `Store.Reachable.onExecutionPayloadEnvelope_of_accept` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that a store imports an envelope that gossip accepted against the same block and state, when the payload data is available and the execution engine accepts the payload.
+  The block must not be the anchor block.
+  `Execution.payloads_getElem?_of_partiallySynchronous` (new, same file) takes an envelope in the view of an honest peer whose gossip checks accept it.
+  At least one delay after that and after stabilization, take an up-to-date honest peer that holds the envelope's block, other than the anchor block.
+  Under the data and engine checks, that peer stores the envelope's message, or a search names a root where the two stores hold different blocks.
+  `Execution.validatePayloadData_and_newPayload_of_payloads` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) shows that a stored message passed both checks.
+  `Execution.exists_envelope_of_payloads` (new, same file) traces a stored message to the starting store or to the accepted envelope that carried it.
+  `validateExecutionPayloadEnvelope_checks_of_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) lists the checks that an accepted envelope passes against its block and state.
   `Execution.payloads_getElem?_of_partiallySynchronous` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) takes an envelope that the gossip checks of an honest peer accept.
   At least one delay after that and after stabilization, take an up-to-date peer that holds the envelope's block, other than the anchor block.
   If the payload data is available against the block's bid and the execution engine accepts the payload, that peer stores the envelope's message.
   Otherwise a search names a root where the stores of the two peers hold different blocks.
-  `Execution.validatePayloadData_and_newPayload_of_payloads` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) gives the converse: a stored message passed both checks.
-  `Execution.exists_envelope_of_payloads` (new, same file) traces a stored message to the accepted envelope that carried it.
-  `validateExecutionPayloadEnvelope_checks_of_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) lists the checks of the import that an accepted envelope passes.
 - In Lean, characterize when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
   `Execution.payloads_getElem?_of_gossip_iff` (new, `Consensus/Proofs/ForkChoice/EnvelopeDelivery.lean`) takes an envelope that the gossip checks of an honest peer accept.
   One delay past stabilization later, take an up-to-date peer that holds the envelope's block, other than the anchor block.
