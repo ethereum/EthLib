@@ -76,6 +76,13 @@ theorem idxOf?_english {i : Nat} (hi : i < 2 ^ WORD_BITS) :
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi, Option.getD_some]
   exact idxOf?_getElem_of_pairwise english_pairwise hi
 
+/-- Every index below 2048 reads an English word. -/
+theorem getD_mem_english {i : Nat} (hi : i < 2 ^ WORD_BITS) :
+    Wordlist.english.getD i "" ∈ Wordlist.english.toList := by
+  rw [← size_english] at hi
+  rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi, Option.getD_some]
+  exact Array.getElem_mem_toList hi
+
 /-! ## Digits in base 2048 -/
 
 /-- Reading the digits after `acc` shifts `acc` past them and keeps the low bits of the value. -/
@@ -145,10 +152,7 @@ theorem words_sentence_wordsOf {count : Nat} (value : Nat) (positive : 0 < count
   · intro w hw
     simp only [wordsOf, List.mem_map] at hw
     obtain ⟨i, hi, rfl⟩ := hw
-    have lt := lt_of_mem_indices hi
-    rw [← size_english] at lt
-    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem lt, Option.getD_some]
-    exact space_not_mem_english _ (Array.getElem_mem_toList lt)
+    exact space_not_mem_english _ (getD_mem_english (lt_of_mem_indices hi))
 
 /-! ## Entropy and checksum -/
 
@@ -333,6 +337,11 @@ theorem ofIndices_cons (d : Nat) (rest : List Nat) :
   have := foldl_ofIndices rest (2 ^ WORD_BITS * 0 + d)
   simpa [ofIndices] using this
 
+/-- One more digit shifts the value left by 11 bits and adds the digit. -/
+private theorem ofIndices_append_singleton (digits : List Nat) (j : Nat) :
+    ofIndices (digits ++ [j]) = 2 ^ WORD_BITS * ofIndices digits + j := by
+  simp [ofIndices]
+
 /-- The value of `n` digits below 2048 is below `2048 ^ n`. -/
 theorem ofIndices_lt {digits : List Nat} (h : ∀ d ∈ digits, d < 2 ^ WORD_BITS) :
     ofIndices digits < 2 ^ (WORD_BITS * digits.length) := by
@@ -486,6 +495,161 @@ theorem entropyToMnemonic_of_mnemonicToEntropy {mnemonic : String} {entropy : By
       · cases h
   · simp [guard] at h
     cases h
+
+/-! ## Accepted last words -/
+
+/-- Among the first `k * m` numbers, exactly `k` have the remainder chosen for their quotient. -/
+private theorem length_filter_range_mul_mod_eq (m : Nat) (c : Nat → Nat) (hc : ∀ q, c q < m)
+    (k : Nat) : ((List.range (k * m)).filter fun j => j % m == c (j / m)).length = k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [Nat.succ_mul, List.range_add, List.filter_append, List.length_append, ih,
+      List.filter_map, List.length_map]
+    have hm : 0 < m := Nat.lt_of_le_of_lt (Nat.zero_le _) (hc 0)
+    have block : ∀ r ∈ List.range m,
+        ((fun j => j % m == c (j / m)) ∘ (fun r => k * m + r)) r = (r == c k) := by
+      intro r hr
+      have hr' : r < m := List.mem_range.mp hr
+      simp only [Function.comp]
+      have hmod : (k * m + r) % m = r := by
+        rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hr']
+      have hdiv : (k * m + r) / m = k := by
+        rw [Nat.add_comm, Nat.add_mul_div_right _ _ hm, Nat.div_eq_of_lt hr', Nat.zero_add]
+      rw [hmod, hdiv]
+    rw [List.filter_congr block]
+    have one : ((List.range m).filter fun r => r == c k).length = 1 := by
+      rw [← List.countP_eq_length_filter, ← List.count]
+      exact List.nodup_range.count_of_mem (List.mem_range.mpr (hc k))
+    rw [one]
+
+/-- For an allowed entropy length, a word of 11 bits splits into 11 - CS high and CS low bits. -/
+private theorem two_pow_word_bits_split {bits : Nat} (valid : validEntropyBits bits = true) :
+    2 ^ WORD_BITS = 2 ^ (WORD_BITS - checksumBits bits) * 2 ^ checksumBits bits := by
+  simp only [validEntropyBits, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at valid
+  rw [← Nat.pow_add, Nat.sub_add_cancel (by unfold checksumBits WORD_BITS; omega)]
+
+/-- Words ending in index `j` pass exactly when the low CS bits of `j` are the checksum. -/
+private theorem wordsToEntropy_last {digits : List Nat} {j : Nat}
+    -- Every index, the last one included, fits in 11 bits.
+    (small : ∀ d ∈ digits ++ [j], d < 2 ^ WORD_BITS)
+    -- The entropy bit length is allowed by BIP-39.
+    (valid : validEntropyBits (32 * (digits.length + 1) / 3) = true) :
+    -- Acceptance holds exactly when the low CS bits of the last index are the entropy checksum.
+    (wordsToEntropy ((digits ++ [j]).map fun i => Wordlist.english.getD i "")).isOk =
+      (j % 2 ^ checksumBits (32 * (digits.length + 1) / 3) ==
+        checksum ⟨(toBE (32 * (digits.length + 1) / 3 / 8)
+          (2 ^ (WORD_BITS - checksumBits (32 * (digits.length + 1) / 3)) * ofIndices digits +
+            j / 2 ^ checksumBits (32 * (digits.length + 1) / 3))).toArray⟩) := by
+  have len : ((digits ++ [j]).map fun i => Wordlist.english.getD i "").length =
+      digits.length + 1 := by simp
+  have split := two_pow_word_bits_split valid
+  generalize hn : digits.length + 1 = n at *
+  -- The allowed entropy lengths are those of a multiple of 3 words.
+  have multiple : n % 3 = 0 := by
+    have bounds := valid
+    simp only [validEntropyBits, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at bounds
+    omega
+  generalize hcs : checksumBits (32 * n / 3) = cs at *
+  unfold wordsToEntropy
+  simp only [len, multiple, valid, beq_self_eq_true, Bool.and_self, hcs]
+  rw [mapM_wordIndex small 0]
+  have bindOk : ∀ {β} (f : List Nat → Except MnemonicError β),
+      (Except.ok (digits ++ [j]) >>= f) = f (digits ++ [j]) := fun _ => rfl
+  simp only [bindOk, ofIndices_append_singleton]
+  have high : (2 ^ WORD_BITS * ofIndices digits + j) / 2 ^ cs =
+      2 ^ (WORD_BITS - cs) * ofIndices digits + j / 2 ^ cs := by
+    rw [split, Nat.mul_assoc, Nat.mul_comm (2 ^ cs), ← Nat.mul_assoc, Nat.add_comm,
+      Nat.add_mul_div_right _ _ (Nat.two_pow_pos _), Nat.add_comm]
+  have low : (2 ^ WORD_BITS * ofIndices digits + j) % 2 ^ cs = j % 2 ^ cs := by
+    rw [split, Nat.mul_assoc, Nat.mul_comm (2 ^ cs), ← Nat.mul_assoc, Nat.add_comm,
+      Nat.add_mul_mod_self_right]
+  rw [high, low]
+  simp only [↓reduceIte]
+  rw [len]
+  generalize (⟨(toBE (32 * n / 3 / 8)
+    (2 ^ (WORD_BITS - cs) * ofIndices digits + j / 2 ^ cs)).toArray⟩ : ByteArray) = E
+  cases (j % 2 ^ cs == checksum E) <;> rfl
+
+/-- The English word list is the list of its entries at indices below 2048. -/
+private theorem english_toList_eq : Wordlist.english.toList =
+    (List.range (2 ^ WORD_BITS)).map fun i => Wordlist.english.getD i "" := by
+  apply List.ext_getElem
+  · simp [size_english]
+  · intro i h1 _
+    have hi : i < Wordlist.english.size := by simpa using h1
+    simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hi]
+
+/-- Any list of English words comes from a list of indices below 2048. -/
+private theorem digits_of_mem_english {pre : List String}
+    (known : ∀ w ∈ pre, w ∈ Wordlist.english.toList) :
+    ∃ digits : List Nat, pre = digits.map (fun i => Wordlist.english.getD i "") ∧
+      ∀ d ∈ digits, d < 2 ^ WORD_BITS := by
+  refine ⟨pre.map Wordlist.english.toList.idxOf, ?_, ?_⟩
+  · rw [List.map_map]
+    refine (List.map_id' pre).symm.trans (List.map_congr_left fun w hw => ?_)
+    have lt := List.idxOf_lt_length_of_mem (known w hw)
+    simp only [Array.length_toList] at lt
+    simp [Array.getD_eq_getD_getElem?, lt, ← Array.getElem_toList]
+  · simp only [List.mem_map]
+    rintro _ ⟨w, hw, rfl⟩
+    simpa [size_english] using List.idxOf_lt_length_of_mem (known w hw)
+
+/-- After English words one short of an allowed length, exactly `2 ^ (11 - CS)` last words pass. -/
+theorem count_accepted_last_words {pre : List String}
+    -- One more word gives an entropy bit length allowed by BIP-39.
+    (valid : validEntropyBits (32 * (pre.length + 1) / 3) = true)
+    -- Every prefix word belongs to the English word list.
+    (known : ∀ w ∈ pre, w ∈ Wordlist.english.toList) :
+    -- Exactly `2 ^ (11 - CS)` of the 2048 English words complete an accepted sentence.
+    (Wordlist.english.toList.filter fun w =>
+        (mnemonicToEntropy (sentence (pre ++ [w]))).isOk).length =
+      2 ^ (WORD_BITS - checksumBits (32 * (pre.length + 1) / 3)) := by
+  obtain ⟨digits, hpre, small⟩ := digits_of_mem_english known
+  subst hpre
+  have lenpre : (digits.map fun i => Wordlist.english.getD i "").length = digits.length :=
+    List.length_map _
+  rw [lenpre] at valid ⊢
+  have split := two_pow_word_bits_split valid
+  generalize hcs : checksumBits (32 * (digits.length + 1) / 3) = cs at split
+  have pred : ∀ j ∈ List.range (2 ^ WORD_BITS),
+      ((fun w => (mnemonicToEntropy (sentence
+          ((digits.map fun i => Wordlist.english.getD i "") ++ [w]))).isOk) ∘
+        (fun i => Wordlist.english.getD i "")) j =
+      (j % 2 ^ cs == checksum ⟨(toBE (32 * (digits.length + 1) / 3 / 8)
+          (2 ^ (WORD_BITS - cs) * ofIndices digits + j / 2 ^ cs)).toArray⟩) := by
+    intro j hj
+    have all : ∀ d ∈ digits ++ [j], d < 2 ^ WORD_BITS := by
+      intro d hd
+      rcases List.mem_append.mp hd with h | h
+      · exact small d h
+      · rw [List.mem_singleton.mp h]; exact List.mem_range.mp hj
+    simp only [Function.comp]
+    unfold mnemonicToEntropy
+    rw [← List.map_singleton (f := fun i => Wordlist.english.getD i "") (a := j),
+      ← List.map_append]
+    rw [words_sentence (by simp)]
+    · rw [wordsToEntropy_last all valid, hcs]
+    · intro w hw
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hw
+      exact space_not_mem_english _ (getD_mem_english (all d hd))
+  rw [english_toList_eq, List.filter_map, List.length_map, List.filter_congr pred, split]
+  -- No property of the hash is used: the 11 - CS high bits of the last word fix one checksum.
+  apply length_filter_range_mul_mod_eq (2 ^ cs)
+    (fun q => checksum ⟨(toBE (32 * (digits.length + 1) / 3 / 8)
+      (2 ^ (WORD_BITS - cs) * ofIndices digits + q)).toArray⟩)
+  intro q
+  have lt := checksum_lt ⟨(toBE (32 * (digits.length + 1) / 3 / 8)
+      (2 ^ (WORD_BITS - cs) * ofIndices digits + q)).toArray⟩
+  have size : (⟨(toBE (32 * (digits.length + 1) / 3 / 8)
+      (2 ^ (WORD_BITS - cs) * ofIndices digits + q)).toArray⟩ : ByteArray).size =
+        32 * (digits.length + 1) / 3 / 8 := by simp [ByteArray.size]
+  have bounds := valid
+  simp only [validEntropyBits, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at bounds
+  have eight : 8 * (32 * (digits.length + 1) / 3 / 8) = 32 * (digits.length + 1) / 3 := by
+    omega
+  rw [size, eight, hcs] at lt
+  exact lt
 
 /-! ## Seeds -/
 

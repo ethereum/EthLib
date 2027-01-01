@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, count the BIP-39 last words accepted after English words one short of an allowed length ([#7781](https://github.com/ethereum/EthLib/pull/7781)).
+  `count_accepted_last_words` (new, `Cryptography/Proofs/Bip39.lean`) proves that exactly `2^(11 - CS)` of the 2048 English words complete an accepted sentence, for any such prefix.
+  `getD_mem_english` (new, same file) states that an index below 2048 reads an English word.
+
 - In Lean, characterize when the next EIP-1559 base fee after a full block stays below a bound ([#7783](https://github.com/ethereum/EthLib/pull/7783)).
   `calculateBaseFeePerGas_full_lt_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) takes a full parent with base fee `f`, gas limit `l` and a positive gas target `t`, and a bound `B` of at least 9.
   It shows that the next base fee is below `B` exactly when `f (l + 7 t) < 8 B t`, which is `9 f < 8 B` for an even gas limit.
