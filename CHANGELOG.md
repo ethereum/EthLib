@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when a snap/2 part from an earlier pivot is still right at delivery ([#7825](https://github.com/ethereum/EthLib/pull/7825)).
+  `Network.DelayedPartFits` (new, `Execution/Proofs/Network/SnapDelayedPivot.lean`) tests a part against the block access lists since its pivot.
+  The last list that writes each requested or supplied field must leave the value of the part.
+  `Network.delayedPartFits_iff_partOf` (new, same file) shows that, from Glamsterdam, a part right at its source pivot passes that test exactly when it is right at the delivery pivot.
+  The only other case is a list between the two pivots that collides with the one its block built.
+  `Network.agreesOn_snapSync_of_delayedPartFits` (new, same file) shows that a node that writes only parts right at their source pivot and passing the test agrees with its last pivot, or a list collides.
 - In Lean, characterize when delayed snap/2 downloads agree with a newer pivot.
   `Network.delayedPartFits` (new, `Execution/Proofs/Network/SnapDelayedPivot.lean`) tests a delayed part against the last intervening writes in the block access lists.
   `Network.delayedPartFits_iff_partOf` (new, same file) shows that every delayed part passes that test exactly when it matches the delivery pivot, or a supplied list collides with its block.
