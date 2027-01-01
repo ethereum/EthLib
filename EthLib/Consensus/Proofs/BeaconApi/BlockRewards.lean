@@ -40,17 +40,20 @@ private theorem whistleblowerReward_toOption {validator : Validator}
 /-- The credit of a validator in the registry is its reward if the state can slash it, else 0. -/
 theorem whistleblowerCredit_of_getValidator {index : ValidatorIndex} {validator : Validator}
     -- The registry holds the record `validator` at `index`.
-    (found : getValidator state index = .ok validator)
-    -- The reward quotient of the fork is not zero, as in the mainnet and minimal presets.
-    (nonzero : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0) :
+    (found : getValidator state index = .ok validator) :
     -- A slashable validator has its whole reward as credit, and any other validator none.
     whistleblowerCredit state index =
       if isSlashableValidator validator (getCurrentEpoch state) then
         (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat
       else 0 := by
-  simp only [whistleblowerCredit, whistleblowerReward_toOption nonzero]
-  by_cases slashable : isSlashableValidator validator (getCurrentEpoch state) <;>
-    simp [found, slashable, Except.toOption, Option.filter_some]
+  by_cases nonzero : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT = 0
+  -- With a zero quotient the reward fails, and the 64-bit division also gives zero.
+  · by_cases slashable : isSlashableValidator validator (getCurrentEpoch state) <;>
+      simp [whistleblowerCredit, found, slashable, nonzero, whistleblowerReward,
+        Uint64.divChecked, liftArith, Except.mapError, Except.toOption, Option.filter_some]
+  · simp only [whistleblowerCredit, whistleblowerReward_toOption nonzero]
+    by_cases slashable : isSlashableValidator validator (getCurrentEpoch state) <;>
+      simp [found, slashable, Except.toOption, Option.filter_some]
 
 /-- The named validators have no credit left, and every other credit is unchanged. -/
 private def CreditsSpent (state after : BeaconState preset fork) (seen : Finset ValidatorIndex) :
