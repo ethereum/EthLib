@@ -1148,4 +1148,16 @@ theorem _root_.List.inj_on_of_nodup_filterMap {α β : Type} {f : α → Option 
         · exact (List.nodup_cons.1 d).2
       exact List.inj_on_of_nodup_filterMap d' ha' hb' hfa hfb
 
+/-- Differences of a list after a start value, with one value appended.
+
+The new difference is that value minus the last of the list, or minus the start when it is empty. -/
+theorem zipWith_sub_append (c : List Nat) (start x : Nat) :
+    List.zipWith (· - ·) (c ++ [x]) (start :: (c ++ [x])) =
+      List.zipWith (· - ·) c (start :: c) ++ [x - (c.getLast?.getD start)] := by
+  induction c generalizing start with
+  | nil => rfl
+  | cons a c ih =>
+    simp only [List.cons_append, List.zipWith_cons_cons, ih a, List.cons.injEq, true_and]
+    cases c <;> rfl
+
 end EthLib.Base

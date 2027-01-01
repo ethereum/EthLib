@@ -5,6 +5,8 @@ public import EthLib.Execution.Proofs.Evm.Call.Nonce
 public import EthLib.Execution.Proofs.Transactions.Authorization
 public import EthLib.Execution.Proofs.Transactions.Process
 import Batteries.Data.List.Lemmas
+import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
+import EthLib.Execution.Proofs.Transactions.FirstFrame
 
 /-!
 # Proofs: what a transaction whose message fails leaves
@@ -819,6 +821,127 @@ theorem createdAccounts_prepareFirstFrame {chainId : Nat} {message : Message for
     (fun _ hdone => createdAccounts_foldlM_applyAuthorization hdone) (fun _ _ v => v) h
 
 end Meter
+
+/-! ## A failed message call from Glamsterdam -/
+
+section StateGasMeter
+
+variable {chainId : Nat} {message : Message fork} {state : State.TransactionState}
+  {substate : Substate} {auths : List Authorization} {paid : Std.ExtTreeSet Address}
+
+/-- The meter rolls back to its grant and has committed nothing, so a rollback uses no state gas. -/
+private abbrev RollsBackToGrant (meter : StateGasMeter) : Prop :=
+  meter.baseline = meter.grant ∧ meter.committed = 0
+
+/-- A charge for a new account keeps the rollback point and commits nothing. -/
+private theorem RollsBackToGrant.chargeNewAccount {charged : Prop} [Decidable charged]
+    {meter after : StateGasMeter} {cost : Nat} (start : RollsBackToGrant meter)
+    (h : if charged then GasMeter.chargeState meter cost = .ok after else after = meter) :
+    RollsBackToGrant after := by
+  split at h
+  · simp only [GasMeter.chargeState, StateGasMeter.chargeState] at h
+    split at h
+    · cases h
+      exact start
+    · split at h
+      · cases h
+        exact start
+      · cases h
+  · exact h.symm ▸ start
+
+/-- From Glamsterdam, the first frame has no refund.
+
+Without authorizations, it also rolls back to its grant. -/
+private theorem prepareFirstFrame_refund_rollsBack_of_glamsterdam (hGlam : .glamsterdam ≤ fork)
+    {first : FirstFrame fork StateGasMeter}
+    (h : prepareFirstFrame chainId message state substate auths paid = .ok first) :
+    first.refund = 0 ∧ (auths = [] → RollsBackToGrant first.meter) := by
+  cases hTarget : message.target with
+  | none =>
+    obtain ⟨run, rfl⟩ := prepareFirstFrame_create_steps hTarget h
+    exact ⟨rfl, fun _ => RollsBackToGrant.chargeNewAccount ⟨rfl, rfl⟩ run.meterOk⟩
+  | some target =>
+    obtain ⟨done, applied, _, meter, _, -, charged, -, paths⟩ :=
+      prepareFirstFrame_call_eq_ok hTarget h
+    have hRefund := refund_applyAuthorizations_le applied
+    have later : ¬ fork < .glamsterdam := Nat.not_lt.mpr hGlam
+    simp only [later, ↓reduceIte, Nat.zero_mul, Nat.le_zero] at hRefund
+    -- Without authorizations the charge for the recipient acts on a fresh meter.
+    have fresh : auths = [] → RollsBackToGrant meter := by
+      intro empty
+      subst auths
+      cases applied
+      exact RollsBackToGrant.chargeNewAccount ⟨rfl, rfl⟩ charged
+    rcases paths with ⟨-, rfl⟩ | ⟨_, delegated, _, -, hDelegated, -, rfl⟩
+    · exact ⟨hRefund, fresh⟩
+    · refine ⟨hRefund, fun empty => ?_⟩
+      rw [ite_eq_left hGlam] at hDelegated
+      simp only [GasMeter.charge, StateGasMeter.charge] at hDelegated
+      split at hDelegated
+      · cases hDelegated
+      · cases hDelegated
+        exact fresh empty
+
+/-- From Glamsterdam, a failed call keeps no refund, and without authorizations no state gas. -/
+private theorem processMessageCall_of_error_of_glamsterdam (hGlam : .glamsterdam ≤ fork)
+    {output : CallOutput}
+    (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
+      .ok output)
+    (failed : output.error.isSome = true) :
+    output.refund = 0 ∧ (auths = [] → output.stateGasUsed = 0) := by
+  rcases processMessageCall_ok_cases h with ⟨_, _, -, -, rfl⟩ | ⟨first, prepared, paths⟩
+  · exact ⟨rfl, fun _ => rfl⟩
+  obtain ⟨hRefund, fresh⟩ := prepareFirstFrame_refund_rollsBack_of_glamsterdam hGlam prepared
+  -- A frame that fails rolls its meter back to the baseline of the first frame.
+  have rollback {meter : StateGasMeter} (grant : meter.grant = first.meter.grant)
+      (kept : meter.committed = first.meter.committed)
+      (reset : meter.spill = 0 ∧ meter.reservoir = first.meter.baseline) (empty : auths = []) :
+      meter.stateGasUsed = 0 := by
+    simp [StateGasMeter.stateGasUsed, grant, kept, reset.1, reset.2, (fresh empty).1,
+      (fresh empty).2]
+  rcases paths with ⟨-, evm, _, run, rfl⟩ | ⟨_, -, evm, _, run, rfl⟩
+  · rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact ⟨rfl, rollback (StateGasMeter.processCreateMessage_grant run)
+      (StateGasMeter.processCreateMessage_committed run)
+      (StateGasMeter.processCreateMessage_of_error run (Option.isSome_iff_ne_none.mp failed))⟩
+  · rw [error_ofFrame] at failed
+    rw [ofFrame_of_error failed]
+    exact ⟨hRefund, rollback (StateGasMeter.processMessage_grant run)
+      (StateGasMeter.processMessage_committed run)
+      (StateGasMeter.processMessage_of_error run (Option.isSome_iff_ne_none.mp failed))⟩
+
+/-- From Glamsterdam, a failed message call returns no refund, as no authorization credits one. -/
+theorem refund_processMessageCall_of_error_of_glamsterdam {output : CallOutput}
+    -- The fork credits no authorization.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The run returns an output.
+    (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
+      .ok output)
+    -- Execution failed, for example with REVERT.
+    (failed : output.error.isSome = true) :
+    -- The output carries no refund.
+    output.refund = 0 :=
+  (processMessageCall_of_error_of_glamsterdam hGlam h failed).1
+
+/-- From Glamsterdam, a failed message call without authorizations uses no state gas.
+
+The rollback undoes every state charge, the one for a new account included. -/
+theorem stateGasUsed_processMessageCall_of_error_of_glamsterdam {output : CallOutput}
+    -- The fork meters state gas.
+    (hGlam : .glamsterdam ≤ fork)
+    -- The transaction carries no authorizations.
+    (empty : auths = [])
+    -- The run returns an output.
+    (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
+      .ok output)
+    -- Execution failed, for example with REVERT.
+    (failed : output.error.isSome = true) :
+    -- The output uses no state gas.
+    output.stateGasUsed = 0 :=
+  (processMessageCall_of_error_of_glamsterdam hGlam h failed).2 empty
+
+end StateGasMeter
 
 section Values
 
