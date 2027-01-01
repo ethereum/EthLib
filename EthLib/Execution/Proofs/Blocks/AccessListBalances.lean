@@ -298,10 +298,11 @@ theorem stateTransition_balance_eq_balanceAfter {chain : BlockChain}
   rw [BlockState.getAccountOptional_applyChanges]
   exact (follows.2 address).balance_build
 
-/-- From Glamsterdam, the balance changes in the access list of a block give its burned fees.
+/-- From Glamsterdam, the balance changes in the access list of a block account for its burned fees.
 
-The sums run over the accounts with a balance change in the list, at their last change and before.
--/
+Take the accounts with a balance change in the list, at their last change and before the block.
+
+Their last balances plus the burned fees equal their balances before plus the created wei. -/
 theorem stateTransition_accessList_burnedWei {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
