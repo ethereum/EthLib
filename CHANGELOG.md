@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, state that every character of a base32 or base64 encoding is the character of a value of the alphabet ([#7849](https://github.com/ethereum/EthLib/pull/7849)).
+  `Base32.exists_of_mem_encodeList` (now public, `Networking/Proofs/Encoding/Base32.lean`) gives a value below 32 for each character of an RFC 4648 base32 text.
+  `Base64.exists_of_mem_encodeList` (new, `Base/Proofs/Base64.lean`) gives a value below 64 for each character of a base64url text.
+  A proof that a character is absent from an encoding then checks the alphabet only.
+
 - In Lean, prove that the DAO Fork leaves each listed account and the recovery contract present before Paris ([#7848](https://github.com/ethereum/EthLib/pull/7848)).
   `applyDaoFork_present` (new, `Execution/Proofs/Blocks/DaoFork.lean`) shows that every other account, or its absence, is unchanged.
   So the fork creates a listed account that was absent, as the empty account that the state root then holds.

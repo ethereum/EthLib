@@ -31,13 +31,10 @@ open EthLib.Base
 private theorem dot_ne_encodeSextet : ∀ v : Fin 64, '.' ≠ Base64.encodeSextet v := by
   decide
 
-private theorem dot_not_mem_encodeList :
-    (bytes : List UInt8) → '.' ∉ Base64.encodeList bytes
-  | b0 :: b1 :: b2 :: rest => by
-    simp [Base64.encodeList, dot_ne_encodeSextet, dot_not_mem_encodeList rest]
-  | [b0, b1] => by simp [Base64.encodeList, dot_ne_encodeSextet]
-  | [b0] => by simp [Base64.encodeList, dot_ne_encodeSextet]
-  | [] => by simp [Base64.encodeList]
+private theorem dot_not_mem_encodeList (bytes : List UInt8) : '.' ∉ Base64.encodeList bytes :=
+  fun h => by
+    obtain ⟨v, hv⟩ := Base64.exists_of_mem_encodeList h
+    exact dot_ne_encodeSextet v hv.symm
 
 /-- A base64url part contains no compact-form separator. -/
 theorem dot_not_mem_encode (bytes : ByteArray) : '.' ∉ (Base64.encode bytes).toList := by

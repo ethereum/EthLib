@@ -62,6 +62,26 @@ theorem decodeList_encodeList {start : Nat} :
     rw [ofNat_eq b0 _ (by omega)]
   | [] => rfl
 
+/-- Every character of an encoding is the character of a six-bit value. -/
+theorem exists_of_mem_encodeList {c : Char} {bytes : List UInt8} (h : c ∈ encodeList bytes) :
+    ∃ v : Fin 64, encodeSextet v = c := by
+  match bytes, h with
+  | _ :: _ :: _ :: _, h =>
+    simp only [encodeList, List.mem_cons] at h
+    rcases h with rfl | rfl | rfl | rfl | h
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+    · exact exists_of_mem_encodeList h
+  | [_, _], h =>
+    simp only [encodeList, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+  | [_], h =>
+    simp only [encodeList, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl <;> exact ⟨_, rfl⟩
+  | [], h => simp [encodeList] at h
+
 /-- A byte string has its bits in characters, six bits each, rounded up. -/
 theorem length_encodeList :
     (bytes : List UInt8) → (encodeList bytes).length = (4 * bytes.length + 2) / 3
