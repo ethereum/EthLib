@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove pending-deposit balance conservation for PQ-registered validators.
+  `Run.pq_pendingDeposits_balance_conservation` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) shows that at each PQ epoch boundary, every registered validator gains what leaves the queue for its key.
+  After every applied prefix of pending deposits, its registered key still names its index and its balance includes the matching prefix amount.
 - In Lean on the PQ branch, characterize which target-quorum streaks advance Casper FFG finality past a cutoff ([#7814](https://github.com/ethereum/EthLib/pull/7814)).
   `DirectSafety.lt_finalizedEpoch_iff_quorumStreak` (new, `Consensus/Proofs/FinalityStreaks.lean`) shows that on a run from genesis, the finalized epoch exceeds a cutoff exactly when a quorum streak starts above it.
   The streak is two consecutive passing target quorums, the first passing at the end of its own epoch, or three consecutive passing target quorums at any timing.
