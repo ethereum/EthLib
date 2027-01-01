@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that pending deposits credit a validator registered before PQ exactly ([#7812](https://github.com/ethereum/EthLib/pull/7812)).
+  `foldlM_applyPendingDeposit_registeredKey` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) takes a validator that the upgrade to PQ gave the key it registered.
+  In any state whose keys extend those after the upgrade, deposits raise its balance by exactly the amount of those that name that key.
+  `processPendingDeposits_registeredKey_conservation` (new) follows: the pending deposits of an epoch keep the sum of the validator's balance and the amount queued for its key.
+
 - In Lean on the PQ branch, characterize which target-quorum streaks advance Casper FFG finality past a cutoff ([#7814](https://github.com/ethereum/EthLib/pull/7814)).
   `DirectSafety.lt_finalizedEpoch_iff_quorumStreak` (new, `Consensus/Proofs/FinalityStreaks.lean`) shows that on a run from genesis, the finalized epoch exceeds a cutoff exactly when a quorum streak starts above it.
   The streak is two consecutive passing target quorums, the first passing at the end of its own epoch, or three consecutive passing target quorums at any timing.

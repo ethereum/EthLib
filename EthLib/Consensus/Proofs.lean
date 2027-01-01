@@ -7,6 +7,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.PqPtcRetention
 public import EthLib.Consensus.Proofs.Transition.DepositExtras
 public import EthLib.Consensus.Proofs.Transition.ParentRequestsOrder
 public import EthLib.Consensus.Proofs.Transition.ParentRequestsRecovery
+public import EthLib.Consensus.Proofs.Transition.PqDepositConservation
 public import EthLib.Consensus.Proofs.Transition.PqDepositCredentials
 public import EthLib.Consensus.Proofs.Transition.PqDepositDivergences
 public import EthLib.Consensus.Proofs.Transition.PqRegisteredKey
