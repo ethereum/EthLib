@@ -17,6 +17,8 @@ The parameter does not require a canonical block ([EIP-1898][eip1898]), so a reo
 
 The requests run in the default environment of the block header.
 
+It assumes that the later node knows no block under the parent hash of the anchor.
+
 [eip1898]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1898.md#specification
 -/
 
@@ -42,7 +44,8 @@ private structure PinnedSnapshot (n : Node) (v : ChainView) (root : Hash32) : Pr
   bottom : v.lowest.block.header.parentHash = root
   /-- The walk from a canonical block reads it, then the canonical blocks below it. -/
   walk : ∀ {below above : List BlockRecord} {r : BlockRecord},
-    v.canonical = below ++ r :: above → ∀ k, ancestors n.payloadTree k r.hash = ((r :: below.reverse).map (·.hash)).take k
+    v.canonical = below ++ r :: above →
+      ∀ k, ancestors n.payloadTree k r.hash = ((r :: below.reverse).map (·.hash)).take k
 
 /-- Every block record in the view is stored as a valid block in the node. -/
 private theorem snapshot_lookup (snap : PinnedSnapshot n v root) {r : BlockRecord}
@@ -296,7 +299,7 @@ theorem Node.Reachable.ethCall_hash_eq {cfg : ChainConfig} {tr : TransitionConfi
     (prefixRun : Node.Reachable start n)
     -- The later node is reachable from the earlier one.
     (run : Node.Reachable n later)
-    -- The later node knows no block under the parent hash of the anchor: it would close a cycle.
+    -- The later node knows no block under the parent hash of the anchor.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
     -- The pinned block is already valid in the earlier node.
     (known : n.validPostState hash = some state)
@@ -328,7 +331,7 @@ theorem Node.Reachable.estimateGas_hash_eq {cfg : ChainConfig} {tr : TransitionC
     (prefixRun : Node.Reachable start n)
     -- The later node is reachable from the earlier one.
     (run : Node.Reachable n later)
-    -- The later node knows no block under the parent hash of the anchor: it would close a cycle.
+    -- The later node knows no block under the parent hash of the anchor.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
     -- The pinned block is already valid in the earlier node.
     (known : n.validPostState hash = some state)
@@ -366,7 +369,7 @@ theorem Node.Reachable.createAccessList_hash_eq {cfg : ChainConfig} {tr : Transi
     (prefixRun : Node.Reachable start n)
     -- The later node is reachable from the earlier one.
     (run : Node.Reachable n later)
-    -- The later node knows no block under the parent hash of the anchor: it would close a cycle.
+    -- The later node knows no block under the parent hash of the anchor.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
     -- The pinned block is already valid in the earlier node.
     (known : n.validPostState hash = some state)
