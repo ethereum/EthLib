@@ -190,6 +190,38 @@ private theorem entry?_cons_self {changes : AccountChanges} {rest : BlockAccessL
   refine ⟨by simp [BlockAccessList.entry?], List.find?_eq_none.mpr fun other member same => ?_⟩
   exact (List.nodup_cons.mp addresses).1 (List.mem_map.mpr ⟨other, member, by simpa using same⟩)
 
+/-- After a list with distinct addresses, each address it names holds its account after its entry.
+
+It holds no account when its entry leaves the account empty.
+
+An address absent from the list keeps its optional account. -/
+theorem getAccountOptional_applyAccessList {state : State} {bal : BlockAccessList}
+    -- The list names each address at most once.
+    (addresses : (bal.map (·.address)).Nodup) (address : Address) :
+    -- The optional account at an address after the list is as below.
+    (applyAccessList state bal).getAccountOptional address =
+      match bal.entry? address with
+      -- An address absent from the list keeps its optional account.
+      | none => state.getAccountOptional address
+      | some changes =>
+        -- At an address named by the list, there is none when the changes leave the account empty.
+        if changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT) =
+          EMPTY_ACCOUNT then none
+        -- Else it is the account after the changes, from the empty account when there was none.
+        else
+          some (changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT)) := by
+  unfold applyAccessList
+  induction bal generalizing state with
+  | nil => simp [BlockAccessList.entry?]
+  | cons changes rest ih =>
+    rw [List.foldl_cons, ih (List.nodup_cons.mp addresses).2,
+      getAccountOptional_applyAccountChanges]
+    by_cases here : changes.address = address
+    · subst here
+      obtain ⟨found, absent⟩ := entry?_cons_self addresses
+      simp [absent, found]
+    · simp [here, BlockAccessList.entry?]
+
 /-- A list with distinct addresses gives each account its last values in the list.
 
 A field with no change keeps its value.
@@ -209,26 +241,22 @@ theorem getD_getAccountOptional_applyAccessList {state : State} {bal : BlockAcce
         -- Its code hash is that of its last code in the list, or else its code hash before.
         codeHash := bal.codeHashAfter address
           ((state.getAccountOptional address).getD EMPTY_ACCOUNT).codeHash } := by
-  unfold applyAccessList
-  induction bal generalizing state with
-  | nil => rfl
-  | cons changes rest ih =>
-    rw [List.foldl_cons, ih (List.nodup_cons.mp addresses).2,
-      getAccountOptional_applyAccountChanges]
-    by_cases here : changes.address = address
-    · subst here
-      obtain ⟨found, absent⟩ := entry?_cons_self addresses
-      -- A deleted account reads as the empty account that the entry left.
-      have read : ∀ after : Account,
-          (if after = EMPTY_ACCOUNT then none else some after).getD EMPTY_ACCOUNT = after :=
-        fun after => by split <;> simp_all
-      rw [ite_eq_left rfl, read]
-      simp only [BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
-        BlockAccessList.codeHashAfter, absent, found, AccountChanges.accountAfter, valueAfter_eq]
-      -- The code hash is left, since its type stands there as the digest of Keccak-256.
-      exact congrArg (Account.mk _ _) (valueAfter_eq _ _ _)
-    · simp [here, BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
-        BlockAccessList.codeHashAfter, BlockAccessList.entry?]
+  rw [getAccountOptional_applyAccessList addresses]
+  cases found : bal.entry? address with
+  | none =>
+    simp only [BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
+      BlockAccessList.codeHashAfter, found]
+    rfl
+  | some changes =>
+    -- A deleted account reads as the empty account that the entry left.
+    have read : ∀ after : Account,
+        (if after = EMPTY_ACCOUNT then none else some after).getD EMPTY_ACCOUNT = after :=
+      fun after => by split <;> simp_all
+    rw [read]
+    simp only [BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
+      BlockAccessList.codeHashAfter, found, AccountChanges.accountAfter, valueAfter_eq]
+    -- The code hash is left, since its type stands there as the digest of Keccak-256.
+    exact congrArg (Account.mk _ _) (valueAfter_eq _ _ _)
 
 /-- No list leaves an empty account at an address where the state held no empty account. -/
 theorem getAccountOptional_applyAccessList_ne_empty {state : State} (bal : BlockAccessList)
@@ -450,19 +478,9 @@ private theorem reads_applyAccessList {pre post state : State} {bal : BlockAcces
   · -- The entry leaves the account empty, so `post` has none there.
     rename_i deleted
     obtain ⟨changes, found, empty⟩ := Option.map_eq_some_iff.mp deleted
-    have after : (post.getAccountOptional address).getD EMPTY_ACCOUNT =
-        changes.accountAfter ((pre.getAccountOptional address).getD EMPTY_ACCOUNT) := by
-      rw [account, getD_getAccountOptional_applyAccessList addresses, ← same]
-      simp only [BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
-        BlockAccessList.codeHashAfter, found, Option.bind_some, AccountChanges.accountAfter,
-        valueAfter_eq]
-      -- The code hash is left, since its type stands there as the digest of Keccak-256.
-      exact congrArg (Account.mk _ _) (valueAfter_eq _ _ _).symm
-    rw [empty] at after
     refine .inr ⟨?_, read⟩
-    cases held : post.getAccountOptional address with
-    | none => rfl
-    | some other => exact absurd (by simpa [held] using after) (held ▸ noEmptyPost)
+    rw [account, getAccountOptional_applyAccessList addresses, found, ← same]
+    simp [empty]
   · exact .inl read.symm
 
 /-- From Glamsterdam, the list of a block updates the part of the state that a node holds.
