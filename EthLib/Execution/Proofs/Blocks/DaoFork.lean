@@ -143,6 +143,121 @@ theorem applyDaoFork_nonce_codeHash {fork : Fork} {tx tx' : TransactionState}
     (fun _ => ⟨rfl, rfl⟩) (fun one two => ⟨two.1.trans one.1, two.2.trans one.2⟩)
     (fun _ _ _ ok => moveEther_nonce_codeHash ok address) h
 
+/-- Before Paris, a change leaves its account present and every other account as it was. -/
+private theorem modifyState_present {fork : Fork} (hFork : fork < .paris)
+    {tx tx' : TransactionState} {address : Address} {f : Account → Except StateError Account}
+    (h : tx.modifyState fork address f = .ok tx') :
+    (tx'.getAccountOptional address).isSome ∧
+      ∀ other, other ≠ address → tx'.getAccountOptional other = tx.getAccountOptional other := by
+  obtain ⟨account, hf, -⟩ := modifyState_eq_ok_iff.mp h
+  refine ⟨?_, fun other hne => getAccountOptional_modifyState_of_ne h hne⟩
+  rw [getAccountOptional_modifyState hFork hf h]
+  rfl
+
+/-- Before Paris, a move leaves both accounts present and every other account as it was. -/
+private theorem moveEther_present {fork : Fork}
+    -- The fork comes before Paris.
+    (hFork : fork < .paris)
+    -- The states before and after, the two accounts and the amount.
+    {tx tx' : TransactionState} {sender recipient : Address} {amount : U256}
+    -- The move succeeds with the state `tx'`.
+    (h : tx.moveEther fork sender recipient amount = .ok tx') :
+    -- The sender is present.
+    (tx'.getAccountOptional sender).isSome ∧
+      -- The recipient is present.
+      (tx'.getAccountOptional recipient).isSome ∧
+      -- Every other account, or its absence, is unchanged.
+      ∀ other, other ≠ sender → other ≠ recipient →
+        tx'.getAccountOptional other = tx.getAccountOptional other := by
+  unfold moveEther at h
+  cases hDebit : tx.modifyState fork sender (Account.debit sender amount) with
+  | error e => simp [hDebit, bind, Except.bind] at h
+  | ok mid =>
+    simp only [hDebit, bind, Except.bind] at h
+    obtain ⟨hSender, hMid⟩ := modifyState_present hFork hDebit
+    obtain ⟨hRecipient, hRest⟩ := modifyState_present hFork h
+    refine ⟨?_, hRecipient, fun other hs hr => by rw [hRest other hr, hMid other hs]⟩
+    -- The credit keeps the sender present, or is the sender itself.
+    by_cases hSame : sender = recipient
+    · exact hSame ▸ hRecipient
+    · rw [hRest sender hSame]
+      exact hSender
+
+/-- Before Paris, moving each listed balance to one recipient leaves the listed accounts present.
+
+An account present before stays present, and so is the recipient when the list is not empty.
+
+Every other account is unchanged. -/
+private theorem foldlM_moveEther_present {fork : Fork}
+    -- The fork comes before Paris.
+    (hFork : fork < .paris)
+    -- The account that receives every balance.
+    (recipient : Address) :
+    -- The list and the states before and after.
+    ∀ (l : List Address) (tx tx' : TransactionState),
+      -- Moving each listed balance to the recipient succeeds with the state `tx'`.
+      l.foldlM (fun tx a => tx.moveEther fork a recipient (tx.getAccount a).balance) tx = .ok tx' →
+      -- An account present before the moves is present after them.
+      (∀ a, (tx.getAccountOptional a).isSome → (tx'.getAccountOptional a).isSome) ∧
+        -- Each listed account is present.
+        (∀ a ∈ l, (tx'.getAccountOptional a).isSome) ∧
+        -- The recipient is present when the list is not empty.
+        (l ≠ [] → (tx'.getAccountOptional recipient).isSome) ∧
+        -- Every other account, or its absence, is unchanged.
+        ∀ other, other ∉ l → other ≠ recipient →
+          tx'.getAccountOptional other = tx.getAccountOptional other := by
+  intro l
+  induction l with
+  | nil =>
+    intro tx tx' h
+    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    simp
+  | cons a l ih =>
+    intro tx tx' h
+    simp only [List.foldlM, bind, Except.bind] at h
+    cases hStep : tx.moveEther fork a recipient (tx.getAccount a).balance with
+    | error e => simp [hStep] at h
+    | ok mid =>
+      rw [hStep] at h
+      obtain ⟨hSender, hRecipient, hRest⟩ := moveEther_present hFork hStep
+      obtain ⟨hKeep, hListed, -, hOther⟩ := ih mid tx' h
+      refine ⟨fun b hb => hKeep b ?_, fun b hb => ?_, fun _ => hKeep _ hRecipient,
+        fun b hb hbr => ?_⟩
+      · -- An account present before the move is present after it.
+        by_cases h1 : b = a
+        · exact h1 ▸ hSender
+        · by_cases h2 : b = recipient
+          · exact h2 ▸ hRecipient
+          · rw [hRest b h1 h2]
+            exact hb
+      · rcases List.mem_cons.mp hb with rfl | hb
+        · exact hKeep _ hSender
+        · exact hListed b hb
+      · simp only [List.mem_cons, not_or] at hb
+        rw [hOther b hb.2 hbr, hRest b hb.1 hbr]
+
+/-- Before Paris, the DAO Fork leaves each listed account and the recovery contract present.
+
+Before Paris a change keeps an empty account, and the transfer runs no end-of-transaction deletion.
+
+Every other account, or its absence, is unchanged. -/
+theorem applyDaoFork_present {fork : Fork} {tx tx' : TransactionState}
+    -- The fork comes before Paris.
+    (hFork : fork < .paris)
+    -- The DAO Fork succeeds with the state `tx'`.
+    (h : applyDaoFork fork tx = .ok tx') :
+    -- Each listed account is present.
+    (∀ a ∈ DAO_ACCOUNTS, (tx'.getAccountOptional a).isSome) ∧
+      -- The recovery contract is present.
+      (tx'.getAccountOptional DAO_RECOVERY).isSome ∧
+      -- Every other account, or its absence, is unchanged.
+      ∀ other, other ∉ DAO_ACCOUNTS → other ≠ DAO_RECOVERY →
+        tx'.getAccountOptional other = tx.getAccountOptional other := by
+  obtain ⟨-, hListed, hRecovery, hOther⟩ :=
+    foldlM_moveEther_present hFork DAO_RECOVERY DAO_ACCOUNTS tx tx' h
+  exact ⟨hListed, hRecovery (by simp [DAO_ACCOUNTS]), hOther⟩
+
 /-- Moving each listed balance to an outside recipient succeeds when a sum stays below 2^256.
 
 The listed accounts are distinct.
