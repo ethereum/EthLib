@@ -33,14 +33,14 @@ open EthLib.Execution.State (State)
 
 variable {node start : Node} {version : Nat} {params : Lean.Json}
 
-/-- A valid result carries the two state invariants needed to run its child. -/
+/-- A settled verdict is valid or invalid, and a valid one carries the facts its child needs. -/
 private abbrev Settled (z : Validity) (bound : Nat) : Prop :=
   z.isAccepted = false ∧ ∀ s, z = .valid s → s.HasCodes ∧ s.supply ≤ bound
 
 /-- Executing a checked block over a bounded parent records a settled verdict. -/
 private theorem executeOn_settles {c : CheckedBlock version} {parentBlock : KnownBlock}
     {parentState : State} {bound : Nat}
-    -- The stored request passes pre-execution checks.
+    -- The request passes the checks before execution.
     (check : checkNewPayload node.config version params = .ok (.ok c))
     -- The node holds the parent block.
     (hb : node.blocks[c.block.header.parentHash]? = some parentBlock)
@@ -48,7 +48,7 @@ private theorem executeOn_settles {c : CheckedBlock version} {parentBlock : Know
     (hh : parentBlock.toRecentBlock.header.hash = .ok c.block.header.parentHash)
     -- The parent state has all account code and bounded supply.
     (codes : parentState.HasCodes) (small : parentState.supply ≤ bound)
-    -- Credits fit after adding everything the block creates.
+    -- The bound plus the wei that the block creates leaves room for every credit.
     (room : SupplyRoom c.fork (bound + createdWei c.block))
     -- The block environment numbers fit in EVM words.
     (fit : ∀ hashes, (blockEnvironment node.config hashes c.block.header).WordsFit)
@@ -94,7 +94,7 @@ private theorem executeOn_settles {c : CheckedBlock version} {parentBlock : Know
 private abbrev totalCreated (branch : List (Hash32 × KnownBlock)) : Nat :=
   (branch.map fun e => createdWei e.2.full.2).sum
 
-/-- Chain validation settles a bounded branch of accepted blocks from its valid base up to top. -/
+/-- Chain validation settles a bounded branch of accepted blocks from its valid base to its top. -/
 private theorem validateChain_settles_branch {config : ChainConfig}
     {transition : TransitionConfiguration}
     {anchor : RecentBlock} {initial : State} {total : Nat}
@@ -108,7 +108,7 @@ private theorem validateChain_settles_branch {config : ChainConfig}
     (path : branch.map Prod.fst ++ [base] <+: ancestors node.payloadTree fuel top)
     -- One cap bounds supply along the branch.
     (budget : baseState.supply + totalCreated branch ≤ cap)
-    -- Every entry is accepted and meets the bounds at its fork.
+    -- The node holds every entry as accepted, and each meets the bounds at its fork.
     (ready : ∀ e ∈ branch, node.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted ∧
       SupplyRoom e.2.full.1 cap ∧ ∀ hashes,
         (blockEnvironment node.config hashes e.2.full.2.header).WordsFit) :
