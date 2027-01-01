@@ -527,10 +527,10 @@ theorem readValue_valueOf (what : String) (fuel : Nat) (value : PyValue) :
 
 /-- A Python value read within a nesting budget gives the same SSZ value within any larger one. -/
 theorem valueOf_eq_ok_of_le {fuel fuel' : Nat} {value : PyValue} {result : Value}
-    (moreFuel : fuel ≤ fuel') (ok : valueOf fuel value = .ok result) :
+    (moreFuel : fuel ≤ fuel') (readOk : valueOf fuel value = .ok result) :
     valueOf fuel' value = .ok result := by
   induction fuel generalizing value result fuel' with
-  | zero => cases ok
+  | zero => cases readOk
   | succ fuel ih =>
     obtain ⟨fuel', rfl⟩ : ∃ rest, fuel' = rest + 1 := ⟨fuel' - 1, by omega⟩
     -- A nested read succeeds within the larger budget as before.
@@ -542,34 +542,34 @@ theorem valueOf_eq_ok_of_le {fuel fuel' : Nat} {value : PyValue} {result : Value
         items.mapM (valueOf fuel') = .ok reads :=
       let ⟨length, each⟩ := EthLib.Base.mapM_eq_ok_iff.mp hreads
       EthLib.Base.mapM_eq_ok_iff.mpr ⟨length, fun i hi => nested _ _ (each i hi)⟩
-    rw [valueOf] at ok ⊢
+    rw [valueOf] at readOk ⊢
     cases htagged : tagged value with
-    | error e => rw [htagged] at ok; cases ok
+    | error e => rw [htagged] at readOk; cases readOk
     | ok entry =>
       obtain ⟨key, body⟩ := entry
-      rw [htagged] at ok
-      simp only [bind, Except.bind] at ok ⊢
-      split at ok <;> try exact ok
+      rw [htagged] at readOk
+      simp only [bind, Except.bind] at readOk ⊢
+      split at readOk <;> try exact readOk
       · cases hitems : itemsOf body with
-        | error e => rw [hitems] at ok; cases ok
+        | error e => rw [hitems] at readOk; cases readOk
         | ok items =>
-          rw [hitems] at ok
-          simp only at ok ⊢
+          rw [hitems] at readOk
+          simp only at readOk ⊢
           cases hreads : items.toList.mapM (valueOf fuel) with
-          | error e => rw [hreads] at ok; cases ok
-          | ok reads => rw [hreads] at ok; rw [elements _ _ hreads]; exact ok
+          | error e => rw [hreads] at readOk; cases readOk
+          | ok reads => rw [hreads] at readOk; rw [elements _ _ hreads]; exact readOk
       · cases hpair : pair body with
-        | error e => rw [hpair] at ok; cases ok
+        | error e => rw [hpair] at readOk; cases readOk
         | ok entry =>
-          rw [hpair] at ok
-          simp only at ok ⊢
+          rw [hpair] at readOk
+          simp only at readOk ⊢
           cases hselector : natOf entry.1 with
-          | error e => rw [hselector] at ok; cases ok
+          | error e => rw [hselector] at readOk; cases readOk
           | ok selector =>
-            rw [hselector] at ok
-            simp only at ok ⊢
+            rw [hselector] at readOk
+            simp only at readOk ⊢
             cases hread : valueOf fuel entry.2 with
-            | error e => rw [hread] at ok; cases ok
-            | ok read => rw [hread] at ok; rw [nested _ _ hread]; exact ok
+            | error e => rw [hread] at readOk; cases readOk
+            | ok read => rw [hread] at readOk; rw [nested _ _ hread]; exact readOk
 
 end EthLib.Serialization.Ssz.Exports.Proofs
