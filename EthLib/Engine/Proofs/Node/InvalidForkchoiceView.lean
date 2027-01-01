@@ -8,9 +8,9 @@ import all EthLib.Engine.Proofs.Node.View
 /-!
 # Proofs: RPC block lookups after an `INVALID` forkchoice update
 
-An `INVALID` forkchoice update with a nonzero latest valid hash keeps canonical chain records.
+An `INVALID` forkchoice update keeps canonical chain records.
 
-RPC lookups differ exactly for prior misses by hash on the named latest valid block's chain.
+With a nonzero latest valid hash, RPC lookups differ exactly for prior misses by hash on its chain.
 
 Source: [Engine API][paris] (`engine_forkchoiceUpdatedV1`).
 
@@ -27,33 +27,36 @@ open EthLib.Cryptography.Kzg (TrustedSetup)
 
 variable {n m : Node} {last : Hash32}
 
-/-- A nonzero latest valid hash is the first valid block on the walk from the requested head. -/
+/-- An `INVALID` answer sets no head, and a nonzero latest valid hash is the first valid block. -/
 private theorem latestValidOnChain_of_invalid_update {t : TransitionConfiguration}
     {tree : PayloadTree} {f : Option Hash32} {s : ForkchoiceState} {hs : Option Hash32}
     {ps : PayloadStatus}
     (run : forkchoiceUpdated t tree f s = .ok { payloadStatus := ps, head := hs })
-    (bad : ps.status = .invalid) (name : ps.latestValidHash = some last) (nz : last ≠ ZERO_HASH) :
-    hs = none ∧ latestValidOnChain tree s.headBlockHash = some last := by
-  have pair : hs = none ∧ latestValidHash tree s.headBlockHash = some last := by
+    (bad : ps.status = .invalid) :
+    hs = none ∧ ∀ last, ps.latestValidHash = some last → last ≠ ZERO_HASH →
+      latestValidOnChain tree s.headBlockHash = some last := by
+  have pair : hs = none ∧ ∀ last, ps.latestValidHash = some last → last ≠ ZERO_HASH →
+      latestValidHash tree s.headBlockHash = some last := by
     cases known : tree[s.headBlockHash]? <;> simp only [forkchoiceUpdated, known] at run
     all_goals repeat' split at run
     all_goals simp [pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at run
     all_goals obtain ⟨rfl, rfl⟩ := run
     all_goals simp_all
-  obtain ⟨w, b, hw, _, hl⟩ := latestValidHash_eq_some_iff.mp pair.2
+  refine ⟨pair.1, fun last name nz => ?_⟩
+  obtain ⟨w, b, hw, _, hl⟩ := latestValidHash_eq_some_iff.mp (pair.2 last name nz)
   split at hl
   · exact (nz hl).elim
-  · exact ⟨pair.1, hl.symm ▸ hw⟩
+  · exact hl.symm ▸ hw
 
 /-- An `INVALID` custody step keeps forkchoice state and validates only along the requested head.
 -/
 private theorem validateChain_of_invalid_custody_step {builder : Builder} {version : Nat}
     {params : Lean.Json} {r : ForkchoiceUpdatedResponse}
     (run : n.forkchoiceUpdatedCustodyStep builder version params = (.ok r, m))
-    (bad : r.payloadStatus.status = .invalid) (name : r.payloadStatus.latestValidHash = some last)
-    (nz : last ≠ ZERO_HASH) :
+    (bad : r.payloadStatus.status = .invalid) :
     ∃ top, m.blocks = (n.validateChain n.blocks.size top).blocks ∧ m.forkchoice = n.forkchoice ∧
-      latestValidOnChain m.payloadTree top = some last := by
+      ∀ last, r.payloadStatus.latestValidHash = some last → last ≠ ZERO_HASH →
+        latestValidOnChain m.payloadTree top = some last := by
   have h : (n.forkchoiceUpdatedStep version params).1 = .ok r := by
     rw [← forkchoiceUpdatedCustodyStep_answer n builder, run]
   cases accepted : (n.validateHead version params).headAccepted version params with
@@ -64,8 +67,7 @@ private theorem validateChain_of_invalid_custody_step {builder : Builder} {versi
     rw [forkchoiceUpdatedStep_answer _ _ _ accepted] at h
     obtain ⟨answer, call, rfl⟩ := map_ok_iff.mp h
     obtain ⟨s, attr, status, head, hp, hu, he, -⟩ := forkchoiceUpdatedCall_ok_cases call
-    obtain ⟨rfl, hl⟩ := latestValidOnChain_of_invalid_update hu
-      (by rw [← he]; exact bad) (by rw [← he]; exact name) nz
+    obtain ⟨rfl, hl⟩ := latestValidOnChain_of_invalid_update hu (by rw [← he]; exact bad)
     have step : (n.forkchoiceUpdatedStep version params).2 = n.validateHead version params := by
       simp [forkchoiceUpdatedStep, accepted, forkchoiceUpdatedOnValidatedHead,
         appliedForkchoiceState, hp, hu]
@@ -75,10 +77,10 @@ private theorem validateChain_of_invalid_custody_step {builder : Builder} {versi
     have hf := (forkchoiceUpdatedBuildStep_keeps n builder version params).2.2
     rw [step] at hf
     have blocks := blocks_of_update run
-    refine ⟨s.headBlockHash, ?_, ?_, ?_⟩
+    refine ⟨s.headBlockHash, ?_, ?_, fun last name nz => ?_⟩
     · simpa [validateHead, hp] using blocks
     · rw [← out]; exact hf.trans (validateHead_forkchoice n version params).1
-    · unfold payloadTree; rw [blocks]; exact hl
+    · unfold payloadTree; rw [blocks]; exact hl last (by rw [← he]; exact name) nz
 
 /-- Chain validation keeps the lookup of every hash off the walk from the requested block. -/
 private theorem validateChain_lookup_of_not_mem_ancestors (n : Node) {fuel : Nat} {top x : Hash32}
@@ -226,85 +228,42 @@ private theorem resolve_ne_iff_of_new_hits (canon : b.canonical = a.canonical)
       cases hb : b.byHash x <;> simp [ChainView.resolve, ha, ← hit, hb]
       split <;> simp
 
-/-- An `INVALID` update keeps canonical records and changes only prior hash misses on its chain. -/
-private theorem invalid_view_canonical_and_resolve {node nextNode startNode : Node} {version : Nat}
-    {params : Lean.Json} {latestHash : Hash32} {config : ChainConfig}
-    {transition : TransitionConfiguration} {anchor : RecentBlock}
-    {postState : Execution.State.State} {totalDifficulty : Nat}
-    {builder : Builder} {response : ForkchoiceUpdatedResponse}
-    {networkId : Nat} {setup : TrustedSetup} {preView postView : ChainView}
+/-- A custody step keeps the chains, the valid records and the absence of the root's block. -/
+private theorem records_of_custody_step {node nextNode startNode : Node} {version : Nat}
+    {params : Lean.Json} {config : ChainConfig} {transition : TransitionConfiguration}
+    {anchor : RecentBlock} {postState : Execution.State.State} {totalDifficulty : Nat}
+    {builder : Builder} {reply : Except EngineError ForkchoiceUpdatedResponse}
     -- The starting node knows the anchor as its only block.
     (initial : Node.ofAnchor config transition anchor postState totalDifficulty = some startNode)
     -- The node is reachable from that starting node.
     (reach : Reachable startNode node)
     -- The node knows no block under the anchor's parent hash, which would close a hash cycle.
     (root : node.blocks[anchor.header.parentHash]? = none)
-    -- The forkchoice update returns a response and the updated node.
-    (run : node.forkchoiceUpdatedCustodyStep builder version params = (.ok response, nextNode))
-    -- The update rejects the proposed head.
-    (invalid : response.payloadStatus.status = .invalid)
-    -- The response names a latest valid hash.
-    (named : response.payloadStatus.latestValidHash = some latestHash)
-    -- The named hash is nonzero: neither a failed terminal check nor a PoW latest valid block.
-    (nonzero : latestHash ≠ ZERO_HASH)
-    -- The chain view before the update.
-    (pre : node.chainView networkId setup = some preView)
-    -- The chain view after the update.
-    (post : nextNode.chainView networkId setup = some postView) :
-    -- Canonical records agree in order.
-    postView.canonical = preView.canonical ∧
-    -- Resolved answers differ exactly for prior hash misses on the named block's chain.
-    ∀ query, postView.resolve query ≠ preView.resolve query ↔
-      ∃ hash requireCanonical, query = .hash hash requireCanonical ∧
-        preView.byHash hash = none ∧
-        hash ∈ chainOf node.payloadTree latestHash := by
-  obtain ⟨head, blocks, choice, latest⟩ :=
-    validateChain_of_invalid_custody_step run invalid named nonzero
+    -- The forkchoice update returns a reply and the updated node.
+    (run : node.forkchoiceUpdatedCustodyStep builder version params = (reply, nextNode)) :
+    -- The updated node is reachable from the node.
+    Reachable node nextNode ∧
+    -- The updated node still knows no block under the anchor's parent hash.
+    nextNode.blocks[anchor.header.parentHash]? = none ∧
+    -- The chain from each hash is the same.
+    (∀ hash, chainOf nextNode.payloadTree hash = chainOf node.payloadTree hash) ∧
+    -- Each valid record of the node is a record of the updated node.
+    ∀ hash record, node.validRecord hash = some record →
+      nextNode.validRecord hash = some record := by
   have step : Reachable node nextNode := by
     simpa only [run] using
       (Reachable.refl (start := node)).forkchoiceUpdatedCustody builder version params
-  have later := reach.trans step
   have same := recent_of_full (full_of_forkchoiceUpdatedCustodyStep run)
   have fresh : nextNode.blocks[anchor.header.parentHash]? = none := by
     simpa [root] using same anchor.header.parentHash
-  have paths := chainOf_eq_of_recent_eq same
-  have replay {hash : Hash32} {record : BlockRecord} (h : node.validRecord hash = some record) :
-      nextNode.validRecord hash = some record := by
-    obtain ⟨_, _, known⟩ := validRecord_some h
-    exact (Reachable.validRecord_eq initial reach step fresh
-      (validPostState_eq_some_iff.mpr ⟨_, known, rfl⟩)).trans h
-  obtain ⟨oldChain, -⟩ := mapM_of_chainView pre
-  obtain ⟨newChain, -⟩ := mapM_of_chainView post
-  obtain ⟨oldSafe, oldFinal, oldPending⟩ := tags_of_chainView pre
-  obtain ⟨newSafe, newFinal, newPending⟩ := tags_of_chainView post
-  have canon : postView.canonical = preView.canonical := by
-    have hashes : nextNode.canonicalHashes = node.canonicalHashes := by
-      rw [canonicalHashes, choice, paths]; rfl
-    rw [hashes] at newChain
-    apply Option.some.inj
-    rw [← newChain, ← oldChain]
-    apply mapM_congr
-    intro hash member
-    have ok := isSome_mapM_iff.mp (by rw [oldChain]; rfl) hash member
-    obtain ⟨_, h⟩ := Option.isSome_iff_exists.mp ok
-    exact (replay h).trans h.symm
-  have hits (hash : Hash32) : (postView.byHash hash).isSome ↔
-      (preView.byHash hash).isSome ∨ hash ∈ chainOf node.payloadTree latestHash := by
-    simp only [ChainView.byHash, List.find?_isSome, beq_iff_eq, mem_chainView_iff post,
-      mem_chainView_iff pre]
-    exact valid_after_validation fresh (later.validParents (validParents_of_ofAnchor initial))
-      step blocks paths latest hash
-  refine ⟨canon, resolve_ne_iff_of_new_hits canon ?_ ?_ hits⟩
-  · simp [oldSafe, oldFinal, oldPending, newSafe, newFinal, newPending, choice]
-  · intro hash record found
-    obtain ⟨_, hs⟩ := Option.isSome_iff_exists.mp ((hits hash).mpr (.inl (by rw [found]; rfl)))
-    exact hs.trans ((validRecord_of_byHash post hs).symm.trans
-      (replay (validRecord_of_byHash pre found)))
+  refine ⟨step, fresh, chainOf_eq_of_recent_eq same, fun hash record h => ?_⟩
+  obtain ⟨_, _, known⟩ := validRecord_some h
+  exact (Reachable.validRecord_eq initial reach step fresh
+    (validPostState_eq_some_iff.mpr ⟨_, known, rfl⟩)).trans h
 
-/-- An `INVALID` forkchoice update with a nonzero latest valid hash keeps canonical RPC records.
--/
+/-- An `INVALID` forkchoice update keeps the canonical RPC records. -/
 theorem forkchoiceUpdatedCustodyStep_invalid_canonical {node nextNode startNode : Node}
-    {version : Nat} {params : Lean.Json} {latestHash : Hash32} {config : ChainConfig}
+    {version : Nat} {params : Lean.Json} {config : ChainConfig}
     {transition : TransitionConfiguration} {anchor : RecentBlock}
     {postState : Execution.State.State} {totalDifficulty : Nat}
     {builder : Builder} {response : ForkchoiceUpdatedResponse}
@@ -319,17 +278,26 @@ theorem forkchoiceUpdatedCustodyStep_invalid_canonical {node nextNode startNode 
     (run : node.forkchoiceUpdatedCustodyStep builder version params = (.ok response, nextNode))
     -- The update rejects the proposed head.
     (invalid : response.payloadStatus.status = .invalid)
-    -- The response names a latest valid hash.
-    (named : response.payloadStatus.latestValidHash = some latestHash)
-    -- The named hash is nonzero: neither a failed terminal check nor a PoW latest valid block.
-    (nonzero : latestHash ≠ ZERO_HASH)
     -- The chain view before the update.
     (pre : node.chainView networkId setup = some preView)
     -- The chain view after the update.
     (post : nextNode.chainView networkId setup = some postView) :
     -- The canonical block records agree in order, including receipts and logs.
-    postView.canonical = preView.canonical :=
-  (invalid_view_canonical_and_resolve initial reach root run invalid named nonzero pre post).1
+    postView.canonical = preView.canonical := by
+  obtain ⟨-, -, choice, -⟩ := validateChain_of_invalid_custody_step run invalid
+  obtain ⟨-, -, paths, replay⟩ := records_of_custody_step initial reach root run
+  obtain ⟨oldChain, -⟩ := mapM_of_chainView pre
+  obtain ⟨newChain, -⟩ := mapM_of_chainView post
+  have hashes : nextNode.canonicalHashes = node.canonicalHashes := by
+    rw [canonicalHashes, choice, paths]; rfl
+  rw [hashes] at newChain
+  apply Option.some.inj
+  rw [← newChain, ← oldChain]
+  apply mapM_congr
+  intro hash member
+  have ok := isSome_mapM_iff.mp (by rw [oldChain]; rfl) hash member
+  obtain ⟨_, h⟩ := Option.isSome_iff_exists.mp ok
+  exact (replay _ _ h).trans h.symm
 
 /-- After an `INVALID` update naming a nonzero hash, RPC answers change exactly on its chain.
 
@@ -367,7 +335,25 @@ theorem forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff {node nextNode start
         -- The previous view held no record for that hash.
         preView.byHash hash = none ∧
         -- The hash lies at the named latest valid block or among its known ancestors.
-        hash ∈ chainOf node.payloadTree latestHash :=
-  (invalid_view_canonical_and_resolve initial reach root run invalid named nonzero pre post).2 query
+        hash ∈ chainOf node.payloadTree latestHash := by
+  obtain ⟨head, blocks, choice, latest⟩ := validateChain_of_invalid_custody_step run invalid
+  obtain ⟨step, fresh, paths, replay⟩ := records_of_custody_step initial reach root run
+  have canon :=
+    forkchoiceUpdatedCustodyStep_invalid_canonical initial reach root run invalid pre post
+  obtain ⟨oldSafe, oldFinal, oldPending⟩ := tags_of_chainView pre
+  obtain ⟨newSafe, newFinal, newPending⟩ := tags_of_chainView post
+  have hits (hash : Hash32) : (postView.byHash hash).isSome ↔
+      (preView.byHash hash).isSome ∨ hash ∈ chainOf node.payloadTree latestHash := by
+    simp only [ChainView.byHash, List.find?_isSome, beq_iff_eq, mem_chainView_iff post,
+      mem_chainView_iff pre]
+    exact valid_after_validation fresh
+      ((reach.trans step).validParents (validParents_of_ofAnchor initial))
+      step blocks paths (latest latestHash named nonzero) hash
+  refine resolve_ne_iff_of_new_hits canon ?_ ?_ hits query
+  · simp [oldSafe, oldFinal, oldPending, newSafe, newFinal, newPending, choice]
+  · intro hash record found
+    obtain ⟨_, hs⟩ := Option.isSome_iff_exists.mp ((hits hash).mpr (.inl (by rw [found]; rfl)))
+    exact hs.trans ((validRecord_of_byHash post hs).symm.trans
+      (replay _ _ (validRecord_of_byHash pre found)))
 
 end EthLib.Engine.Node
