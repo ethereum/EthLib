@@ -6,19 +6,9 @@ public import EthLib.Execution.Blocks.SystemCall
 /-!
 # Proofs: the first frame of a system call reads no account of its sender
 
-A system call comes from `SYSTEM_ADDRESS`, yet the block access list must leave that address out.
+The block access list leaves out `SYSTEM_ADDRESS` unless it is itself accessed, by [EIP-7928][bal].
 
-The list holds it only when the address is itself accessed, by [EIP-7928][bal].
-
-The first frame of a system call adds the read of its target, whose code it loads.
-
-If that code names a delegate, the frame also adds the read of the delegate.
-
-It adds no other read, so it never reads `SYSTEM_ADDRESS` unless that is the target or delegate.
-
-From Glamsterdam the sender starts among the accessed addresses, yet it is not read.
-
-The reads made once the frame runs are outside these results.
+The first frame of a system call reads only its target and the delegate that its code names.
 
 [bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
 -/
@@ -51,6 +41,7 @@ theorem mem_accountReads_prepareFirstFrame_systemMessage
       -- or the code of the target, in the state, names it as the delegate.
       ∃ code, state.getAccountCode target = .ok code ∧
         delegateOf (systemMessage env target data).txEnv target code = some address := by
+  -- The reads made once the frame runs, by the code of the target, are outside this result.
   obtain ⟨run, rfl⟩ := Transactions.prepareFirstFrame_call_steps rfl h
   -- With no authorization, the fold keeps the state.
   have hdone : run.done.state = state := by
@@ -113,6 +104,7 @@ theorem system_address_not_mem_accountReads_prepareFirstFrame
       (TransactionState.ofBlock block) (systemSubstate env target) [] ∅ = .ok first) :
     -- The state of `first` has not read `SYSTEM_ADDRESS`.
     SYSTEM_ADDRESS ∉ first.state.accountReads := by
+  -- From Glamsterdam the sender starts among the accessed addresses, yet an access is not a read.
   rw [mem_accountReads_prepareFirstFrame_systemMessage h]
   rintro (hmem | heq | ⟨code, hcode, named⟩)
   -- The block state gives a transaction state that has read nothing.
