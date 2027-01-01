@@ -5,6 +5,7 @@ public import EthLib.Execution.Proofs.Evm.Call.StepRules
 public import EthLib.Execution.Proofs.Rpc.Trace
 import EthLib.Execution.Proofs.Evm.Call.ChargeSteps
 import EthLib.Execution.Proofs.Evm.Call.Charges
+import EthLib.Execution.Proofs.Evm.Call.Create
 import EthLib.Execution.Proofs.Evm.Call.Observe
 import EthLib.Execution.Proofs.Evm.Gas.StateGas
 import EthLib.Execution.Proofs.Evm.Instructions.SelfDestruct
@@ -292,6 +293,189 @@ theorem stepCost_selfdestruct
   rw [stepCost_next op (by simp) (by simp [stepError, ok])]
   omega
 
+
+/-- A paid gas charge on `StateGasMeter` deducts from `gasLeft` and preserves state. -/
+private theorem chargeGas_stateGas_eq_ok {e a : Evm fork StateGasMeter} {n : Nat}
+    (h : chargeGas e n = .ok a) :
+    a.gas = { e.gas with gasLeft := e.gas.gasLeft - n } ∧ n ≤ e.gas.gasLeft ∧
+      a.state = e.state := by
+  unfold chargeGas at h
+  obtain ⟨m, hm, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  change StateGasMeter.charge e.gas n = .ok m at hm
+  unfold StateGasMeter.charge at hm
+  split at hm
+  · cases hm
+  cases hm
+  cases h
+  exact ⟨rfl, by omega, rfl⟩
+
+/-- Launching a creation that collides burns the forwarded message gas and leaves the rest. -/
+private theorem launchCreateUsing_collision_gas {e : Evm fork StateGasMeter} {v : U256}
+    {code : ByteArray} {sch : CreateScheme} {r : StepResult fork StateGasMeter}
+    {a : Address} {b : Nat}
+    (h : launchCreateUsing Prod.mk e v code sch = .ok (r, some (a, b))) :
+    b = createMessageGas fork e.gas.gasLeft ∧
+    ∃ z, r = .next z ∧ z.gas = { e.gas with gasLeft := e.gas.gasLeft - b } := by
+  unfold launchCreateUsing at h
+  dsimp only at h
+  split at h
+  · cases hs : skipCall (recordAccountRead { e with returnData := .empty }
+        e.message.currentTarget) 0 0 <;> simp [hs, Functor.map, Except.map] at h
+  obtain ⟨addr, -, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  rcases keepReads_eq_ok h with h | ⟨z, hz⟩
+  · obtain ⟨c, hc, h⟩ := EthLib.Base.bind_ok_iff.mp h
+    obtain ⟨p, hp, h⟩ := EthLib.Base.bind_ok_iff.mp h
+    obtain ⟨s, -, h⟩ := EthLib.Base.bind_ok_iff.mp h
+    split at h
+    · simp at h
+    rename_i bad
+    obtain ⟨z, hz, h⟩ := EthLib.Base.bind_ok_iff.mp h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq, Option.some.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    obtain ⟨pg, -, ps⟩ := chargeGas_stateGas_eq_ok hp
+    rw [ps] at bad
+    unfold chargeStateGas at hc
+    obtain ⟨m, hm, hc⟩ := EthLib.Base.bind_ok_iff.mp hc
+    cases hc
+    have n := createNewAccountStateGas_of_accountDeployable_eq_false (fork := fork)
+      (Bool.eq_false_iff.mpr bad)
+    rw [n] at hm
+    have eqGas : ∀ (x : Evm fork StateGasMeter) (y : Address),
+        (recordAccountRead (accessAddress x y).2 y).gas = x.gas := by
+      intros; unfold accessAddress; split <;> rfl
+    rw [eqGas] at hm
+    change StateGasMeter.chargeState e.gas 0 = .ok m at hm
+    have em : m = e.gas := by
+      simp [StateGasMeter.chargeState] at hm
+      exact hm.symm
+    subst m
+    unfold pushWord at hz
+    obtain ⟨st, -, hz⟩ := EthLib.Base.bind_ok_iff.mp hz
+    cases hz
+    refine ⟨rfl, _, rfl, ?_⟩
+    rw [n]
+    change StateGasMeter.refill _ 0 = _
+    have z0 (x : StateGasMeter) : x.refill 0 = x := by simp [StateGasMeter.refill]
+    rw [z0]
+    exact pg
+  · cases hz
+
+/-- Popping one word leaves gas and memory unchanged and exposes the head of the stack. -/
+private theorem popWord_stateGas_eq_ok {e a : Evm fork StateGasMeter} {v : U256}
+    (h : popWord e = .ok (v, a)) :
+    a.gas = e.gas ∧ a.memory = e.memory ∧ e.stack.val = v :: a.stack.val := by
+  unfold popWord at h
+  cases hs : e.stack.pop with
+  | error z => rw [hs] at h; cases h
+  | ok p =>
+    obtain ⟨w, s⟩ := p
+    rw [hs] at h
+    cases h
+    exact ⟨rfl, rfl, Stack.pop_eq_ok_iff.mp hs⟩
+
+/-- A colliding creation step splits gas into upfront price, burn and remainder. -/
+private theorem createStepWithCharges_collision_gas
+    {e : Evm fork StateGasMeter} {k : CreateKind} {r : StepResult fork StateGasMeter}
+    {a : Address} {b : Nat}
+    -- The creation step reports an address collision burning `b` message gas.
+    (h : createStepWithCharges k e = .ok (r, some (a, b))) :
+    -- The stack, next frame, upfront price, burned message gas and remaining gas match.
+    ∃ (v lo n : U256) (xs : List U256) (z : Evm fork StateGasMeter),
+      let price := createBaseCost fork + k.hashCost n.toNat +
+        (if fork ≥ .shapella then initCodeCost n.toNat else 0) +
+        (extendMemory e.memory.size [(lo, n)]).cost
+      e.stack.val = v :: lo :: n :: xs ∧ r = .next z ∧ price ≤ e.gas.gasLeft ∧
+      b = createMessageGas fork (e.gas.gasLeft - price) ∧
+      z.gas = { e.gas with gasLeft := e.gas.gasLeft - price - b } := by
+  unfold createStepWithCharges createStepUsing at h
+  by_cases hs : fork ≥ .glamsterdam ∧ e.message.isStatic = true
+  · simp [hs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hs)] at h
+  obtain ⟨⟨v, e1⟩, h1, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  obtain ⟨⟨lo, e2⟩, h2, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  obtain ⟨⟨n, e3⟩, h3, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  obtain ⟨⟨sch, e4⟩, h4, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  obtain ⟨e5, h5, h⟩ := EthLib.Base.bind_ok_iff.mp h
+  unfold genericCreateUsing at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  obtain ⟨burn, z, rz, gz⟩ := launchCreateUsing_collision_gas h
+  obtain ⟨a1, m1, t1⟩ := popWord_stateGas_eq_ok h1
+  obtain ⟨a2, m2, t2⟩ := popWord_stateGas_eq_ok h2
+  obtain ⟨a3, m3, t3⟩ := popWord_stateGas_eq_ok h3
+  have hm := (popScheme_eq_ok h4).2.2
+  have a4 : e4.gas = e3.gas := by
+    cases k
+    · cases h4; rfl
+    · unfold CreateKind.popScheme at h4
+      obtain ⟨⟨salt, e6⟩, he, h4⟩ := EthLib.Base.bind_ok_iff.mp h4
+      cases h4
+      exact (popWord_stateGas_eq_ok he).1
+  unfold chargeGasAndMemory at h5
+  obtain ⟨p, hp, h5⟩ := EthLib.Base.bind_ok_iff.mp h5
+  cases h5
+  obtain ⟨g, le, -⟩ := chargeGas_stateGas_eq_ok hp
+  rw [a4, a3, a2, a1, hm, m3, m2, m1] at le g
+  dsimp only at burn gz
+  rw [g] at burn gz
+  exact ⟨v, lo, n, e3.stack.val, z, by rw [t1, t2, t3], rz, le, burn, gz⟩
+
+/-- With the meter of Glamsterdam, a colliding creation step costs its upfront price alone.
+
+The forwarded message gas is burned separately and the remaining gas left is one sixty-fourth. -/
+theorem stepCost_create_collision
+    -- The fork is at least Glamsterdam.
+    (hf : fork ≥ .glamsterdam)
+    {evm : Evm fork StateGasMeter} {address : Address} {burned : Nat}
+    -- The step reports an address collision at `address` burning `burned` message gas.
+    (h : (stepWithCharges fork evm).2 = some (.collision address burned)) :
+    -- Expose the creation kind, popped arguments and next frame.
+    ∃ (kind : CreateKind) (value offset size : U256) (rest : List U256)
+        (after : Evm fork StateGasMeter),
+      -- The upfront price covers the base cost, hash cost, initcode cost and memory expansion.
+      let price := createBaseCost fork + kind.hashCost size.toNat + initCodeCost size.toNat +
+        (extendMemory evm.memory.size [(offset, size)]).cost
+      -- The stack holds value, offset and size.
+      evm.stack.val = value :: offset :: size :: rest ∧
+      -- The step advances to the next frame.
+      (stepWithCharges fork evm).1 = .ok (.next after) ∧
+      -- The starting gas left splits into upfront price, burned message gas and remainder.
+      evm.gas.gasLeft = price + burned + after.gas.gasLeft ∧
+      -- The remaining gas keeps the reservoir and leaves one sixty-fourth of post-price gas.
+      after.gas = { evm.gas with gasLeft := (evm.gas.gasLeft - price) / 64 } ∧
+      -- The logged step cost is the upfront price alone, excluding the burned message gas.
+      (stepError (.ok (.next after)) = none → stepCost evm (.ok (.next after)) = price) := by
+  obtain ⟨pc, op, kind, result, dec, ins, cre, res⟩ := stepWithCharges_collision h
+  have so : stepOp evm = some op := by unfold stepOp; rw [dite_eq_left pc]; exact dec
+  have casesOp : stepOp evm = some .create ∨ stepOp evm = some .create2 := by
+    rw [so]
+    cases op <;> first | exact .inl rfl | exact .inr rfl | cases ins
+  have hs : fork ≥ .shapella := Nat.le_trans (by decide : Fork.shapella ≤ .glamsterdam) hf
+  have ht : fork ≥ .tangerineWhistle :=
+    Nat.le_trans (by decide : Fork.tangerineWhistle ≤ .glamsterdam) hf
+  obtain ⟨value, offset, size, rest, after, stack, rfl, le, eb, ez⟩ :=
+    createStepWithCharges_collision_gas cre
+  dsimp only at stack le eb ez
+  rw [ite_eq_left hs] at le eb ez
+  unfold createMessageGas at eb
+  rw [ite_eq_left ht] at eb
+  unfold maxMessageCallGas at eb
+  have cb : collisionGas evm = burned := by unfold collisionGas; rw [h]
+  refine ⟨kind, value, offset, size, rest, after, stack, res, ?_, ?_, ?_⟩
+  · rw [ez]; dsimp only; omega
+  · rw [ez]; congr 1; omega
+  · intro good
+    have cost : stepCost evm (.ok (.next after)) =
+        (evm.gas.gasLeft + evm.gas.spill) - (after.gas.gasLeft + after.gas.spill) - burned := by
+      unfold stepCost
+      rw [good]
+      rcases casesOp with he | he <;>
+        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, he, cb] <;> rfl
+    rw [cost, ez]
+    dsimp only
+    omega
 
 end StateGas
 
