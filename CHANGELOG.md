@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, extend the no-empty-account invariant from Spurious Dragon to before Paris.
+  `emptyAccount_of_stateTransition_before_paris` and `emptyAccount_of_stateTransition_of_spuriousDragon` (new, `Execution/Proofs/Blocks/NoEmptyAccountBeforeParis.lean`) cover EIP-161 touch deletion from Spurious Dragon onward.
+  They show that no non-DAO block passing `stateTransition` adds an empty account.
+  `BlockChain.Reaches.emptyAccount_of_spuriousDragon` and `BlockChain.Reaches.noEmptyAccount_of_spuriousDragon` (new, same file) lift this to chains of such blocks.
 - In Lean, characterize when `eth_createAccessList` fails with code 800 ([#7791](https://github.com/ethereum/EthLib/pull/7791)).
   `prepareCall_with_accessList` (new, `Execution/Proofs/Rpc/Estimate.lean`) shows that, from Berlin, a prepared call with its access list replaced prepares again when the new list fits its gas limit, and fails with code 800 otherwise.
   `replacementMinimumGas` (new, same file) is the least gas limit of that call: its intrinsic gas and, from Pectra, the floor of EIP-7623, with the terms of the new list.
