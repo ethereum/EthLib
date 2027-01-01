@@ -906,7 +906,7 @@ The Heze beacon chain specification sets this, §Modified `apply_pending_deposit
 
 The EIP does not; EthLib follows the specification.
 
-[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing
+[eip]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8365.md#deposit-processing
 -/
 
 /-- The registry positions whose withdrawal credentials start with the BLS prefix `0x00`. -/

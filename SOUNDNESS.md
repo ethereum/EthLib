@@ -12753,7 +12753,7 @@ A possible strengthening is to carry the bound in the state, for example as a li
 
 ### BLS withdrawal credentials from Heze
 
-[EIP-8365](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing) stops new deposits from adding validators with BLS withdrawal credentials (prefix `0x00`).
+[EIP-8365](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8365.md#deposit-processing) stops new deposits from adding validators with BLS withdrawal credentials (prefix `0x00`).
 The Heze specification exempts a deposit queued before the fork epoch ([consensus-specs v1.7.5, Modified `apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/beacon-chain.md#modified-apply_pending_deposit)).
 EIP-8365 rejects such a deposit instead; EthLib follows the specification.
 So the number of such validators can still grow after the fork, until those deposits leave the queue.
