@@ -7788,6 +7788,22 @@ Its effective balance at the end is then at least the lesser of two values at th
 They are its effective balance, and its balance capped at its largest effective balance and rounded down to a whole increment.
 `twoThirds_of_leakRun_start` uses that bound to state the two-thirds result with the stake of each voter read at the start of the run.
 
+`stake_le_exp_of_leakRun` (`Consensus/Proofs/Transition/InactivityLeakDecay.lean`) bounds the stake of offline validators after `n` leak epochs, from Altair.
+It counts the offline validators active at the end, and reads their effective balances at the start and at the end.
+The stake at the end is at most the stake at the start times `exp(-n * (n + 1) / (2 * q))`, where `q` is the penalty quotient of the fork.
+Each of them adds an allowance: a gap, the downward band and one Gwei per epoch.
+The gap bounds the balance at the start above its capped effective balance.
+It must be at least one increment, `10^9` Gwei on mainnet, as the Phase 0 beacon chain specification sets in §Presets, Gwei values.
+The theorem assumes that every epoch of the run leaks and that the finalized epoch does not rise.
+Each visited state ends an epoch, the next slot succeeds, and from Gloas the registry is within its limit at the end.
+Each offline validator was activated by the previous epoch at the start and misses the timely target in every epoch.
+Between epoch transitions it takes only steps that credit nothing to it.
+From Electra, no pending deposit carries its key and no pending consolidation targets it.
+The configuration needs a positive score bias.
+The preset needs a positive penalty quotient and increment, and more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
+From Electra, it also needs the activation balance at most the compounding cap.
+It derives eligibility in each epoch from the activity at the end, rather than assuming it.
+
 Finality under synchrony starts from the votes of an anchored epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
 `link_of_anchored_duty` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root `C` that covers a stretch (`HonestHeadsCover`): it is an ancestor of every up-to-date honest head there.
 An honest vote cast as its duty allows inside that stretch, at a slot of an epoch whose first slot is after the anchor block, then has the target `(e, C)` when the block that its voter's store holds at `C` is at that first slot.
