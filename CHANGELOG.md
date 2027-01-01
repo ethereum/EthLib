@@ -13,7 +13,7 @@ Not yet released.
   `getAccountOptional_applyAccessList` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) gives the optional account at any address after applying a list with distinct addresses.
   An address that the list names holds the account after its entry, or none when its entry leaves the account empty.
   Any other address keeps its optional account.
-- In Lean, state the exact optional account after applying a block access list ([#7798](https://github.com/ethereum/EthLib/pull/7798)).
+
 - In Lean, prove that a fresh libp2p QUIC TLS client accepts the Finished of a server that answers with its whole flight ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   `serverFinished_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) has the hypotheses of `serverFlight_accepted_of_start`, and that the client's certificate fits the length field of Certificate.
   These facts fix the client's Certificate, and so the digest that the client signs.
