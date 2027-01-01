@@ -15585,6 +15585,10 @@ The rule for `0x00` applies even to deposits queued before Heze, as [EIP-8365](h
 With one balance per validator at the start, the credits give the increase in balances.
 The losses then give the decrease in the sum of balances and queued amounts.
 
+From PQ, `processPendingDeposits_accounting_pq` (`Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) gives the same classification, with each key in the form of the registry.
+A deposit to a new legacy key creates a validator that exits at once and is withdrawable after the least withdrawability delay.
+When that delay is positive, the pass postpones every later deposit to that key, as well as those whose validator at the start exits and is not withdrawn.
+
 From Electra, pending consolidations succeed when their source and target indices are in the registry, balances match the registry, and the sum of balances is below `2^64`.
 The current epoch plus one must fit in 64 bits.
 The source is debited before the target is credited, so the budget also covers equal source and target indices.
