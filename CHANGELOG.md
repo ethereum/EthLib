@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, give the slashing parts of the Beacon API block rewards as sums of per-validator credits ([#7824](https://github.com/ethereum/EthLib/pull/7824)).
+  `BeaconApi.whistleblowerCredit` (new, `Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives the whistleblower reward that slashing one validator would still pay, and zero for a validator that is missing or not slashable, or when the reward quotient is zero.
+  `BeaconApi.whistleblowerCredit_of_getValidator` (new, same file) gives that credit for a validator in the registry.
+  `BeaconApi.blockRewards_slashings_eq_sum` (new, same file) shows that the proposer slashings part sums these credits over the validators that the proposer slashings slash.
+  The attester slashings part sums them over the validators in both attestations of some attester slashing that no proposer slashing slashes.
+  Both read the credits in the state before the operations, and the two sets share no validator, so none counts twice.
+
 - In Lean, characterize when a snap/2 part from an earlier pivot is still right at delivery ([#7825](https://github.com/ethereum/EthLib/pull/7825)).
   `Network.DelayedPartFits` (new, `Execution/Proofs/Network/SnapDelayedPivot.lean`) tests a part against the block access lists since its pivot.
   The last list that writes each requested or supplied field must leave the value of the part.

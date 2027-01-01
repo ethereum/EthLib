@@ -9,6 +9,7 @@ public import EthLib.Consensus.Proofs.Accessors.DrawRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.SearchRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.ProposerRandomOracle
 public import EthLib.Consensus.Proofs.Accessors.SearchRunRandomOracle
+public import EthLib.Consensus.Proofs.BeaconApi.BlockRewards
 public import EthLib.Consensus.Proofs.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BeaconApi.CachedAttester
 public import EthLib.Consensus.Proofs.BeaconApi.Committees
