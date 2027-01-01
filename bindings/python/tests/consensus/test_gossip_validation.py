@@ -16,9 +16,9 @@ from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
+from .containers import FORKS
 from .rejections import DECODE_ERROR
 from .test_data_column import replacements
-from .test_fork import NAMES as FORKS
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
 
@@ -58,8 +58,8 @@ LAST = {"blob_sidecar": "electra"}
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.4/minimal",
-    "mainnet": "consensus-specs/v1.7.4/mainnet",
+    "minimal": "consensus-specs/v1.7.5/minimal",
+    "mainnet": "consensus-specs/v1.7.5/mainnet",
 }
 
 
@@ -396,7 +396,7 @@ def valid_case(handler: str) -> Path:
     )
 
 
-# The minimal Capella cases in v1.7.4 supply real signatures at slot 0.
+# The minimal Capella cases in v1.7.5 supply real signatures at slot 0.
 # As in consensus-specs#6110, keep the committee and let the head report the preceding version.
 @pytest.mark.parametrize(
     "handler,reason",
@@ -472,7 +472,7 @@ def test_unknown_topic():
     assert info.value.code == 0
 
 
-# The v1.7.4 minimal fixtures supply the anchor states, blocks and valid gossip messages.
+# The v1.7.5 minimal fixtures supply the anchor states, blocks and valid gossip messages.
 # The expected outcomes follow the rule and tests of consensus-specs#5895, which the pin includes.
 # The two slots are its far-future slots, whose start times do not fit in 64 bits.
 @pytest.mark.parametrize(

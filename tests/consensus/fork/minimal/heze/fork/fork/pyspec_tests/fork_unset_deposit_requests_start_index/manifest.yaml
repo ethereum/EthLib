@@ -1,0 +1,6 @@
+preset: minimal
+fork: heze
+runner: fork
+handler: fork
+suite: pyspec_tests
+case: fork_unset_deposit_requests_start_index

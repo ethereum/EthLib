@@ -35,6 +35,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "sanity/blocks": (
         "phase0",
@@ -45,6 +46,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "finality/finality": (
         "phase0",
@@ -55,6 +57,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     "random/random": (
         "phase0",
@@ -65,6 +68,7 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
     # A transition case lies under the fork after its fork epoch.
     "transition/core": (
@@ -75,13 +79,14 @@ GROUPS = {
         "electra",
         "fulu",
         "gloas",
+        "heze",
     ),
 }
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.4/minimal",
-    "mainnet": "consensus-specs/v1.7.4/mainnet",
+    "minimal": "consensus-specs/v1.7.5/minimal",
+    "mainnet": "consensus-specs/v1.7.5/mainnet",
 }
 
 

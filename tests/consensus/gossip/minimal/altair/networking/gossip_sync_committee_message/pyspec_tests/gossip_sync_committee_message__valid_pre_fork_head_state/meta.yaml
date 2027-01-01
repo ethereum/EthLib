@@ -1,0 +1,9 @@
+topic: sync_committee
+blocks:
+- {block: 
+    block_0xd07e3eb60a0b5826a38ed294883b18d2fbb815cc8ce17e9d2ac07a83eacf7bc8}
+messages:
+- {current_time_ms: 500, subnet_id: 3, message: 
+    sync_committee_message_0x745eedc05e171d6d2878b7cbe6b71daef0c2461741c5cf1fbcb72ea416e32366,
+  expected: valid}
+bls_setting: 1

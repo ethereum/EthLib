@@ -99,12 +99,14 @@ theorem getBlobsV4Columns_spec
   refine ⟨_, rfl, ?_⟩
   simp [getBlobsV4Columns.pack, List.map_map, Function.comp_def, Option.bind_map]
 
-/-- For a known, validated block, a column passes exactly when it has a cell and valid proofs. -/
+/-- For a known, validated block, a column passes exactly when it has a cell and valid proofs.
+
+That holds for a block from a slot after the finalized slot of the store. -/
 theorem validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns
     -- The local setup and the store in which the client checks the sidecar.
     {setup : TrustedSetup} {store : Store preset fork} {state : BeaconState preset fork}
     -- A column index and a candidate sidecar.
-    {index : ColumnIndex} {sidecar : PartialDataColumnSidecar preset fork}
+    {index : ColumnIndex} {sidecar : PartialDataColumnSidecar preset fork} {finalizedSlot : Slot}
     -- The list reply converts to this group and its columns.
     (ok : getBlobsV4Columns gloas block bits (some rows) = .ok (some (group, columns)))
     -- The sidecar occurs at this column index in the result.
@@ -112,7 +114,12 @@ theorem validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns
     -- The group root resolves to the block used for the request.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     -- The store holds the state for the same root.
-    (held : store.blockStates[group.beaconBlockRoot]? = some state) :
+    (held : store.blockStates[group.beaconBlockRoot]? = some state)
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The block is from a slot after `finalizedSlot`.
+    (recent : finalizedSlot < block.slot) :
     -- The Gloas validator checks the proofs against the bid at the actual index.
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group index = .ok .accept ↔
       -- An empty column cannot pass.
@@ -130,11 +137,11 @@ theorem validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj entry)
   -- Each packed pair accounts for one set bit, even when two hashes coincide.
   have count := (getBlobsV4Columns_exists_iff.mp ⟨_, ok⟩).1
-  rw [validateGloasPartialDataColumnSidecar_eq_accept known held rfl,
+  rw [validateGloasPartialDataColumnSidecar_eq_accept finalized known held rfl,
     partialCountsOutcome_eq_accept, ← Array.count_toList]
   simp only [Array.size_eq_length_toList, cells, proofs, bitmap]
   have after : ¬ fork < .glamsterdam := Nat.not_lt.mpr gloas
-  simp [slot, count, PartialDataColumnSidecar.headers, after,
+  simp [slot, recent, count, PartialDataColumnSidecar.headers, after,
     List.length_filterMap_eq_countP, List.count_eq_countP, List.countP_map,
     Function.comp_def]
 

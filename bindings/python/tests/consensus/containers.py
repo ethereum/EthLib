@@ -1,6 +1,6 @@
 """The beacon containers that EthLib defines, and the forks that have each."""
 
-# Each fork of the beacon chain up to Gloas, as consensus-specs names it, with its name in Lean.
+# Each fork of the beacon chain up to Heze, as consensus-specs names it, with its name in Lean.
 FORKS = {
     "phase0": "phase0",
     "altair": "altair",
@@ -10,6 +10,7 @@ FORKS = {
     "electra": "pectra",
     "fulu": "fusaka",
     "gloas": "glamsterdam",
+    "heze": "heze",
 }
 
 # Each container that EthLib defines, with the first fork at which EthLib holds it.
@@ -98,8 +99,14 @@ CONTAINERS = {
 }
 
 
+# The containers that the Heze build of the Python specification drops, so no Heze case has them.
+# The Heze specification text removes only the fields that held them, and EthLib keeps the types.
+WITHOUT_CASES = {"heze": ("Deposit", "Eth1Block", "Eth1Data")}
+
+
 def case_forks(container: str) -> tuple[str, ...]:
     """The forks, as consensus-specs names them, whose cases of a container EthLib runs."""
     first, dropped = CONTAINERS[container]
     forks = tuple(FORKS)
-    return forks[forks.index(first) : len(forks) if dropped is None else forks.index(dropped)]
+    held = forks[forks.index(first) : len(forks) if dropped is None else forks.index(dropped)]
+    return tuple(fork for fork in held if container not in WITHOUT_CASES.get(fork, ()))

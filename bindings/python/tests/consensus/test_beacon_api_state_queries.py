@@ -15,7 +15,8 @@ from .containers import FORKS
 CASES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork" / "minimal"
 
 # The forks of the beacon chain in order, each with an upgrade case to read a state from.
-ORDER = tuple(FORKS)
+# The queries run at the forks that have a consensus version in the Beacon API v5.0.0.
+ORDER = tuple(fork for fork in FORKS if consensus.consensus_version(FORKS[fork]) is not None)
 
 # Each query that a fork adds, with that fork; the key of the field in the state is the query.
 SINCE = {

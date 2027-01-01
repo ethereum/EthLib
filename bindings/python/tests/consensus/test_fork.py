@@ -16,16 +16,13 @@ from .test_data_column import replacements
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "fork"
 
-# EthLib names Heze as the release does; the other runners add it with the Heze vectors.
-NAMES = {**FORKS, "heze": "heze"}
-
 # The forks whose upgrade EthLib holds, each from the fork before it.
 UPGRADES = ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze")
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.4/minimal",
-    "mainnet": "consensus-specs/v1.7.4/mainnet",
+    "minimal": "consensus-specs/v1.7.5/minimal",
+    "mainnet": "consensus-specs/v1.7.5/mainnet",
 }
 
 
@@ -47,7 +44,7 @@ def run_case(preset: str, fork: str, case) -> None:
         if config_file.exists()
         else None
     )
-    got = consensus.upgrade_state(preset, NAMES[fork], pre, verify, config)
+    got = consensus.upgrade_state(preset, FORKS[fork], pre, verify, config)
     assert got == snappy.decompress((case / "post.ssz_snappy").read_bytes())
 
 
