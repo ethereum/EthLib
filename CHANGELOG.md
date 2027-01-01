@@ -16,8 +16,7 @@ Not yet released.
   On a preset that meets `Preset.CommitteeSizesFit`, every committee of the current epoch of the end state has at most `MAX_VALIDATORS_PER_COMMITTEE` members.
   It assumes that `q` is positive and that `(q + 1)^t * (A_0 + m * q) <= q^t * (B + m * q)`.
   Here `t` is the number of epochs from `x`, `A_0` the count of validators active or scheduled at `x`, and `B` is `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE`.
-- In Lean, derive committee size bounds at the end of a pre-Electra run from the count path at its start.
-  `committeeSizes_of_countPath` (new, `Consensus/Proofs/PlausibleLiveness.lean`) derives the committee size bound at the end of a pre-Electra run from that growth envelope at the start state, with no count bound assumed at the end state.
+
 - In Lean, give the optional account at each address after applying a block access list ([#7798](https://github.com/ethereum/EthLib/pull/7798)).
   `getAccountOptional_applyAccessList` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) gives the optional account at any address after applying a list with distinct addresses.
   An address that the list names holds the account after its entry, or none when its entry leaves the account empty.
