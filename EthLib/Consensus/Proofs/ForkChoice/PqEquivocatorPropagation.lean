@@ -155,9 +155,11 @@ private theorem equivocator_kept
       | attesterSlashing _ slashed =>
         exact (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mpr (.inl ih)
 
-/-- From PQ, an equivocator known to one honest node is known to every honest node a delay later.
+/-- From PQ, an up-to-date honest receiver knows an honest sender's equivocator a delay later.
 
-The delay counts from the later of the step and stabilization, and the record then stays. -/
+The delay counts from the later of the step and stabilization, and the record then stays.
+
+Acceptance of the slashing needs a signing context that the two justified states share. -/
 theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- The fork is PQ or later.
     (pq : .pq ≤ fork)
@@ -169,19 +171,30 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- The sender starts from the anchor store.
     (start : e.start v = anchor)
     -- The network is partially synchronous with stabilization time and delay.
-    {GST Δ : ℕ} (sync : e.PartiallySynchronous GST Δ) {n k : ℕ}
+    {GST Δ : ℕ} (sync : e.PartiallySynchronous GST Δ) {n k : ℕ} {i : ValidatorIndex}
+    -- The sender knows `i` as an equivocator at step `n`.
+    (known : i ∈ ((e.world n).state v).equivocatingIndices)
     -- Step `k` is at least one network delay after both step `n` and stabilization.
     (late : max (e.world n).time GST + Δ ≤ (e.world k).time)
     -- The receiver has processed its view by step `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    -- A block in the sender's view and store before step `n` is in the receiver's store at `k`.
-    (blocks : ∀ m < n, ∀ (signed : SignedBeaconBlock preset fork) (root : Root),
+    -- A block before step `n` in the sender's view and store, carrying a slashing of `i`.
+    (blocks : ∀ m < n, ∀ (signed : SignedBeaconBlock preset fork) (root : Root)
+      (slashing : AttesterSlashing preset fork),
       .block signed ∈ (e.world m).view v → SszType.hashTreeRoot signed.message = .ok root →
-      ((e.world m).state v).blocks.contains root → ((e.world k).state u).blocks.contains root)
-    -- Each slashing the sender accepts before step `n` has a state sender and receiver share.
+      ((e.world m).state v).blocks.contains root →
+      slashing ∈ signed.message.body.attesterSlashings.data →
+      i ∈ slashing.attestation1.attestingIndices.data →
+      i ∈ slashing.attestation2.attestingIndices.data →
+      -- The receiver's store holds that block at step `k`.
+      ((e.world k).state u).blocks.contains root)
+    -- A slashing of `i` that the sender accepts before step `n`.
     (shared : ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
       ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
+      i ∈ slashing.attestation1.attestingIndices.data →
+      i ∈ slashing.attestation2.attestingIndices.data →
+      -- Sender and receiver share a state for the checks of that slashing.
       ∃ (common stateA stateB : BeaconState preset fork),
         -- The sender's justified state at step `m` is `stateA`.
         ((e.world m).state v).blockStates[
@@ -197,17 +210,16 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
           j.toNat < common.validators.data.size) ∧
         -- The registries of both justified states hold the keys of their fork.
         KeysOfFork stateA ∧ KeysOfFork stateB) :
-    -- Every equivocator the sender knows at step `n` is known to the receiver from step `k` on.
-    ∀ i ∈ ((e.world n).state v).equivocatingIndices,
-      ∀ l, k ≤ l → i ∈ ((e.world l).state u).equivocatingIndices := by
-  intro i known l later
+    -- The receiver knows `i` as an equivocator from step `k` on.
+    ∀ l, k ≤ l → i ∈ ((e.world l).state u).equivocatingIndices := by
+  intro l later
   have empty : (e.start v).equivocatingIndices = [] := by
     rw [start]
     exact Store.getForkchoiceStore_equivocatingIndices anchored
   obtain ⟨m, lt, fresh, mem, moved⟩ := first_seen empty n known
   obtain ⟨slashing, accepted, one, two, source⟩ := new_equivocator moved mem fresh
   obtain ⟨common, stateA, stateB, foundA, foundB, toA, toB, inside, keysA, keysB⟩ :=
-    shared m lt slashing _ accepted
+    shared m lt slashing _ accepted one two
   have ok := accepted_elsewhere pq accepted foundA foundB toA toB inside keysA keysB
   have timeLe : (e.world m).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt lt)
   have bound : max (e.world m).time GST + Δ ≤ (e.world k).time := by omega
@@ -222,7 +234,7 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     rcases source with mem | ⟨signed, root, mem, hashed, holds, carried⟩
     · exact .attesterSlashing (sync.2.2 m k order v honest u receiver _ mem bound) ok
     · exact .blockAttesterSlashing (sync.2.2 m k order v honest u receiver _ mem bound) hashed
-        (blocks m lt signed root mem hashed holds) carried ok
+        (blocks m lt signed root slashing mem hashed holds carried one two) carried ok
   -- An up-to-date receiver has already made that move.
   have atK : i ∈ ((e.world k).state u).equivocatingIndices := by
     rw [← upToDate.2 _ move]
