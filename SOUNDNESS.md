@@ -13124,6 +13124,13 @@ No source states this property.
 Step 4 of [`engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) asks the node to ensure the validity of the head, and step 1 of [payload validation](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation) lets it run each ancestor, which must pass validation too.
 The property follows from EthLib's model of these steps: each run reads the headers of its parent's chain, which validation never changes, and the state that the parent's settled entry records; a settled entry never changes again.
 
+`Engine/Proofs/Node/DeferredBranch.lean` settles an entire branch of accepted payloads in one forkchoice update.
+Take a reachable node whose requested head reaches a valid base along a branch of accepted payloads.
+Assume the base state has all account code, each fork has supply room for the branch, and each block environment fits in EVM words.
+`Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` shows that any response from the update is not syncing.
+`Node.newPayloadStep_settled_of_forkchoiceUpdatedCustodyStep_branch` fixes the status and latest valid hash of each block on the branch.
+Every later reachable node returns that status unchanged when the stored request is retried.
+
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
 So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
