@@ -136,6 +136,83 @@ theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconS
     (toOther.forkVersions.trans toOne.forkVersions.symm)
     (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm) inside
 
+/-- From PQ, states keeping the signing context of a common state agree on its leanXMSS keys. -/
+theorem SigningContextKept.xmssPubkey_eq {common one other : BeaconState preset fork}
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork)
+    -- The state `one` keeps the signing context of `common`.
+    (toOne : SigningContextKept common one)
+    -- The state `other` keeps the signing context of `common`.
+    (toOther : SigningContextKept common other)
+    -- The registry of `one` holds the keys of its fork.
+    (oneKeys : KeysOfFork one)
+    -- The registry of `other` holds the keys of its fork.
+    (otherKeys : KeysOfFork other) {position : Nat}
+    -- The position is inside `common`'s validator registry.
+    (inside : position < common.validators.data.size) :
+    -- Both states hold the same leanXMSS key at `position`.
+    other.validators.data[position]?.map (·.xmssPubkey) =
+      one.validators.data[position]?.map (·.xmssPubkey) := by
+  have found : common.validators.data[position]? = some common.validators.data[position] :=
+    Array.getElem?_eq_getElem inside
+  obtain ⟨v, vFound, vKey⟩ := validators_getElem?_of_validatorKeys_prefix toOne.keys found
+  obtain ⟨w, wFound, wKey⟩ := validators_getElem?_of_validatorKeys_prefix toOther.keys found
+  have vAt := oneKeys v (Array.mem_of_getElem? vFound)
+  have wAt := otherKeys w (Array.mem_of_getElem? wFound)
+  unfold Validator.KeysAt at vAt wAt
+  rw [ite_eq_left pq] at vAt wAt
+  rw [vFound, wFound]
+  simp only [Option.map_some, Option.some.injEq]
+  exact requestPubkey_injective (wAt.symm.trans (wKey.trans (vKey.symm.trans vAt)))
+
+/-- From PQ, an indexed attestation valid in one state is valid in another from a common state. -/
+theorem SigningContextKept.isValidIndexedAttestation_of_pq
+    {common one other : BeaconState preset fork} {indexed : IndexedAttestation preset fork}
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork)
+    -- The state `one` keeps what a signature check reads in the common state.
+    (toOne : SigningContextKept common one)
+    -- The state `other` keeps what a signature check reads in the common state.
+    (toOther : SigningContextKept common other)
+    -- The registry of `one` holds the keys of its fork.
+    (oneKeys : KeysOfFork one)
+    -- The registry of `other` holds the keys of its fork.
+    (otherKeys : KeysOfFork other)
+    -- The signers are in the registry of the common state.
+    (inside : ∀ index ∈ indexed.attestingIndices.data.toList,
+      index.toNat < common.validators.data.size)
+    -- The indexed attestation is valid in `one`.
+    (valid : Consensus.isValidIndexedAttestation config checks one indexed = .ok true) :
+    -- The indexed attestation is valid in `other`.
+    Consensus.isValidIndexedAttestation config checks other indexed = .ok true := by
+  -- Both states read the same leanXMSS key for each signer.
+  have read : ∀ index ∈ indexed.attestingIndices.data.toList,
+      (Validator.xmssPubkey <$> liftAccessor (getValidator other index)) =
+        (Validator.xmssPubkey <$> liftAccessor (getValidator one index)) := by
+    intro index member
+    have same := toOne.xmssPubkey_eq pq toOther oneKeys otherKeys (inside index member)
+    obtain ⟨c, commonFound⟩ : ∃ c, common.validators.data[index.toNat]? = some c :=
+      ⟨_, Array.getElem?_eq_getElem (inside index member)⟩
+    obtain ⟨v, oneFound, -⟩ := validators_getElem?_of_validatorKeys_prefix toOne.keys commonFound
+    obtain ⟨w, otherFound, -⟩ :=
+      validators_getElem?_of_validatorKeys_prefix toOther.keys commonFound
+    rw [oneFound, otherFound, Option.map_some, Option.map_some, Option.some.injEq] at same
+    simp [getValidator_eq_ok_iff.mpr oneFound, getValidator_eq_ok_iff.mpr otherFound,
+      liftAccessor, Except.mapError, Functor.map, Except.map, same]
+  -- Both states read the same attester domain.
+  have domain : getDomain config other DOMAIN_BEACON_ATTESTER
+        (some indexed.data.target.epoch) =
+      getDomain config one DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) := by
+    simp only [getDomain, Option.getD_some,
+      toOther.forkVersions.trans toOne.forkVersions.symm,
+      toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm]
+  have notBefore : ¬ fork < .pq := Nat.not_lt.mpr pq
+  unfold Consensus.isValidIndexedAttestation at valid ⊢
+  simp only [notBefore, ↓reduceDIte, bind_pure_comp,
+    Array.mapM_eq_mapM_toList] at valid ⊢
+  rw [mapM_congr read, domain]
+  exact valid
+
 /-- From Electra, two runs from one state within one fork carry the checks of an attestation. -/
 theorem RunKept.attestationChecks
     -- The fork is Electra or later.

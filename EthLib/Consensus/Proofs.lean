@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Accessors
+public import EthLib.Consensus.Proofs.ForkChoice.PqEquivocatorPropagation
 public import EthLib.Consensus.Proofs.ForkChoice.PqHandlers
 public import EthLib.Consensus.Proofs.ForkChoice.PqPtcRetention
 public import EthLib.Consensus.Proofs.Transition.DepositExtras
