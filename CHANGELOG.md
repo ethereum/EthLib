@@ -9,9 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize which RPC block lookups change after an `INVALID` forkchoice update naming a nonzero latest valid hash.
+- In Lean, characterize which RPC block lookups change after an `INVALID` forkchoice update naming a nonzero latest valid hash ([#7810](https://github.com/ethereum/EthLib/pull/7810)).
   `Node.forkchoiceUpdatedCustodyStep_invalid_canonical` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) shows that canonical block records stay unchanged in order, including receipts and logs.
   `Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` (new, same file) shows that RPC block answers differ exactly for prior misses by hash on the chain of the named latest valid block.
+  Both start from a node reached from an anchor, with no block under the anchor's parent hash, and with a chain view before and after the update.
+  `Node.ancestors_congr` (new, `Engine/Proofs/Node.lean`) shows that two nodes with the same recent blocks walk the same ancestors.
 - In Lean, show when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
   `Store.Reachable.onExecutionPayloadEnvelope_of_accept` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that a store imports an envelope that gossip accepted against the same block and state, when the payload data is available and the execution engine accepts the payload.
   The block must not be the anchor block.

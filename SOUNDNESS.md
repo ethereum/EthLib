@@ -13142,6 +13142,16 @@ Assume the base state has all account code, each fork has supply room for the br
 `Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` shows that any response from the update is not `SYNCING`.
 Step 9 of the [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) answers `SYNCING` when the requisite data for validation is missing; here the node holds that data, and under the bounds no run aborts.
 
+`Engine/Proofs/Node/InvalidForkchoiceView.lean` shows what an `INVALID` forkchoice update changes in the RPC view of a node.
+Take a node reached from a starting block, with a view before and after an update that answers `INVALID` with a nonzero latest valid hash.
+`Node.forkchoiceUpdatedCustodyStep_invalid_canonical` shows that the canonical records, with their receipts and logs, stay the same in order.
+`Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` shows that a block parameter resolves differently exactly when it is a hash that the earlier view did not hold, on the chain of the named latest valid block.
+Those blocks became valid while the update validated the chain of its head, and the answer changes no forkchoice state, as step 4 of the [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) requires.
+Step 3 of [payload validation](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation) forbids surfacing an `INVALID` payload over any API endpoint, and no newly found block is invalid.
+A zero latest valid hash, from a failed terminal block check or a proof-of-work latest valid block, is outside these theorems.
+So is a `null` one, which the update answers when no valid ancestor is known.
+They assume, as the theorems above do, that the node before the update knows no block under the parent hash of its starting block.
+
 Step 4 of payload validation asks that validation be idempotent: a payload answered `VALID` never becomes `INVALID`, nor the reverse.
 Each step keeps every block that the node knows as valid or invalid, and the configuration (`newPayloadStep_lookup`, `forkchoiceUpdatedStep_lookup`, `newPayloadStep_config`).
 So every node that the steps reach from a node keeps them too (`Reachable.lookup`, `Reachable.validPostState`, `Reachable.invalid`, `Reachable.config`).
