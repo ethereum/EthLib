@@ -166,7 +166,7 @@ theorem applyBody_namesAccount_frame {fork : Fork} {config : ChainConfig}
     {i : Nat} {tx : FrameTransaction} (htx : block.transactions[i]? = some (.frame tx)) :
     -- The block access list that the body builds.
     let bal := out.body.accessListBuilder.build
-    -- Its receipt gives the payer and the frame receipts, even after an atomic rollback.
+    -- Its receipt gives the payer and the frame receipts, after every refill and rollback.
     ∃ (since : Fork.hegota ≤ fork) (gas : Nat) (payer : Address) (rs : List FrameReceipt),
       -- The receipt at index `i` is a frame receipt, from Hegotá.
       out.receipts[i]? = some (.frame, .frame since gas payer rs) ∧

@@ -11,7 +11,7 @@ A frame leaves the receipts of the earlier frames as they were.
 
 A relation between a receipt and its frame then holds for each settled receipt, in frame order.
 
-It must hold for each skipped frame, and for each executed frame that leaves the transaction valid.
+It must hold for each skipped frame, and for each executed frame that is no failed proof frame.
 
 The refills of state gas and the rollback of an atomic batch must keep the relation.
 
