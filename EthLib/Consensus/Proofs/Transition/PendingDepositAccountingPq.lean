@@ -6,13 +6,13 @@ public import EthLib.Consensus.Proofs.Transition.PendingDepositAccounting
 /-!
 # Proofs: credits, losses and postponed pending deposits from PQ
 
-From PQ, a deposit to a new legacy key creates a validator that exits at once.
+From PQ, a deposit to a new legacy key without `0x00` credentials creates a validator.
 
-Its withdrawable epoch is the current epoch plus the least withdrawability delay.
+That validator exits at once, and is withdrawable after the least withdrawability delay.
 
-A later deposit to the same key in the same pass finds that validator exiting and is postponed.
+When that delay is positive, a later deposit to that key in the same pass is postponed.
 
-So a pass postpones more deposits than the validators at its start would say.
+So a pass postpones more deposits than the validators at its start predict.
 
 [EIP-8530][requests] says how deposits name keys.
 
@@ -79,7 +79,8 @@ private theorem applyPendingDeposit_pq_cases
       addValidatorToRegistry_validators_eq_push added⟩)
 
 /-- A deposit keeps the slot. -/
-private theorem applyPendingDeposit_slot (computed : applyPendingDeposit config checks s d = .ok s') :
+private theorem applyPendingDeposit_slot
+    (computed : applyPendingDeposit config checks s d = .ok s') :
     s'.slot = s.slot := by
   rcases applyPendingDeposit_cases computed with rfl | ⟨_, raised⟩ | ⟨_, added⟩
   · rfl
@@ -104,7 +105,7 @@ private def postponedKey (config : Config) (s₀ : BeaconState preset fork)
   -- The validator at the start of the pass exits and is not withdrawn,
   (firstWithKey s₀ k).any (fun v => v.exitEpoch < FAR_FUTURE_EPOCH &&
       getCurrentEpoch s₀ < v.withdrawableEpoch) ||
-    -- or an earlier legacy deposit of the pass created it, exited and not yet withdrawable.
+    -- or, with a positive least delay, a new key that an earlier legacy deposit created.
     (decide (0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY) &&
       !(validatorKeys s₀).contains k &&
       (creatorDeposit fork before k).any fun e => isLegacyPubkey e.pubkey.bytes)
@@ -308,7 +309,7 @@ private theorem passInvariant_apply (pq : .pq ≤ fork)
       simp only [key, false_and, ↓reduceIte, Option.or_none]
       exact fact
 
-/-- The deposits of `read` that `keep` selects, each judged after the deposits before it. -/
+/-- The deposits of a list that `keep` selects, each judged after the deposits before it. -/
 private def selectRead (keep : List PendingDeposit → PendingDeposit → Bool) :
     List PendingDeposit → List PendingDeposit → List PendingDeposit
   | _, [] => []
@@ -319,7 +320,7 @@ private abbrev postponedDeposit (config : Config) (s₀ : BeaconState preset for
     (before : List PendingDeposit) (d : PendingDeposit) : Bool :=
   postponedKey config s₀ before (depositRegistryKey fork d.pubkey)
 
-/-- From PQ, a pass postpones the deposits that `postponedDeposit` selects, and applies the others.
+/-- From PQ, a pass postpones the deposits whose validator waits, and applies the others.
 
 Both keep their order. -/
 private theorem passPendingDeposits_pq {stop : PendingDeposit → Bool} {available : Gwei}
@@ -435,7 +436,11 @@ private theorem selectRead_perm (keep : List PendingDeposit → PendingDeposit �
     · simp only [selectRead, h, Bool.not_true, ↓reduceIte, List.cons_append]
       exact ih.cons d
 
-/-- From PQ, a pass also postpones the deposits to a key that a legacy deposit before created.
+/-- From PQ, a pass postpones the deposits whose validator at its start exits and is not withdrawn.
+
+When the least withdrawability delay is positive, it also postpones each later deposit to a new key.
+
+That key is one that an earlier legacy deposit of the pass created.
 
 It credits or loses each deposit that it applies, in order, with keys in the form of the registry.
 -/
@@ -447,6 +452,8 @@ theorem processPendingDeposits_accounting_pq {electra : .pectra ≤ fork}
     -- The key in the form of the registry: a legacy BLS key names its derived key.
     let key := fun deposit : PendingDeposit => depositRegistryKey fork deposit.pubkey
     -- The first validator with key `k` in `state` exits and is not withdrawn.
+    --
+    -- The far future: Phase 0 beacon chain specification, §Constants, Misc.
     let waits := fun k : BLSPubkey => (state.validators.data.find? (·.pubkey == k)).any
       fun validator => validator.exitEpoch < FAR_FUTURE_EPOCH &&
         getCurrentEpoch state < validator.withdrawableEpoch

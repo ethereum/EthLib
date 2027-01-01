@@ -15586,8 +15586,10 @@ With one balance per validator at the start, the credits give the increase in ba
 The losses then give the decrease in the sum of balances and queued amounts.
 
 From PQ, `processPendingDeposits_accounting_pq` (`Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) gives the same classification, with each key in the form of the registry.
-A deposit to a new legacy key creates a validator that exits at once and is withdrawable after the least withdrawability delay.
-When that delay is positive, the pass postpones every later deposit to that key, as well as those whose validator at the start exits and is not withdrawn.
+A deposit to a new legacy key whose credentials do not start with `0x00` creates a validator that exits at once, as [EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) specifies.
+That validator is withdrawable after the least withdrawability delay.
+The pass postpones the deposits whose validator at the start exits and is not withdrawn.
+When that delay is positive, it also postpones every later deposit of the pass to that key.
 
 From Electra, pending consolidations succeed when their source and target indices are in the registry, balances match the registry, and the sum of balances is below `2^64`.
 The current epoch plus one must fit in 64 bits.

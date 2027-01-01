@@ -11,8 +11,10 @@ Not yet released.
 
 - In Lean on the PQ branch, account for the pending deposits of a pass from PQ ([#7816](https://github.com/ethereum/EthLib/pull/7816)).
   `processPendingDeposits_accounting_pq` (new, `Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) says which deposits a successful pass postpones.
-  Besides those whose validator exits and is not withdrawn, it postpones those to a new key that an earlier legacy deposit of the pass created, when the least withdrawability delay is positive.
-  It applies the others in order, credits or loses each of them, and conserves balances and queued amounts.
+  It postpones those whose validator at the start exits and is not withdrawn.
+  When the least withdrawability delay is positive, it also postpones those to a new key that an earlier legacy deposit of the pass created.
+  It applies the others in order and credits or loses each of them.
+  With one balance per validator, the losses give the decrease in balances and queued amounts.
 
 - In Lean on the PQ branch, prove that pending deposits credit a validator registered before PQ exactly ([#7812](https://github.com/ethereum/EthLib/pull/7812)).
   `foldlM_applyPendingDeposit_registeredKey` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) takes a validator that the upgrade to PQ gave the key it registered.

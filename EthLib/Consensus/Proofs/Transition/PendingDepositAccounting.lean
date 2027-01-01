@@ -11,12 +11,11 @@ An earlier deposit in the same pass can turn a later one into a top-up.
 
 From Heze, a deposit to a new key with BLS withdrawal credentials is lost, as [EIP-8365] specifies.
 
-A deposit names its validator by its key in the form of the registry.
-
-Before PQ that is its key as it is; from PQ a legacy BLS key names its derived key.
+A deposit names its validator by its registry key, from PQ derived from a legacy key ([EIP-8530]).
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-8365]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 -/
 
 @[expose] public section
@@ -49,8 +48,8 @@ inductive DepositAccounting (config : Config) (checks : SignatureChecks) (fork :
       (allowed : ¬(.hegota ≤ fork ∧
         deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]))
       (valid : depositSignatureAccepted config checks fork deposit = .ok true)
-      (tail : DepositAccounting config checks fork (keys ++ [depositRegistryKey fork deposit.pubkey]) rest final
-        credited lost) :
+      (tail : DepositAccounting config checks fork
+        (keys ++ [depositRegistryKey fork deposit.pubkey]) rest final credited lost) :
       DepositAccounting config checks fork keys (deposit :: rest) final (deposit :: credited) lost
   /-- A new key with BLS credentials from Heze, or a rejected signature, gets nothing. -/
   | drop {keys rest final credited lost} {deposit : PendingDeposit}
