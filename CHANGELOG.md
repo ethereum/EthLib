@@ -10,9 +10,10 @@ Not yet released.
 ### Proof additions
 
 - In Lean, give the slashing parts of the Beacon API block rewards as sums of per-validator credits ([#7824](https://github.com/ethereum/EthLib/pull/7824)).
-  `BeaconApi.whistleblowerCredit` (new, `Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives the whistleblower reward that slashing one validator would still pay, and zero for a validator that is missing or not slashable.
+  `BeaconApi.whistleblowerCredit` (new, `Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives the whistleblower reward that slashing one validator would still pay, and zero for a validator that is missing or not slashable, or when the reward quotient is zero.
   `BeaconApi.blockRewards_slashings_eq_sum` (new, same file) shows that the proposer slashings part sums these credits over the validators that the proposer slashings slash.
   The attester slashings part sums them over the validators in both attestations of some attester slashing that no proposer slashing slashes.
+  Both read the credits in the state before the operations, and the two sets share no validator, so none counts twice.
   Both read the credits in the state before the operations, so no slashed validator counts twice.
 - In Lean, characterize Beacon API block rewards with one slashing credit per distinct validator.
   `BeaconApi.slashingCredit` (new, `Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives the whistleblower reward left for one validator at the state's current epoch.

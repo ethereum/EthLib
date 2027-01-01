@@ -7,7 +7,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Rewards
 
 The slashing parts of the block rewards sum the whistleblower credits of the validators they slash.
 
-Both parts read the credits before the operations, so no validator counts twice.
+Both sums run over sets of distinct validators, and the attester set leaves out the proposer set.
 -/
 
 @[expose] public section
@@ -21,7 +21,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- The whistleblower reward that slashing a validator would still pay at the state's epoch.
 
-A validator that is missing or not slashable there has none. -/
+A validator that is missing or not slashable there has none, as with a quotient of zero. -/
 def whistleblowerCredit (state : BeaconState preset fork) (index : ValidatorIndex) : Nat :=
   let eligible := (getValidator state index).toOption.filter
     (isSlashableValidator · (getCurrentEpoch state))
@@ -36,32 +36,37 @@ private theorem whistleblowerReward_toOption {validator : Validator}
     Except.toOption]
 
 /-- The named validators have no credit left, and every other credit is unchanged. -/
-private def Spent (state after : BeaconState preset fork) (seen : Finset ValidatorIndex) : Prop :=
+private def CreditsSpent (state after : BeaconState preset fork) (seen : Finset ValidatorIndex) :
+    Prop :=
   ∀ index,
     whistleblowerCredit after index = if index ∉ seen then whistleblowerCredit state index else 0
 
 /-- Composing two credit-spending steps spends the union of their validator sets. -/
-private theorem Spent.trans (first : Spent state middle seen) (next : Spent middle after more) :
-    Spent state after (seen ∪ more) := by
+private theorem CreditsSpent.trans (first : CreditsSpent state middle seen)
+    (next : CreditsSpent middle after more) :
+    CreditsSpent state after (seen ∪ more) := by
   intro index
   rw [next index, first index]
   by_cases old : index ∈ seen <;> simp [old]
 
 /-- Remaining credits on a set equal the original credits outside the already-spent set. -/
-private theorem Spent.remaining (paid : Spent state after seen) (more : Finset ValidatorIndex) :
+private theorem CreditsSpent.remaining (paid : CreditsSpent state after seen)
+    (more : Finset ValidatorIndex) :
     more.sum (whistleblowerCredit after) = (more \ seen).sum (whistleblowerCredit state) := by
   rw [Finset.sdiff_eq_filter, Finset.sum_filter]
   exact Finset.sum_congr rfl fun index _ => paid index
 
 /-- The union sum splits into the spent set plus the remaining credits on the next set. -/
-private theorem Spent.sum (paid : Spent state after seen) (more : Finset ValidatorIndex) :
+private theorem CreditsSpent.sum (paid : CreditsSpent state after seen)
+    (more : Finset ValidatorIndex) :
     (seen ∪ more).sum (whistleblowerCredit state) =
       seen.sum (whistleblowerCredit state) + more.sum (whistleblowerCredit after) := by
   rw [paid.remaining, ← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_self_eq_union]
 
 /-- Slashing one validator spends only that validator's credit. -/
-private theorem spent_slash {index : ValidatorIndex}
-    (slashed : slashValidator config state index = .ok after) : Spent state after {index} := by
+private theorem slashValidator_creditsSpent {index : ValidatorIndex}
+    (slashed : slashValidator config state index = .ok after) :
+    CreditsSpent state after {index} := by
   intro other
   by_cases same : other = index
   · subst other
@@ -73,7 +78,7 @@ private theorem spent_slash {index : ValidatorIndex}
       getCurrentEpoch, (payloadInputs_slashValidator slashed).slot]
 
 /-- Splitting a 64-bit sum into two additions succeeds exactly when the total equals the sum. -/
-private theorem split_sum (earned total : Gwei) (first rest : Nat) :
+private theorem exists_split_sum (earned total : Gwei) (first rest : Nat) :
     (∃ part : Gwei, part.toNat = earned.toNat + first ∧ total.toNat = part.toNat + rest) ↔
       total.toNat = earned.toNat + (first + rest) := by
   constructor
@@ -87,7 +92,8 @@ private theorem split_sum (earned total : Gwei) (first rest : Nat) :
 /-- Distinct attester-slashing indices spend exactly their own credits.
 
 Read in the original state, their rewards add exactly the sum of those credits. -/
-private theorem index_fold {origin : BeaconState preset fork} {indices : List ValidatorIndex}
+private theorem slashingIndices_credits {origin : BeaconState preset fork}
+    {indices : List ValidatorIndex}
     {flag last : Bool}
     -- Each record occurs at most once within this operation.
     (distinct : indices.Nodup)
@@ -98,28 +104,28 @@ private theorem index_fold {origin : BeaconState preset fork} {indices : List Va
     -- The transition reads and processes every index.
     (steps : indices.foldlM (slashIfSlashable config) (state, flag) = .ok (after, last)) :
     -- These indices have no credit left, and the frozen reads give exactly their sum.
-    Spent state after indices.toFinset ∧ ∀ earned total : Gwei,
+    CreditsSpent state after indices.toFinset ∧ ∀ earned total : Gwei,
       indices.foldlM (attesterSlashingIndexReward origin) earned = .ok total ↔
         total.toNat = earned.toNat + indices.toFinset.sum (whistleblowerCredit state) := by
   induction indices generalizing state flag with
   | nil =>
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at steps
     rw [steps.1]
-    simp [Spent, pure, Except.pure, UInt64.toNat_inj, eq_comm]
+    simp [CreditsSpent, pure, Except.pure, UInt64.toNat_inj, eq_comm]
   | cons index rest ih =>
     rw [List.foldlM_cons, bind_ok_iff] at steps
     obtain ⟨⟨next, newFlag⟩, step, tail⟩ := steps
     obtain ⟨absent, nodup⟩ := List.nodup_cons.mp distinct
     obtain ⟨run, cases⟩ := slashIfSlashable_cases step
     have read := (same index List.mem_cons_self).trans run.validatorOk
-    have move : Spent state next {index} ∧ getCurrentEpoch state = getCurrentEpoch next ∧
+    have move : CreditsSpent state next {index} ∧ getCurrentEpoch state = getCurrentEpoch next ∧
         (∀ i, i ≠ index → getValidator next i = getValidator state i) ∧
         ∀ earned total : Gwei, attesterSlashingIndexReward origin earned index = .ok total ↔
           total.toNat = earned.toNat + whistleblowerCredit state index := by
       rcases cases with ⟨eligible, slash, -⟩ | ⟨skip, rfl, -⟩
       · obtain ⟨details, -⟩ := slashValidator_ok slash
         have slot := (payloadInputs_slashValidator slash).slot
-        refine ⟨spent_slash slash, by simp only [getCurrentEpoch, slot],
+        refine ⟨slashValidator_creditsSpent slash, by simp only [getCurrentEpoch, slot],
           fun _ => getValidator_slashValidator_of_ne slash, fun earned total => ?_⟩
         simp only [whistleblowerCredit, whistleblowerReward_toOption details.rewardQuotient]
         simp [attesterSlashingIndexReward_eq_ok_iff, read, epoch, eligible,
@@ -139,25 +145,26 @@ private theorem index_fold {origin : BeaconState preset fork} {indices : List Va
       exact same i (List.mem_cons_of_mem _ member)) (epoch.trans kept) tail
     rw [List.toFinset_cons, ← Finset.singleton_union]
     refine ⟨spent.trans later, fun earned total => ?_⟩
-    simp only [List.foldlM_cons, bind_ok_iff, one, sum, split_sum, spent.sum, Finset.sum_singleton]
-
+    simp only [List.foldlM_cons, bind_ok_iff, one, sum, exists_split_sum, spent.sum,
+      Finset.sum_singleton]
 
 /-- A rewarded step spends the named credits and adds exactly their sum to the reward. -/
-private def Accounts (state after : BeaconState preset fork) (seen : Finset ValidatorIndex)
+private def CreditsPaid (state after : BeaconState preset fork) (seen : Finset ValidatorIndex)
     (paid : Gwei → Gwei → Prop) : Prop :=
   ∀ earned total, paid earned total →
-    Spent state after seen ∧ total.toNat = earned.toNat + seen.sum (whistleblowerCredit state)
+    CreditsSpent state after seen ∧
+      total.toNat = earned.toNat + seen.sum (whistleblowerCredit state)
 
 /-- One proposer slashing spends the credit of the validator it slashes and adds that credit. -/
-private theorem proposer_accounts (slashing : ProposerSlashing)
+private theorem proposerSlashing_credits (slashing : ProposerSlashing)
     (state after : BeaconState preset fork) :
-    Accounts state after [slashing.signedHeader1.message.proposerIndex].toFinset
+    CreditsPaid state after [slashing.signedHeader1.message.proposerIndex].toFinset
       (fun earned total => proposerSlashingReward config checks (state, earned) slashing =
         .ok (after, total)) := by
   intro earned total paid
   obtain ⟨-, -, done, -⟩ := proposerSlashingReward_eq_ok_iff.mp paid
   obtain ⟨run, rfl⟩ := processProposerSlashing_steps done
-  refine ⟨spent_slash run.nextOk, ?_⟩
+  refine ⟨slashValidator_creditsSpent run.nextOk, ?_⟩
   obtain ⟨details, -⟩ := slashValidator_ok run.nextOk
   simp only [List.toFinset_cons, List.toFinset_nil, insert_empty_eq, Finset.sum_singleton,
     whistleblowerCredit, whistleblowerReward_toOption details.rewardQuotient]
@@ -167,34 +174,35 @@ private theorem proposer_accounts (slashing : ProposerSlashing)
   omega
 
 /-- One attester slashing spends the credits of the validators in both attestations, adding them. -/
-private theorem attester_accounts (slashing : AttesterSlashing preset fork)
+private theorem attesterSlashing_credits (slashing : AttesterSlashing preset fork)
     (state after : BeaconState preset fork) :
-    Accounts state after (slashingIndices slashing).toFinset
+    CreditsPaid state after (slashingIndices slashing).toFinset
       (fun earned total => attesterSlashingReward config checks (state, earned) slashing =
         .ok (after, total)) := by
   intro earned total paid
   obtain ⟨done, folded⟩ := attesterSlashingReward_eq_ok_iff.mp paid
-  obtain ⟨spent, sum⟩ := index_fold (slashingIndices_nodup slashing) (fun _ _ => rfl) rfl
+  obtain ⟨spent, sum⟩ :=
+    slashingIndices_credits (slashingIndices_nodup slashing) (fun _ _ => rfl) rfl
     (foldlM_slashIfSlashable_of_processAttesterSlashing done)
   exact ⟨spent, (sum _ _).mp folded⟩
 
 /-- Each operation pays only the part of its set that earlier operations have not spent. -/
-private theorem account_fold {α : Type} (names : α → List ValidatorIndex)
+private theorem foldlM_credits {α : Type} (names : α → List ValidatorIndex)
     (pay : BeaconState preset fork × Gwei → α →
       Except TransitionError (BeaconState preset fork × Gwei))
     -- Each rewarded step accounts for its own set.
-    (one : ∀ op start stop, Accounts start stop (names op).toFinset
+    (one : ∀ op start stop, CreditsPaid start stop (names op).toFinset
       (fun a b => pay (start, a) op = .ok (stop, b))) (ops : List α)
     (state after : BeaconState preset fork) :
     -- The whole list accounts for the union of the sets.
-    Accounts state after (ops.flatMap names).toFinset
+    CreditsPaid state after (ops.flatMap names).toFinset
       (fun a b => ops.foldlM pay (state, a) = .ok (after, b)) := by
   induction ops generalizing state with
   | nil =>
     rintro earned total paid
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at paid
     obtain ⟨rfl, rfl⟩ := paid
-    simp [Spent]
+    simp [CreditsSpent]
   | cons op rest ih =>
     rintro earned total paid
     simp only [List.foldlM_cons, bind_ok_iff, Prod.exists] at paid
@@ -229,11 +237,11 @@ theorem blockRewards_slashings_eq_sum {engine : ExecutionEngine preset fork}
   obtain ⟨start, slashed, caught, startOk, proposerOk, attesterOk⟩ :=
     blockRewards_slashings answered
   rw [← Array.foldlM_toList] at proposerOk attesterOk
-  obtain ⟨spent, proposerSum⟩ := account_fold (pure ∘ fun op : ProposerSlashing =>
+  obtain ⟨spent, proposerSum⟩ := foldlM_credits (pure ∘ fun op : ProposerSlashing =>
     op.signedHeader1.message.proposerIndex) (proposerSlashingReward config checks)
-    proposer_accounts _ start slashed _ _ proposerOk
-  obtain ⟨-, attesterSum⟩ := account_fold slashingIndices (attesterSlashingReward config checks)
-    attester_accounts _ slashed caught _ _ attesterOk
+    proposerSlashing_credits _ start slashed _ _ proposerOk
+  obtain ⟨-, attesterSum⟩ := foldlM_credits slashingIndices (attesterSlashingReward config checks)
+    attesterSlashing_credits _ slashed caught _ _ attesterOk
   simp only [List.flatMap_pure_eq_map, UInt64.toNat_zero, Nat.zero_add]
     at spent proposerSum attesterSum
   exact ⟨start, startOk, proposerSum, attesterSum.trans (spent.remaining _)⟩
