@@ -15,7 +15,7 @@ Write `c` for `⌈numerator / denominator⌉`, which is `(numerator + denominato
 - Up to 46 update fractions of at most `2^24`, the accumulators, products and sums fit 128 bits.
 - The EIP-7918 reserve holds exactly below an excess of at most `F * ((b - 1) / 16)`.
   Here `F` is the update fraction and `b` the parent execution base fee.
-- `k` more update fractions of excess multiply the blob base fee by a constant: 2 when `k` is 1.
+- An excess `k` fractions higher multiplies the blob base fee by at least a constant, 2 at `k = 1`.
 
 The bounds read the loop through the real exponential, and the threshold uses Mathlib's search.
 -/
@@ -372,9 +372,9 @@ private theorem conv_accum_le (factor numerator fractions denominator : Nat)
           Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
         _ = _ := Nat.mul_assoc _ _ _
 
-/-- Raising the numerator by `fractions` denominators multiplies the fake exponential by a constant.
+/-- Adding `fractions` denominators to the numerator scales the fake exponential by at least `c`.
 
-That constant is at least the fake exponential at factor 1, numerator `fractions`, denominator 1. -/
+Here `c` is the fake exponential at factor 1, numerator `fractions` and denominator 1. -/
 theorem fakeExponential_mul_le (factor numerator fractions denominator : Nat)
     (hd : 0 < denominator) :
     fakeExponential 1 fractions 1 (by decide) * fakeExponential factor numerator denominator hd ≤
@@ -416,11 +416,13 @@ theorem fakeExponential_mul_le (factor numerator fractions denominator : Nat)
       rw [← partialSum_eq_sum]
       exact partialSum_le_of_le (Nat.le_add_right _ _)
 
-/-- EIP-4844: an excess at least `fractions` update fractions higher multiplies the blob base fee.
+/-- EIP-4844: an excess `fractions` update fractions higher multiplies the blob fee by at least `c`.
 
-The factor is at least the fake exponential at factor 1, numerator `fractions` and denominator 1.
+Here `c` is the fake exponential at factor 1, numerator `fractions` and denominator 1.
 
-That value is 2 for one fraction and 6 for two. -/
+That value is 2 for one fraction and 6 for two.
+
+A larger rise of the excess keeps the bound. -/
 theorem fakeExponential_mul_getBaseFeePerBlobGas_le (blobSchedule : BlobSchedule)
     {excessBlobGas excessBlobGas' fractions : Nat}
     (h : excessBlobGas + fractions * blobSchedule.baseFeeUpdateFraction ≤ excessBlobGas') :
