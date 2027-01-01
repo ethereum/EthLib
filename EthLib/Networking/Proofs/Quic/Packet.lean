@@ -519,13 +519,13 @@ theorem decodePacketNumber_lt (w : PacketNumberLength) (truncated expected resul
 
 /-- The low bytes of a number decode back to it exactly in the window of Appendix A.3.
 
-The bound on the expectation and the limit of `2^62` are checks that EthLib adds to A.3 (§12.3). -/
+The bound on the expectation and the rejection of results from `2^62` are EthLib's (§12.3). -/
 theorem decodePacketNumber_encodePacketNumberList_eq_ok_iff (width : PacketNumberLength)
     (number : Varint) (expected : Nat) :
     -- Decoding the low bytes at the expectation gives the number back.
     decodePacketNumber width (Base.ByteOrder.ofBE (encodePacketNumberList width number)) expected =
         .ok number.val ↔
-      -- The expectation is at most one past the largest packet number.
+      -- The expectation is at most `2^62`, one past every packet number (§12.3).
       expected ≤ 2 ^ 62 ∧
         -- The number fits the window, or is at most half a window above the expectation.
         (number.val < 256 ^ numberLength width ∨
@@ -595,9 +595,11 @@ theorem decodePacketNumber_encodePacketNumber_of_packetNumberWidth (number : Var
 /-! ## Reordered arrivals
 
 A history lists received packets in arrival order, each earlier one allowed before each later one.
+
+It may repeat a packet, as the network can duplicate one.
 -/
 
-/-- The smallest window that decodes `number` when it arrives at the expectation `expected`.
+/-- The smallest window that decodes `number` when it arrives late, at the expectation `expected`.
 
 It covers only the upper side of the exact window, for an expectation of at most `2^62`. -/
 def lateArrivalWindow (number : Varint) (expected : Nat) : Nat :=
@@ -651,7 +653,7 @@ theorem forall_reconstructsPacketNumbers_iff (packets : List Varint)
     {lowestExpected highestExpected : Nat}
     -- The initial expectations form a nonempty interval.
     (order : lowestExpected ≤ highestExpected)
-    -- The highest initial expectation is at most one past the largest packet number.
+    -- The highest initial expectation is at most `2^62`, one past every packet number (§12.3).
     (valid : highestExpected ≤ 2 ^ 62) :
     -- Every history of these packets, in a permitted order, decodes from each initial expectation.
     (∀ history : List Varint, history ⊆ packets → history.Pairwise arrivesBefore →
@@ -727,7 +729,7 @@ theorem forall_reconstructsPacketNumbers_iff_of_widthSufficient (packets : List 
       (largestAcked number).elim 0 (fun ack => ack.val + 1) ≤ lowestExpected)
     -- The initial expectations form a nonempty interval.
     (order : lowestExpected ≤ highestExpected)
-    -- The highest initial expectation is at most one past the largest packet number.
+    -- The highest initial expectation is at most `2^62`, one past every packet number (§12.3).
     (valid : highestExpected ≤ 2 ^ 62) :
     -- Every history of these packets, in a permitted order, decodes from each initial expectation.
     (∀ history : List Varint, history ⊆ packets → history.Pairwise arrivesBefore →
@@ -759,10 +761,6 @@ theorem forall_reconstructsPacketNumbers_iff_of_widthSufficient (packets : List 
 That history fails from one initial expectation of the interval, whatever the widths. -/
 theorem exists_short_history_forall_not_reconstructsPacketNumbers (packets : List Varint)
     (arrivesBefore : Varint → Varint → Prop) {lowestExpected highestExpected : Nat}
-    -- The initial expectations form a nonempty interval.
-    (order : lowestExpected ≤ highestExpected)
-    -- The highest initial expectation is at most one past the largest packet number.
-    (valid : highestExpected ≤ 2 ^ 62)
     -- Some permitted history fails from some initial expectation with 4-byte numbers.
     (fourFails : ¬ ∀ history : List Varint, history ⊆ packets →
       history.Pairwise arrivesBefore → ∀ expected, lowestExpected ≤ expected →
@@ -775,6 +773,22 @@ theorem exists_short_history_forall_not_reconstructsPacketNumbers (packets : Lis
       lowestExpected ≤ expected ∧ expected ≤ highestExpected ∧
       -- No width assignment recovers the history from it.
       ∀ width, ¬ ReconstructsPacketNumbers width history expected := by
+  have order : lowestExpected ≤ highestExpected := by
+    refine Nat.le_of_not_lt fun above => fourFails fun _ _ _ _ low high => ?_
+    omega
+  by_cases valid : ¬ highestExpected ≤ 2 ^ 62
+  · -- Above `2^62`, the decoder rejects every packet of a failing history.
+    simp only [Classical.not_forall] at fourFails
+    obtain ⟨history, sub, _, _, _, _, fails⟩ := fourFails
+    cases history with
+    | nil => exact absurd trivial fails
+    | cons number _ =>
+      refine ⟨[number], highestExpected, by simpa using (List.cons_subset.mp sub).1, by simp,
+        by simp, order, Nat.le_refl _, fun width decoded => ?_⟩
+      have := ((decodePacketNumber_encodePacketNumberList_eq_ok_iff (width number) number
+        _).mp decoded.1).1
+      omega
+  rw [Classical.not_not] at valid
   have failing := mt (forall_reconstructsPacketNumbers_iff packets arrivesBefore (fun _ => 3)
     order valid).mpr fourFails
   simp only [Classical.not_forall, Classical.not_and_iff_not_or_not] at failing
