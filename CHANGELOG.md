@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when a snap/2 part from an earlier pivot is still right at delivery ([#7825](https://github.com/ethereum/EthLib/pull/7825)).
+  `Network.DelayedPartFits` (new, `Execution/Proofs/Network/SnapDelayedPivot.lean`) tests a part against the block access lists since its pivot.
+  The last list that writes each requested or supplied field must leave the value of the part.
+  `Network.delayedPartFits_iff_partOf` (new, same file) shows that, from Glamsterdam, a part right at its source pivot passes that test exactly when it is right at the delivery pivot.
+  The only other case is a list between the two pivots that collides with the one its block built.
+  `Network.agreesOn_snapSync_of_delayedPartFits` (new, same file) shows that a node agrees with the state of its last pivot on what it wrote, or a list collides.
+  It asks each part that the node writes to be right at its source pivot and to pass the test.
+
 - In Lean, state exactly when the fork-choice head is computed before Gloas, on runs that remove invalid payloads at any point ([#7827](https://github.com/ethereum/EthLib/pull/7827)).
   `Store.ReachableWithInvalidPayloads.getHead_ok_iff_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) shows that such a store computes a head exactly when it holds its justified block.
   Unlike `Store.getHead_exists`, it needs neither a forward clock nor a computed viable tree, and it allows removals between blocks, ticks, attestations and attester slashings.

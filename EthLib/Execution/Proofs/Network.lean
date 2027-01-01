@@ -15,6 +15,7 @@ public import EthLib.Execution.Proofs.Network.Receipts
 public import EthLib.Execution.Proofs.Network.Session
 public import EthLib.Execution.Proofs.Network.Snap
 public import EthLib.Execution.Proofs.Network.SnapCatchUp
+public import EthLib.Execution.Proofs.Network.SnapDelayedPivot
 public import EthLib.Execution.Proofs.Network.SnapDownload
 public import EthLib.Execution.Proofs.Network.SnapFlatRange
 public import EthLib.Execution.Proofs.Network.SnapFlatState
