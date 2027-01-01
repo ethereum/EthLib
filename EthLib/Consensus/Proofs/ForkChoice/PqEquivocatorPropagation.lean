@@ -8,9 +8,9 @@ public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 A store records an equivocator only from an accepted attester slashing, and keeps the record.
 
-Under synchrony, an honest receiver sees that slashing one delay later.
+Under partial synchrony, an honest receiver sees that slashing one delay after stabilization.
 
-From PQ, it accepts the slashing when both justified states keep the signing context of one state.
+From PQ, it accepts the slashing when both justified states read the same signer keys and domain.
 -/
 
 @[expose] public section
@@ -63,7 +63,10 @@ private theorem new_equivocator {time : ℕ} {view : Set (Message preset fork)}
     exact ⟨_, slashed, both.1, both.2, .inl seen⟩
 
 /-- Starting from an empty equivocator list, any recorded equivocator was added at some step. -/
-private theorem first_seen {v i : ValidatorIndex} (empty : (e.start v).equivocatingIndices = []) :
+private theorem first_seen {v i : ValidatorIndex}
+    -- The node starts with no known equivocator.
+    (empty : (e.start v).equivocatingIndices = []) :
+    -- Some step before `n` added `i` to the equivocators of the node.
     ∀ n, i ∈ ((e.world n).state v).equivocatingIndices →
       ∃ m, m < n ∧ i ∉ ((e.world m).state v).equivocatingIndices ∧
         i ∈ ((e.world (m + 1)).state v).equivocatingIndices ∧
@@ -87,7 +90,7 @@ private theorem first_seen {v i : ValidatorIndex} (empty : (e.start v).equivocat
 
 /-- An attester slashing accepted by one PQ store is accepted by another with a shared context. -/
 private theorem accepted_elsewhere
-    -- The fork is at or after the PQ upgrade.
+    -- The fork is PQ or later.
     (pq : .pq ≤ fork)
     {a b after : Store preset} {common stateA stateB : BeaconState preset fork}
     {slashing : AttesterSlashing preset fork}
@@ -156,7 +159,7 @@ private theorem Models.Network.Execution.mem_equivocatingIndices_of_le
 
 The delay counts from the later of the step and stabilization, and the record then stays. -/
 theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
-    -- The execution runs at a PQ fork.
+    -- The fork is PQ or later.
     (pq : .pq ≤ fork)
     {anchor : Store preset}
     -- The anchor store is built from the anchor state and block.
@@ -170,11 +173,11 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- Every honest node has processed its view by step `k`.
     (upToDate : ∀ u ∈ J, UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    -- A block in an honest view before step `n` and held there is held by every honest node at `k`.
+    -- A block in an honest view and store before step `n` is in every honest store at `k`.
     (blocks : ∀ v ∈ J, ∀ u ∈ J, ∀ m < n, ∀ (signed : SignedBeaconBlock preset fork) (root : Root),
       .block signed ∈ (e.world m).view v → SszType.hashTreeRoot signed.message = .ok root →
       ((e.world m).state v).blocks.contains root → ((e.world k).state u).blocks.contains root)
-    -- Each slashing an honest node accepts before step `n` has a common state for both checks.
+    -- Each slashing an honest node accepts before step `n` has a state sender and receiver share.
     (shared : ∀ v ∈ J, ∀ u ∈ J, ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
       ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
       ∃ (common stateA stateB : BeaconState preset fork),

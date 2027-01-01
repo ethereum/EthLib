@@ -137,8 +137,9 @@ theorem SigningContextKept.isValidIndexedAttestation {common one other : BeaconS
     (toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm) inside
 
 /-- From PQ, states keeping the signing context of a common state agree on its leanXMSS keys. -/
-theorem SigningContextKept.xmssPubkey_eq (pq : .pq ≤ fork)
-    {common one other : BeaconState preset fork}
+theorem SigningContextKept.xmssPubkey_eq {common one other : BeaconState preset fork}
+    -- The fork is PQ or later.
+    (pq : .pq ≤ fork)
     -- The state `one` keeps the signing context of `common`.
     (toOne : SigningContextKept common one)
     -- The state `other` keeps the signing context of `common`.
@@ -164,7 +165,7 @@ theorem SigningContextKept.xmssPubkey_eq (pq : .pq ≤ fork)
   simp only [Option.map_some, Option.some.injEq]
   exact requestPubkey_injective (wAt.symm.trans (wKey.trans (vKey.symm.trans vAt)))
 
-/-- From PQ, an indexed attestation valid in one state is valid in another from the same state. -/
+/-- From PQ, an indexed attestation valid in one state is valid in another of the same origin. -/
 theorem SigningContextKept.isValidIndexedAttestation_of_pq
     {common one other : BeaconState preset fork} {indexed : IndexedAttestation preset fork}
     -- The fork is PQ or later.
