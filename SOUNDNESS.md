@@ -11114,11 +11114,11 @@ The replay keeps neither the optimistic header, nor the best update, nor the cou
 `Consensus/Proofs/LightClient/Convergence.lean` compares two light clients with the same configuration, signature checks and genesis validators root.
 Both accept every update of the same sequence, possibly at different current slots.
 `lightClientStore_eq_except_optimisticHeader_of_shared_updates` starts from any two stores.
-Its hypothesis is that the finalized header of the first client ends at least two sync committee periods past the later of the two finalized periods where the shared updates start.
+Its key hypothesis is that the finalized header of the first client ends at least two sync committee periods past the later of the two finalized periods where the shared updates start.
 The two resulting stores then differ at most in the optimistic header.
 Any continuation accepted by the first client is also accepted by the second at the same slots, with the same conclusion.
 `lightClientStore_eq_of_shared_updates` starts both clients from bootstraps followed by their own histories of updates and forced updates.
-Once the optimistic header of the first client is three such periods past, the two stores are equal, optimistic header included.
+Once the optimistic header of the first client is at least three such periods past, the two stores are equal, optimistic header included.
 The shared updates and the continuations contain no forced update (`processLightClientStoreForceUpdate`), and no run crosses a fork upgrade.
 
 `Consensus/Proofs/LightClient/Accountable.lean` compares two updates that each move the finalized header of their store.

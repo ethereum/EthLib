@@ -310,13 +310,13 @@ theorem lightClientStore_eq_except_optimisticHeader_of_shared_updates {p : Prese
     {shared1 shared2 tail : List (LightClientUpdate p f × Slot)}
     -- The shared updates agree in order, though their current slots may differ.
     (sameUpdates : shared1.map Prod.fst = shared2.map Prod.fst)
-    -- The first client accepts every shared update, from any store.
+    -- The first client, from an arbitrary store, accepts every shared update.
     (sharedOk1 : shared1.foldlM (fun st x => processLightClientUpdate c v st x.1 x.2 g) s1 =
       .ok t1)
-    -- The second client accepts every shared update, from any store.
+    -- The second client, from an arbitrary store, accepts every shared update.
     (sharedOk2 : shared2.foldlM (fun st x => processLightClientUpdate c v st x.1 x.2 g) s2 =
       .ok t2)
-    -- The first client ends at least two periods past the later of the two starting periods.
+    -- The first finalized header ends at least two periods past the later finalized start.
     (advanced : max (computeSyncCommitteePeriodAtSlot p s1.finalizedHeader.beacon.slot).toNat
       (computeSyncCommitteePeriodAtSlot p s2.finalizedHeader.beacon.slot).toNat + 2 ≤
       (computeSyncCommitteePeriodAtSlot p t1.finalizedHeader.beacon.slot).toNat)
@@ -363,7 +363,7 @@ theorem lightClientStore_eq_of_shared_updates {p : Preset} {f : Fork}
     -- The second client accepts every shared update.
     (sharedOk2 : shared2.foldlM (fun st x => processLightClientUpdate c v st x.1 x.2 g) s2 =
       .ok t2)
-    -- The first optimistic header ends three periods past the later finalized starting period.
+    -- The first optimistic header ends at least three periods past the later finalized start.
     (advanced : max (computeSyncCommitteePeriodAtSlot p s1.finalizedHeader.beacon.slot).toNat
       (computeSyncCommitteePeriodAtSlot p s2.finalizedHeader.beacon.slot).toNat + 3 ≤
       (computeSyncCommitteePeriodAtSlot p t1.optimisticHeader.beacon.slot).toNat) :
