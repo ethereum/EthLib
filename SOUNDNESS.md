@@ -12754,14 +12754,14 @@ A possible strengthening is to carry the bound in the state, for example as a li
 ### BLS withdrawal credentials from Heze
 
 [EIP-8365](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing) stops new deposits from adding validators with BLS withdrawal credentials (prefix `0x00`).
-The Heze specification exempts a deposit queued before the fork epoch, so the number of such validators can still grow just after the fork.
+The Heze specification exempts a deposit queued before the fork epoch ([consensus-specs v1.7.5, Modified `apply_pending_deposit`](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/beacon-chain.md#modified-apply_pending_deposit)), so the number of such validators can still grow just after the fork.
 Once no such deposit is queued, it never grows again.
 Take a run that starts from such a Heze state, on the fork schedule.
 A validator has BLS credentials at its end exactly when it had them at its start and no accepted block changed them (`Run.mem_blsValidatorIndices_last_iff`, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`).
 Each accepted BLS-to-execution change lowers the count by one, and nothing else moves it (`Run.card_blsValidatorIndices_add_changes`, same file).
 Acceptance uses the signature checks supplied to the run.
 
-The default mainnet configuration has no reachable Heze epoch yet, since it sets the epoch to `2^64 - 1`.
+The default mainnet configuration has no reachable Heze epoch yet, since it sets the epoch to `2^64 - 1`, as the specification does while the date is to be decided ([consensus-specs v1.7.5, Heze Configs](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/fork.md#configs)).
 The result applies to a configuration with a reachable one.
 
 Membership depends only on the current prefix, not on exit status or balance.

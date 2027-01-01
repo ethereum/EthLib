@@ -11,6 +11,7 @@ import EthLib.Consensus.Proofs.Transition.Withdrawals
 import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Consensus.Proofs.Transition.ForkVersions
+import EthLib.Consensus.Proofs.Transition.HezeDeposits
 import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 
 /-!
@@ -29,6 +30,10 @@ A signed change in a block turns BLS credentials into an execution address.
 So an execution address stays fixed.
 
 Every expected withdrawal of that validator, other than a builder withdrawal, pays it.
+
+From Heze, once no exempt deposit is queued, the validators with BLS credentials only leave.
+
+Each one that leaves is named by an accepted change.
 -/
 
 @[expose] public section
@@ -897,6 +902,8 @@ theorem getExpectedWithdrawals_address_of_chainSteps
 
 [EIP-8365][eip] closes the registry to new validators with BLS withdrawal credentials.
 
+The Heze specification exempts a deposit queued before the fork epoch.
+
 [eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing
 -/
 
@@ -1095,16 +1102,12 @@ private theorem drained_processParentExecutionPayload {gloas : .glamsterdam ≤ 
     rw [settleParentPayment_eq settledOk]
     exact ⟨started, drained⟩
   -- A deposit request carries the slot of the state, which is in the fork epoch or later.
-  have deposited := (foldlM_ok_invariant
-    (fun x => config.HEZE_FORK_EPOCH ≤ getCurrentEpoch x ∧ PreHezeBlsDepositsDrained config x)
-    (fun x _ y held ok => by
-      obtain ⟨run, rfl⟩ := processDepositRequest_ok ok
-      refine ⟨held.1, fun electra deposit member bls => ?_⟩
-      change deposit ∈ run.pending.data at member
-      rw [run.pendingOk, Array.mem_push] at member
-      rcases member with old | rfl
-      · exact held.2 electra deposit old bls
-      · exact held.1) paid deposits).2
+  have deposited : PreHezeBlsDepositsDrained config _ := fun electra deposit member bls => by
+    rw [← Array.mem_toList_iff, pendingDeposits_foldlM_processDepositRequest deposits,
+      List.mem_append, List.mem_map] at member
+    rcases member with old | ⟨_, _, rfl⟩
+    · exact paid.2 electra deposit (Array.mem_toList_iff.mp old) bls
+    · exact paid.1
   have withdrawn := deposited.of_loadKept (LoadKept.foldlM
     (fun _ _ _ ok => loadKept_processWithdrawalRequest ok) withdrawals)
   have consolidated := foldlM_ok_invariant (PreHezeBlsDepositsDrained config)
@@ -1259,9 +1262,7 @@ private theorem Run.blsValidatorIndices_partition (scheduled : OnForkSchedule co
 
 Only a BLS-to-execution change takes a validator out of it. -/
 theorem Run.mem_blsValidatorIndices_last_iff
-    -- The fork of the first state is the one of its epoch.
-    --
-    -- This holds after the genesis upgrades on an ordered fork schedule.
+    -- The first state has the fork of its epoch, as after the genesis upgrades on ordered forks.
     (scheduled : OnForkSchedule config first)
     -- That fork is Heze or later.
     (heze : .heze ≤ first.fork)
@@ -1289,9 +1290,7 @@ theorem Run.mem_blsValidatorIndices_last_iff
 
 /-- From Heze, once no exempt deposit is queued, each accepted change removes one BLS validator. -/
 theorem Run.card_blsValidatorIndices_add_changes
-    -- The fork of the first state is the one of its epoch.
-    --
-    -- This holds after the genesis upgrades on an ordered fork schedule.
+    -- The first state has the fork of its epoch, as after the genesis upgrades on ordered forks.
     (scheduled : OnForkSchedule config first)
     -- That fork is Heze or later.
     (heze : .heze ≤ first.fork)

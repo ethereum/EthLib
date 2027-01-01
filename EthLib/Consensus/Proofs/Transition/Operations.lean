@@ -1897,7 +1897,7 @@ theorem applyPendingDeposit_of_blsCredentials {deposit : PendingDeposit} (heze :
   simp only [applyPendingDeposit, new, heze, bls, postFork, and_self, ↓reduceIte, pure,
     Except.pure]
 
-/-- From Heze, a deposit creates no BLS validator, unless it was queued before the fork epoch.
+/-- From Heze, only a BLS deposit queued before the fork epoch can create a BLS validator.
 
 Each validator with BLS credentials after the deposit was at the same index before. -/
 theorem applyPendingDeposit_blsValidator {deposit : PendingDeposit}
