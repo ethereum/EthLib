@@ -8,7 +8,7 @@ import EthLib.Execution.Proofs.Transactions.StorageAt
 /-!
 # Glamsterdam state gas bound on new storage slots
 
-In an accepted Glamsterdam block, state gas bounds the storage slots that go from zero to nonzero.
+In an accepted Glamsterdam block, state gas bounds how often transactions make a zero slot nonzero.
 
 Each such slot costs the state gas of a new slot ([EIP-8037, Parameter changes][eip8037]).
 
@@ -220,7 +220,7 @@ private theorem applyTransaction_newStorageSlots {env : BlockEnvironment .glamst
   change (a, k) ∈ s ↔ _ ∧ run.out.state.incorporateTxIntoBlock.getStorage a k ≠ 0
   rw [TransactionState.getStorage_incorporateTxIntoBlock, mem]
 
-/-- Transaction state gas pays for each transaction and each slot that it takes from zero. -/
+/-- Transaction state gas pays for each pair of a transaction and a slot it makes nonzero. -/
 theorem applyTransactions_newStorageSlots_le {env : BlockEnvironment .glamsterdam}
     {body : BodyState}
     {txs : List Transaction} {out : BodyOutput .glamsterdam}
@@ -228,7 +228,7 @@ theorem applyTransactions_newStorageSlots_le {env : BlockEnvironment .glamsterda
     (h : applyTransactions env body txs = .ok out) :
     -- The state gas of the transactions pays the state gas of a new slot per element of `s`.
     ∃ s : Finset (Nat × Address × Bytes32), STORAGE_SET_STATE_GAS * s.card ≤ out.gas.state ∧
-      -- `(i, a, k)` is in `s` exactly when the transaction at index `i`, from 0, exists.
+      -- `(i, a, k)` is in `s` exactly when transaction `i`, from 0, takes `k` of `a` from zero.
       ∀ i a k, (i, a, k) ∈ s ↔ i < txs.length ∧ ∃ x y,
         -- The first `i` transactions give the body output `x`.
         applyTransactions env body (txs.take i) = .ok x ∧
@@ -277,7 +277,7 @@ theorem stateTransition_newStorageSlots_le {chain : BlockChain}
     let start : BlockState :=
       { preState := chain.state, accountWrites := ∅, storageWrites := ∅,
         codeWrites := ∅, storageClears := ∅ }
-    -- Recover the recent hashes, the state after the first system calls, the output and `s`.
+    -- Recover the hashes, the state after the first system calls, the run output `txs` and `s`.
     ∃ (hashes : List Hash32) (started : BodyState) (txs : BodyOutput .glamsterdam)
       (s : Finset (Nat × Address × Bytes32)),
       -- The block environment is built from the header and those hashes.
@@ -290,7 +290,7 @@ theorem stateTransition_newStorageSlots_le {chain : BlockChain}
       applyTransactions env started block.transactions = .ok txs ∧
       -- `s` has at most `gasUsed / 97920` elements, 97920 being the state gas of a new slot.
       s.card ≤ block.header.gasUsed / STORAGE_SET_STATE_GAS ∧
-      -- `(i, a, k)` is in `s` exactly when the transaction at index `i`, from 0, exists.
+      -- `(i, a, k)` is in `s` exactly when transaction `i`, from 0, takes `k` of `a` from zero.
       ∀ i a k, (i, a, k) ∈ s ↔ i < block.transactions.length ∧ ∃ x y,
         -- The first `i` transactions give the body output `x`.
         applyTransactions env started (block.transactions.take i) = .ok x ∧
