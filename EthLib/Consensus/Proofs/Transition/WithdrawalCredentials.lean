@@ -31,7 +31,7 @@ So an execution address stays fixed.
 
 Every expected withdrawal of that validator, other than a builder withdrawal, pays it.
 
-From Heze, once no exempt deposit is queued, only an accepted change removes BLS credentials.
+From Heze, once no BLS deposit from before the fork epoch is queued, the BLS set only shrinks.
 -/
 
 @[expose] public section
@@ -902,6 +902,10 @@ theorem getExpectedWithdrawals_address_of_chainSteps
 
 The Heze specification exempts a deposit queued before the fork epoch.
 
+The Heze beacon chain specification sets this, §Modified `apply_pending_deposit`.
+
+The EIP does not; EthLib follows the specification.
+
 [eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing
 -/
 
@@ -910,7 +914,7 @@ def blsValidatorIndices (s : BeaconState preset fork) : Finset Nat :=
   (Finset.range s.validators.data.size).filter fun i =>
     s.validators.data[i]?.any (fun v => v.withdrawalCredentials[0] == BLS_WITHDRAWAL_PREFIX[0])
 
-/-- A BLS index holds a validator with the prefix `0x00`. -/
+/-- An index is a BLS index exactly when it holds a validator with the prefix `0x00`. -/
 theorem mem_blsValidatorIndices {s : BeaconState preset fork} {i : Nat} :
     i ∈ blsValidatorIndices s ↔
       ∃ v, s.validators.data[i]? = some v ∧
@@ -921,13 +925,15 @@ theorem mem_blsValidatorIndices {s : BeaconState preset fork} {i : Nat} :
 
 /-- No deposit with BLS credentials from before the Heze fork epoch is still queued.
 
-Such a deposit is exempt from the rule of Heze, and can still add a BLS validator. -/
+For a new key, Heze exempts such a deposit from its ban, so it can still add a BLS validator.
+
+The condition also counts top-ups, which cannot. -/
 def PreHezeBlsDepositsDrained (config : Config) (s : BeaconState preset fork) : Prop :=
   ∀ electra : .pectra ≤ fork, ∀ deposit ∈ (s.pendingDeposits electra).data,
     deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] →
       config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset deposit.slot
 
-/-- The indices of the BLS-to-execution changes in an accepted block, in order. -/
+/-- The validator indices that the BLS-to-execution changes of a block name, in order. -/
 def Step.blsChangeIndices {x y : ForkedBeaconState preset} : Step config checks x y → List Nat
   | .slot _ => []
   | .block (fork := fork) _ signed _ _ =>
@@ -938,7 +944,7 @@ def Step.blsChangeIndices {x y : ForkedBeaconState preset} : Step config checks 
 
 variable {s t : BeaconState preset fork}
 
-/-- Without signed changes, only an append could add a BLS index. -/
+/-- Without signed changes, a step that appends no BLS validator keeps the BLS indices. -/
 private theorem CredentialMoves.bls_eq
     (moves : CredentialMoves (fun _ _ _ => False) s t)
     (inside : ∀ i w, t.validators.data[i]? = some w →
@@ -980,7 +986,7 @@ private theorem trans {u : BeaconState preset fork} (one : BlsKept config s t)
   have second := two first.1
   ⟨second.1, first.2.trans second.2⟩
 
-/-- A step that signs no change, adds no validator and keeps the queue. -/
+/-- A step that signs no change, adds no validator and keeps the queue keeps both facts. -/
 private theorem of_moves (moves : CredentialMoves (fun _ _ _ => False) s t)
     (load : LoadKept s t) : BlsKept config s t := fun drained =>
   ⟨drained.of_loadKept load,
