@@ -7386,6 +7386,10 @@ It needs slots that last a positive time, and honest stores that start with no h
 A store built from an anchor starts with none, by `Store.getForkchoiceStore_equivocatingIndices`.
 In the model an honest validator signs a vote only after checking it against its own votes in its view.
 Each of its votes in a sent message stays in its view, so no two of them can be slashed together.
+
+`Execution.mem_equivocatingIndices_of_le` (`Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows that once a store records an equivocator, it keeps that record at every later step.
+`Execution.mem_equivocatingIndices_of_pq` (same file) covers the PQ upgrade: an equivocator caught by one honest node is known to every honest node one network delay later, for good.
+It assumes a partially synchronous network, up-to-date honest receivers, delivered carrying blocks and a shared PQ signing context.
 `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) restates `Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed` for such a store, without that assumption.
 
 `Execution.isSlashableAttestationData_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves that no two votes of one honest validator in sent messages can be slashed together, when slots last a positive time.

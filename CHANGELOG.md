@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that equivocators caught by one honest node propagate to every honest node after one network delay.
+  `Execution.mem_equivocatingIndices_of_le` (new, `Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows that recorded equivocators stay recorded at every later step.
+  `Execution.mem_equivocatingIndices_of_pq` (new, same file) shows that after PQ, a double voter known to one honest node is known to every honest node one network delay later, for good.
+  This assumes a shared PQ signing context, delivered carrying blocks and up-to-date honest receivers.
+
 - In Lean on the PQ branch, characterize boundary exits past the PQ upgrade epoch, and give conditions for the bound on the signers from the upgrade on ([#7796](https://github.com/ethereum/EthLib/pull/7796)).
   `exitEpoch_origin_of_upgradeToPq` (new, `Consensus/Proofs/Transition/Totality/SignersUpgradePq.lean`) traces a boundary exit past the upgrade epoch to a registered exit from before the upgrade or to a step more than `MAX_SEED_LOOKAHEAD` epochs earlier.
   `noExitAtBoundary_iff_of_upgradeToPq_within` (new, same file) reads `NoExitAtBoundary` within `MAX_SEED_LOOKAHEAD` epochs past the upgrade on the registry before the upgrade.
