@@ -103,6 +103,22 @@ def mainnetForkIdExport (args : PyValue) : Result PyValue :=
   pyExport (fun ((number, timestamp) : UInt64 × UInt64) =>
     pure (forkIdFields (ForkSchedule.mainnet.forkId number.toNat timestamp.toNat))) args
 
+/-- The fork identifier of a Sepolia node at a head: its hash and its next fork.
+
+The arguments are the block number and the timestamp of the head. -/
+@[export eth_sepolia_fork_id]
+def sepoliaForkIdExport (args : PyValue) : Result PyValue :=
+  pyExport (fun ((number, timestamp) : UInt64 × UInt64) =>
+    pure (forkIdFields (ForkSchedule.sepolia.forkId number.toNat timestamp.toNat))) args
+
+/-- The fork identifier of a Hoodi node at a head: its hash and its next fork.
+
+The arguments are the block number and the timestamp of the head. -/
+@[export eth_hoodi_fork_id]
+def hoodiForkIdExport (args : PyValue) : Result PyValue :=
+  pyExport (fun ((number, timestamp) : UInt64 × UInt64) =>
+    pure (forkIdFields (ForkSchedule.hoodi.forkId number.toNat timestamp.toNat))) args
+
 /-- The RLP fork schedule `[genesis-hash, genesis-time, merge-fork, forks]` of a chain.
 
 Each fork is its name, its kind, 0 for a block and 1 for a time, and its block or time.

@@ -33,6 +33,16 @@ def mainnet_fork_id(number: int, timestamp: int) -> tuple[bytes, int]:
     return _native.mainnet_fork_id(number, timestamp)
 
 
+def sepolia_fork_id(number: int, timestamp: int) -> tuple[bytes, int]:
+    """The fork hash and the next fork of a Sepolia node at a head."""
+    return _native.sepolia_fork_id(number, timestamp)
+
+
+def hoodi_fork_id(number: int, timestamp: int) -> tuple[bytes, int]:
+    """The fork hash and the next fork of a Hoodi node at a head."""
+    return _native.hoodi_fork_id(number, timestamp)
+
+
 def encode(fork_hash: bytes, fork_next: int) -> bytes:
     """The RLP fork identifier [FORK_HASH, FORK_NEXT]."""
     return _native.fork_id_encode(fork_hash, fork_next)
@@ -50,6 +60,8 @@ __all__ = [
     "encode",
     "fork_id",
     "fork_schedule",
+    "hoodi_fork_id",
     "mainnet_fork_id",
+    "sepolia_fork_id",
     "validate",
 ]

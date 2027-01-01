@@ -1779,6 +1779,14 @@ def mainnet_fork_id(number: int, timestamp: int, /) -> tuple[bytes, int]:
     """The fork identifier of a mainnet node at a head: its hash and its next fork."""
     ...
 
+def sepolia_fork_id(number: int, timestamp: int, /) -> tuple[bytes, int]:
+    """The fork identifier of a Sepolia node at a head: its hash and its next fork."""
+    ...
+
+def hoodi_fork_id(number: int, timestamp: int, /) -> tuple[bytes, int]:
+    """The fork identifier of a Hoodi node at a head: its hash and its next fork."""
+    ...
+
 def fork_id_validate(fork_schedule: bytes, number: int, timestamp: int, remote: bytes, /) -> bool:
     """Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124."""
     ...

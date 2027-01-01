@@ -15138,6 +15138,26 @@
    "docstring":
    "The fork identifier of a mainnet node at a head: its hash and its next fork.\n\nThe arguments are the block number and the timestamp of the head."},
   {"summary":
+   "The fork identifier of a Sepolia node at a head: its hash and its next fork.",
+   "signature": "(number: int, timestamp: int) -> tuple[bytes, int]",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Devp2p.Exports.sepoliaForkIdExport",
+   "method": "sepolia_fork_id",
+   "errors": [],
+   "error_class": "ForkIdError",
+   "docstring":
+   "The fork identifier of a Sepolia node at a head: its hash and its next fork.\n\nThe arguments are the block number and the timestamp of the head."},
+  {"summary":
+   "The fork identifier of a Hoodi node at a head: its hash and its next fork.",
+   "signature": "(number: int, timestamp: int) -> tuple[bytes, int]",
+   "sequence_reader": null,
+   "operation": "EthLib.Networking.Devp2p.Exports.hoodiForkIdExport",
+   "method": "hoodi_fork_id",
+   "errors": [],
+   "error_class": "ForkIdError",
+   "docstring":
+   "The fork identifier of a Hoodi node at a head: its hash and its next fork.\n\nThe arguments are the block number and the timestamp of the head."},
+  {"summary":
    "Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124.",
    "signature":
    "(fork_schedule: bytes, number: int, timestamp: int, remote: bytes) -> bool",

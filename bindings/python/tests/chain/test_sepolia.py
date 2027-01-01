@@ -259,6 +259,12 @@ def test_fork_ids() -> None:
         assert fork_next == following
         if time in FORK_HASHES:
             assert fork_hash == FORK_HASHES[time]
+    # The fork schedule of Sepolia in EthLib gives the same identifiers, before and after each fork.
+    netsplit = GENESIS["config"]["mergeNetsplitBlock"]
+    heads = [(0, 0), (netsplit - 1, 0), (netsplit, 0)]
+    heads += [(LATER_BLOCK, time + shift) for time, _, _, _ in TIMES for shift in (-1, 0)]
+    for number, timestamp in heads:
+        assert forkid.sepolia_fork_id(number, timestamp) == forkid.fork_id(chain, number, timestamp)
 
 
 def test_timestamp_out_of_range() -> None:
