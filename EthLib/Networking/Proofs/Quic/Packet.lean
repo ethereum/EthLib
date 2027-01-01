@@ -522,6 +522,7 @@ theorem decodePacketNumber_lt (w : PacketNumberLength) (truncated expected resul
 The bound on the expectation and the limit of `2^62` are checks that EthLib adds to A.3 (§12.3). -/
 theorem decodePacketNumber_encodePacketNumberList_eq_ok_iff (width : PacketNumberLength)
     (number : Varint) (expected : Nat) :
+    -- Decoding the low bytes at the expectation gives the number back.
     decodePacketNumber width (Base.ByteOrder.ofBE (encodePacketNumberList width number)) expected =
         .ok number.val ↔
       -- The expectation is at most one past the largest packet number.
@@ -644,7 +645,7 @@ private theorem decodePacketNumber_ne_of_lateArrivalWindow (number : Varint)
 
 /-- Every permitted arrival order of some packets decodes iff each packet's window fits.
 
-Each packet is checked at both initial expectations and after each packet allowed before it. -/
+Each packet is checked at both ends of the initial interval and after each packet before it. -/
 theorem forall_reconstructsPacketNumbers_iff (packets : List Varint)
     (arrivesBefore : Varint → Varint → Prop) (width : Varint → PacketNumberLength)
     {lowestExpected highestExpected : Nat}
@@ -755,7 +756,7 @@ theorem forall_reconstructsPacketNumbers_iff_of_widthSufficient (packets : List 
 
 /-- If 4-byte numbers fail some permitted arrival order, at most two packets defeat every width.
 
-The failing history of one or two packets decodes from no initial expectation of the interval. -/
+That history fails from one initial expectation of the interval, whatever the widths. -/
 theorem exists_short_history_forall_not_reconstructsPacketNumbers (packets : List Varint)
     (arrivesBefore : Varint → Varint → Prop) {lowestExpected highestExpected : Nat}
     -- The initial expectations form a nonempty interval.
@@ -766,6 +767,7 @@ theorem exists_short_history_forall_not_reconstructsPacketNumbers (packets : Lis
     (fourFails : ¬ ∀ history : List Varint, history ⊆ packets →
       history.Pairwise arrivesBefore → ∀ expected, lowestExpected ≤ expected →
         expected ≤ highestExpected → ReconstructsPacketNumbers (fun _ => 3) history expected) :
+    -- Some history fails from some initial expectation under every choice of widths.
     ∃ history expected,
       -- The history is a permitted order of at most two of the packets.
       history ⊆ packets ∧ history.Pairwise arrivesBefore ∧ history.length ≤ 2 ∧
