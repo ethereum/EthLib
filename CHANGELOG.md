@@ -9383,6 +9383,12 @@ Not yet released.
 
 ### Additions
 
+- In Lean, the discv4 distance between node keys and the closest 16 nodes that answer a FindNode ([#7819](https://github.com/ethereum/EthLib/pull/7819)).
+  `keyDistance` (new, `Networking/Discv4/Exchange.lean`) is the XOR of the Keccak-256 hashes of two public keys (`keyHash`, new, same file), read as a number.
+  `closestNodes` (new, same file) sorts a table by distance to the target and keeps the first 16 nodes.
+  `length_closestNodes` and `subperm_closestNodes` (new, `Networking/Proofs/Discv4/Exchange.lean`) show that the answer holds 16 nodes, or the whole table when it has fewer, and repeats no node more often than the table.
+  `pairwise_closestNodes` and `keyDistance_le_of_mem_closestNodes` (new, same file) show that the answer is nearest first, and that no node left out is closer to the target than a node of the answer.
+
 - In Lean, name the transaction objects of a simulated `eth_simulateV1` block ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
   `SimulatedBlock.transactionInfos` (new, `Execution/Rpc/Simulate/Blocks.lean`) lists the transaction objects of a simulated block in order, with their senders, hashes and effective gas prices, and `SimulatedBlock.json` builds the full reply from them.
 

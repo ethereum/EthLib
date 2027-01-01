@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Networking.Discv4.Exchange
+public import Batteries.Data.List.Basic
 public import Mathlib.Data.List.Induction
 import EthLib.Networking.Proofs.Discv4.Packet
 
@@ -636,5 +637,55 @@ theorem receive_unproven_ping_witness {sender key : Fn} {node : LocalNode} {stat
       omega
     · rw [ite_eq_right (by omega)]
       omega
+
+/-! ## The closest nodes of a FindNode answer -/
+
+/-- The answer holds 16 nodes, or the whole table when it has fewer. -/
+theorem length_closestNodes (target : Vector UInt8 64) (table : List Node) :
+    (closestNodes target table).length = min FIND_NODE_RESULTS table.length := by
+  simp [closestNodes]
+
+/-- The answer is a sub-multiset of the table: it repeats no node more often than the table. -/
+theorem subperm_closestNodes (target : Vector UInt8 64) (table : List Node) :
+    (closestNodes target table).Subperm table :=
+  (List.take_sublist _ _).subperm.trans (List.mergeSort_perm _ _).subperm
+
+/-- The table sorted by distance to a target is in order of distance. -/
+private theorem pairwise_mergeSort_keyDistance (target : Vector UInt8 64) (table : List Node) :
+    (table.mergeSort fun a b => keyDistance a.id target ≤ keyDistance b.id target).Pairwise
+      fun a b => keyDistance a.id target ≤ keyDistance b.id target := by
+  have := List.pairwise_mergeSort
+    (le := fun a b : Node => decide (keyDistance a.id target ≤ keyDistance b.id target))
+    (fun _ _ _ hab hbc => by simp only [decide_eq_true_eq] at *; omega)
+    (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) table
+  simpa using this
+
+/-- The answer is in order of distance to the target, nearest first. -/
+theorem pairwise_closestNodes (target : Vector UInt8 64) (table : List Node) :
+    (closestNodes target table).Pairwise
+      fun a b => keyDistance a.id target ≤ keyDistance b.id target :=
+  (pairwise_mergeSort_keyDistance target table).sublist (List.take_sublist _ _)
+
+/-- A node of the answer is at most as far from the target as any node of the table left out. -/
+theorem keyDistance_le_of_mem_closestNodes {target : Vector UInt8 64} {table : List Node}
+    {near far : Node}
+    -- The node `near` is in the answer.
+    (chosen : near ∈ closestNodes target table)
+    -- The node `far` is in the table.
+    (inTable : far ∈ table)
+    -- The node `far` is not in the answer.
+    (leftOut : far ∉ closestNodes target table) :
+    -- Then `near` is at most as far from the target as `far`.
+    keyDistance near.id target ≤ keyDistance far.id target := by
+  have sorted := pairwise_mergeSort_keyDistance target table
+  rw [← List.take_append_drop FIND_NODE_RESULTS (List.mergeSort _ _)] at sorted
+  -- The node left out comes after the first 16 of the sorted table.
+  have later : far ∈ (table.mergeSort fun a b =>
+      keyDistance a.id target ≤ keyDistance b.id target).drop FIND_NODE_RESULTS := by
+    have whole := (List.mergeSort_perm table
+      fun a b => keyDistance a.id target ≤ keyDistance b.id target).mem_iff.mpr inTable
+    rw [← List.take_append_drop FIND_NODE_RESULTS (List.mergeSort _ _), List.mem_append] at whole
+    exact whole.resolve_left leftOut
+  exact List.pairwise_append.mp sorted |>.2.2 near chosen far later
 
 end EthLib.Networking.Discv4
