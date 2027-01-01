@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize the exact starting balances under which epoch rewards and penalties succeed ([#7818](https://github.com/ethereum/EthLib/pull/7818)).
+  `startingBalanceCeiling` (new, `Consensus/Proofs/Transition/Totality/StartingBalanceCeiling.lean`) computes the strict bound on a validator's starting balance by one backward scan of the reward and penalty passes.
+  `lt_startingBalanceCeiling_cons` (new, same file) states one step of that scan.
+  `foldlM_applyAllDeltas_exists_ok_iff` (new, same file) shows that passes with an entry per validator apply in turn exactly when each starting balance lies below its bound.
+  `processRewardsAndPenalties_exists_ok_iff` (new, same file) shows that, from Altair and past genesis, rewards and penalties on any balances of registry size succeed exactly when the deltas compute and each balance lies below its bound.
+
 - In Lean, characterize which RPC block lookups change after an `INVALID` forkchoice update ([#7810](https://github.com/ethereum/EthLib/pull/7810)).
   `Node.forkchoiceUpdatedCustodyStep_invalid_canonical` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) shows that canonical block records stay unchanged in order, including receipts and logs, whatever the latest valid hash.
   `Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` (new, same file) shows that, when the answer names a nonzero latest valid hash, RPC block answers differ exactly for prior misses by hash on the chain of that block.
