@@ -15,10 +15,10 @@ Sources: [EIP-7928][bal], EIP-8037 [validation][validation] and [charges][charge
 
 Also [EIP-7778][refunds] for refunds and [EIP-4844][blobs] for blob gas.
 
-[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract
-[validation]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
-[charges]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
-[refunds]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#gas-accounting-changes
+[bal]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#abstract
+[validation]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-validation
+[charges]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#integration-with-eip-7778
+[refunds]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7778.md#gas-accounting-changes
 [blobs]: https://eips.ethereum.org/EIPS/eip-4844#execution-layer-validation
 -/
 
@@ -276,10 +276,10 @@ Receipts use the [type][type], [status][status], [cumulative gas paid by senders
 
 Section 4.4.1 of the [Yellow Paper][yp], Shanghai version, defines the logs of a receipt.
 
-[index]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment
+[index]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#blockaccessindex-assignment
 [type]: https://eips.ethereum.org/EIPS/eip-2718#receipts
 [status]: https://eips.ethereum.org/EIPS/eip-658#specification
-[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#receipt-semantics
+[gas]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#receipt-semantics
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 -/
 

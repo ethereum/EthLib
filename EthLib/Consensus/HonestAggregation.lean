@@ -36,7 +36,7 @@ Its bits mark each seat of its subcommittee whose key signed, and a key can hold
 Its signature holds one signature for each seat it marks.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 
 The collection of the votes from the network is not specified here.
 -/

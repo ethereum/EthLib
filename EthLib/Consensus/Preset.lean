@@ -345,32 +345,32 @@ structure Preset where
 
   [EIP-7732][eip-7732] defines it.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc-1
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#misc-1
   -/
   PTC_SIZE : UInt64
   /-- From Gloas: the most payload attestations in one block.
 
   [EIP-7732 §Preset, Max operations per block][eip-7732] sets `2^2` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#max-operations-per-block -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#max-operations-per-block -/
   MAX_PAYLOAD_ATTESTATIONS : UInt64
   /-- From Gloas: the most builder deposit requests in one execution payload.
 
   [EIP-7732 §Preset, Execution][eip-7732] sets `2^6` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#execution -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#execution -/
   MAX_BUILDER_DEPOSIT_REQUESTS_PER_PAYLOAD : UInt64
   /-- From Gloas: the most builder exit requests in one execution payload.
 
   [EIP-7732 §Preset, Execution][eip-7732] sets `2^4` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#execution -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#execution -/
   MAX_BUILDER_EXIT_REQUESTS_PER_PAYLOAD : UInt64
   /-- From Gloas: the most builders that one sweep for withdrawals reads.
 
   [EIP-7732 §Preset, Withdrawals processing][eip-7732] sets `2^14` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#withdrawals-processing -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#withdrawals-processing -/
   MAX_BUILDERS_PER_WITHDRAWALS_SWEEP : UInt64
   /-- From Heze: the most validator PQ registration requests in one execution payload.
 

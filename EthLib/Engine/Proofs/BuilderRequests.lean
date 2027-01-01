@@ -10,8 +10,8 @@ Each nonempty return gives one [typed row][row].
 
 A Glamsterdam body ties both returns and the remaining queues to one block.
 
-[queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
-[requests]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
+[queue]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#system-call
+[requests]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#consensus-layer-processing
 [row]: https://eips.ethereum.org/EIPS/eip-7685#requests
 -/
 
@@ -25,7 +25,7 @@ open Base Consensus Evm RequestQueue Serialization.Ssz
 
 It reads the 184 bytes of a deposit.
 
-[deposit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests -/
+[deposit]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#deposit-requests -/
 def IsDeposit (call : Address × ByteArray) (r : BuilderDepositRequest) : Prop :=
   bytesOfVector r.pubkey.bytes = call.2.extract 0 48 ∧
   bytesOfVector r.withdrawalCredentials = call.2.extract 48 80 ∧
@@ -34,7 +34,7 @@ def IsDeposit (call : Address × ByteArray) (r : BuilderDepositRequest) : Prop :
 
 /-- An [exit][exit] carries the address of the caller and the key in the input.
 
-[exit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests -/
+[exit]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#exit-requests -/
 def IsExit (call : Address × ByteArray) (r : BuilderExitRequest) : Prop :=
   r.sourceAddress = call.1 ∧ bytesOfVector r.pubkey.bytes = call.2
 

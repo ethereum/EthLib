@@ -21,7 +21,7 @@ Other sources:
 [e1559]: https://eips.ethereum.org/EIPS/eip-1559#specification
 [e4844]: https://eips.ethereum.org/EIPS/eip-4844#gas-accounting
 [e6780]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
+[e8246]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8246.md#specification
 -/
 
 @[expose] public section
@@ -288,7 +288,7 @@ An account to delete keeps its balance, by step 2.2 of [EIP-8246][e8246].
 
 A touched account that goes is empty.
 
-[e8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification -/
+[e8246]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8246.md#specification -/
 theorem balanceOf_deleteAccounts
     -- The fork is Glamsterdam or later, where EIP-8246 applies.
     (hfork : .glamsterdam ≤ fork)

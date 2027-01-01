@@ -13,7 +13,7 @@ One Lean type then holds the value at every fork, and the fork chooses its kind.
 
 The rules are stated in EthLib's own terms, one step per comment.
 
-[EIP-7688][eip7688] makes these changes; at the pinned commit its status is Review.
+[EIP-7688][eip7688] makes these changes; at the pinned commit its status is Last Call.
 
 A progressive list has no limit in its tree, and [EIP-7916][eip7916] asks for bounds set by context.
 
@@ -21,8 +21,8 @@ So a fork-chosen list may declare a limit from the switch on, and decoding enfor
 
 That limit may differ from the limit before the switch, or be absent.
 
-[eip7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#specification
-[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#security-considerations
+[eip7688]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7688.md#specification
+[eip7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#security-considerations
 -/
 
 @[expose] public section

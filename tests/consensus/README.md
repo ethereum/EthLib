@@ -46,7 +46,7 @@ The suite also gives cases of bare list types, such as `Attestations`, which Eth
 Each of those lists is a field of a container whose cases the directory keeps, so the directory leaves them out.
 It keeps the files `serialized.ssz_snappy` and `roots.yaml` of each case, and leaves out `value.yaml`.
 The release has no Heze case of `Deposit`, `Eth1Block` and `Eth1Data`.
-[EIP-8015](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md) removes the deposits and the eth1 data of the block body, and the eth1 fields of the state.
+[EIP-8015](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8015.md) removes the deposits and the eth1 data of the block body, and the eth1 fields of the state.
 `bindings/python/tests/consensus/test_ssz_static.py` decodes each case in Lean, then checks the root and the bytes encoded again.
 Every week, the same test also runs every case of both archives for the containers that EthLib defines.
 It then checks that the vendored files are copies of the archived ones.

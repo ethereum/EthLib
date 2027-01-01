@@ -192,7 +192,7 @@ From Electra its committee bits name the committees, as [EIP-7549] specifies.
 From Gloas its index is its vote on the payload, as [EIP-7732] specifies.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 -/
 def checkAttestationCommittees (state : BeaconState preset fork)
     (attestation : Attestation preset fork) : Except TransitionError Unit := do
@@ -267,7 +267,7 @@ Before Deneb it must be included at most one epoch after its slot, which [EIP-70
 From Gloas the payload vote and the weight of the builder payment follow [EIP-7732].
 
 [EIP-7045]: https://eips.ethereum.org/EIPS/eip-7045#specification
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#beacon-chain-changes
 -/
 def processAttestationAltair (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (attestation : Attestation preset fork)
@@ -467,7 +467,7 @@ From Heze a deposit to a new key with BLS credentials changes nothing, as [EIP-8
 
 The Heze beacon chain specification exempts one queued before the fork epoch; the EIP does not.
 
-[EIP-8365]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing
+[EIP-8365]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8365.md#deposit-processing
 -/
 def applyPendingDeposit (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (deposit : PendingDeposit) :
@@ -713,7 +713,7 @@ The type of each list of the body bounds its count, so decoding checks every cou
 
 Before Heze that bound leaves the deposits of a block empty.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 -/
 def processOperationsGloas (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (body : BeaconBlockBody preset fork)

@@ -173,7 +173,7 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   [EIP-7732][eip-7732] defines it.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#time-parameters
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#time-parameters
   -/
   MIN_BUILDER_WITHDRAWABILITY_DELAY : Epoch
   /-- The fewest epochs from the activation of a validator to its voluntary exit.
@@ -210,38 +210,38 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   [EIP-7732][eip-7732] gives it.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes
   -/
   ATTESTATION_DUE_BPS_GLOAS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which an aggregate is due.
 
   [EIP-7732 §Fork-Choice changes][eip-7732] sets `5000` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes -/
   AGGREGATE_DUE_BPS_GLOAS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which a sync committee message is due.
 
   [EIP-7732 §Fork-Choice changes][eip-7732] sets `2500` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes -/
   SYNC_MESSAGE_DUE_BPS_GLOAS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which a contribution is due.
 
   [EIP-7732 §Fork-Choice changes][eip-7732] sets `5000` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes -/
   CONTRIBUTION_DUE_BPS_GLOAS : UInt64
   /-- From Gloas: the part of a slot, in basis points, by which the payload must be seen.
 
   [EIP-7732 §Fork-Choice changes][eip-7732] sets `5000` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes -/
   PAYLOAD_DUE_BPS : UInt64
   /-- From Gloas: the part of a slot, in basis points, at which a payload attestation is due.
 
   [EIP-7732 §Fork-Choice changes][eip-7732] sets `7500` on mainnet.
 
-  [eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes -/
+  [eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes -/
   PAYLOAD_ATTESTATION_DUE_BPS : UInt64
   /-- From Altair: the inactivity score that a validator gains in each epoch that it misses.
 
@@ -281,14 +281,14 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   [EIP-8061][eip-8061] defines it.
 
-  [eip-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#configuration
+  [eip-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#configuration
   -/
   CHURN_LIMIT_QUOTIENT_GLOAS : UInt64
   /-- From Gloas: the active balance divided by this gives the churn of consolidations.
 
   [EIP-8061 §Configuration][eip-8061] sets `2^16` on mainnet.
 
-  [eip-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#configuration -/
+  [eip-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#configuration -/
   CONSOLIDATION_CHURN_LIMIT_QUOTIENT : UInt64
   /-- From Gloas: the largest churn for activations, as a balance.
 
@@ -296,7 +296,7 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   The Gloas beacon chain specification gives it in Gwei, `2^8 * 10^9`, §Validator cycle.
 
-  [eip-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#configuration
+  [eip-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#configuration
   -/
   MAX_PER_EPOCH_ACTIVATION_CHURN_LIMIT_GLOAS : Gwei
   /-- The boost of the weight of a timely proposal, in percent of a committee's weight.
@@ -449,7 +449,7 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   [EIP-8261][eip-8261] defines it.
 
-  [eip-8261]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8261.md#gas-limit-schedule
+  [eip-8261]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8261.md#gas-limit-schedule
   -/
   GAS_LIMIT_SCHEDULE : List GasLimitScheduleEntry
   /-- The largest share of Byzantine validators, in percent, that fast confirmation assumes.

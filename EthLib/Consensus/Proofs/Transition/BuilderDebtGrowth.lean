@@ -12,7 +12,7 @@ A block raises it by at most the value of its bid, when the builder made it.
 
 [EIP-7732] adds the builders, their bids, their payments and their withdrawals.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section

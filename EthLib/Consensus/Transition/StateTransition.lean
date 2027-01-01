@@ -102,8 +102,8 @@ Heze drops a step, as [EIP-8015] specifies.
 Fulu and Gloas add steps, as [EIP-7917] and [EIP-7732] specify.
 
 [EIP-7917]: https://eips.ethereum.org/EIPS/eip-7917#specification
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
-[EIP-8015]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#validation-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8015.md#validation-changes
 -/
 def processEpochAltair (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (altair : .altair ≤ fork) :
@@ -229,8 +229,8 @@ Gloas adds the payload of the parent block, as [EIP-7732] specifies.
 
 Heze drops the deposit vote, as [EIP-8015] specifies.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
-[EIP-8015]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#validation-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8015.md#validation-changes
 -/
 def stateBeforeOperations (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)

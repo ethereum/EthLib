@@ -33,7 +33,7 @@ Both queues then bound that stake, given a ceiling on the active balance.
 The rules follow the Electra and Gloas beacon chain specifications, [EIP-7251] and [EIP-8061].
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#specification
-[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#churn-computations
 -/
 
 set_option autoImplicit false
@@ -1096,8 +1096,8 @@ theorem correlationPenalty_exitEpoch_le_of_gloas {checks : SignatureChecks}
 
 [EIP-7732] puts parent requests before slashings, so either queue of [EIP-8061] can pay for an exit.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
-[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#churn-computations
 -/
 
 /-- Capacity in Gwei through an inclusive exit horizon at an active balance ceiling in Gwei. -/

@@ -17,7 +17,7 @@ It pays each withdrawable builder that it visits the balance left after the earl
 
 So a round of visits records a withdrawal for each builder funded and withdrawable at its start.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section
@@ -840,7 +840,7 @@ On the minimal preset, 3 places less 2 for partial withdrawals leave 1 for the p
 
 The Capella and Electra beacon chain specifications set `2^2` and `2^1` on minimal, §Presets.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 -/
 
 /-- Each visit uses at most one place, so the loop visits at least the lesser of its two limits. -/

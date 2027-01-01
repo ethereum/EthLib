@@ -11,8 +11,8 @@ So a block without transactions names its fee recipient only when another call a
 
 Source: [EIP-7928, Scope and Inclusion][scope]; for the fee recipient, [EIP-7928, Balance][balance].
 
-[scope]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
-[balance]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#balance-balance_changes
+[scope]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#scope-and-inclusion
+[balance]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#balance-balance_changes
 -/
 
 @[expose] public section

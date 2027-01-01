@@ -17,7 +17,7 @@ from rlp_items import as_list
 from .chain import FIXTURES, ReplayChain, block_hash, replay_chain, synthetic_genesis, with_detail
 
 # The fixture pin and licence are in fixtures/README.md.
-# Other expectations apply EIP-7910 at EIPs commit edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d.
+# Other expectations apply EIP-7910 at EIPs commit f47b12ce76f518c65223aa782e7defa3f8bf5e9e.
 # The independent CRC-32 below applies EIP-2124 and EIP-6122 with Python's zlib.
 REQUEST = '{"jsonrpc":"2.0","id":1,"method":"eth_config"}'
 ZERO = bytes(32)

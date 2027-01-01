@@ -13,7 +13,7 @@ The lines write the same records as the debug methods, in a second form.
 
 The fields of a step come in the order of the EIP, as it asks.
 
-[eip-3155]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3155.md#specification
+[eip-3155]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-3155.md#specification
 -/
 
 @[expose] public section

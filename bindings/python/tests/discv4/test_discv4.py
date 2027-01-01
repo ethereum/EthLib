@@ -9,7 +9,7 @@ from raising import raises
 
 # Section: "Test Vectors", "RLPx Discovery Protocol", of EIP-8.
 # Repository: ethereum/EIPs.
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d.
+# Commit: f47b12ce76f518c65223aa782e7defa3f8bf5e9e.
 # Licence: CC0-1.0.
 # Each packet is signed with KEY, and each one has list items or bytes after its fields.
 KEY = bytes.fromhex("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
@@ -63,7 +63,7 @@ NEIGHBORS = bytes.fromhex(
 
 # Section: "Test Vectors" of EIP-778, a record signed with the same key.
 # Repository: ethereum/EIPs.
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d.
+# Commit: f47b12ce76f518c65223aa782e7defa3f8bf5e9e.
 # Licence: CC0-1.0.
 RECORD_TEXT = (
     "enr:-IS4QHCYrYZbAKWCBRlAy5zzaDZXJBGkcnh4MHcBFZntXNFrdvJjX04jRzjzCBOonrkTfj499SZuOh8R33Ls8RRc"

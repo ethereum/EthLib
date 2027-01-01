@@ -1,6 +1,6 @@
 # The status at this commit of each EIP that a Lean file links on the website or GitHub.
 # `scripts/check_eip_links.py --refresh` rebuilds it; do not edit it by hand.
-# ethereum/EIPs edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# ethereum/EIPs f47b12ce76f518c65223aa782e7defa3f8bf5e9e
 2	Final
 8	Final
 100	Final
@@ -135,6 +135,7 @@
 8045	Last Call
 8061	Last Call
 8070	Last Call
+8081	Draft
 8134	Final
 8135	Final
 8136	Last Call

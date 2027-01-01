@@ -18,8 +18,8 @@ The theorems exclude a block that wipes storage which the list does not show.
 
 Sources: EIP-7928, [BAL Design Choice][choice] and [State Transition Function][validate].
 
-[choice]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#bal-design-choice
-[validate]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function
+[choice]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#bal-design-choice
+[validate]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#state-transition-function
 -/
 
 @[expose] public section

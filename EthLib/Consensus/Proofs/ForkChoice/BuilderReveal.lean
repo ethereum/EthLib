@@ -28,7 +28,7 @@ An honest attester of the next slot above that block votes for its full node or 
 
 After one or more skipped slots, enough votes for the full node make the proposer extend it.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice
 -/
 
 @[expose] public section

@@ -6,7 +6,7 @@
 # The total difficulty of its parent must not reach it.
 #
 # ethereum/execution-apis, src/engine/paris.md, commit 074c220c6a19b89f5c75642c23a44e036c35a60c.
-# ethereum/EIPs, EIPS/eip-3675.md, commit edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d.
+# ethereum/EIPs, EIPS/eip-3675.md, commit f47b12ce76f518c65223aa782e7defa3f8bf5e9e.
 #
 # No official vector has a block of proof of work: the engine fixtures all start at Paris.
 

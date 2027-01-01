@@ -17,8 +17,8 @@ Each end gets the charges of the first meter and the reservoir of the first mess
 
 Sources: [EIP-8037][eip8037] for the reservoir model, and [EIP-2780][eip2780] for that gas.
 
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
-[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#runtime-gas-costs
+[eip8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
 
 @[expose] public section

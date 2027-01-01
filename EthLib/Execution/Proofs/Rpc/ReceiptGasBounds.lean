@@ -15,8 +15,8 @@ By [EIP-7778][e7778] the block ignores refunds, which hide at most a quarter of 
 
 A failed transaction without authorizations keeps no state gas, so all its gas paid is execution.
 
-[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
-[e7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
+[e8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
+[e7778]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7778.md#specification
 -/
 
 @[expose] public section

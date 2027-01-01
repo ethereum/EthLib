@@ -13,7 +13,7 @@ This rests on the strict reading here: all signing roots go, and the maxima are 
 
 Two compact records are equal exactly when they share a chain, keys and every signing answer.
 
-[minimal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#advice-for-minimal-databases
+[minimal]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-3076.md#advice-for-minimal-databases
 -/
 
 @[expose] public section

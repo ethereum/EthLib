@@ -15,7 +15,7 @@ Sources, at commit `074c220` of execution-apis:
 - `eth_getBlockAccessList` in [`block.yaml`][eth]: the JSON method
 - the [raw getter][debug] in `getters.yaml`: the RLP method
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#rlp-encoding
 [schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/block-access-list.yaml
 [eth]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/eth/block.yaml
 [debug]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/debug/getters.yaml

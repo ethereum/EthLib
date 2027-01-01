@@ -452,8 +452,8 @@ The counts follow [Integration with EIP-7778][counts] in EIP-8037.
 
 The gas that the sender pays follows [Transaction gas used][paid] there.
 
-[counts]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
-[paid]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-gas-used -/
+[counts]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#integration-with-eip-7778
+[paid]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-gas-used -/
 def blockGasExcess (used refund floor state : Nat) : Nat :=
   max used (floor + state) - max (used - refund) floor
 

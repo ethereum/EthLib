@@ -302,7 +302,7 @@ def test_encoding_rejected(case: dict[str, JsonValue]) -> None:
 
 
 def test_account_field_count_before_address() -> None:
-    # EIP-7928 at EIPs edba685d, RLP Encoding, gives an account six fields.
+    # EIP-7928 at EIPs f47b12ce, RLP Encoding, gives an account six fields.
     # The decoder checks the count of fields before it reads the empty address.
     bal = rlp.encode([[b"", [], [], [], []]])
     with raises(blocks.BlockError, _REJECTED + "wrongFieldCount 6 5"):
@@ -310,7 +310,7 @@ def test_account_field_count_before_address() -> None:
 
 
 def test_code_change_field_count() -> None:
-    # EIP-7928 at EIPs edba685d, RLP Encoding, puts the code changes last, at index 5 from 0.
+    # EIP-7928 at EIPs f47b12ce, RLP Encoding, puts the code changes last, at index 5 from 0.
     # The change has an index but no bytecode.
     bal = rlp.encode([[bytes(20), [], [], [], [], [[b"\x01"]]]])
     message = _REJECTED + "inField 5 (EthLib.Serialization.Rlp.RlpError.wrongFieldCount 2 1)"

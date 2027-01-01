@@ -15,7 +15,7 @@ A run that reverts fails too.
 
 GAS pushes the gas left, and a call or a creation sends a message, so no fact here covers them.
 
-[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[eip8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
 
 @[expose] public section

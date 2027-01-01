@@ -22,7 +22,7 @@ The [withdrawal][withdrawal] and [consolidation][consolidation] calls leave both
 Each builder call adds its nonempty [row][row] and leaves the other queue as it found it.
 
 [credits]: https://eips.ethereum.org/EIPS/eip-4895#state-transition
-[queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
+[queue]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#system-call
 [withdrawal]: https://eips.ethereum.org/EIPS/eip-7002#system-call
 [consolidation]: https://eips.ethereum.org/EIPS/eip-7251#system-call
 [row]: https://eips.ethereum.org/EIPS/eip-7685#block-header

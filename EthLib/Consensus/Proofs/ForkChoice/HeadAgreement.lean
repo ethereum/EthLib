@@ -437,7 +437,7 @@ private theorem group_root
 
 /-! ## The evidence for a boosted block under [EIP-7732]
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes
 -/
 
 /-- The two stores agree on the evidence that can change the boost or the parent's payload tie. -/

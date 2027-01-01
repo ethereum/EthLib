@@ -120,7 +120,7 @@ The text names no code for its rejections, and the fixtures expect -32000.
 
 That is the code of invalid input in [EIP-1474][eip-1474], which EthLib gives them.
 
-[eip-1474]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1474.md#error-codes -/
+[eip-1474]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-1474.md#error-codes -/
 def callRuleError (reason : String) : RpcError :=
   invalidInput.toRpcError (some s!"transaction: {reason}")
 

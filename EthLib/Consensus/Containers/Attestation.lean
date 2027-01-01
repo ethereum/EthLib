@@ -23,7 +23,7 @@ An attestation and its indexed form are then progressive containers, as [EIP-768
 The other containers here only hold those two, so their own kind does not change.
 
 [EIP-7549]: https://eips.ethereum.org/EIPS/eip-7549#consensus-layer
-[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7688.md#converted-types
 -/
 
 @[expose] public section

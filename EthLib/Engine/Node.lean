@@ -23,7 +23,7 @@ Sources, at commit `074c220` of execution-apis:
 - the [payload building][building] of Paris, which the builds follow
 - the method [`engine_forkchoiceUpdatedV4`][fcu4] of Amsterdam, whose custody set the node adopts
 
-The custody set comes from the [Engine API extensions][eip8070] of EIP-8070, at commit `edba685`.
+The custody set comes from the [Engine API extensions][eip8070] of EIP-8070, at commit `f47b12ce`.
 
 At that commit the EIP is in Last Call, so its text may still change.
 
@@ -34,7 +34,7 @@ At that commit the EIP is in Last Call, so its text may still change.
 [get3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getpayloadv3
 [building]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-building
 [fcu4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
-[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
+[eip8070]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md#engine-api-extensions
 -/
 
 @[expose] public section

@@ -11,7 +11,7 @@ For a block of the previous slot, the payload committee's decision picks the ful
 
 At any other slot, the full node wins unless the empty node is heavier.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice
 -/
 
 @[expose] public section

@@ -12,7 +12,7 @@ Match each group in [Cells (0x15)][cells] to its [elided transaction][pool] by h
 The wrapper carries the commitments and [cell proofs of EIP-7594][proofs].
 
 [cells]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#cells-0x15
-[pool]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification
+[pool]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md#specification
 [proofs]: https://eips.ethereum.org/EIPS/eip-7594#networking
 -/
 

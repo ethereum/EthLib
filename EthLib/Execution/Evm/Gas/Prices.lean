@@ -62,12 +62,12 @@ The blob prices are with the blob fees.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
 [yp-berlin]: https://github.com/ethereum/yellowpaper/blob/beacfbd29ccc04dfd790f2282d4c4b1c0afc9b5a/Paper.tex
-[eip-2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#parameters
-[eip-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#gas-cost
-[eip-7976]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7976.md#specification
-[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification
-[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters
+[eip-2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#parameters
+[eip-7843]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7843.md#gas-cost
+[eip-7976]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7976.md#specification
+[eip-8024]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8024.md#specification
+[eip-8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#specification
+[eip-8038]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#parameters
 -/
 
 @[expose] public section
@@ -125,14 +125,14 @@ It is not this price.
 In Appendix G of the Shanghai paper it is `G_sreset` plus `G_coldsload`, 2900 + 2100.
 
 [eip-2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters -/
+[eip-8038]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#parameters -/
 def COLD_STORAGE_WRITE : Nat := 5000
 
 /-- The price of a write that moves a slot away from its original value.
 
 It is `STORAGE_WRITE` of [EIP-8038][eip-8038].
 
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters -/
+[eip-8038]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#parameters -/
 def STORAGE_WRITE : Nat := 10000
 
 /-- The gas that a call with value gives the callee on top of the gas it passes.
@@ -145,7 +145,7 @@ def CALL_VALUE : Nat := 9000
 
 From Glamsterdam, the price to send value with a call is this plus the stipend.
 
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#parameters -/
+[eip-8038]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#parameters -/
 def ACCOUNT_WRITE : Nat := 9000
 /-- The extra price of a call that creates an account, `G_newaccount` of Yellow Paper Appendix G. -/
 def NEW_ACCOUNT : Nat := 25000
@@ -201,7 +201,7 @@ From Glamsterdam it caps the execution gas only, by [EIP-8037][eip-8037].
 The intrinsic gas, or the calldata floor if higher, must then be at most this cap.
 
 [eip-7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
-[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-validation
+[eip-8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-validation
 -/
 def TX_MAX_GAS_LIMIT : Nat := 16777216
 
@@ -209,13 +209,13 @@ def TX_MAX_GAS_LIMIT : Nat := 16777216
 
 It is `TX_BASE_COST` of [EIP-2780][eip-2780].
 
-[eip-2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#parameters -/
+[eip-2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#parameters -/
 def TX_BASE_COST : Nat := 12000
 /-- The price of a transaction that sends value to another account.
 
 It is `TX_VALUE_COST` of [EIP-2780][eip-2780].
 
-[eip-2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#parameters -/
+[eip-2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#parameters -/
 def TX_VALUE_COST : Nat := 6000
 /-- The price of each authorization of a transaction, at Glamsterdam.
 
@@ -232,13 +232,13 @@ The price of ECRECOVER is in the precompiles, and this file does not import them
 
 So the definition keeps the number, and a proof checks the sum.
 
-[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes -/
+[eip-8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#parameter-changes -/
 def EXECUTION_PER_AUTH_BASE_COST : Nat := 7816
 /-- The largest gas limit of a transaction, `2^32 - 1`.
 
 It is `TX_MAX_TOTAL_GAS_LIMIT` of [EIP-8037][eip-8037].
 
-[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#new-parameters -/
+[eip-8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#new-parameters -/
 def TX_MAX_TOTAL_GAS_LIMIT : Nat := 4294967295
 
 /-- The price of ADD, in the set `W_verylow` of Yellow Paper Appendix H.1. -/
@@ -351,7 +351,7 @@ def OPCODE_BASEFEE : Nat := BASE
 def OPCODE_BLOBBASEFEE : Nat := BASE
 /-- The price of SLOTNUM, the fixed fee of 2 of [EIP-7843][eip-7843].
 
-[eip-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#gas-cost -/
+[eip-7843]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7843.md#gas-cost -/
 def OPCODE_SLOTNUM : Nat := BASE
 /-- `HASH_OPCODE_GAS` of [EIP-4844][eip-4844]: the price of BLOBHASH.
 
@@ -367,15 +367,15 @@ def OPCODE_DUP : Nat := VERY_LOW
 def OPCODE_SWAP : Nat := VERY_LOW
 /-- The price of DUPN, 3 by step 1 of its specification in [EIP-8024][eip-8024].
 
-[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification -/
+[eip-8024]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8024.md#specification -/
 def OPCODE_DUPN : Nat := VERY_LOW
 /-- The price of SWAPN, 3 by step 1 of its specification in [EIP-8024][eip-8024].
 
-[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification -/
+[eip-8024]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8024.md#specification -/
 def OPCODE_SWAPN : Nat := VERY_LOW
 /-- The price of EXCHANGE, 3 by step 1 of its specification in [EIP-8024][eip-8024].
 
-[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification -/
+[eip-8024]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8024.md#specification -/
 def OPCODE_EXCHANGE : Nat := VERY_LOW
 /-- The price of TLOAD, 100: that of a warm SLOAD, by [EIP-1153][eip-1153].
 
@@ -571,7 +571,7 @@ namespace GasCosts
 
 It reads the cold price of Glamsterdam: a fork that changes that price restates it.
 
-[eip-8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#createcreate2
+[eip-8038]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#createcreate2
 -/
 def CREATE_ACCESS : Nat := ACCOUNT_WRITE + accountAccessCost .glamsterdam .cold
 
@@ -666,7 +666,7 @@ def initCodeCost (initCodeLength : Nat) : Nat :=
 [EIP-7954][eip-7954] raises it to 65536 at Glamsterdam.
 
 [eip-170]: https://eips.ethereum.org/EIPS/eip-170#parameters
-[eip-7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
+[eip-7954]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7954.md#specification
 -/
 def maxCodeSize (fork : Fork) : Option Nat :=
   -- 65536 from Glamsterdam (EIP-7954, Specification).
@@ -683,7 +683,7 @@ def maxCodeSize (fork : Fork) : Option Nat :=
 [EIP-7954][eip-7954] raises it to 131072 at Glamsterdam, and keeps that ratio.
 
 [eip-3860]: https://eips.ethereum.org/EIPS/eip-3860#parameters
-[eip-7954]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7954.md#specification
+[eip-7954]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7954.md#specification
 -/
 def maxInitCodeSize (fork : Fork) : Option Nat :=
   -- 131072 from Glamsterdam (EIP-7954, Specification).

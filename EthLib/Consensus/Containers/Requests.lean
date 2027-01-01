@@ -31,8 +31,8 @@ The beacon chain asks the execution layer to check a payload with a new payload 
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#consensus-layer
 [EIP-7002]: https://eips.ethereum.org/EIPS/eip-7002#consensus-layer
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
-[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
-[EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#consensus-layer-processing
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7688.md#converted-types
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#consensus-layer-processing
 -/
 
 @[expose] public section
@@ -154,7 +154,9 @@ The SSZ bytes of the request are the 150-byte record that the system contract re
 
 The Heze beacon chain specification gives these sizes, §ValidatorPQRegistrationRequest.
 
-EIP-8483 at the pinned commit gives 64 bytes of data and a 132-byte record instead. -/
+[EIP-8483][eip-8483] gives the same fields and record.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#pq-registration-request -/
 structure ValidatorPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress
@@ -202,7 +204,9 @@ The SSZ bytes of the request are the 108-byte record that the system contract re
 
 The Heze beacon chain specification gives these sizes, §BuilderPQRegistrationRequest.
 
-EIP-8483 at the pinned commit gives 32 bytes of data and a 100-byte record instead. -/
+[EIP-8483][eip-8483] gives the same fields and record.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#builder-pq-registration-request -/
 structure BuilderPQRegistrationRequest where
   /-- The address that sent the request. -/
   sourceAddress : ExecutionAddress

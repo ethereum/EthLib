@@ -188,7 +188,7 @@ inductive Fork where
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
+  [eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
   | glamsterdam
   /-- Heze, the consensus fork after Gloas.
 
@@ -198,15 +198,16 @@ inductive Fork where
 
   They drop the deposit contract data, stop new BLS credentials and register post-quantum data.
 
-  The Hegotá meta EIP, EIP-8081, lists EIP-8015 as considered and EIP-8365 as proposed.
+  The Hegotá meta EIP, [EIP-8081][eip-8081], schedules all three for inclusion.
 
   EthLib does not hold all its rules yet.
 
   An export whose rules at this fork are missing rejects it as not yet specified.
 
-  [eip-8015]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#specification
-  [eip-8365]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#specification
-  [eip-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#specification -/
+  [eip-8015]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8015.md#specification
+  [eip-8081]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8081.md#eips-scheduled-for-inclusion
+  [eip-8365]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8365.md#specification
+  [eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#specification -/
   | heze
   deriving DecidableEq, Ord, Repr
 

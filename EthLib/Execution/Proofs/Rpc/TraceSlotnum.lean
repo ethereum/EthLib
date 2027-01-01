@@ -11,7 +11,7 @@ import EthLib.Execution.Proofs.Evm.Logic.Environment
 
 [EIP-7843] gives the word and the price, and the [opcode logger] records each stack bottom first.
 
-[EIP-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#specification
+[EIP-7843]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7843.md#specification
 [opcode logger]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L112-L220
 -/
 

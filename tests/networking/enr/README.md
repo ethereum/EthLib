@@ -4,7 +4,7 @@ EIP-778 gives one valid node record as its test vector, and no record that an im
 The cases here are such records, each one change away from that test vector.
 Each case keeps the private key, the pairs and the sequence number 1 of the EIP's record, unless its change is to one of them.
 
-The source is [EIP-778](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-778.md), at the commit that `tests/sources.toml` pins for `ethereum/EIPs`.
+The source is [EIP-778](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-778.md), at the commit that `tests/sources.toml` pins for `ethereum/EIPs`.
 
 `generate.py` does not import EthLib, and every run writes the same file:
 

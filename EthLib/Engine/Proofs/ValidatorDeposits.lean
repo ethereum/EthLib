@@ -14,7 +14,7 @@ Each distinct validator key costs at least one successful call to the deposit co
 [EIP-6110] supplies the requests, which [EIP-7732] moves to the child of the payload's block.
 
 [EIP-6110]: https://eips.ethereum.org/EIPS/eip-6110#block-validity
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 -/
 
 @[expose] public section

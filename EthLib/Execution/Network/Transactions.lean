@@ -63,7 +63,7 @@ inductive Announcement where
 
   The recipient may then ignore it.
 
-  [eip-8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#specification -/
+  [eip-8070]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md#specification -/
   | eth72 (types : ByteArray) (sizes : List Nat) (hashes : List Hash32)
       (cells : Vector UInt8 16)
   deriving DecidableEq
@@ -115,7 +115,7 @@ def BLOB_TX_TYPE : UInt8 := TxType.blob.toByte
 
 [EIP-8141][eip8141] names it `FRAME_TX_TYPE`, with the value `0x06`.
 
-[eip8141]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8141.md#constants -/
+[eip8141]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8141.md#constants -/
 def FRAME_TX_TYPE : UInt8 := 0x06
 
 /--

@@ -475,7 +475,7 @@ private theorem payload_width_sum (bloom extra txCount txBytes withdrawals acces
 
 Each offset has 4 bytes in the [SSZ specification].
 
-[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7688.md#converted-types
 [SSZ specification]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/offsets.py#L9 -/
 theorem ExecutionPayload.serialize_size_of_ge_glamsterdam {preset : Preset} {fork : Fork}
     -- The Bloom filter has a byte, as for the laws of the payload.

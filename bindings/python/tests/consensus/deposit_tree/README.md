@@ -6,7 +6,7 @@ It also gives the snapshot that a tree finalized at that block takes, after ever
 The suite pushes the roots in order, and checks every deposit root and snapshot against them.
 
 - Repository: [`ethereum/EIPs`](https://github.com/ethereum/EIPs).
-- Commit: `edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d`.
+- Commit: `f47b12ce76f518c65223aa782e7defa3f8bf5e9e`.
 - File: `assets/eip-4881/test_cases.yaml`.
 - Licence: CC0-1.0, as the EIP states.
 

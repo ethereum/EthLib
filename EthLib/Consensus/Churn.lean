@@ -32,7 +32,7 @@ The churn of an epoch is a natural number of Gwei, so a churn of zero gives no l
 An amount that needs a later epoch then fails, since the number of epochs divides by zero.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
-[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#churn-computations
 -/
 
 @[expose] public section
@@ -73,7 +73,7 @@ def getActivationExitChurnLimit (config : Config) (state : BeaconState preset fo
 
 A quotient of 0 is an error, and so is an increment of 0.
 
-[EIP-8061]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8061.md#churn-computations
+[EIP-8061]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8061.md#churn-computations
 -/
 def getExitChurnLimit (config : Config) (state : BeaconState preset fork) :
     Except AccessorError Gwei := do

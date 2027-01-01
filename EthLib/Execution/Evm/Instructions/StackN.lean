@@ -10,7 +10,7 @@ DUPN, SWAPN and EXCHANGE, which reach items of the stack that DUP16 and SWAP16 c
 
 Source: [EIP-8024][eip-8024].
 
-[eip-8024]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8024.md#specification
+[eip-8024]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8024.md#specification
 -/
 
 @[expose] public section

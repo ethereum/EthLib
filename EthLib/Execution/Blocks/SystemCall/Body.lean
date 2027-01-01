@@ -11,7 +11,7 @@ Each system call and each transaction joins it at its position.
 
 Source: "BlockAccessIndex Assignment" of [EIP-7928][eip7928], which is in Last Call.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#blockaccessindex-assignment
 -/
 
 @[expose] public section

@@ -103,7 +103,7 @@ It serves [snap/1 and snap/2][unchanged] alike.
 
 The byte cut, the proof and EthLib's two choices are those of the shared cut.
 
-[unchanged]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages -/
+[unchanged]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#unchanged-messages -/
 def accountRangeOfFlatState (flat : FlatState) (root start limit : Hash32) (responseBytes : Nat) :
     Except TrieError (List (RangeEntry Item) × List ByteArray) := do
   -- GetAccountRange: a node without the state of the root must send the empty reply.

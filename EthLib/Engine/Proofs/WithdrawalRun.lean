@@ -17,7 +17,7 @@ import EthLib.Execution.Proofs.Blocks.SystemCall
 
 We relate the pending list of [EIP-7732] to the withdrawal step of [EIP-4895].
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 [EIP-4895]: https://eips.ethereum.org/EIPS/eip-4895#state-transition
 -/
 
@@ -218,7 +218,7 @@ theorem VerifiedParents.withdrawal_accounting
 
 The [fork choice][epbs] counts a block as full only once it has verified its payload locally.
 
-[epbs]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
+[epbs]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes
 -/
 
 /-- A history of successful Gloas handlers with no payload removals.

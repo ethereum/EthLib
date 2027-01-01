@@ -28,8 +28,8 @@ Before Glamsterdam one counter pays that gas; under the meter of EIP-8037 each m
 
 Sources: [EIP-7997, Specification][eip-7997], and [EIP-8037, Specification][eip-8037] for the meter.
 
-[eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification
-[eip-8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
+[eip-7997]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7997.md#specification
+[eip-8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#specification
 -/
 
 @[expose] public section
@@ -43,7 +43,7 @@ open GasCosts
 
 /-- `FACTORY_ADDRESS` of [EIP-7997][eip-7997], `0x4e59…956c`, where the factory lives.
 
-[eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification -/
+[eip-7997]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7997.md#specification -/
 def FACTORY_ADDRESS : Address :=
   Address.ofNat 0x4e59b44847b379578588920cA78FbF26c0B4956C
 
@@ -51,7 +51,7 @@ def FACTORY_ADDRESS : Address :=
 
 The account of the factory in the state is out of scope here.
 
-[eip-7997]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7997.md#specification -/
+[eip-7997]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7997.md#specification -/
 def runtimeCode : ByteArray := { data := #[0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
   0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xe0, 0x36, 0x01, 0x60, 0x00, 0x81, 0x60, 0x20, 0x82,

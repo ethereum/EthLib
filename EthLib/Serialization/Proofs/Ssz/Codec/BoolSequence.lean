@@ -13,7 +13,7 @@ Inputs of `2^32` bytes or more, past a [four-byte offset][offsets], are refused.
 [EIP-7916][eip7916] reads a progressive list with a limit as the list of that limit.
 
 [offsets]: https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/offsets.py#L9
-[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#serialization
+[eip7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#serialization
 -/
 
 @[expose] public section

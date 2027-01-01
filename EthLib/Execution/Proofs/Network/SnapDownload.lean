@@ -19,7 +19,7 @@ With full coverage, the node computes the state root in the last header.
 
 Sources: [EIP-8189][eip8189], steps 3 to 7, and [snap][snap], steps 2 to 5.
 
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
 -/
 
@@ -180,7 +180,7 @@ theorem RangeDownload.partOf
 [EIP-8189][messages] keeps these messages unchanged.
 
 [codes]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#bytecodes-0x05
-[messages]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#unchanged-messages -/
+[messages]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#unchanged-messages -/
 structure CodeDownload (part : State) (answers : List (List Hash32 × List ByteArray)) : Prop where
   /-- The node checks each reply against the requested hashes. -/
   checked : ∀ answer ∈ answers, codesAnswer answer.1 answer.2

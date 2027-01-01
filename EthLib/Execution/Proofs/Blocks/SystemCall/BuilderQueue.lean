@@ -17,7 +17,7 @@ The lemmas here run these bytes at any offset: the exit contract uses them, and 
 
 Source: [EIP-8282][eip-8282-fee], its fee and its system call.
 
-[eip-8282-fee]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#request-fee
+[eip-8282-fee]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#request-fee
 -/
 
 @[expose] public section
@@ -32,14 +32,14 @@ open EthLib.Execution.Blocks.RequestQueue
 
 It is `MIN_REQUEST_FEE` of the constants of [EIP-8282][eip-8282].
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants -/
 def MIN_REQUEST_FEE : Nat := 1
 
 /-- The divisor of the excess in the exponent of the fee, 17.
 
 It is `REQUEST_FEE_UPDATE_FRACTION` of the constants of [EIP-8282][eip-8282].
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants -/
 def REQUEST_FEE_UPDATE_FRACTION : Nat := 17
 
 /-- The excess of a call: the stored excess, plus the requests of the block above the target. -/

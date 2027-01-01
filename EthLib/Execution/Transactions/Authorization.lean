@@ -115,7 +115,7 @@ The steps of EIP-7702 refund an authority that is not empty.
 The two differ only for an empty account, which [EIP-7523][eip7523] forbids after the merge.
 
 [eip7702-refund]: https://eips.ethereum.org/EIPS/eip-7702#charge-maximum-cost-upfront
-[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
+[eip7523]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7523.md#specification -/
 def delegate (fork : Fork) (state : TransactionState) (authority : Address)
     (auth : Authorization) : Except StateError (TransactionState × Nat) := do
   -- Step 7: the refund counter gains `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST` gas.
@@ -176,8 +176,8 @@ An accepted authorization then pays what it writes, from the gas of the first fr
 
 Their state gas is that of [EIP-8037][eip8037], in Last Call.
 
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing
-[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#eip-7702-authorization-processing
+[eip8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#specification -/
 def chargeAuthorization (done : Delegations Meter) (authority : Address) (auth : Authorization) :
     Except EvmError Meter := do
   -- EIP-2780: an authority without an account pays for a new account leaf.
