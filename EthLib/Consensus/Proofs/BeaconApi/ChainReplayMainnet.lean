@@ -71,47 +71,6 @@ private theorem included_checked (electra : .pectra ≤ fork) (before : fork < .
   exact ⟨mid, run, context, slot, recent, step.slotEpochOk, delay, step.committeesOk,
     step.signedOk before⟩
 
-open EthLib.Consensus.Store in
-/-- A store passes the checks of an attestation from a block, from the facts they read. -/
-private theorem validate_from_block {store : Store preset} (gloas : fork < .glamsterdam)
-    -- The vote, the block of its target and the block it votes for.
-    {attestation : Attestation preset fork} {target voted : ForkedBeaconBlock preset}
-    -- The store reads its current slot `current`.
-    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
-    -- The target epoch is the epoch of the vote's slot.
-    (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
-    -- The store holds the block of the target.
-    (targetKnown : store.blocks[attestation.data.target.root]? = some target)
-    -- The store holds the block that the vote names.
-    (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
-    -- That block is not after the slot of the vote.
-    (notFuture : voted.slot ≤ attestation.data.slot)
-    -- The chain of that block goes through the target.
-    (checkpoint : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
-      attestation.data.target.epoch = .ok attestation.data.target.root)
-    -- The vote is from a slot before the current one.
-    (past : attestation.data.slot < current) :
-    -- The store passes the checks of the vote as a vote from a block.
-    store.validateOnAttestation config attestation true = .ok () := by
-  have slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64 := by
-    have := current.toNat_lt
-    have := UInt64.lt_iff_toNat_lt.mp past
-    omega
-  have dueOk := addChecked_of_lt (a := attestation.data.slot) (b := 1)
-    (by simpa using slotBound)
-  have dueBound : ¬ current < attestation.data.slot + 1 := by
-    rw [UInt64.lt_iff_toNat_lt, toNat_add_of_lt (by simpa using slotBound)]
-    have := UInt64.lt_iff_toNat_lt.mp past
-    simp only [UInt64.toNat_one]
-    omega
-  have targetOk := block_ok_iff.mpr targetKnown
-  have votedOk := block_ok_iff.mpr votedKnown
-  have notEarlier := UInt64.not_lt.mpr notFuture
-  have late : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt gloas
-  unfold validateOnAttestation
-  simp [late, targetOk, votedOk, notEarlier, ← epoch, checkpoint, dueOk, currentOk, dueBound,
-    bind, Except.bind, pure, Except.pure, Except.mapError, discard, Functor.mapConst, Except.map]
-
 /-- An included vote for a held block on its target chain is accepted by the store. -/
 private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork < .glamsterdam)
     -- The store is built from the anchor by the handlers, with the BLS checks.
@@ -245,7 +204,8 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
       simp only [Std.TreeMap.getElem?_insert_self, Option.some.injEq] at this
       exact this.symm
   have validated : store.validateOnAttestation config attestation true = .ok () :=
-    validate_from_block gloas currentOk slotEpoch targetKnown votedKnown notFuture votedWalk
+    Store.validateOnAttestation_fromBlock_of_facts currentOk slotEpoch targetKnown votedKnown
+      notFuture (fun late => absurd late (Nat.not_le_of_lt gloas)) votedWalk
       (UInt64.lt_iff_toNat_lt.mpr (by omega))
   have shuffled : store.validateBlockShuffling attestation (.block blockRoot) = .ok () := by
     unfold Store.validateBlockShuffling

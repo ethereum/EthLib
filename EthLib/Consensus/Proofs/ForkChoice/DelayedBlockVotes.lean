@@ -1,22 +1,27 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
+public import EthLib.Consensus.Proofs.ForkChoice.HonestDuties
+public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
 import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
 import EthLib.Consensus.Proofs.ForkChoice.PqHandlers
+import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 
 /-!
 # Delayed replay of carried block attestations
 
-An up-to-date honest peer accepts a carried vote exactly when it holds the voted block.
+An up-to-date honest peer has already counted a carried vote that an honest sender accepted.
 
-Each counted non-equivocating signer retains at least that vote's rank from then on.
+This holds one delay after the sender saw the block, if the peer holds the voted block.
+
+Otherwise the two stores hold different blocks at one root.
+
+The peer then keeps a vote of at least that rank for each signer, except dishonest equivocators.
 -/
 
 @[expose] public section
 
 namespace EthLib.Consensus
-
 
 open EthLib EthLib.Base EthLib.Consensus EthLib.Consensus.Models.Network
 
@@ -28,11 +33,11 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
   {sender receiver : ValidatorIndex} {observed arrival : ℕ} {root : Root}
   {vote : Attestation preset fork} {anchor : Store preset}
 
--- Each new block comes after a finalized boundary with a block already in the store.
-private theorem slotFloor
-    (initial : getForkchoiceStore config anchorState anchorBlock = .ok (run.start sender))
+-- A held block is at or after the anchor block: each new block passes a finalized boundary.
+private theorem anchorBlock_slot_le {node : ValidatorIndex}
+    (initial : getForkchoiceStore config anchorState anchorBlock = .ok (run.start node))
     {block : ForkedBeaconBlock preset}
-    (held : ((run.world observed).state sender).blocks[root]? = some block) :
+    (held : ((run.world observed).state node).blocks[root]? = some block) :
     anchorBlock.slot ≤ block.slot := by
   induction observed using Nat.strong_induction_on generalizing root block with
   | ind observed earlier =>
@@ -48,7 +53,8 @@ private theorem slotFloor
     obtain rfl := Except.ok.inj (computed.symm.trans start)
     exact UInt64.le_trans (earlier event lt known) (UInt64.le_trans le (UInt64.le_of_lt later))
 
-private theorem validatePeer {localStore peer : Store preset}
+-- A carried vote that one store accepts passes the checks of a peer that holds the voted block.
+private theorem validateOnAttestation_of_accepted {localStore peer : Store preset}
     {voted : ForkedBeaconBlock preset} {slot current : Slot}
     -- The first store passes the checks for a carried vote.
     (valid : localStore.validateOnAttestation config vote true = .ok ())
@@ -68,33 +74,28 @@ private theorem validatePeer {localStore peer : Store preset}
       true → peer.isPayloadVerified vote.data.beaconBlockRoot = true) :
     -- The peer passes the checks without a bound on the age of the vote.
     peer.validateOnAttestation config vote true = .ok () := by
-  obtain ⟨⟨_, known, le⟩, epoch, read, -⟩ := Store.validateOnAttestation_ok valid
+  obtain ⟨⟨_, known, le⟩, epoch, -, previous, previousOk, past⟩ :=
+    Store.validateOnAttestation_ok valid
   obtain rfl := Option.some.inj (known.symm.trans left)
-  obtain ⟨_, _, -, target, -⟩ := Store.isAncestor_of_getCheckpointBlock read
-  obtain ⟨_, _, -, other, -⟩ := Store.isAncestor_of_getCheckpointBlock checkpoint
-  by_cases gloas : .glamsterdam ≤ fork <;>
-    simp [Store.validateOnAttestation, ← epoch, Store.block_ok_iff.mpr left,
-      Store.block_ok_iff.mpr right, Store.block_ok_iff.mpr target, Store.block_ok_iff.mpr other,
-      UInt64.not_lt.mpr le, read, checkpoint, clock, now, gloas, bind_ok_iff,
-      discard, Functor.mapConst, Except.map] at valid ⊢
-  case' pos =>
-    obtain ⟨⟨_, payload⟩, valid⟩ := valid
-    obtain ⟨range, same, full⟩ := Store.validatePayloadVote_ok_iff.mp payload
-    refine ⟨⟨(), Store.validatePayloadVote_ok_iff.mpr
-      ⟨range, same, fun one => verified gloas (full one)⟩⟩, ?_⟩
-  all_goals
-    obtain ⟨due, added, passed⟩ := valid
-    refine ⟨due, added, ?_⟩
-    split at passed
-    · simp [throw, throwThe, MonadExceptOf.throw] at passed
-    · rw [ite_eq_right (UInt64.not_lt.mpr (UInt64.le_trans (UInt64.not_lt.mp ‹_›) later))]
-      rfl
+  obtain rfl := Except.ok.inj (previousOk.symm.trans clock)
+  obtain ⟨_, _, -, target, -⟩ := Store.isAncestor_of_getCheckpointBlock checkpoint
+  refine Store.validateOnAttestation_fromBlock_of_facts now epoch target right le (fun gloas => ?_)
+    checkpoint (UInt64.lt_of_lt_of_le past later)
+  obtain ⟨range, same, full⟩ := Store.validatePayloadVote_ok_iff.mp
+    (Store.validatePayloadVote_of_validateOnAttestation gloas valid left)
+  exact Store.validatePayloadVote_ok_iff.mpr ⟨range, same, fun one => verified gloas (full one)⟩
 
-private theorem retained {signed : SignedBeaconBlock preset fork}
-    -- Honest validators start at the anchor.
+/-- A carried vote that leaves an honest store unchanged keeps its signers' rank from then on.
+
+Only a dishonest validator that the store counts as an equivocator can be left out. -/
+theorem Execution.latestMessages_of_onAttestation_carried_fixed
+    {signed : SignedBeaconBlock preset fork}
+    -- The anchor's store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Their stores initially agree.
-    (start : ∀ node ∈ honest, run.start node = anchor) (receiverHonest : receiver ∈ honest)
+    -- Honest validators start from the anchor's store.
+    (start : ∀ node ∈ honest, run.start node = anchor)
+    -- The receiver is honest.
+    (receiverHonest : receiver ∈ honest)
     -- The receiver sees a block that carries the vote.
     (delivered : .block signed ∈ (run.world arrival).view receiver)
     -- The vote is one of its attestations.
@@ -106,12 +107,14 @@ private theorem retained {signed : SignedBeaconBlock preset fork}
     let peer := (run.world arrival).state receiver
     ∃ target ids, peer.checkpointState vote.data.target = .ok target ∧
       getAttestingIndices config target.state vote = .ok ids ∧ ids ≠ [] ∧
-      -- Each counted signer has a record of at least this rank from now on.
+      -- Each signer is a dishonest equivocator of the store.
       ∀ validator ∈ ids, (validator ∈ peer.equivocatingIndices ∧ validator ∉ honest) ∨
+        -- Or it has a latest vote of at least this rank at each later event.
         ∀ event ≥ arrival, ∃ latest : LatestMessage fork,
           ((run.world event).state receiver).latestMessages[validator]? =
             some { fork, value := latest } ∧
           (LatestMessage.ofAttestation vote).rank ≤ latest.rank ∧
+          -- For an honest signer, that vote is this one or has a later target epoch.
           (validator ∈ honest → latest = LatestMessage.ofAttestation vote ∨
             vote.data.target.epoch < getLatestMessageEpoch preset latest) := by
   intro peer
@@ -180,7 +183,9 @@ private theorem retained {signed : SignedBeaconBlock preset fork}
     rw [getLatestMessageEpoch_of_lt early]
     exact UInt64.lt_of_le_of_ne rank same
 
-/-- Delayed replay of a carried attestation and retention of its signers' votes. -/
+/-- A late peer that holds the voted block has already counted a carried vote that a sender took.
+
+The peer reads the same target state as the sender, unless the two stores collide on a root. -/
 theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
     {signed : SignedBeaconBlock preset fork}
     {after : Store preset}
@@ -204,39 +209,33 @@ theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
     UpToDate config checks sources (world arrival).time ((world arrival).view receiver) peer →
     .block signed ∈ (world observed).view sender →
     peer.blockAt fork root = .ok signed.message →
-    -- The first call succeeds and blocks agree wherever both stores have an entry.
+    -- The sender accepts the vote from the carrier.
     origin.onAttestation config checks vote source = .ok after →
-    (∀ (key : Root) left right, origin.block key = .ok left →
-      peer.block key = .ok right → left = right) →
-    -- The voted root determines whether the replay succeeds.
-    let replay := peer.onAttestation config checks vote source
-    let present := peer.blocks.contains vote.data.beaconBlockRoot = true
-    ((∃ post, replay = .ok post) ↔ present) ∧
-    -- Success leaves the peer unchanged with the same target state and nonempty signer list.
-    (present → replay = .ok peer ∧
-      ∃ target ids, after.checkpointState vote.data.target = .ok target ∧
-        peer.checkpointState vote.data.target = .ok target ∧
-        getAttestingIndices config target.state vote = .ok ids ∧ ids ≠ [] ∧
-        -- Only a dishonest signer may be excluded as an equivocator.
-        ∀ validator ∈ ids, (validator ∈ peer.equivocatingIndices ∧ validator ∉ honest) ∨
-          ∀ event ≥ arrival, ∃ latest : LatestMessage fork,
-            ((world event).state receiver).latestMessages[validator]? =
-              some { fork, value := latest } ∧
-            (LatestMessage.ofAttestation vote).rank ≤ latest.rank ∧
-            (validator ∈ honest → latest = LatestMessage.ofAttestation vote ∨
-              vote.data.target.epoch < getLatestMessageEpoch preset latest)) := by
+    -- The receiver holds the voted block.
+    peer.blocks.contains vote.data.beaconBlockRoot = true →
+    -- The receiver's replay leaves its store unchanged.
+    (peer.onAttestation config checks vote source = .ok peer ∧
+      -- Both stores read one state for the target.
+      ∃ target, after.checkpointState vote.data.target = .ok target ∧
+        peer.checkpointState vote.data.target = .ok target) ∨
+    -- Or the two stores hold different blocks at one root.
+    ∃ key collision, Store.findBlockCollision origin peer [key] = some collision := by
   dsimp only
-  intro late ready seen imported accepted shared
+  intro late ready seen imported accepted present
   rw [Store.blockAt_ok_iff] at imported
-  simp only [Store.block_ok_iff] at shared
   let peer := (run.world arrival).state receiver
-  by_cases present : ((run.world arrival).state receiver).blocks.contains vote.data.beaconBlockRoot
-  swap
-  · simp only [present, Bool.false_eq_true, iff_false, false_implies, and_true]
-    rintro ⟨post, ok⟩
-    obtain ⟨_, _, _, passed, -⟩ := Store.onAttestation_steps ok
-    obtain ⟨_, held, -⟩ := (Store.validateOnAttestation_ok passed).1
-    simp [Std.TreeMap.contains_eq_isSome_getElem?, held] at present
+  by_cases collided : ∃ key collision,
+    Store.findBlockCollision ((run.world observed).state sender) peer [key] = some collision
+  · exact .inr collided
+  left
+  -- Without a collision, the two stores hold one block at each root they share.
+  have shared : ∀ (key : Root) left right,
+      ((run.world observed).state sender).blocks[key]? = some left →
+      peer.blocks[key]? = some right → left = right := by
+    intro key left right leftHeld rightHeld
+    by_contra different
+    exact collided ⟨key, (key, left, right),
+      by simp [Store.findBlockCollision, leftHeld, rightHeld, different]⟩
   have anchored := initial sender senderHonest
   have start : ∀ node ∈ honest, run.start node = run.start sender := fun node member =>
     Except.ok.inj ((initial node member).symm.trans anchored)
@@ -261,7 +260,7 @@ theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
   -- A successful walk bounds its query slot even if there is no block at that slot.
   obtain ⟨boundary, _, first, found, le, -⟩ := Store.isAncestor_of_getCheckpointBlock read
   have checkpoint := Store.getCheckpointBlock_of_same_blocks reached shared first
-    (UInt64.le_trans (slotFloor anchored found) le) ⟨_, held⟩ read
+    (UInt64.le_trans (anchorBlock_slot_le anchored found) le) ⟨_, held⟩ read
   obtain ⟨_, _, -, targetHeld, -⟩ := Store.isAncestor_of_getCheckpointBlock checkpoint
   have shuffled : peer.validateBlockShuffling vote (.block fun _ => root) = .ok () := by
     apply (Store.validateBlockShuffling_eq_ok_iff peer).mpr
@@ -277,11 +276,11 @@ theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
       obtain ⟨query, computed, node, ancestor, eq⟩ := walk
       obtain ⟨_, last, bound⟩ := Store.getAncestor_le ancestor
       exact ⟨query, computed, node, Store.getAncestor_of_same_blocks reached shared
-        (UInt64.le_trans (slotFloor anchored last) bound) ⟨_, tipHeld⟩ ancestor, eq⟩
+        (UInt64.le_trans (anchorBlock_slot_le anchored last) bound) ⟨_, tipHeld⟩ ancestor, eq⟩
     exact .inr (.inr ⟨pq, fun _ => root, dependent, rfl, move imported carrier,
       move targetHeld target⟩)
   have passed : peer.validateOnAttestation config vote true = .ok () := by
-    apply validatePeer valid known held checkpoint clock now later
+    apply validateOnAttestation_of_accepted valid known held checkpoint clock now later
     intro gloas verified
     -- Trace the payload to an earlier envelope. Its block persists up to observation.
     rcases run.exists_envelope_of_verified gloas verified with old |
@@ -327,10 +326,6 @@ theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
   have fixed := ready.2 _
     (.blockAttestation delivered (reached.root imported) hasRoot carried replay)
   rw [fixed] at replay
-  refine ⟨⟨fun _ => present, fun _ => ⟨_, replay⟩⟩, fun _ => ⟨replay, ?_⟩⟩
-  obtain ⟨_, ids, lookup, rest⟩ := retained anchored start receiverHonest delivered carried replay
-  rw [← fixed] at lookup
-  obtain rfl := Except.ok.inj (found.symm.trans lookup)
-  exact ⟨target, ids, updated.symm ▸ foundAtSource, fixed ▸ found, rest⟩
+  exact ⟨replay, target, updated.symm ▸ foundAtSource, fixed ▸ found⟩
 
 end EthLib.Consensus
