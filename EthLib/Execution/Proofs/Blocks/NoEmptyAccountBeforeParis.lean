@@ -6,7 +6,7 @@ import EthLib.Execution.Proofs.Blocks.Rewards
 import EthLib.Execution.Proofs.Transactions.Replay
 
 /-!
-# Proofs: from Spurious Dragon, no block adds an empty account
+# Proofs: from Spurious Dragon, no block but a DAO Fork block adds an empty account
 
 From Spurious Dragon, [EIP-161][eip161] deletes the empty touched accounts after each transaction.
 
@@ -670,7 +670,7 @@ private theorem addsNoEmptyAccount_applyBody
       (TransactionState.ofBlock output.block) := by
   have before : ∀ {f : Fork}, .paris ≤ f → ¬f ≤ fork :=
     fun hf hle => Nat.not_le_of_lt hp (Nat.le_trans hf hle)
-  -- Before Paris, a creation of 0 wei can leave an empty account.
+  -- Before Paris, a credit of 0 wei to an absent account leaves it empty.
   --
   -- The framework of body invariants asks every creation to keep the property, so it does not fit.
   obtain ⟨run, rfl⟩ := applyBody_steps h
