@@ -368,7 +368,7 @@ def checkEra1BodyReceipts (forkOf : Nat → Fork) (i : Nat) (block : Era1Block) 
     (.header i)
   let body ← (Rlp.decode block.body).mapError (.body i ∘ .decoding)
   -- The body check of eth.md: the roots and the ommers hash, the ommers and the transactions.
-  (Network.checkBody header ⟨body, block.body⟩).mapError (.body i)
+  (Network.checkBody header { item := body, bytes := block.body }).mapError (.body i)
   -- EthLib's reading: `rlp(receipts)` lists the receipts in their consensus form.
   let receipts ← (Rlp.decode block.receipts >>= Rlp.Item.toItems).mapError fun _ => .receipts i
   -- eth/68 sends that form, and the receipts root of the header is the trie root over it.

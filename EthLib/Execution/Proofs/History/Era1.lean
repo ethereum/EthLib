@@ -495,7 +495,7 @@ private theorem checkEra1BodyReceipts_eq_ok_iff {forkOf : Nat → Base.Fork} {i 
         (Rlp.decode block.header >>= Blocks.Header.ofItemAtNumber forkOf) = .ok header ∧
         -- The body is one RLP item, and passes the check of a body against the header.
         (∃ body, Rlp.decode block.body = .ok body ∧
-          Network.checkBody header.2 ⟨body, block.body⟩ = .ok ()) ∧
+          Network.checkBody header.2 { item := body, bytes := block.body } = .ok ()) ∧
         -- The receipts are an RLP list whose consensus forms have the header's receipts root.
         ∃ receipts, (Rlp.decode block.receipts >>= Rlp.Item.toItems) = .ok receipts ∧
           Network.receiptsMatch .eth68 header.1 header.2.receiptRoot receipts = true := by
@@ -507,7 +507,7 @@ private theorem checkEra1BodyReceipts_eq_ok_iff {forkOf : Nat → Base.Fork} {i 
     cases hb : Rlp.decode block.body with
     | error e => simp [Except.mapError, bind, Except.bind]
     | ok body =>
-      cases hc : Network.checkBody header ⟨body, block.body⟩ with
+      cases hc : Network.checkBody header { item := body, bytes := block.body } with
       | error e => simp [Except.mapError, bind, Except.bind, hc]
       | ok u =>
         cases hr : (Rlp.decode block.receipts >>= Rlp.Item.toItems) with
@@ -531,7 +531,7 @@ theorem checkEra1BodiesReceipts_eq_ok_iff {forkOf : Nat → Base.Fork} {era1 : E
           (Rlp.decode block.header >>= Blocks.Header.ofItemAtNumber forkOf) = .ok header ∧
           -- The body is one RLP item, and passes the check of a body against the header.
           (∃ body, Rlp.decode block.body = .ok body ∧
-            Network.checkBody header.2 ⟨body, block.body⟩ = .ok ()) ∧
+            Network.checkBody header.2 { item := body, bytes := block.body } = .ok ()) ∧
           -- The receipts are an RLP list whose consensus forms have the header's receipts root.
           ∃ receipts, (Rlp.decode block.receipts >>= Rlp.Item.toItems) = .ok receipts ∧
             Network.receiptsMatch .eth68 header.1 header.2.receiptRoot receipts = true := by
