@@ -16,8 +16,7 @@ Not yet released.
   At each seat in the overlap of two strict majorities of the committee, each store then validated and handled a wire message that names the member at that seat.
   The two messages disagree on one bit, unless the stores hold different blocks at one root.
   `Models.Network.Execution.exists_ptcMessage_of_recorded` (new, `Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) traces each recorded committee vote to the wire message that the store validated and handled.
-- In Lean, from PQ, show that accepting a bid skipping a certified full head requires conflicting validated PTC votes ([#7789](https://github.com/ethereum/EthLib/pull/7789)).
-  `exists_conflicting_ptc_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/BidPtcConflict.lean`) proves that when one peer finds a payload timely and available while another selects its full head and accepts a bid that neither reorgs nor extends it, a strict-majority intersection of PTC seats has two validated wire messages disagreeing on the disputed bit.
+
 - In Lean on the PQ branch, characterize PTC duties fetched ahead along chain steps before and across PQ ([#7790](https://github.com/ethereum/EthLib/pull/7790)).
   `dependentRoot_of_chainSteps` (new, `Consensus/Proofs/BeaconApi/PtcDutiesReachable.lean`) shows that at every fork, a dependent root persists along chain steps while the block-root ring still holds it.
   `ptcDuty_of_chainSteps_early`, `ptcDuties_of_chainSteps_early` and `dutiesResponse_ptc_of_chainSteps_early` (new, same file) show that before PQ, PTC duties, duty lists and whole PTC duty responses persist along chain steps, up to one epoch past the requested epoch.
