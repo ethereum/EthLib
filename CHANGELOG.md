@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean on the PQ branch, prove that an equivocator known to one honest node reaches every honest node after a network delay ([#7805](https://github.com/ethereum/EthLib/pull/7805)).
   `Models.Network.Execution.mem_equivocatingIndices_of_pq` (new, `Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows it from PQ under partial synchrony, with an up-to-date receiver that holds each block the sender received and held with a slashing of that validator.
-  For each such slashing the sender accepted, it assumes that both justified states keep the signing context of a common state that holds the signers, and that both registries hold the keys of their fork.
+  For each slashing of that validator the sender's store would accept before, it assumes that both justified states keep the signing context of a common state that holds the signers, and that both registries hold the keys of their fork.
   `SigningContextKept.isValidIndexedAttestation_of_pq` (new, `Consensus/Proofs/Transition/SigningContextKept.lean`) carries a valid indexed attestation between two such states from PQ.
   `SigningContextKept.xmssPubkey_eq` (new, same file, formerly private in `Consensus/Proofs/OnChainAggregate.lean`) reads one leanXMSS key at each position of the common registry in both states.
 

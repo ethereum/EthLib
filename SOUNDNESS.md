@@ -7399,7 +7399,7 @@ An execution in which the check forbids that vote at every event of such a deadl
 `Execution.mem_equivocatingIndices_of_pq` (`Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) proves, from PQ, that an equivocator known to an honest node is known to any other honest node a delay `Δ` after the later of that step and `GST`, and at every step after.
 It assumes a partially synchronous network, a sender that starts from the anchor, and a receiver that is up to date at the later step.
 It assumes that the receiver then holds each block that the sender received in its view and held before recording the equivocator, when the block carries a slashing of it.
-It also assumes a common state for each slashing of the equivocator that the sender accepted before recording it.
+It also assumes a common state for each slashing of the equivocator that the sender's store would accept before recording it, seen or not.
 The sender's justified state then and the receiver's justified state keep its signing context, and it holds every signer.
 Both justified states are at the fork of the execution, and their registries hold the keys of that fork.
 No theorem derives that common state from the execution.

@@ -190,7 +190,7 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
       i ∈ slashing.attestation2.attestingIndices.data →
       -- The receiver's store holds that block at step `k`.
       ((e.world k).state u).blocks.contains root)
-    -- A slashing of `i` that the sender accepts before step `n`, while it does not record `i`.
+    -- A slashing of `i` the sender's store would accept before step `n`, before it records `i`.
     (shared : ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
       i ∉ ((e.world m).state v).equivocatingIndices →
       ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
