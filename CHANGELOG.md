@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that honest chain-event streams cover every lost cached ancestor root with a reorganization event ([#7835](https://github.com/ethereum/EthLib/pull/7835)).
+  `BeaconApi.chainEvents_ancestor_or_reorg` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) tracks a cached ancestor root across a fork-choice execution trace.
+  Either the later head still reaches the same root, or an emitted reorg event cuts strictly below the queried slot.
+
 - In Lean, give the slashing parts of the Beacon API block rewards as sums of per-validator credits ([#7824](https://github.com/ethereum/EthLib/pull/7824)).
   `BeaconApi.whistleblowerCredit` (new, `Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives the whistleblower reward that slashing one validator would still pay, and zero for a validator that is missing or not slashable, or when the reward quotient is zero.
   `BeaconApi.whistleblowerCredit_of_getValidator` (new, same file) gives that credit for a validator in the registry.
