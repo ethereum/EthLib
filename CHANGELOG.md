@@ -18,8 +18,7 @@ Not yet released.
   It also assumes a current epoch at most one past the block's, the seed lookahead bounds on the preset, and a verdict from the rule before and after the batch.
   The same file adds `equivocationExcess` and `adversaryRangeStart`, with `Store.getAdversarialWeight_eq_adversaryRangeStart` tying that window to the rule.
   `Store.computeSafetyThreshold_lower_bound` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds twice the threshold and the discount by the terms of the threshold.
-- In Lean, bound fast-confirmation margin loss across accepted batches of attester slashings ([#7786](https://github.com/ethereum/EthLib/pull/7786)).
-  `Store.isOneConfirmed_of_onAttesterSlashing_foldlM` and `confirmationWindowStart` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Committees.lean`) show that only equivocation increases beyond each committee's Byzantine threshold can reduce the confirmation margin.
+
 - In Lean, count the BIP-39 last words accepted after English words one short of an allowed length ([#7781](https://github.com/ethereum/EthLib/pull/7781)).
   `count_accepted_last_words` (new, `Cryptography/Proofs/Bip39.lean`) proves that exactly `2^(11 - CS)` of the 2048 English words complete an accepted sentence, for any such prefix.
   `getD_mem_english` (new, same file) states that an index below 2048 reads an English word.
