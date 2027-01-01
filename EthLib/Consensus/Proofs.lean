@@ -199,6 +199,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.Checkpoints
 public import EthLib.Consensus.Proofs.ForkChoice.CommitteeAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.ConsecutiveConfirmations
 public import EthLib.Consensus.Proofs.ForkChoice.DependentRoot
+public import EthLib.Consensus.Proofs.ForkChoice.EnvelopeDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.EnvelopeReplay
 public import EthLib.Consensus.Proofs.ForkChoice.EquivocatorDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation
@@ -276,7 +277,6 @@ public import EthLib.Consensus.Proofs.Gossip.CrossSeed
 public import EthLib.Consensus.Proofs.Gossip.Decode
 public import EthLib.Consensus.Proofs.Gossip.Message
 public import EthLib.Consensus.Proofs.Gossip.Operations
-public import EthLib.Consensus.Proofs.Gossip.EnvelopeDelivery
 public import EthLib.Consensus.Proofs.Gossip.Payload
 public import EthLib.Consensus.Proofs.Gossip.PayloadGasLimits
 public import EthLib.Consensus.Proofs.Gossip.PayloadVotes

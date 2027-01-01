@@ -9,7 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize when an up-to-date peer stores a Gloas payload envelope from gossip.
+- In Lean, characterize when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
+  `Execution.payloads_getElem?_of_gossip_iff` (new, `Consensus/Proofs/ForkChoice/EnvelopeDelivery.lean`) takes an envelope that the gossip checks of an honest peer accept.
+  One delay past stabilization later, take an up-to-date peer that holds the envelope's block, other than the anchor block.
+  That peer stores the envelope's message exactly when the payload data is available against the block's bid and the execution engine accepts the payload, or two honest stores collide on one root.
   `Execution.payloads_getElem?_of_gossip_iff` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that after one network delay past stabilization, an up-to-date peer holding the envelope's block stores its exact message.
   This holds exactly when the column source returns an array covering all sampled columns and the execution engine accepts the payload request.
 - In Lean, bound from below the ether that a run of blocks from London takes out of the supply, by its base fees ([#7811](https://github.com/ethereum/EthLib/pull/7811)).
