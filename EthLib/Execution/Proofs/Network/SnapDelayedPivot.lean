@@ -7,11 +7,11 @@ public import EthLib.Execution.Proofs.Network.SnapSync
 
 A node on snap/2 may receive a part of the state after its pivot moved past the pivot of the part.
 
-A node may test such a part against the lists in between, then write it as it is.
+EthLib takes a node that tests such a part against the lists in between, then writes it as it is.
 
 From Glamsterdam, take a part that is right at its pivot.
 
-The test passes exactly when it matches the state at delivery, unless a list collides.
+The test passes exactly when the part matches the state at delivery, unless a list collides.
 
 Source: Synchronization Algorithm of [EIP-8189][eip8189], steps 3 to 6, silent on such parts.
 
@@ -33,7 +33,9 @@ open EthLib.Execution.Transactions
 
 The lists come in block order, and each field is tested against the last list that writes it.
 
-The part is tested on its requested and supplied accounts and words of storage. -/
+The part is tested on its requested and supplied accounts and words of storage.
+
+A requested account that the part lacks is tested as the empty account. -/
 def DelayedPartFits (lists : List BlockAccessList) (account : Address → Prop)
     (slot : Address → Bytes32 → Prop) (part : State) : Prop :=
   -- The last list that writes a field, or the empty list, which writes nothing.
@@ -167,6 +169,7 @@ private theorem rebuilt_lastWriter_of_chainRunTo {first pivot : BlockChain}
           origin.state pivot.state ∨
         -- Or a list between the cut and delivery collides with its block.
         CollisionBetween first blocks moves cut count) := by
+  -- The run lemma of the reorganization proofs also needs a premise on storage, so it is not used.
   induction hbals generalizing first count with
   | nil =>
     intro cut origin _ start
@@ -280,7 +283,7 @@ private theorem delayedPartFits_iff_of_rebuilt {lists : List BlockAccessList}
     simp only [read, source.1 address asked]
   · rw [(rebuilt address).2.2.2 key, source.2 address key asked]
 
-/-- From Glamsterdam, a part right at a pivot up to now passes the test exactly when right now.
+/-- From Glamsterdam, a part right at its pivot passes the test exactly when right at delivery.
 
 The only other case is a collision of a list in between with the one that its block built. -/
 theorem delayedPartFits_iff_partOf
