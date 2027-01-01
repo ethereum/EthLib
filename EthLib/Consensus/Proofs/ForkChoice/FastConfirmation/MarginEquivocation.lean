@@ -39,19 +39,13 @@ private abbrev EquivocatorGrowth (s t : Store preset fork) : Prop :=
 private theorem equivocatorGrowth_of_foldlM {batch : List (AttesterSlashing preset fork)}
     (run : batch.foldlM (fun st item => st.onAttesterSlashing config checks item) s = .ok t) :
     EquivocatorGrowth s t := by
-  induction batch generalizing s with
-  | nil =>
-    have eq : s = t := Except.ok.inj run
-    subst t
-    exact ⟨⟨s.equivocatingIndices, rfl⟩, fun _ h => h⟩
-  | cons item rest ih =>
-    rw [List.foldlM_cons, bind_ok_iff] at run
-    obtain ⟨mid, step, tail⟩ := run
-    obtain ⟨⟨ids, eq⟩, grow⟩ := ih tail
-    refine ⟨⟨ids, ?_⟩, fun v h => grow v ?_⟩
-    · rw [eq, (Store.onAttesterSlashing_eq_ok_iff.mp step).2.2]
-      rfl
-    · exact (Store.mem_equivocatingIndices_of_onAttesterSlashing step).mpr (.inl h)
+  refine foldlM_ok_invariant (EquivocatorGrowth s) (fun mid _ next grow step => ?_)
+    ⟨⟨s.equivocatingIndices, rfl⟩, fun _ h => h⟩ run
+  obtain ⟨⟨ids, rfl⟩, keep⟩ := grow
+  refine ⟨⟨next.equivocatingIndices, ?_⟩, fun v h =>
+    (Store.mem_equivocatingIndices_of_onAttesterSlashing step).mpr (.inl (keep v h))⟩
+  rw [(Store.onAttesterSlashing_eq_ok_iff.mp step).2.2]
+  rfl
 
 /-- New equivocators keep the committees of every range. -/
 private theorem getCommitteesBetweenSlots_of_growth (grow : EquivocatorGrowth s t) {i j : Slot} :
@@ -75,10 +69,9 @@ private theorem voteCountsFor_of_growth (grow : EquivocatorGrowth s t) {node : F
   obtain ⟨ids, rfl⟩ := grow.1
   obtain ⟨msg, tip, latest, -, supported, desc⟩ := s.exists_of_voteCountsFor vote
   refine Store.voteCountsFor_of_check _ latest (by simpa using clean) ?_
-  refine bind_ok_iff.mpr ⟨tip, supported, ?_⟩
-  simp only [Store.isAncestor, bind_ok_iff] at desc ⊢
-  obtain ⟨block, found, reached, walk, test⟩ := desc
-  exact ⟨block, found, reached, Store.getAncestor_of_blocks (store := s) (fun h => h) walk, test⟩
+  have same := Store.isAncestor_congr_blocks (store := s)
+    (after := { s with equivocatingIndices := ids }) rfl tip node
+  exact bind_ok_iff.mpr ⟨tip, supported, same ▸ desc⟩
 
 /-- Each supporter of a node still supports it or is a new known equivocator. -/
 private theorem supportersOf_subset_of_growth (grow : EquivocatorGrowth s t)
@@ -114,30 +107,30 @@ private theorem parentVotersOf_subset_of_growth (grow : EquivocatorGrowth s t)
 private theorem stake_add_equivocators_le (grow : EquivocatorGrowth s t)
     {members : Std.TreeSet ValidatorIndex} {old new : Finset ValidatorIndex}
     (dis : Disjoint old (s.equivocatorsOf src members))
-    (move : old ⊆ new ∪ t.equivocatorsOf src members) (wt : ValidatorIndex → Nat) :
-    stake wt old + stake wt (s.equivocatorsOf src members) ≤
-      stake wt new + stake wt (t.equivocatorsOf src members) := by
+    (move : old ⊆ new ∪ t.equivocatorsOf src members) (weight : ValidatorIndex → Nat) :
+    stake weight old + stake weight (s.equivocatorsOf src members) ≤
+      stake weight new + stake weight (t.equivocatorsOf src members) := by
   have sub : old ∪ s.equivocatorsOf src members ⊆ new ∪ t.equivocatorsOf src members := by
     intro v hv
     rcases Finset.mem_union.mp hv with voter | known
     · exact move voter
     · obtain ⟨active, h⟩ := Finset.mem_filter.mp known
       exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨active, grow.2 v h⟩)
-  have sum : stake wt (old ∪ s.equivocatorsOf src members) =
-      stake wt old + stake wt (s.equivocatorsOf src members) := Finset.sum_union dis
+  have sum : stake weight (old ∪ s.equivocatorsOf src members) =
+      stake weight old + stake weight (s.equivocatorsOf src members) := Finset.sum_union dis
   rw [← sum]
   exact (stake_mono sub).trans (stake_union_le _ _)
 
 /-- The voters and the adversary of a range lose at most the rise of the excess. -/
 private theorem rangeLoss_of_growth {i j : Slot} {adv0 adv1 : Gwei}
     {old new : Finset ValidatorIndex}
-    -- Only the set of known equivocators grows.
+    -- The slashings keep the blocks and only add known equivocators.
     (grow : EquivocatorGrowth s t)
     -- The old adversarial weight is `adv0`.
     (before : s.computeAdversarialWeight config head src i j = .ok adv0)
     -- The new adversarial weight is `adv1`.
     (after : t.computeAdversarialWeight config head src i j = .ok adv1)
-    -- Old voters either remain or become known equivocators in these committees.
+    -- Old voters are not known equivocators, and each stays a voter or becomes one.
     (charge : ∀ members, s.getCommitteesBetweenSlots head i j = .ok members →
       Disjoint old (s.equivocatorsOf src members) ∧
       old ⊆ new ∪ t.equivocatorsOf src members) :
@@ -181,11 +174,11 @@ private theorem subChecked_eq_sub {a b c : Slot} (ok : subChecked a b = .ok c) :
 
 /-- The discount for the empty slots falls by at most the rise of their excess. -/
 private theorem gapLoss_of_growth {disc0 disc1 : Gwei}
-    -- Slashing preserves blocks and can only add equivocators.
+    -- The slashings keep the blocks and only add known equivocators.
     (grow : EquivocatorGrowth s t)
-    -- The block and its parent delimit the gap.
+    -- The store holds the block.
     (blockOk : s.block root = .ok b)
-    -- The parent block is stored.
+    -- The store holds the parent of the block.
     (parentOk : s.block b.parentRoot = .ok parent)
     -- The slot after the parent fits in 64 bits.
     (firstOk : addChecked parent.slot 1 = .ok (parent.slot + 1))
@@ -226,28 +219,28 @@ private theorem gapLoss_of_growth {disc0 disc1 : Gwei}
 
 A block of a later epoch than its parent counts from the start of its epoch, else from its slot.
 -/
-def confirmationWindowStart (b parent : BeaconBlock preset fork) : Slot :=
+def adversaryRangeStart (b parent : BeaconBlock preset fork) : Slot :=
   if computeEpochAtSlot preset parent.slot < computeEpochAtSlot preset b.slot then
     computeEpochAtSlot preset b.slot * preset.SLOTS_PER_EPOCH
   else
     b.slot
 
 /-- The window of a block starts at or before it, in the epoch of the block. -/
-private theorem confirmationWindowStart_facts (b parent : BeaconBlock preset fork) :
-    confirmationWindowStart b parent ≤ b.slot ∧
-    computeEpochAtSlot preset (confirmationWindowStart b parent) =
+private theorem adversaryRangeStart_facts (b parent : BeaconBlock preset fork) :
+    adversaryRangeStart b parent ≤ b.slot ∧
+    computeEpochAtSlot preset (adversaryRangeStart b parent) =
       computeEpochAtSlot preset b.slot := by
   have pos : 0 < preset.SLOTS_PER_EPOCH :=
     UInt64.lt_iff_toNat_lt.mpr preset.slotsPerEpoch_toNat_pos
   have ok := computeStartSlotAtEpoch_computeEpochAtSlot (preset := preset) b.slot
-  unfold confirmationWindowStart
+  unfold adversaryRangeStart
   split
   · exact ⟨UInt64.le_iff_toNat_le.mpr (computeStartSlotAtEpoch_le_lt pos ok).1,
       computeEpochAtSlot_computeStartSlotAtEpoch pos ok⟩
   · exact ⟨UInt64.le_refl _, rfl⟩
 
 /-- The adversary of a block counts from the start of its window to the last slot. -/
-theorem Store.getAdversarialWeight_eq_confirmationWindowStart {last : Slot}
+theorem Store.getAdversarialWeight_eq_adversaryRangeStart {last : Slot}
     -- The current slot of the store is `now`.
     (clock : s.getCurrentSlot config = .ok now)
     -- The store holds the block of `root`.
@@ -258,12 +251,12 @@ theorem Store.getAdversarialWeight_eq_confirmationWindowStart {last : Slot}
     (lastOk : subChecked now 1 = .ok last) :
     -- The adversary of the block is that of the slots from the start of its window to `last`.
     s.getAdversarialWeight config head src root =
-      s.computeAdversarialWeight config head src (confirmationWindowStart b parent) last := by
+      s.computeAdversarialWeight config head src (adversaryRangeStart b parent) last := by
   have epoch : s.getBlockEpoch root = .ok (computeEpochAtSlot preset b.slot) := by
     simp only [Store.getBlockEpoch, blockOk, bind, Except.bind, pure, Except.pure]
   have prev : s.getBlockEpoch b.parentRoot = .ok (computeEpochAtSlot preset parent.slot) := by
     simp only [Store.getBlockEpoch, parentOk, bind, Except.bind, pure, Except.pure]
-  unfold confirmationWindowStart
+  unfold adversaryRangeStart
   split
   · rename_i lt
     exact Store.getAdversarialWeight_of_lt clock blockOk epoch prev lt
@@ -273,11 +266,11 @@ theorem Store.getAdversarialWeight_eq_confirmationWindowStart {last : Slot}
 
 /-- A threshold has its inputs read at the window of the block, and both bounds. -/
 private theorem safetyThreshold_parts {h : Gwei}
-    -- The current slot determines the end of the voting window.
+    -- The current slot of the store is `now`.
     (clock : s.getCurrentSlot config = .ok now)
-    -- The block is held in the store.
+    -- The store holds the block.
     (blockOk : s.block root = .ok b)
-    -- The parent determines where to start counting empty slots.
+    -- The store holds the parent of the block.
     (parentOk : s.block b.parentRoot = .ok parent)
     -- The rule returns this threshold without an arithmetic error.
     (read : s.computeSafetyThreshold config head root src = .ok h) :
@@ -286,7 +279,7 @@ private theorem safetyThreshold_parts {h : Gwei}
       addChecked parent.slot 1 = .ok (parent.slot + 1) ∧ subChecked now 1 = .ok (now - 1) ∧
       s.computeCommitteeWeightBetweenSlots head src (parent.slot + 1) (now - 1) = .ok m ∧
       s.computeEmptySlotSupportDiscount config head src root = .ok disc ∧
-      s.computeAdversarialWeight config head src (confirmationWindowStart b parent) (now - 1) =
+      s.computeAdversarialWeight config head src (adversaryRangeStart b parent) (now - 1) =
         .ok adv ∧
       2 * h.toNat + disc.toNat ≤ m.toNat + boost.toNat + 2 * adv.toNat ∧
       m.toNat + boost.toNat + 2 * adv.toNat ≤ 2 * h.toNat + disc.toNat + 1 := by
@@ -301,7 +294,7 @@ private theorem safetyThreshold_parts {h : Gwei}
   obtain rfl := Except.ok.inj (add.symm.trans (addChecked_of_lt (addChecked_ok_iff.mp add).1))
   obtain rfl := subChecked_eq_sub sub
   refine ⟨boost, m, disc, adv, score, add, sub, weight, discount,
-    (Store.getAdversarialWeight_eq_confirmationWindowStart clock blockOk parentOk sub).symm.trans
+    (Store.getAdversarialWeight_eq_adversaryRangeStart clock blockOk parentOk sub).symm.trans
       adversary,
     Store.computeSafetyThreshold_lower_bound clock blockOk parentOk score add sub weight discount
       adversary read,
@@ -328,16 +321,12 @@ private theorem combine_margin_loss {v0 v1 h0 h1 d0 d1 a0 a1 base x y : Nat}
     v0 + h1 ≤ v1 + h0 + x + (y + 1) / 2 := by
   omega
 
-/-- An accepted batch of attester slashings lowers the margin of a confirmed block by little.
+/-- Accepted attester slashings lower a confirmed block's margin only by the rise of the excess.
 
 The margin is the support less the safety threshold, for a fixed head, clock and balance source.
 
-It falls by at most the rise of the equivocation above the Byzantine share of the window.
-
-To that it adds half the rise above the share of the empty slots before the block, rounded up.
-
-The new verdict is assumed to be returned, not an error. -/
-theorem Store.isOneConfirmed_of_onAttesterSlashing_foldlM
+The empty slots before the block count half, rounded up, and the new verdict must be returned. -/
+theorem Store.confirmationMargin_le_of_onAttesterSlashing_foldlM
     {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
     {anchor : BeaconState preset fork} {ab : BeaconBlock preset fork}
     {s t : Store preset fork} {opt : OptimisticStore preset fork}
@@ -356,13 +345,13 @@ theorem Store.isOneConfirmed_of_onAttesterSlashing_foldlM
     (lo : 1 ≤ preset.MIN_SEED_LOOKAHEAD.toNat)
     -- The maximum seed lookahead is at least one epoch.
     (hi : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat)
-    -- The mix ring retains the seeds needed for committee agreement.
+    -- The RANDAO mix ring exceeds the seed lookahead by more than two epochs.
     (ring : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
-    -- The current slot determines the end of the voting window.
+    -- The current slot of the store is `now`.
     (clock : s.getCurrentSlot config = .ok now)
     -- The store holds the block being tested.
     (blockOk : s.block root = .ok b)
-    -- Its parent determines the skipped slots.
+    -- The store holds the parent of the block.
     (parentOk : s.block b.parentRoot = .ok parent)
     -- The head descends from the tested block.
     (desc : s.isAncestor { root := head } { root := root } = .ok true)
@@ -372,14 +361,15 @@ theorem Store.isOneConfirmed_of_onAttesterSlashing_foldlM
     (confirmed : s.isOneConfirmed config opt head src (s.tallyVotes src) root = .ok true)
     -- The rule returns a verdict on the new tally.
     (retest : t.isOneConfirmed config opt head src (t.tallyVotes src) root = .ok kept) :
+    -- The weights, scores, supports and thresholds before and after the batch are as follows.
     ∃ w q0 q1 z r0 r1 v0 v1 h0 h1 : Gwei,
       -- The committees of the window of the adversary weigh `w`.
-      s.computeCommitteeWeightBetweenSlots head src (confirmationWindowStart b parent) (now - 1) =
+      s.computeCommitteeWeightBetweenSlots head src (adversaryRangeStart b parent) (now - 1) =
         .ok w ∧
       -- Their known equivocators weigh `q0` before the batch.
-      s.getEquivocationScore head src (confirmationWindowStart b parent) (now - 1) = .ok q0 ∧
+      s.getEquivocationScore head src (adversaryRangeStart b parent) (now - 1) = .ok q0 ∧
       -- They weigh `q1` after it.
-      t.getEquivocationScore head src (confirmationWindowStart b parent) (now - 1) = .ok q1 ∧
+      t.getEquivocationScore head src (adversaryRangeStart b parent) (now - 1) = .ok q1 ∧
       -- The committees of the empty slots between the parent and the block weigh `z`.
       s.computeCommitteeWeightBetweenSlots head src (parent.slot + 1) (b.slot - 1) = .ok z ∧
       -- Their known equivocators weigh `r0` before the batch.
@@ -420,7 +410,7 @@ theorem Store.isOneConfirmed_of_onAttesterSlashing_foldlM
   rw [computeCommitteeWeightBetweenSlots_of_growth grow, weight, Except.ok.injEq] at weight'
   subst m'
   obtain ⟨z, r0, r1, wz, gr0, gr1, gap⟩ := gapLoss_of_growth grow blockOk parentOk firstOk gap0 gap1
-  obtain ⟨startLe, sameEpoch⟩ := confirmationWindowStart_facts b parent
+  obtain ⟨startLe, sameEpoch⟩ := adversaryRangeStart_facts b parent
   let node : ForkChoiceNode := { root := root }
   obtain ⟨w, q0, q1, ww, qr0, qr1, loss⟩ := rangeLoss_of_growth
     (old := s.supportersOf src node) (new := t.supportersOf src node) grow range0 range1 (by
