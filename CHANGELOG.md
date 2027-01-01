@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound the EIP-8037 execution and state gas of a block by its typed receipts ([#7801](https://github.com/ethereum/EthLib/pull/7801)).
+  `blockGas_bounds_of_follows` (new, `Execution/Proofs/Rpc/ReceiptGasBounds.lean`) takes a block from Glamsterdam on that follows its chain.
+  The status, type and paid gas of its receipts bound its execution gas on both sides and its state gas from above.
+  In those bounds, a failed transaction that is not set-code counts all its paid gas as execution gas.
+  `refund_processMessageCall_of_error_of_glamsterdam` and `stateGasUsed_processMessageCall_of_error_of_glamsterdam` (new, `Execution/Proofs/Transactions/Failed.lean`) state why.
+  From Glamsterdam, a failed message call keeps no refund, and without authorizations no state gas.
+  `zipWith_sub_append` (now public, moved to `Base/Proofs/List.lean`) appends to a list of differences.
+
 - In Lean, read the balances of a block from its EIP-7928 access list, and relate its balance changes to the burned fees ([#7800](https://github.com/ethereum/EthLib/pull/7800)).
   `stateTransition_balance_eq_balanceAfter` (new, `Execution/Proofs/Blocks/AccessListBalances.lean`) shows that, from Glamsterdam, the list of a block that passes its transition gives the balance of each account after it.
   Unlike the rebuild of the whole state from that list, it makes no assumption on codes, delegations or wipes.

@@ -225,18 +225,6 @@ theorem toBlock_of_buildPayload (h : buildPayload chain attributes choices trans
 
 /-! ## The value of a built block -/
 
-/-- Differences of a list after a start value, with one value appended.
-
-The new difference is that value minus the last of the list, or minus the start when it is empty. -/
-private theorem zipWith_sub_append (c : List Nat) (start x : Nat) :
-    List.zipWith (· - ·) (c ++ [x]) (start :: (c ++ [x])) =
-      List.zipWith (· - ·) c (start :: c) ++ [x - (c.getLast?.getD start)] := by
-  induction c generalizing start with
-  | nil => rfl
-  | cons a c ih =>
-    simp only [List.cons_append, List.zipWith_cons_cons, ih a, List.cons.injEq, true_and]
-    cases c <;> rfl
-
 /-- A run of transactions gives its priority fees from the run of each transaction. -/
 private theorem applyTransactions_priorityFees {env : BlockEnvironment fork} {body : BodyState}
     -- A base fee, the transactions and the output of their run.
