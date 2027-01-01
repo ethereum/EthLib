@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that the status handshake decides finalized-chain agreement across independent anchors.
+  `Proofs.ReqResp.Handshake.statusVerdict_keep_both_iff` (new, `Consensus/Proofs/ReqResp/HandshakeAgreement.lean`) shows that two stores reached from independent anchors keep each other exactly when their fork digests match and their finalized chains agree on every common slot through the earlier finalized epoch, or a search names a root where the two stores hold different blocks.
+
 - In Lean, state that reading bytes big-endian turns byte-wise XOR into number XOR ([#7820](https://github.com/ethereum/EthLib/pull/7820)).
   `ByteOrder.ofBE_zipWith_xor` (now public, moved from `Cryptography/Proofs/Aes/GaloisField.lean` to `Base/Proofs/ByteOrder.lean`) shows that the byte-wise XOR of two byte lists of one length reads big-endian as the XOR of their numbers.
   With it, a proof can write the discv5 node distance, and so the discv4 key distance, as the big-endian value of the XORed bytes.

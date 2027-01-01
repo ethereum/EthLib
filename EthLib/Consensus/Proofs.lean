@@ -353,6 +353,7 @@ public import EthLib.Consensus.Proofs.ReqResp.Concurrency
 public import EthLib.Consensus.Proofs.ReqResp.EnvelopeServing
 public import EthLib.Consensus.Proofs.ReqResp.EnvelopeServingReachable
 public import EthLib.Consensus.Proofs.ReqResp.Handshake
+public import EthLib.Consensus.Proofs.ReqResp.HandshakeAgreement
 public import EthLib.Consensus.Proofs.ReqResp.Messages
 public import EthLib.Consensus.Proofs.ReqResp.ResponseBounds
 public import EthLib.Consensus.Proofs.ReqResp.ResponseReads
