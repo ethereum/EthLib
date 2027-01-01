@@ -168,6 +168,8 @@ def Config.gossipTopics (config : Config) (fork : Fork) : List GossipTopic :=
     subnetTopics config.DATA_COLUMN_SIDECAR_SUBNET_COUNT .dataColumnSidecar
   else []) ++
   -- Gloas adds the bid, payload, payload attestation and preference topics, as EIP-7732 specifies.
+  --
+  -- Heze adds no topic: its topics follow those of the earlier forks, §Topics and messages.
   (if .glamsterdam ≤ fork then GossipTopic.gloasTopics else [])
 
 /--

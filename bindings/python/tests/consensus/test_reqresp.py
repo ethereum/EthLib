@@ -83,6 +83,8 @@ GLOAS = FULU + [
         ("fusaka", FULU),
         ("bpo2", FULU),
         ("glamsterdam", GLOAS),
+        # Heze adds no protocol and no version.
+        ("heze", GLOAS),
     ],
 )
 def test_protocol_ids(fork: str, expected: list[str]) -> None:

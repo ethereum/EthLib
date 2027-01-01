@@ -46,6 +46,8 @@ EXPECTED = {
     "fusaka": PHASE0 + ALTAIR + CAPELLA + [f"data_column_sidecar_{i}" for i in range(128)],
 }
 EXPECTED["glamsterdam"] = EXPECTED["fusaka"] + GLOAS
+# Heze keeps the topics of Gloas, and changes only the types of blocks and payload envelopes.
+EXPECTED["heze"] = EXPECTED["glamsterdam"]
 
 
 @pytest.mark.parametrize("name", ["mainnet", "minimal"])

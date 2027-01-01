@@ -27,7 +27,8 @@ from .test_fork_digest import (
 # The fork epochs, versions and blob schedule of mainnet are those that test_fork_digest.py pins.
 # Fulu starts at epoch 411392, with version 0x06000000.
 # The blob schedule changes the digest at the BPO epochs 412672 and 419072.
-# Gloas starts at epoch 505600, with version 0x07000000, and no fork follows it.
+# Gloas starts at epoch 505600, with version 0x07000000.
+# Heze has the far future epoch, and EthLib defines no later fork, so no fork follows Gloas.
 #
 # The digests are those of the fork digest export, which test_fork_digest.py checks.
 # Any root works for the rules here, so most tests use the zero root.
@@ -35,6 +36,13 @@ from .test_fork_digest import (
 ROOT = bytes(32)
 FULU_VERSION = bytes.fromhex("06000000")
 GLOAS_VERSION = bytes.fromhex("07000000")
+
+# The version of Heze on mainnet.
+#
+# File: configs/mainnet.yaml
+# Repository: ethereum/consensus-specs
+# Commit: 6d0669e6a6c7a5b985a95e518f4e991a412422cd
+HEZE_VERSION = bytes.fromhex("08000000")
 
 
 def test_before_a_bpo_epoch() -> None:
@@ -59,6 +67,16 @@ def test_after_gloas() -> None:
     digest = compute_fork_digest("mainnet", ROOT, GLOAS_EPOCH)
     assert enr_fork_id("mainnet", ROOT, GLOAS_EPOCH) == (digest, GLOAS_VERSION, FAR_FUTURE_EPOCH)
     assert next_fork_digest("mainnet", ROOT, GLOAS_EPOCH) == bytes(4)
+
+
+def test_before_a_scheduled_heze() -> None:
+    # Once Heze has an epoch, a node at Gloas announces it, with the version of Heze.
+    config = {"HEZE_FORK_EPOCH": 600000}
+    digest = compute_fork_digest("mainnet", ROOT, GLOAS_EPOCH, config)
+    assert enr_fork_id("mainnet", ROOT, GLOAS_EPOCH, config) == (digest, HEZE_VERSION, 600000)
+    heze = compute_fork_digest("mainnet", ROOT, 600000, config)
+    assert next_fork_digest("mainnet", ROOT, GLOAS_EPOCH, config) == heze
+    assert heze != digest
 
 
 def test_before_fulu() -> None:

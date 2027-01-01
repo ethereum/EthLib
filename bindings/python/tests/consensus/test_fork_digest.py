@@ -1,5 +1,6 @@
 """The fork that a fork digest names, on mainnet, Sepolia and Hoodi, read from pinned sources."""
 
+import hashlib
 from typing import Any
 
 import pytest
@@ -229,6 +230,23 @@ def test_blob_schedule_changes_the_digest() -> None:
     assert len(set(digests)) == 3
     for epoch, digest in zip((50688, 52480, 54016), digests, strict=True):
         assert fork_of_digest("mainnet", HOODI_ROOT, digest, HOODI) == (epoch, "fusaka")
+
+
+def test_digest_of_a_scheduled_heze() -> None:
+    """Once Heze has an epoch, its digest follows the rule of Fulu, with the version of Heze."""
+    # Mainnet gives Heze the version 0x08000000, and its last blob schedule entry is (419072, 21).
+    #
+    # File: configs/mainnet.yaml
+    # Repository: ethereum/consensus-specs
+    # Commit: 6d0669e6a6c7a5b985a95e518f4e991a412422cd
+    version, root = bytes.fromhex("08000000"), bytes(32)
+    # The fork data root of the version, XOR the hash of the blob parameters, cut to 4 bytes.
+    base = hashlib.sha256(version.ljust(32, b"\0") + root).digest()
+    blobs = hashlib.sha256((419072).to_bytes(8, "little") + (21).to_bytes(8, "little")).digest()
+    expected = bytes(a ^ b for a, b in zip(base[:4], blobs[:4], strict=True))
+    config = {"HEZE_FORK_EPOCH": 600000}
+    assert compute_fork_digest("mainnet", root, 600000, config) == expected
+    assert fork_of_digest("mainnet", root, expected, config) == (600000, "heze")
 
 
 def test_unknown_digest() -> None:
