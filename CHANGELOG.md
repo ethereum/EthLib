@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize Beacon API block rewards with one slashing credit per distinct validator.
+  `BeaconApi.slashingCredit` (new, `Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives the whistleblower reward left for one validator at the state's current epoch.
+  `BeaconApi.blockRewards_eq_ok_iff` (new, same file) characterizes when `blockRewards` succeeds: proposer slashings sum credits over their validator set, attester slashings sum credits over the remaining indices in their set, and the total counts each slashed validator once.
 - In Lean, characterize when a snap/2 part from an earlier pivot is still right at delivery ([#7825](https://github.com/ethereum/EthLib/pull/7825)).
   `Network.DelayedPartFits` (new, `Execution/Proofs/Network/SnapDelayedPivot.lean`) tests a part against the block access lists since its pivot.
   The last list that writes each requested or supplied field must leave the value of the part.
