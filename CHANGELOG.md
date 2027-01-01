@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that pending deposits credit a validator registered before PQ exactly ([#7812](https://github.com/ethereum/EthLib/pull/7812)).
+  `foldlM_applyPendingDeposit_registeredKey` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) takes a validator that the upgrade to PQ gave the key it registered.
+  In any state whose keys extend those after the upgrade, deposits raise its balance by exactly the amount of those that name that key.
+  `processPendingDeposits_registeredKey_conservation` (new) follows: the pending deposits of an epoch keep the sum of the validator's balance and the amount queued for its key.
 - In Lean on the PQ branch, prove pending-deposit balance conservation for PQ-registered validators.
   `Run.pq_pendingDeposits_balance_conservation` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) shows that at each PQ epoch boundary, every registered validator gains what leaves the queue for its key.
   After every applied prefix of pending deposits, its registered key still names its index and its balance includes the matching prefix amount.
