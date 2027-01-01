@@ -15585,6 +15585,13 @@ The rule for `0x00` applies even to deposits queued before Heze, as [EIP-8365](h
 With one balance per validator at the start, the credits give the increase in balances.
 The losses then give the decrease in the sum of balances and queued amounts.
 
+From PQ, `processPendingDeposits_accounting_pq` (`Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) gives the same classification, with each key in the form of the registry.
+No signature is checked from PQ, so a deposit is lost only if its key is new and its credentials start with `0x00`.
+A legacy deposit whose derived key is new and whose credentials do not start with `0x00` creates a validator that exits at once, as [EIP-8530](https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests) specifies.
+That validator is withdrawable after the least withdrawability delay.
+The pass postpones the deposits whose validator at the start exits and is not withdrawn.
+When that delay is positive, it also postpones every later deposit of the pass to the key of that validator.
+
 From Electra, pending consolidations succeed when their source and target indices are in the registry, balances match the registry, and the sum of balances is below `2^64`.
 The current epoch plus one must fit in 64 bits.
 The source is debited before the target is credited, so the budget also covers equal source and target indices.

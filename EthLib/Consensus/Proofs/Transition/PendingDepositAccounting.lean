@@ -11,10 +11,13 @@ An earlier deposit in the same pass can turn a later one into a top-up.
 
 From Heze, a deposit to a new key with BLS withdrawal credentials is lost, as [EIP-8365] specifies.
 
-The results hold before PQ, where the registry holds the key of a deposit as it is.
+A deposit names its validator by its registry key; from PQ a legacy key names a derived key.
+
+[EIP-8530] specifies the derivation.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-8365]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing
+[EIP-8530]: https://github.com/ethereum/EIPs/blob/94433ac718cc93de3a0cc1ce674c019ccd4d1d5f/EIPS/eip-8530.md#execution-requests
 -/
 
 @[expose] public section
@@ -28,9 +31,9 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-- The keys before, the applied deposits, the keys after, the credits and the losses, in order.
 
-It describes the forks before PQ, which look up the key of a deposit as it is.
+The keys are in the form of the registry, which the fork decides.
 
-The fork decides the signature check, and whether the BLS credentials rule of Heze applies. -/
+The fork also decides the signature check, and whether the BLS credentials rule of Heze applies. -/
 inductive DepositAccounting (config : Config) (checks : SignatureChecks) (fork : Fork) :
     List BLSPubkey → List PendingDeposit → List BLSPubkey →
     List PendingDeposit → List PendingDeposit → Prop where
@@ -38,29 +41,28 @@ inductive DepositAccounting (config : Config) (checks : SignatureChecks) (fork :
   | nil {keys} : DepositAccounting config checks fork keys [] keys [] []
   /-- A known key receives the amount regardless of the credentials and signature. -/
   | topUp {keys rest final credited lost} {deposit : PendingDeposit}
-      (known : deposit.pubkey ∈ keys)
+      (known : depositRegistryKey fork deposit.pubkey ∈ keys)
       (tail : DepositAccounting config checks fork keys rest final credited lost) :
       DepositAccounting config checks fork keys (deposit :: rest) final (deposit :: credited) lost
   /-- A valid deposit to a new key, outside the BLS credentials rule, adds its key at the end. -/
   | create {keys rest final credited lost} {deposit : PendingDeposit}
-      (fresh : deposit.pubkey ∉ keys)
+      (fresh : depositRegistryKey fork deposit.pubkey ∉ keys)
       (allowed : ¬(.hegota ≤ fork ∧
         deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]))
       (valid : depositSignatureAccepted config checks fork deposit = .ok true)
-      (tail : DepositAccounting config checks fork (keys ++ [deposit.pubkey]) rest final
-        credited lost) :
+      (tail : DepositAccounting config checks fork
+        (keys ++ [depositRegistryKey fork deposit.pubkey]) rest final credited lost) :
       DepositAccounting config checks fork keys (deposit :: rest) final (deposit :: credited) lost
   /-- A new key with BLS credentials from Heze, or a rejected signature, gets nothing. -/
   | drop {keys rest final credited lost} {deposit : PendingDeposit}
-      (fresh : deposit.pubkey ∉ keys)
+      (fresh : depositRegistryKey fork deposit.pubkey ∉ keys)
       (reason : (.hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]) ∨
         depositSignatureAccepted config checks fork deposit = .ok false)
       (tail : DepositAccounting config checks fork keys rest final credited lost) :
       DepositAccounting config checks fork keys (deposit :: rest) final credited (deposit :: lost)
 
-/-- Before PQ, each deposit in a successful fold uses the keys left by the preceding deposits. -/
-theorem foldlM_applyPendingDeposit_accounting (early : fork < .pq)
-    {deposits : List PendingDeposit}
+/-- Each deposit in a successful fold uses the keys left by the preceding deposits. -/
+theorem foldlM_applyPendingDeposit_accounting {deposits : List PendingDeposit}
     -- Applying the deposits in order succeeds.
     (computed : deposits.foldlM (applyPendingDeposit config checks) state = .ok after) :
     -- Each occurrence belongs to one of the two lists.
@@ -84,21 +86,21 @@ theorem foldlM_applyPendingDeposit_accounting (early : fork < .pq)
         balanceSum after = balanceSum state + pendingAmount (deposit :: credited) := by
       rw [sum ((applyPendingDeposit_kept first).1 holds), raised holds]
       simp [pendingAmount, Nat.add_assoc]
-    cases found : state.validators.data.findIdx? (·.pubkey == deposit.pubkey) with
+    cases found : state.validators.data.findIdx?
+        (·.pubkey == depositRegistryKey fork deposit.pubkey) with
     | some position =>
       obtain ⟨inside, key, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
-      have known : deposit.pubkey ∈ validatorKeys state :=
+      have known : depositRegistryKey fork deposit.pubkey ∈ validatorKeys state :=
         List.mem_map.mpr
           ⟨_, Array.mem_toList_iff.mpr (Array.getElem_mem inside), by simpa using key⟩
-      obtain ⟨raised, same⟩ := applyPendingDeposit_known early found first
+      obtain ⟨same, raised⟩ := applyPendingDeposit_known_registry found first
       have kept : validatorKeys middle = validatorKeys state := by simp [validatorKeys, same]
       rw [kept] at tail
       exact ⟨_, _, .topUp known tail, credit fun _ => raised⟩
     | none =>
-      have fresh : deposit.pubkey ∉ validatorKeys state := by
+      have fresh : depositRegistryKey fork deposit.pubkey ∉ validatorKeys state := by
         simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne] at found
         simpa [validatorKeys, List.mem_map] using found
-      rw [← depositRegistryKey_of_lt_pq early deposit.pubkey] at found
       by_cases bls : .hegota ≤ fork ∧ deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0]
       · -- The guard runs before the signature check.
         have same := Except.ok.inj (first.symm.trans
@@ -114,9 +116,10 @@ theorem foldlM_applyPendingDeposit_accounting (early : fork < .pq)
         exact ⟨_, _, .drop fresh (.inr checked) tail, sum⟩
       | true =>
         obtain ⟨_, _, added⟩ := bind_ok_iff.mp first
-        have keys : validatorKeys middle = validatorKeys state ++ [deposit.pubkey] := by
+        have keys : validatorKeys middle =
+            validatorKeys state ++ [depositRegistryKey fork deposit.pubkey] := by
           simp [validatorKeys, addValidatorToRegistry_validators_eq_push added, validatorOfDeposit,
-            validatorOfRounded, depositRegistryKey_of_lt_pq early]
+            validatorOfRounded]
         rw [keys] at tail
         refine ⟨_, _, .create fresh bls checked tail, credit fun holds => ?_⟩
         simp [balanceSum, (addValidatorToRegistry_push added holds).2]
@@ -204,7 +207,7 @@ theorem processPendingDeposits_accounting (early : fork < .pq)
             balanceSum state + pendingAmount (state.pendingDeposits electra).data.toList) := by
   obtain ⟨read, rest, next, pending, carried, split, queue, -, applies, rfl⟩ :=
     processPendingDeposits_postponed_epochs early computed
-  obtain ⟨credited, lost, account, sum⟩ := foldlM_applyPendingDeposit_accounting early applies
+  obtain ⟨credited, lost, account, sum⟩ := foldlM_applyPendingDeposit_accounting applies
   refine ⟨read, rest, split, queue, credited, lost, account, fun holds => ⟨sum holds, ?_⟩⟩
   -- The deposits read are the applied ones and the postponed ones.
   have amounts := ((List.filter_append_perm (fun deposit =>

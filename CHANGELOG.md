@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, account for the pending deposits of a pass from PQ ([#7816](https://github.com/ethereum/EthLib/pull/7816)).
+  `processPendingDeposits_accounting_pq` (new, `Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) says which deposits a successful pass postpones.
+  It postpones those whose validator at the start exits and is not withdrawn.
+  When the least withdrawability delay is positive, it also postpones those to a new key that an earlier legacy deposit of the pass created.
+  It applies the others in order and credits or loses each of them.
+  With one balance per validator, the losses give the decrease in balances and queued amounts.
+
 - In Lean on the PQ branch, prove that pending deposits credit a validator registered before PQ exactly ([#7812](https://github.com/ethereum/EthLib/pull/7812)).
   `foldlM_applyPendingDeposit_registeredKey` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) takes a validator that the upgrade to PQ gave the key it registered.
   In any state whose keys extend those after the upgrade, deposits raise its balance by exactly the amount of those that name that key.
@@ -8868,6 +8875,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, pending-deposit accounting names each deposit by its key in the form of the registry, at every fork ([#7816](https://github.com/ethereum/EthLib/pull/7816)).
+  `DepositAccounting` (changed, `Consensus/Proofs/Transition/PendingDepositAccounting.lean`) tests and appends that key; before PQ it is the key of the deposit as it is.
+  `foldlM_applyPendingDeposit_accounting` (changed, same file) holds at every fork, and a caller drops its argument that the fork is before PQ.
 
 - In Lean on the PQ branch, the relation that each settled frame receipt keeps with its frame needs less of each executed frame ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
   `processFrameTransaction_receipts_forall₂` (changed, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) gives its hypothesis on an executed frame two more facts.
