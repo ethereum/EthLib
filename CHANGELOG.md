@@ -19,16 +19,7 @@ Not yet released.
   So a peer that stores the message discharges the data and engine hypotheses of the delivery theorem.
   `Execution.exists_envelope_of_payloads` (new, same file) traces a stored message to the starting store or to the accepted envelope that carried it.
   `validateExecutionPayloadEnvelope_checks_of_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) lists the checks that an accepted envelope passes against its block and state.
-  `Execution.payloads_getElem?_of_partiallySynchronous` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) takes an envelope that the gossip checks of an honest peer accept.
-  At least one delay after that and after stabilization, take an up-to-date peer that holds the envelope's block, other than the anchor block.
-  If the payload data is available against the block's bid and the execution engine accepts the payload, that peer stores the envelope's message.
-  Otherwise a search names a root where the stores of the two peers hold different blocks.
-- In Lean, characterize when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
-  `Execution.payloads_getElem?_of_gossip_iff` (new, `Consensus/Proofs/ForkChoice/EnvelopeDelivery.lean`) takes an envelope that the gossip checks of an honest peer accept.
-  One delay past stabilization later, take an up-to-date peer that holds the envelope's block, other than the anchor block.
-  That peer stores the envelope's message exactly when the payload data is available against the block's bid and the execution engine accepts the payload, or two honest stores collide on one root.
-  `Execution.payloads_getElem?_of_gossip_iff` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that after one network delay past stabilization, an up-to-date peer holding the envelope's block stores its exact message.
-  This holds exactly when the column source returns an array covering all sampled columns and the execution engine accepts the payload request.
+
 - In Lean, bound from below the ether that a run of blocks from London takes out of the supply, by its base fees ([#7811](https://github.com/ethereum/EthLib/pull/7811)).
   `ChainRunTo.baseFeeBurn_le` (new, `Execution/Proofs/Blocks/BaseFeeBurnBound.lean`) weighs each block's base fee by 5 times its gas limit, or 4 times from Glamsterdam.
   Along any run whose first block is from London, the left side adds 63 times the weighted base fees, 449 times the weighted base fee of the last block and 640 times the supply after.
