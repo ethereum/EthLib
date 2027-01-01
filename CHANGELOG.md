@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound from below the ether that a run of blocks from London takes out of the supply, by its base fees ([#7811](https://github.com/ethereum/EthLib/pull/7811)).
+  `ChainRunTo.baseFeeBurn_le` (new, `Execution/Proofs/Blocks/BaseFeeBurnBound.lean`) weighs each block's base fee by 5 times its gas limit, or 4 times from Glamsterdam.
+  Along any run whose first block is from London, the left side adds 63 times the weighted base fees, 449 times the weighted base fee of the last block and 640 times the supply after.
+  The right side adds 640 times the supply before plus the created ether, 512 times the weighted base fee of the first block and 1071 times the weights.
+  `stateTransition_baseFeeBurn_add_supply_le_five_fourths` and `stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) bound one block's burn at its base fee, with the supply after it: four fifths of its gas used from London, and all of it before Glamsterdam.
+
 - In Lean, show that two light clients accepting the same updates converge ([#7806](https://github.com/ethereum/EthLib/pull/7806)).
   `lightClientStore_eq_except_optimisticHeader_of_shared_updates` (new, `Consensus/Proofs/LightClient/Convergence.lean`) starts from any two stores with the same configuration, signature checks and genesis validators root, and the updates may arrive at different slots.
   The finalized header of the first client must end at least two sync committee periods past the later finalized period where the shared updates start.

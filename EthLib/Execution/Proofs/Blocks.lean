@@ -17,6 +17,7 @@ public import EthLib.Execution.Proofs.Blocks.AccessListSupport
 public import EthLib.Execution.Proofs.Blocks.AccountNonces
 public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
 public import EthLib.Execution.Proofs.Blocks.BaseFeeBound
+public import EthLib.Execution.Proofs.Blocks.BaseFeeBurnBound
 public import EthLib.Execution.Proofs.Blocks.BaseFeeChain
 public import EthLib.Execution.Proofs.Blocks.BlobBaseFeeChain
 public import EthLib.Execution.Proofs.Blocks.BlobBurnBound
