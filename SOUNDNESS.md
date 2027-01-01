@@ -16228,15 +16228,15 @@ There `NoExitAtBoundary` holds exactly when each unslashed validator active in t
 Past the epoch of the upgrade, `exitEpoch_origin_of_upgradeToPq` (same file) traces each boundary exit along a `Run` from the upgrade.
 Either the validator held a PQ registration and had that exit before the upgrade, or a step of the `Run` set it more than `MAX_SEED_LOOKAHEAD` epochs before the last epoch.
 Within `MAX_SEED_LOOKAHEAD` epochs past the epoch of the upgrade, `noExitAtBoundary_iff_of_upgradeToPq_within` (same file) reads `NoExitAtBoundary` on the state before the upgrade.
-It holds exactly when each unslashed, registered validator active in the previous epoch, by that state, is also active in the current epoch.
+It holds exactly when each registered validator, unslashed in the last state and active in the previous epoch by the state before the upgrade, is also active in the current epoch by that state.
 `signersAtEnds_of_upgradeToPq` (same file) gives `Run.SignersAtEnds` along a `Run` from the upgrade under three assumptions.
 In the epoch of the upgrade, each unslashed validator active in the epoch before stays active, by the state before the upgrade, and holds a PQ registration.
-No unslashed, registered validator has an exit after the epoch of the upgrade and by the last epoch.
-No step that starts more than `MAX_SEED_LOOKAHEAD` epochs before the last epoch sets an exit by the last epoch for a validator unslashed after it.
+By the state before the upgrade, no unslashed, registered validator has an exit after the epoch of the upgrade and before the last epoch.
+No step that starts more than `MAX_SEED_LOOKAHEAD` epochs before the last epoch sets an exit before the last epoch for a validator unslashed after it.
 That last assumption is on the steps of the `Run`, and no theorem derives it after PQ.
-It excludes each voluntary exit, ejection or exit request of the execution layer that lands by the last epoch, set more than `MAX_SEED_LOOKAHEAD` epochs before it.
-Together, the last two assumptions say that no exit of an unslashed validator lands after the epoch of the upgrade and by the last epoch, so past the upgrade epoch the theorem applies `exitEpoch_origin_of_upgradeToPq` at each epoch end.
-Within `MAX_SEED_LOOKAHEAD` epochs past the upgrade, the last assumption holds outright, and the others read only the state before the upgrade.
+It excludes each voluntary exit, ejection or exit request of the execution layer that lands before the last epoch.
+Past the upgrade epoch, the theorem applies `exitEpoch_origin_of_upgradeToPq` at each epoch end, and the last two assumptions exclude its two cases.
+Within `MAX_SEED_LOOKAHEAD` epochs past the upgrade, no step of the `Run` starts early enough to meet the condition of the last assumption.
 No theorem shows `NoExitAtBoundary` along a `Run` before Fulu, along a `Run` that starts before PQ and crosses the upgrade, or along a `Run` from a PQ state other than the state right after the upgrade.
 Before PQ, a theorem shows it only along a `Run` whose blocks are honest blocks of the liveness model, with no exit, slashing or request of the execution layer.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.

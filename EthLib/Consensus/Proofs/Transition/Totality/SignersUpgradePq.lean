@@ -15,7 +15,7 @@ The upgrade to PQ makes each validator without a PQ registration inactive from i
 
 In that epoch, no validator exits at the boundary only if each one active before is registered.
 
-Past that epoch, a boundary exit is a registered exit from before the upgrade, or set by a step.
+Past it, a boundary exit is a registered one from before it, or set more than the lookahead earlier.
 
 Signers of the previous epoch without a registration can break the bound on the signers.
 
@@ -396,13 +396,13 @@ theorem signersAtEnds_of_upgradeToPq {pre : BeaconState preset .hegota}
         isActiveAt pre (getCurrentEpoch pre) position = true ∧
           ∃ registration ∈ getValidatorPqRegistrations pre,
             registration.validatorIndex = position.toUInt64)
-    -- No unslashed registered validator exits after the upgrade epoch and by the last epoch.
+    -- No unslashed registered validator exits after the upgrade epoch and before the last epoch.
     (unscheduled : ∀ (position : Nat) (old : Validator),
       pre.validators.data[position]? = some old → old.slashed = false →
       (∃ registration ∈ getValidatorPqRegistrations pre,
         registration.validatorIndex = position.toUInt64) →
-      getCurrentEpoch pre < old.exitEpoch → getCurrentEpoch last.state < old.exitEpoch)
-    -- No step more than the lookahead before the last epoch sets an unslashed exit by then.
+      getCurrentEpoch pre < old.exitEpoch → getCurrentEpoch last.state ≤ old.exitEpoch)
+    -- No step more than the lookahead before the last epoch sets an unslashed exit before it.
     (unset : ∀ {u w : ForkedBeaconState preset} (step : Step config checks u w),
       run.Contains step →
       (getCurrentEpoch u.state).toNat + preset.MAX_SEED_LOOKAHEAD.toNat <
@@ -410,24 +410,29 @@ theorem signersAtEnds_of_upgradeToPq {pre : BeaconState preset .hegota}
       ∀ (position : Nat) (set : Validator), w.state.validators.data[position]? = some set →
       set.slashed = false →
       (∀ old, u.state.validators.data[position]? = some old → old.exitEpoch ≠ set.exitEpoch) →
-        getCurrentEpoch last.state < set.exitEpoch) :
+        getCurrentEpoch last.state ≤ set.exitEpoch) :
     -- The signers fit the active balance at each epoch end of the run.
     run.SignersAtEnds := by
   have noExit : ∀ {before next : ForkedBeaconState preset}
       (ok : advanceSlotAcross config checks before = .ok next), run.Contains (.slot ok) →
       (before.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 →
         NoExitAtBoundary before.state := by
-    intro before next ok member _
+    intro before next ok member ends
     obtain ⟨head, post, split⟩ := run.contains_split (.slot ok) member
     -- Every step of the prefix is a step of the run.
     have inside {u w : ForkedBeaconState preset} (step : Step config checks u w)
         (contained : head.Contains step) : run.Contains step := by
       rw [split]
       exact (Run.contains_append _ _ _).mpr (.inl (.earlier contained _))
-    -- The prefix ends no later than the run.
-    have high : (getCurrentEpoch before.state).toNat ≤ (getCurrentEpoch last.state).toNat :=
-      UInt64.le_iff_toNat_le.mp
-        (currentEpoch_le_of_chainSteps ((Run.nil.snoc (.slot ok)).append post).chainSteps)
+    -- The step ends the epoch of the prefix, so that epoch is before the last one.
+    have high : (getCurrentEpoch before.state).toNat < (getCurrentEpoch last.state).toNat := by
+      obtain ⟨advanced, advancedOk, upgraded⟩ := bind_ok_iff.mp ok
+      have moved := advanceSlot_slot advancedOk
+      rw [← processUpgrades_slot upgraded] at moved
+      have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps post.chainSteps)
+      rw [getCurrentEpoch_toNat, moved, Nat.succ_div, ite_eq_left (Nat.dvd_of_mod_eq_zero ends),
+        ← getCurrentEpoch_toNat] at later
+      omega
     -- A slashed flag before the upgrade stays up to the end of the prefix.
     have persists := (SlashedPersistence.of_upgradeFrame (upgradeFrame_upgradeToPq computed)).trans
       head.slashedPersistence
@@ -458,14 +463,14 @@ theorem signersAtEnds_of_upgradeToPq {pre : BeaconState preset .hegota}
       · have later := unscheduled position old oldFound
           (slashed_eq_false_of_persistence persists oldFound found clean) named
           (by rw [oldExit, exits]; exact past)
-        rw [oldExit, exits, UInt64.lt_iff_toNat_lt] at later
+        rw [oldExit, exits, UInt64.le_iff_toNat_le] at later
         omega
       · -- The validator is unslashed after the step, since it is unslashed at the end.
         obtain ⟨-, rest, -⟩ := head.contains_split step contained
         have later := unset step (inside step contained) (by omega) position set setFound
           (slashed_eq_false_of_persistence rest.slashedPersistence setFound found clean)
           (fun old read equal => kept old read (equal.trans setExit))
-        rw [setExit, exits, UInt64.lt_iff_toNat_lt] at later
+        rw [setExit, exits, UInt64.le_iff_toNat_le] at later
         omega
   intro u w step member
   exact run.signersAtEnds_of_noExitAtBoundary

@@ -13,7 +13,8 @@ Not yet released.
   `exitEpoch_origin_of_upgradeToPq` (new, `Consensus/Proofs/Transition/Totality/SignersUpgradePq.lean`) traces a boundary exit past the upgrade epoch to a registered exit from before the upgrade or to a step more than `MAX_SEED_LOOKAHEAD` epochs earlier.
   `noExitAtBoundary_iff_of_upgradeToPq_within` (new, same file) reads `NoExitAtBoundary` within `MAX_SEED_LOOKAHEAD` epochs past the upgrade on the registry before the upgrade.
   `signersAtEnds_of_upgradeToPq` (new, same file) gives `Run.SignersAtEnds` along a run from the upgrade.
-  It assumes that each unslashed validator active before the upgrade stays active and registers, and that no exit of an unslashed validator, registered before the upgrade or set by a step more than `MAX_SEED_LOOKAHEAD` epochs earlier, lands by the last epoch.
+  It assumes that each unslashed validator active before the upgrade stays active and holds a PQ registration.
+  It also assumes that no exit of an unslashed validator lands after the upgrade epoch and before the last epoch, whether a registered validator had it before the upgrade or a step set it more than `MAX_SEED_LOOKAHEAD` epochs earlier.
 
 - In Lean on the PQ branch, show which accounts an accepted EIP-8141 frame transaction puts in the block access list ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
   `FrameTargetNamedOrExempt` and `applyBody_namesAccount_frame` (new, `Execution/Proofs/Blocks/AccessListFrameReceipts.lean`) show that the block access list of an accepted body names the sender, the payer of the receipt and the coinbase.
