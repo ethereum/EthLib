@@ -70,6 +70,7 @@ public import EthLib.Execution.Proofs.Blocks.SelfAuthorizationReceipt
 public import EthLib.Execution.Proofs.Blocks.SimulatedLogs
 public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Blocks.StateAborts
+public import EthLib.Execution.Proofs.Blocks.StateGasStorageBound
 public import EthLib.Execution.Proofs.Blocks.StorageAt
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.StorageIsolation
