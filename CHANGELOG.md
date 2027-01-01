@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, state an EVM triple under an assumption with its own runner of messages at each step ([#7840](https://github.com/ethereum/EthLib/pull/7840)).
+  `SpecUnder.iff_independent_runners` (new, `Execution/Proofs/Evm/Logic/Message.lean`) holds for every fork and lawful gas meter.
+  Take a frame of the precondition, a path from it with a runner that meets the assumption at each step, and a last such runner under which the end of the path takes no step.
+  The triple holds exactly when that end is a stopped frame of the postcondition, or sends a message that the last runner fails to run.
+  So a proof can choose the runner of each message on its own, without one runner for the whole run.
+  `StepBy.measure_lt` (new, same file) shows that each step under a runner lowers the measure of the frame.
 - In Lean, characterize EVM message contracts by independent per-step child runners.
   `SpecUnder.iff_independent` (new, `Execution/Proofs/Evm/Logic/Message.lean`) holds for every fork and lawful gas meter.
   A message contract holds exactly when every maximal prefix choosing an independent meeting runner at each step stops in the postcondition or aborts.
