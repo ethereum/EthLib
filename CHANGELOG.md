@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, show which accounts an accepted EIP-8141 frame transaction puts in the block access list ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
+  `FrameTargetNamedOrExempt` and `applyBody_namesAccount_frame` (new, `Execution/Proofs/Blocks/AccessListFrameReceipts.lean`) show that the block access list of an accepted body names the sender, the payer of the receipt and the coinbase.
+  It names each frame target too, except the protocol verifier of a proof frame and the target of a skipped frame.
+  A failed frame is exempt too when it used its whole budget and that budget is below the largest access charge of its target.
+  This holds after atomic batch rollbacks.
+
 - In Lean on the PQ branch, show that accepting a bid that skips a full head's payload needs conflicting committee votes ([#7789](https://github.com/ethereum/EthLib/pull/7789)).
   `Models.Network.Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/BidPtcConflict.lean`) compares two stores from one anchor.
   The first finds the payload timely and its blob data available.
@@ -8830,6 +8836,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, the relation that each settled frame receipt keeps with its frame needs less of each executed frame ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
+  `processFrameTransaction_receipts_forall₂` (changed, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) gives its hypothesis on an executed frame two more facts.
+  The frame is no failed proof frame, and the output state keeps the reads of the frame.
+  A caller adds two ignored arguments to that hypothesis.
 
 - In Lean on the PQ branch, the nonce-order theorems of a block and of a chain also cover EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
   `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (changed, `Execution/Proofs/Blocks/Replay.lean`) take a `SendsAtNonce` hypothesis for each transaction in place of a recovered sender, and conclude about the nonces it names.
