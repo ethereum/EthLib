@@ -11,6 +11,8 @@ public import Mathlib.Data.Fintype.Fin
 Under partial synchrony, an up-to-date honest store records timely honest votes of the committee.
 
 From PQ only a valid negative vote later in the slot can replace such a vote.
+
+From PQ each recorded vote also comes from a wire message that the store validated.
 -/
 
 @[expose] public section
@@ -126,10 +128,10 @@ private theorem readSeat_record_cases (da : Bool) (i : Fin (ptcSize p f).toNat)
     cases da <;> simp [readSeat, ht, ha, tt, aa, h]
 
 private theorem readSeat_wire_cases (da : Bool) (hs : s.blockStates[r]? = some ⟨f, B⟩)
-    (seats : getPtc c B g B.slot = .ok C) (i : Fin (ptcSize p f).toNat)
-    (ok : s.onPayloadAttestationMessage c z g m false = .ok t) :
+    (i : Fin (ptcSize p f).toNat) (ok : s.onPayloadAttestationMessage c z g m false = .ok t) :
     readSeat da t r i.val = readSeat da s r i.val ∨
-      m.validatorIndex = C.get i ∧ m.data.beaconBlockRoot = r ∧ m.data.slot = B.slot ∧
+      ∃ C : PayloadTimelinessCommittee p f, getPtc c B g B.slot = .ok C ∧
+        m.validatorIndex = C.get i ∧ m.data.beaconBlockRoot = r ∧ m.data.slot = B.slot ∧
         s.validatePtcMessage c z B m i.pos = .ok () ∧
         readSeat da t r i.val = some (some (bitOf da m.data)) := by
   unfold Store.onPayloadAttestationMessage at ok
@@ -148,11 +150,10 @@ private theorem readSeat_wire_cases (da : Bool) (hs : s.blockStates[r]? = some �
     · subst r
       -- At this root the handler reads the same state and hence the same committee.
       cases (Store.forkedBlockState_ok_iff.mp found).symm.trans hs
-      rw [slot, seats] at hD
-      cases hD
+      rw [slot] at hD
       rcases readSeat_record_cases da i recorded with keep | ⟨mem, wrote⟩
       · exact .inl keep
-      · exact .inr ⟨mem, rfl, slot, valid, wrote⟩
+      · exact .inr ⟨D, hD, mem, rfl, slot, valid, wrote⟩
     · obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := Store.recordPtcVotes_ok recorded
       left
       simp [readSeat, getElem?_insert_root, root]
@@ -200,12 +201,58 @@ private theorem state_and_seats_of_handles (pq : .pq ≤ f) (da : Bool)
     constructor
     · rw [(Store.onPayloadAttestationMessage_onlyPtcVotes ok).frame.2.2, hs]
     · intro i
-      rcases readSeat_wire_cases da hs seats i ok with same | wrote
+      rcases readSeat_wire_cases da hs i ok with same | ⟨D, hD, wrote⟩
       · exact .inl same
-      · exact .inr ⟨_, seen, wrote⟩
+      · cases seats.symm.trans hD
+        exact .inr ⟨_, seen, wrote⟩
   | envelope _ ok =>
     obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes ok
     exact ⟨hs, fun _ => .inl rfl⟩
+
+private theorem readSeat_before_handles (pq : .pq ≤ f) (da : Bool) (i : Fin (ptcSize p f).toNat)
+    {yes : Bool}
+    -- The receiver makes one move with its view.
+    (step : Handles c z a l V s t)
+    -- After the move, the store holds the block state and a vote at this seat.
+    (hs : t.blockStates[r]? = some ⟨f, B⟩) (recorded : readSeat da t r i.val = some (some yes)) :
+    -- The store held the block state before the move.
+    s.blockStates[r]? = some ⟨f, B⟩ ∧ (readSeat da s r i.val = some (some yes) ∨
+      -- Or the move handled a visible vote of the member at this seat, for this block and slot.
+      ∃ C m, getPtc c B g B.slot = .ok C ∧ Message.payloadAttestation g m ∈ V ∧
+        m.validatorIndex = C.get i ∧ m.data.beaconBlockRoot = r ∧ m.data.slot = B.slot ∧
+        -- Its bit is the recorded vote, and it passed validation before the move.
+        bitOf da m.data = yes ∧ s.validatePtcMessage c z B m i.pos = .ok () ∧
+        s.onPayloadAttestationMessage c z g m false = .ok t) := by
+  cases step with
+  | tick _ _ tick =>
+    exact ⟨(Store.onTick_frame tick).2.2.2 ▸ hs, .inl (readSeat_onTick da r i.val tick ▸ recorded)⟩
+  | block _ ok =>
+    rcases Store.onBlock_cases ok with rfl | ⟨q, -, -, added, ⟨run⟩⟩
+    · exact ⟨hs, .inl recorded⟩
+    -- From PQ a fresh block starts with no vote at any seat.
+    obtain ⟨ht, ha⟩ := Store.addBlock_votes_of_pq pq added g
+    by_cases fresh : q = r
+    · subst q
+      cases da <;> simp [readSeat, ht, ha, i.isLt] at recorded
+    · rw [run.blockStates, getElem?_insert_root, ite_eq_right fresh] at hs
+      refine ⟨hs, .inl ?_⟩
+      cases da <;> simpa [readSeat, ht, ha, getElem?_insert_root, fresh] using recorded
+  | blockAttestation _ _ _ _ ok | attestation _ ok =>
+    exact ⟨(Store.onAttestation_frame ok).2.2.1 ▸ hs,
+      .inl (readSeat_onAttestation da r i.val ok ▸ recorded)⟩
+  | blockAttesterSlashing _ _ _ _ ok | attesterSlashing _ ok =>
+    exact ⟨(Store.onAttesterSlashing_frame ok).2.2.1 ▸ hs,
+      .inl (readSeat_onSlashing da r i.val ok ▸ recorded)⟩
+  | payloadAttestation seen ok =>
+    have before := (Store.onPayloadAttestationMessage_onlyPtcVotes ok).frame.2.2 ▸ hs
+    refine ⟨before, ?_⟩
+    rcases readSeat_wire_cases da before i ok with same | ⟨C, hC, member, root, slot, valid, wrote⟩
+    · exact .inl (same ▸ recorded)
+    · exact .inr ⟨C, _, hC, seen, member, root, slot,
+        Option.some.inj (Option.some.inj (wrote.symm.trans recorded)), valid, ok⟩
+  | envelope _ ok =>
+    obtain ⟨_, rfl⟩ := Store.onExecutionPayloadEnvelope_changes ok
+    exact ⟨hs, .inl recorded⟩
 
 private theorem card_le_countP {N : ℕ} {v : Array (Option Bool)} {X : Finset (Fin N)}
     (size : v.size = N) (held : ∀ i ∈ X, v[i.val]? = some (some true)) :
@@ -367,5 +414,67 @@ theorem Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous {p : 
             exact ((mem_kept.mp hi).2 ⟨l, le, bound, atSlot, m, h, value, seen, old⟩).elim
   obtain ⟨found, retained⟩ := inv n later le_rfl
   exact exists_votes_of_seats da g (e.reachable_of_start start n) found kept retained
+
+/-- From PQ, each vote that a store records at a committee seat came from a wire message.
+
+It names the member at that seat as its validator, and the block and its slot.
+
+The store validated and handled it on an earlier move. -/
+theorem Models.Network.Execution.exists_ptcMessage_of_recorded {p : Preset} {f : Fork}
+    -- The fork is from PQ on.
+    (pq : .pq ≤ f) {g : .glamsterdam ≤ f}
+    {c : Config} {z : SignatureChecks} {a : BlockSources p f}
+    {x : BeaconState p f} {b : BeaconBlock p f}
+    {ν κ : Type} [DecidableEq ν] {signed : Message p f → Set (ν × κ)}
+    {sends : ν → ℕ → Set (Message p f) → Store p → Message p f → Prop}
+    {J : Set ν} (e : Execution (forkChoice c z a signed sends) J) {u : ν}
+    -- The validator starts from the anchor's store.
+    (anchored : getForkchoiceStore c x b = .ok (e.start u)) {n : ℕ}
+    {r : Root} {B : BeaconState p f}
+    -- After `n` events its store holds the block state at the root.
+    (hs : ((e.world n).state u).blockStates[r]? = some ⟨f, B⟩)
+    -- Choose one bit and one seat.
+    (da : Bool) (i : Fin (ptcSize p f).toNat) {yes : Bool} :
+    -- Name the store and the view of the validator after each event.
+    let store := fun j => (e.world j).state u
+    let view := fun j => (e.world j).view u
+    -- The store records the vote `yes` at this seat.
+    (if da then (store n).payloadDataAvailabilityVote[r]?
+      else (store n).payloadTimelinessVote[r]?).bind (·[i.val]?) = some (some yes) →
+    -- An earlier move handled a vote in the view that names this block and slot.
+    ∃ j < n, ∃ C m, getPtc c B g B.slot = .ok C ∧ Message.payloadAttestation g m ∈ view j ∧
+      m.data.beaconBlockRoot = r ∧ m.data.slot = B.slot ∧
+      -- It names the member at this seat as its validator.
+      m.validatorIndex = C.get i ∧
+      -- Its bit is the recorded vote.
+      (if da then m.data.blobDataAvailable else m.data.payloadPresent) = yes ∧
+      -- The store held the block state and validated the vote before the move.
+      (store j).blockStates[r]? = some ⟨f, B⟩ ∧
+      (store j).validatePtcMessage c z B m i.pos = .ok () ∧
+      -- Handling the vote gave the next store.
+      (store j).onPayloadAttestationMessage c z g m false = .ok (store (j + 1)) := by
+  intro store view recorded
+  change (store n).blockStates[r]? = _ at hs
+  change readSeat da (store n) r i.val = some (some yes) at recorded
+  induction n with
+  | zero =>
+    -- The anchor's store has only empty seats.
+    obtain ⟨_, -, -, -, -, -, ht, ha⟩ := getForkchoiceStore_fields anchored
+    have start : store 0 = e.start u := rfl
+    rw [start, readSeat, ht, ha, ite_eq_left g] at recorded
+    cases da <;> simp [getElem?_insert_root] at recorded <;>
+      split at recorded <;> simp_all
+  | succ n ih =>
+    rcases e.state_succ n u with same | ⟨-, move⟩
+    · change store (n + 1) = store n at same
+      rw [same] at hs recorded
+      obtain ⟨j, lt, rest⟩ := ih hs recorded
+      exact ⟨j, Nat.lt_succ_of_lt lt, rest⟩
+    rcases readSeat_before_handles (g := g) pq da i move hs recorded with ⟨before, old | wrote⟩
+    · obtain ⟨j, lt, rest⟩ := ih before old
+      exact ⟨j, Nat.lt_succ_of_lt lt, rest⟩
+    · obtain ⟨C, m, hC, seen, member, root, slot, bit, valid, ok⟩ := wrote
+      exact ⟨n, Nat.lt_succ_self n, C, m, hC, seen, root, slot, member,
+        by cases da <;> exact bit, before, valid, ok⟩
 
 end EthLib.Consensus
