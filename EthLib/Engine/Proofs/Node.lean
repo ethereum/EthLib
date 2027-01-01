@@ -745,6 +745,37 @@ theorem forkchoiceUpdatedStep_head_valid (node : Node) (version : Nat) (params :
       · cases hs
     · exact .inl hKeep
 
+/-- An update whose validated head is held and not merely accepted does not answer syncing. -/
+theorem forkchoiceUpdatedStep_ne_syncing_of_settled {state : ForkchoiceState}
+    {attributes : Option Lean.Json} {b : KnownBlock} {response : ForkchoiceUpdatedResponse}
+    -- The parameters of the update decode to the forkchoice state `state`.
+    (hParams : forkchoiceUpdatedParams version params = .ok (state, attributes))
+    -- After validation, the node holds the head as `b`.
+    (hb : (node.validateHead version params).blocks[state.headBlockHash]? = some b)
+    -- The head is valid or invalid, not waiting for execution.
+    (hSettled : b.validity.isAccepted = false)
+    -- The update answers the response `response`.
+    (hAnswer : (node.forkchoiceUpdatedStep version params).1 = .ok response) :
+    -- The status of the response is not syncing.
+    response.payloadStatus.status ≠ .syncing := by
+  have hNot : (node.validateHead version params).headAccepted version params = false := by
+    simp [headAccepted, hParams, hb, hSettled]
+  rw [forkchoiceUpdatedStep_answer _ _ _ hNot] at hAnswer
+  cases hCall : forkchoiceUpdatedCall (node.validateHead version params).config
+    (node.validateHead version params).transition version
+    (node.validateHead version params).payloadTree (node.validateHead version params).finalized
+    params with
+  | error e => simp [hCall, Functor.map, Except.map] at hAnswer
+  | ok r =>
+    simp only [hCall, Functor.map, Except.map, Except.ok.injEq] at hAnswer
+    subst hAnswer
+    obtain ⟨state', _, st, hd, hp, hf, h1, -⟩ := forkchoiceUpdatedCall_ok_cases hCall
+    rw [hParams] at hp
+    cases hp
+    rw [forkchoiceUpdatedResponse, h1, ne_eq, forkchoiceUpdated_syncing_iff hf,
+      payloadTree_lookup, hb]
+    simp
+
 /-- A payload that a step answers valid is not syncing in the next update, with it as the head. -/
 theorem forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep {checked : CheckedBlock version}
     {hash : Hash32} {status : PayloadStatus} {reason : Option PayloadError} {next : Node}
@@ -770,23 +801,9 @@ theorem forkchoiceUpdatedStep_ne_syncing_of_newPayloadStep {checked : CheckedBlo
   obtain ⟨-, post, hs⟩ := validPostState_of_newPayloadStep hCheck hHash h hValid
   have hs' := validateHead_validPostState (version := version') (params := params') hs
   obtain ⟨b, hb, hv⟩ := validPostState_eq_some_iff.mp hs'
-  have hNot : (next.validateHead version' params').headAccepted version' params' = false := by
-    simp [headAccepted, hParams, hHead, hb, hv, Validity.isAccepted]
-  rw [forkchoiceUpdatedStep_answer _ _ _ hNot] at hAnswer
-  cases hCall : forkchoiceUpdatedCall (next.validateHead version' params').config
-    (next.validateHead version' params').transition version'
-    (next.validateHead version' params').payloadTree (next.validateHead version' params').finalized
-    params' with
-  | error e => simp [hCall, Functor.map, Except.map] at hAnswer
-  | ok r =>
-    simp only [hCall, Functor.map, Except.map, Except.ok.injEq] at hAnswer
-    subst hAnswer
-    obtain ⟨state', _, st, hd, hp, hf, h1, -⟩ := forkchoiceUpdatedCall_ok_cases hCall
-    rw [hParams] at hp
-    cases hp
-    rw [forkchoiceUpdatedResponse, h1, ne_eq, forkchoiceUpdated_syncing_iff hf, hHead,
-      payloadTree_lookup, hb]
-    simp
+  rw [← hHead] at hb
+  exact forkchoiceUpdatedStep_ne_syncing_of_settled hParams hb
+    (by simp [hv, Validity.isAccepted]) hAnswer
 
 /-! ## `engine_getPayload` -/
 

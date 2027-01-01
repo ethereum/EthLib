@@ -27,6 +27,7 @@ public import EthLib.Engine.Proofs.Node.Bodies
 public import EthLib.Engine.Proofs.Node.ChainRecovery
 public import EthLib.Engine.Proofs.Node.ConsensusStep
 public import EthLib.Engine.Proofs.Node.Custody
+public import EthLib.Engine.Proofs.Node.DeferredBranch
 public import EthLib.Engine.Proofs.Node.DeferredValidation
 public import EthLib.Engine.Proofs.Node.Grounded
 public import EthLib.Engine.Proofs.Node.InvalidPayloadUndo
