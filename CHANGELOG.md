@@ -14,6 +14,7 @@ Not yet released.
   `Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` (new, same file) shows that, when the answer names a nonzero latest valid hash, RPC block answers differ exactly for prior misses by hash on the chain of that block.
   Both start from a node reached from an anchor, with no block under the anchor's parent hash; the chain views before and after then exist by `Node.chainView_isSome`, and the theorems only name them.
   `Node.ancestors_congr` (new, `Engine/Proofs/Node.lean`) shows that two nodes with the same recent blocks walk the same ancestors.
+
 - In Lean, show when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
   `Store.Reachable.onExecutionPayloadEnvelope_of_accept` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that a store imports an envelope that gossip accepted against the same block and state, when the payload data is available and the execution engine accepts the payload.
   The block must not be the anchor block.
