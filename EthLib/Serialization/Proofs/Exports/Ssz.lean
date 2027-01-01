@@ -28,8 +28,6 @@ It proves that reading a Python value gives what the reference gives on its JSON
 The result is the same type, the same value or the same error, on every input.
 
 It also proves that the writer gives the same Python value as the reference JSON read back.
-
-It also proves that a value read within a nesting budget reads the same within every larger budget.
 -/
 
 public section
