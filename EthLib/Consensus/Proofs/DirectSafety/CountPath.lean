@@ -157,6 +157,41 @@ theorem activeCount_le_countPath {g x z : ForkedBeaconState preset}
       rw [UInt64.lt_iff_toNat_lt, ← same]
       omega
 
+/-- `q ^ t` times the count path plus `m q` is at most `(q + 1) ^ t` times the start plus `m q`. -/
+theorem activeCountPath_scaled_le (config : Config) (start t : Nat) :
+    -- Scale by `q ^ t` the path at epoch `t` plus the minimum churn `m` times the quotient `q`.
+    config.CHURN_LIMIT_QUOTIENT.toNat ^ t *
+        (activeCountPath config start t +
+          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat * config.CHURN_LIMIT_QUOTIENT.toNat) ≤
+      -- Bound it by the start plus `m q`, scaled by `(q + 1) ^ t`.
+      (config.CHURN_LIMIT_QUOTIENT.toNat + 1) ^ t *
+        (start + config.MIN_PER_EPOCH_CHURN_LIMIT.toNat * config.CHURN_LIMIT_QUOTIENT.toNat) := by
+  set q := config.CHURN_LIMIT_QUOTIENT.toNat
+  set m := config.MIN_PER_EPOCH_CHURN_LIMIT.toNat
+  induction t with
+  | zero => simp [activeCountPath]
+  | succ t ih =>
+    set a := activeCountPath config start t
+    -- One epoch adds `max m (a / q)`, and `q` times that is at most `a + m q`.
+    have step : q * (activeCountPath config start (t + 1) + m * q) ≤ (q + 1) * (a + m * q) := by
+      change q * (a + max m (a / q) + m * q) ≤ _
+      have churn : q * max m (a / q) ≤ a + m * q := by
+        rcases le_total m (a / q) with le | le
+        · rw [max_eq_right le]
+          have := Nat.mul_div_le a q
+          omega
+        · rw [max_eq_left le, Nat.mul_comm]
+          omega
+      rw [Nat.mul_add, Nat.mul_add, Nat.succ_mul, Nat.mul_add]
+      omega
+    calc q ^ (t + 1) * (activeCountPath config start (t + 1) + m * q)
+        = q ^ t * (q * (activeCountPath config start (t + 1) + m * q)) := by
+          rw [Nat.pow_succ, Nat.mul_assoc]
+      _ ≤ q ^ t * ((q + 1) * (a + m * q)) := Nat.mul_le_mul_left _ step
+      _ = (q + 1) * (q ^ t * (a + m * q)) := Nat.mul_left_comm _ _ _
+      _ ≤ (q + 1) * ((q + 1) ^ t * (start + m * q)) := Nat.mul_le_mul_left _ ih
+      _ = (q + 1) ^ (t + 1) * (start + m * q) := by rw [Nat.pow_succ', Nat.mul_assoc]
+
 /-- The count path grows by at most the final count churn at each epoch. -/
 theorem countPath_growth_le (config : Config) (start horizon : Nat) :
     activeCountPath config start horizon ≤

@@ -207,6 +207,49 @@ theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState pres
     size_le_of_getBeaconCommittee_of_length_le
       fit.twice (epochEq ▸ few) computed
 
+/-- Before Electra, no committee at the end of a run exceeds the largest size if the path fits. -/
+theorem committeeSizes_of_countPath {checks : SignatureChecks}
+    {g x z : ForkedBeaconState preset}
+    -- A run leads from `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A second run goes on from `x` to `z`.
+    (tail : Run config checks x z)
+    -- The fork of `z` is before Electra.
+    (early : z.fork < .pectra)
+    -- The preset meets the committee size bounds.
+    (fit : preset.CommitteeSizesFit)
+    -- The churn limit quotient `q` is positive.
+    (quotient : 0 < config.CHURN_LIMIT_QUOTIENT.toNat)
+    -- The start count plus `m q`, grown by `(q + 1) / q` per epoch, fits the bound plus `m q`.
+    (room : (config.CHURN_LIMIT_QUOTIENT.toNat + 1) ^
+          ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) *
+        -- The start count is the number of active and scheduled validators at `x`.
+        (referenceCount x + scheduledActivationCount x +
+          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat * config.CHURN_LIMIT_QUOTIENT.toNat) ≤
+      config.CHURN_LIMIT_QUOTIENT.toNat ^
+          ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) *
+        -- The bound is `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE`.
+        (preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
+            preset.MAX_VALIDATORS_PER_COMMITTEE.toNat +
+          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat * config.CHURN_LIMIT_QUOTIENT.toNat)) :
+    -- The facts below hold for every slot, committee index and committee.
+    ∀ (slot : Slot) (index : CommitteeIndex) committee,
+      -- The slot is in the current epoch of `z`.
+      computeEpochAtSlot preset slot = getCurrentEpoch z.state →
+      -- The index is less than the count of committees of a slot in the current epoch.
+      index < getCommitteeCountPerSlot z.state (getCurrentEpoch z.state) →
+      -- The committee at that slot and index is `committee`.
+      getBeaconCommittee z.state slot index = .ok committee →
+        -- The committee has at most `MAX_VALIDATORS_PER_COMMITTEE` members.
+        committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
+  -- Cancel the positive factor `q ^ t` and the shift `m q` from the closed-form bound.
+  have pathLe := Nat.le_of_add_le_add_right (Nat.le_of_mul_le_mul_left
+    ((Internal.activeCountPath_scaled_le config _ _).trans room) (Nat.pow_pos quotient))
+  exact committeeSizes_of_length_le z.state fit
+    ((Internal.activeCount_le_countPath shared genesis tail early).trans pathLe)
+
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)
     (payloadVote : Slot → UInt64)

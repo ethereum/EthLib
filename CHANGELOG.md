@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, derive the committee size bound at the end of a pre-Electra run from the count path from its start ([#7799](https://github.com/ethereum/EthLib/pull/7799)).
+  `activeCountPath_scaled_le` (new, `Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the count path in closed form, for the churn limit quotient `q` and the minimum churn `m`.
+  The count path plus `m * q` grows by at most the factor `(q + 1) / q` per epoch.
+  `committeeSizes_of_countPath` (new, `Consensus/Proofs/PlausibleLiveness.lean`) takes a run from a genesis state built from deposits to a state `x`, then a run from `x` to a state before Electra.
+  On a preset that meets `Preset.CommitteeSizesFit`, every committee of the current epoch of the end state has at most `MAX_VALIDATORS_PER_COMMITTEE` members.
+  It assumes that `q` is positive and that `(q + 1)^t * (A_0 + m * q) <= q^t * (B + m * q)`.
+  Here `t` is the number of epochs from `x`, `A_0` the count of validators active or scheduled at `x`, and `B` is `SLOTS_PER_EPOCH * MAX_COMMITTEES_PER_SLOT * MAX_VALIDATORS_PER_COMMITTEE`.
+
 - In Lean, give the optional account at each address after applying a block access list ([#7798](https://github.com/ethereum/EthLib/pull/7798)).
   `getAccountOptional_applyAccessList` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) gives the optional account at any address after applying a list with distinct addresses.
   An address that the list names holds the account after its entry, or none when its entry leaves the account empty.
