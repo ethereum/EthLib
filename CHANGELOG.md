@@ -9456,6 +9456,11 @@ Not yet released.
 
 ### Additions
 
+- In Lean, check the body and the receipts of each block of an era1 file against its header ([#7846](https://github.com/ethereum/EthLib/pull/7846)).
+  `checkEra1BodyReceipts` (new, `Execution/History/Era1.lean`) decodes the header at the fork of its number, runs the body check of the eth protocol on the body, and checks that the receipts have the receipts root of the header.
+  `checkEra1BodiesReceipts` (new, same file) runs it on every block of a file, with a fork for each block number.
+  `checkEra1BodiesReceipts_eq_ok_iff` (new, `Execution/Proofs/History/Era1.lean`) states that a file passes exactly when every block passes both checks.
+
 - In Lean, read an Engine API payload status as an answer of the optimistic sync ([#7821](https://github.com/ethereum/EthLib/pull/7821)).
   `Status.validationStatus` (new, `Engine/ExecutionEngine.lean`) maps `VALID` to the valid status, `INVALID` and `INVALID_BLOCK_HASH` to `INVALIDATED`, and `SYNCING` and `ACCEPTED` to `NOT_VALIDATED`, as the Bellatrix optimistic sync guide aliases them.
   `PayloadStatus.toAnswer` (new, same file) keeps the latest valid hash beside that status.
