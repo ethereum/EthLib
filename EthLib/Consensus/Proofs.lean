@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Proofs.Accessors
+public import EthLib.Consensus.Proofs.ForkChoice.PqEquivocatorPropagation
 public import EthLib.Consensus.Proofs.ForkChoice.PqHandlers
 public import EthLib.Consensus.Proofs.ForkChoice.PqPtcRetention
 public import EthLib.Consensus.Proofs.Transition.DepositExtras
@@ -272,7 +273,6 @@ public import EthLib.Consensus.Proofs.ForkChoice.PayloadReveal
 public import EthLib.Consensus.Proofs.ForkChoice.PayloadVotes
 public import EthLib.Consensus.Proofs.ForkChoice.PqCrossing
 public import EthLib.Consensus.Proofs.ForkChoice.PreviousSlotOverride
-public import EthLib.Consensus.Proofs.ForkChoice.PqEquivocatorPropagation
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoost
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerBoostRestore
 public import EthLib.Consensus.Proofs.ForkChoice.ProposerHead

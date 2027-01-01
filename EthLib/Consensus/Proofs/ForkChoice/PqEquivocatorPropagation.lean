@@ -1,18 +1,16 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
-public import EthLib.Consensus.Proofs.ForkChoice.BlockRuns
 public import EthLib.Consensus.Proofs.ForkChoice.HonestEquivocators
 public import EthLib.Consensus.Proofs.Transition.SigningContextKept
 
 /-!
-# Proofs: equivocator propagation among honest nodes after the PQ upgrade
+# Proofs: equivocator propagation among honest nodes from PQ
 
-Once an honest fork-choice store records a validator as an equivocator, it keeps that record.
+A store records an equivocator only from an accepted attester slashing, and keeps the record.
 
-After the PQ upgrade, a double voter caught by one honest node is known to every honest node.
+Under synchrony, an honest receiver sees that slashing one delay later.
 
-Delivery takes one network delay once the honest stores share a PQ signing context.
+From PQ, it accepts the slashing when both justified states keep the signing context of one state.
 -/
 
 @[expose] public section
@@ -87,56 +85,6 @@ private theorem first_seen {v i : ValidatorIndex} (empty : (e.start v).equivocat
       · exact absurd (same ▸ mem) old
       · exact ⟨n, Nat.lt_succ_self n, old, mem, moved⟩
 
-/-- Indexed attestation validity transfers across PQ states sharing a signing context. -/
-private theorem valid_indexed_of_pq
-    -- The fork is at or after the PQ upgrade.
-    (pq : .pq ≤ fork) {common one other : BeaconState preset fork}
-    {indexed : IndexedAttestation preset fork}
-    -- Both states keep the signing context of a common ancestor.
-    (toOne : SigningContextKept common one) (toOther : SigningContextKept common other)
-    -- Every attesting index exists in the common ancestor.
-    (inside : ∀ j ∈ indexed.attestingIndices.data.toList,
-      j.toNat < common.validators.data.size)
-    -- Every attesting validator carries a valid PQ key in both states.
-    (keys : ∀ (state : BeaconState preset fork) j w, (state = one ∨ state = other) →
-      j ∈ indexed.attestingIndices.data.toList →
-      state.validators.data[j.toNat]? = some w → w.KeysAt fork)
-    -- The indexed attestation is valid in the first state.
-    (valid : isValidIndexedAttestation config checks one indexed = .ok true) :
-    -- It is also valid in the second state.
-    isValidIndexedAttestation config checks other indexed = .ok true := by
-  have read : ∀ j ∈ indexed.attestingIndices.data.toList,
-      (Validator.xmssPubkey <$> liftAccessor (getValidator other j)) =
-        (Validator.xmssPubkey <$> liftAccessor (getValidator one j)) := by
-    intro j mem
-    obtain ⟨c, fc⟩ : ∃ c, common.validators.data[j.toNat]? = some c :=
-      ⟨_, Array.getElem?_eq_getElem (inside j mem)⟩
-    obtain ⟨v, f1, k1⟩ :=
-      validators_getElem?_of_validatorKeys_prefix toOne.keys fc
-    obtain ⟨w, f2, k2⟩ :=
-      validators_getElem?_of_validatorKeys_prefix toOther.keys fc
-    have form : ∀ (state : BeaconState preset fork) w, (state = one ∨ state = other) →
-        state.validators.data[j.toNat]? = some w →
-        w.pubkey = requestPubkey w.xmssPubkey := fun state w which found => by
-      simpa [Validator.KeysAt, pq] using keys state j w which mem found
-    have xmss : w.xmssPubkey = v.xmssPubkey := requestPubkey_injective
-      ((form other w (.inr rfl) f2).symm.trans
-        (k2.trans (k1.symm.trans (form one v (.inl rfl) f1))))
-    simp [getValidator_eq_ok_iff.mpr f1, getValidator_eq_ok_iff.mpr f2,
-      liftAccessor, Except.mapError, Functor.map, Except.map, xmss]
-  have domain : getDomain config other DOMAIN_BEACON_ATTESTER
-        (some indexed.data.target.epoch) =
-      getDomain config one DOMAIN_BEACON_ATTESTER (some indexed.data.target.epoch) := by
-    simp only [getDomain, Option.getD_some,
-      toOther.forkVersions.trans toOne.forkVersions.symm,
-      toOther.genesisValidatorsRoot.trans toOne.genesisValidatorsRoot.symm]
-  have nb : ¬ fork < .pq := Nat.not_lt.mpr pq
-  unfold isValidIndexedAttestation at valid ⊢
-  simp only [nb, ↓reduceDIte, bind_pure_comp,
-    Array.mapM_eq_mapM_toList] at valid ⊢
-  rw [mapM_congr read, domain]
-  exact valid
-
 /-- An attester slashing accepted by one PQ store is accepted by another with a shared context. -/
 private theorem accepted_elsewhere
     -- The fork is at or after the PQ upgrade.
@@ -154,12 +102,8 @@ private theorem accepted_elsewhere
     -- Every attesting index exists in `common`.
     (inside : ∀ j, j ∈ slashing.attestation1.attestingIndices.data ∨
       j ∈ slashing.attestation2.attestingIndices.data → j.toNat < common.validators.data.size)
-    -- Every attesting validator carries a valid PQ key in both justified states.
-    (keys : ∀ (state : BeaconState preset fork) j w,
-      (state = stateA ∨ state = stateB) →
-      (j ∈ slashing.attestation1.attestingIndices.data ∨
-        j ∈ slashing.attestation2.attestingIndices.data) →
-      state.validators.data[j.toNat]? = some w → w.KeysAt fork) :
+    -- The registry of each justified state holds the keys of its fork.
+    (keysA : KeysOfFork stateA) (keysB : KeysOfFork stateB) :
     -- Store `b` also accepts the slashing and records its equivocators.
     b.onAttesterSlashing config checks slashing = .ok (b.addEquivocators slashing) := by
   obtain ⟨slashable, ⟨forked, read, one, two⟩, -⟩ := Store.onAttesterSlashing_eq_ok_iff.mp accepted
@@ -174,15 +118,13 @@ private theorem accepted_elsewhere
   subst forkedEq
   refine Store.onAttesterSlashing_eq_ok_iff.mpr ⟨slashable, ⟨⟨fork, stateB⟩, ?_, ?_, ?_⟩, rfl⟩
   · simp [Store.forkedBlockState, foundB, pure, Except.pure]
-  · refine valid_indexed_of_pq pq toA toB (fun j mem => inside j (.inl (by simpa using mem))) ?_ one
-    intro state j w which mem found
-    exact keys state j w which (.inl (by simpa using mem)) found
-  · refine valid_indexed_of_pq pq toA toB (fun j mem => inside j (.inr (by simpa using mem))) ?_ two
-    intro state j w which mem found
-    exact keys state j w which (.inr (by simpa using mem)) found
+  · exact toA.isValidIndexedAttestation_of_pq pq toB keysA keysB
+      (fun j mem => inside j (.inl (by simpa using mem))) one
+  · exact toA.isValidIndexedAttestation_of_pq pq toB keysA keysB
+      (fun j mem => inside j (.inr (by simpa using mem))) two
 
 /-- Once a validator is recorded as an equivocator by a node, it stays recorded at later steps. -/
-theorem Models.Network.Execution.mem_equivocatingIndices_of_le
+private theorem Models.Network.Execution.mem_equivocatingIndices_of_le
     {u i : ValidatorIndex} {k l : ℕ}
     -- The later step is at or after the step where the equivocator is known.
     (later : k ≤ l)
@@ -210,9 +152,9 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_le
       | attesterSlashing _ slashed =>
         exact (Store.mem_equivocatingIndices_of_onAttesterSlashing slashed).mpr (.inl ih)
 
-/-- After PQ, an equivocator known to one honest node is known to every honest node one delay later.
+/-- From PQ, an equivocator known to one honest node is known to every honest node a delay later.
 
-The record persists at every subsequent step once delivered. -/
+The delay counts from the later of the step and stabilization, and the record then stays. -/
 theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- The execution runs at a PQ fork.
     (pq : .pq ≤ fork)
@@ -228,25 +170,28 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- Every honest node has processed its view by step `k`.
     (upToDate : ∀ u ∈ J, UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    -- Every block known to an honest node at step `n` is known to every honest node at step `k`.
-    (blocks : ∀ v ∈ J, ∀ u ∈ J, ∀ root : Root, ((e.world n).state v).blocks.contains root →
-      ((e.world k).state u).blocks.contains root)
-    -- Justified states share a PQ signing context covering every slashing accepted before step `n`.
+    -- A block in an honest view before step `n` and held there is held by every honest node at `k`.
+    (blocks : ∀ v ∈ J, ∀ u ∈ J, ∀ m < n, ∀ (signed : SignedBeaconBlock preset fork) (root : Root),
+      .block signed ∈ (e.world m).view v → SszType.hashTreeRoot signed.message = .ok root →
+      ((e.world m).state v).blocks.contains root → ((e.world k).state u).blocks.contains root)
+    -- Each slashing an honest node accepts before step `n` has a common state for both checks.
     (shared : ∀ v ∈ J, ∀ u ∈ J, ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
       ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
       ∃ (common stateA stateB : BeaconState preset fork),
+        -- The sender's justified state at step `m` is `stateA`.
         ((e.world m).state v).blockStates[
           ((e.world m).state v).justifiedCheckpoint.root]? = some ⟨fork, stateA⟩ ∧
+        -- The receiver's justified state at step `k` is `stateB`.
         ((e.world k).state u).blockStates[
           ((e.world k).state u).justifiedCheckpoint.root]? = some ⟨fork, stateB⟩ ∧
+        -- Both keep the signing context of the common state.
         SigningContextKept common stateA ∧ SigningContextKept common stateB ∧
+        -- Every signer of the slashing is in the registry of the common state.
         (∀ j, j ∈ slashing.attestation1.attestingIndices.data ∨
           j ∈ slashing.attestation2.attestingIndices.data →
           j.toNat < common.validators.data.size) ∧
-        ∀ (state : BeaconState preset fork) j w, (state = stateA ∨ state = stateB) →
-          (j ∈ slashing.attestation1.attestingIndices.data ∨
-            j ∈ slashing.attestation2.attestingIndices.data) →
-          state.validators.data[j.toNat]? = some w → w.KeysAt fork) :
+        -- The registries of both justified states hold the keys of their fork.
+        KeysOfFork stateA ∧ KeysOfFork stateB) :
     -- Every equivocator known to an honest node at step `n` is known to every honest node from `k`.
     ∀ v ∈ J, ∀ i ∈ ((e.world n).state v).equivocatingIndices,
       ∀ u ∈ J, ∀ l, k ≤ l → i ∈ ((e.world l).state u).equivocatingIndices := by
@@ -258,9 +203,9 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     intro v hv u hu i known
     obtain ⟨m, lt, fresh, mem, moved⟩ := first_seen (empty v hv) n known
     obtain ⟨slashing, accepted, one, two, source⟩ := new_equivocator moved mem fresh
-    obtain ⟨common, stateA, stateB, foundA, foundB, toA, toB, inside, keys⟩ :=
+    obtain ⟨common, stateA, stateB, foundA, foundB, toA, toB, inside, keysA, keysB⟩ :=
       shared v hv u hu m lt slashing _ accepted
-    have ok := accepted_elsewhere pq accepted foundA foundB toA toB inside keys
+    have ok := accepted_elsewhere pq accepted foundA foundB toA toB inside keysA keysB
     have timeLe : (e.world m).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt lt)
     have bound : max (e.world m).time GST + Δ ≤ (e.world k).time := by omega
     have positive := sync.1
@@ -273,12 +218,7 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
       rcases source with mem | ⟨signed, root, mem, hashed, holds, carried⟩
       · exact .attesterSlashing (sync.2.2 m k order v hv u hu _ mem bound) ok
       · refine .blockAttesterSlashing (sync.2.2 m k order v hv u hu _ mem bound) hashed
-          (blocks v hv u hu root ?_) carried ok
-        obtain ⟨block, found⟩ : ∃ block, ((e.world m).state v).blocks[root]? = some block :=
-          Option.isSome_iff_exists.mp (by simpa using holds)
-        have now := e.blocks_of_le (Nat.le_of_lt lt) found
-        have : (((e.world n).state v).blocks[root]?).isSome := by rw [now]; rfl
-        simpa using this
+          (blocks v hv u hu m lt signed root mem hashed holds) carried ok
     rw [← (upToDate u hu).2 _ move]
     exact Store.mem_addEquivocators.mpr (.inr ⟨one, two⟩)
   exact fun v hv i known u hu l later =>

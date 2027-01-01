@@ -7386,10 +7386,6 @@ It needs slots that last a positive time, and honest stores that start with no h
 A store built from an anchor starts with none, by `Store.getForkchoiceStore_equivocatingIndices`.
 In the model an honest validator signs a vote only after checking it against its own votes in its view.
 Each of its votes in a sent message stays in its view, so no two of them can be slashed together.
-
-`Execution.mem_equivocatingIndices_of_le` (`Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows that once a store records an equivocator, it keeps that record at every later step.
-`Execution.mem_equivocatingIndices_of_pq` (same file) covers the PQ upgrade: an equivocator caught by one honest node is known to every honest node one network delay later, for good.
-It assumes a partially synchronous network, up-to-date honest receivers, delivered carrying blocks and a shared PQ signing context.
 `Execution.lt_two_mul_honest_supportersOf_of_isOneConfirmed` (`Consensus/Proofs/ForkChoice/FastConfirmation/ConfirmedCalls.lean`) restates `Store.lt_two_mul_honest_supportersOf_of_isOneConfirmed` for such a store, without that assumption.
 
 `Execution.isSlashableAttestationData_honest` (`Consensus/Proofs/ForkChoice/HonestEquivocators.lean`) proves that no two votes of one honest validator in sent messages can be slashed together, when slots last a positive time.
@@ -7399,6 +7395,11 @@ The store of the validator fixes the data of that vote.
 `Execution.notSlashable_of_viableHead` (`Consensus/Proofs/ForkChoice/HonestVoteAllowed.lean`) shows that the vote passes the check of the last clause of `MaySign` under named premises.
 An execution in which the check forbids that vote at every event of such a deadline does not satisfy `Votes`, so no theorem that takes `Votes` covers it.
 `Execution.isSlashableAttestationData_honest` does not take `Votes`, so it holds for such an execution too.
+
+`Execution.mem_equivocatingIndices_of_pq` (`Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) proves, from PQ, that an equivocator known to an honest node is known to every honest node a delay `Δ` after the later of that step and `GST`, and at every step after.
+It assumes a partially synchronous network, honest nodes that start from one anchor and are up to date at the later step, and delivery of each block that carried an accepted slashing.
+It also assumes that the sender's justified state when it accepted the slashing and the receiver's justified state keep the signing context of a common state that holds every signer, and that both registries hold the keys of their fork.
+No theorem derives that common state from the execution.
 
 `Execution.notSlashable_of_viableHead` takes an honest validator `v` at the attestation deadline of its slot, with the vote that [the FFG vote](https://github.com/ethereum/consensus-specs/blob/aa16bb4c156184e9548a997d53efaf2a228a6304/specs/phase0/validator.md#ffg-vote) builds from the head of its store.
 The vote takes the current justified checkpoint of the head state, advanced to the slot, as its source.

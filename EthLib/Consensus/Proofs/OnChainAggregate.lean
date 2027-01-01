@@ -1392,34 +1392,6 @@ private theorem join_at_vote_pq {config : Config} {checks : SignatureChecks}
     · rw [attestationData]
       exact List.forall₂_map_left_iff.mpr (forall₂_imp_of_mem stated fun _ _ _ both => both.1)
 
-/-- From PQ, states keeping the signing context of a common state agree on its leanXMSS keys. -/
-private theorem xmssPubkey_eq_of_common (pq : .pq ≤ fork)
-    {common one other : BeaconState preset fork}
-    -- The state `one` keeps the signing context of `common`.
-    (toOne : SigningContextKept common one)
-    -- The state `other` keeps the signing context of `common`.
-    (toOther : SigningContextKept common other)
-    -- The registry of `one` holds the keys of its fork.
-    (oneKeys : KeysOfFork one)
-    -- The registry of `other` holds the keys of its fork.
-    (otherKeys : KeysOfFork other) {position : Nat}
-    -- The position is inside `common`'s validator registry.
-    (inside : position < common.validators.data.size) :
-    -- Both states hold the same leanXMSS key at `position`.
-    other.validators.data[position]?.map (·.xmssPubkey) =
-      one.validators.data[position]?.map (·.xmssPubkey) := by
-  have found : common.validators.data[position]? = some common.validators.data[position] :=
-    Array.getElem?_eq_getElem inside
-  obtain ⟨v, vFound, vKey⟩ := validators_getElem?_of_validatorKeys_prefix toOne.keys found
-  obtain ⟨w, wFound, wKey⟩ := validators_getElem?_of_validatorKeys_prefix toOther.keys found
-  have vAt := oneKeys v (Array.mem_of_getElem? vFound)
-  have wAt := otherKeys w (Array.mem_of_getElem? wFound)
-  unfold Validator.KeysAt at vAt wAt
-  rw [ite_eq_left pq] at vAt wAt
-  rw [vFound, wFound]
-  simp only [Option.map_some, Option.some.injEq]
-  exact requestPubkey_injective (wAt.symm.trans (wKey.trans (vKey.symm.trans vAt)))
-
 /-- Two runs from a common state agree on attester shuffle and committee count for an epoch. -/
 private theorem shuffle_count_agree {config : Config} {common one other : BeaconState preset fork}
     -- The state `one` keeps active validators and mixes from `common`.
@@ -1513,7 +1485,7 @@ theorem getAttestationStatements_of_runKept_pq {config : Config}
   have active := mem_getActiveValidatorIndices_of_getAttestingIndices attesters
     (mem_sortedSet.mpr (List.mem_flatten.mpr ⟨group, member, inGroup⟩))
   rw [activeEq] at active
-  exact (xmssPubkey_eq_of_common pq oneContext otherContext oneKeys otherKeys
+  exact (SigningContextKept.xmssPubkey_eq pq oneContext otherContext oneKeys otherKeys
     (lt_size_of_mem_getActiveValidatorIndices active)).symm
 
 /-- Single-committee aggregates with distinct committees can be ordered by increasing committee. -/
