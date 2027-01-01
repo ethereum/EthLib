@@ -15,11 +15,7 @@ Not yet released.
   The anchor state keeps the state invariant, and the anchor block starts an epoch no later than that state.
   The parent root of the anchor block names no held block, and the store holds the state of its justified checkpoint.
   It also assumes at least two slots per epoch, a positive slot duration, a fitting proposer score and at most `2 * 10^17` Gwei of active stake in that state.
-  Unlike `Store.getHead_exists`, it needs no forward clock and allows removals between blocks, ticks, attestations and attester slashings.
-  The anchor block starts an epoch, and its parent root names no held block.
-  It assumes a valid anchor state, an anchor block at an epoch start whose parent root names no held block, at least two slots per epoch, a positive slot duration, a fitting proposer score and a justified state of at most `2 * 10^17` Gwei of active stake.
-- In Lean, characterize fork-choice head totality along runs with interleaved invalid payload removals.
-  `Store.ReachableWithInvalidPayloads.getHead_ok_iff_of_lt_glamsterdam` (new, `Consensus/Proofs/ForkChoice/HeadInvalidPayloadRuns.lean`) shows that before Gloas, a store reached with invalid payload removals interleaved between blocks, ticks, attestations and slashings computes a head exactly when it holds its justified block, with no forward-clock premise.
+
 - In Lean, show that the status handshake decides finalized-chain agreement across independent anchors ([#7826](https://github.com/ethereum/EthLib/pull/7826)).
   `Proofs.ReqResp.Handshake.statusVerdict_keep_both_iff_or_collision` (new, `Consensus/Proofs/ReqResp/HandshakeAgreement.lean`) takes two stores reached from independent anchors, each block at or before the first slot of its anchor state's epoch.
   Either the two nodes keep each other exactly when their fork digests match and, outside genesis, their finalized chains agree on every slot from the later anchor through the first slot of the earlier finalized epoch.
