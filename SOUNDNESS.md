@@ -16225,11 +16225,18 @@ That assumption fails whenever the exit queue holds the exit of an unslashed val
 `noExitAtBoundary_iff_of_upgradeToPq` (`Proofs/Transition/Totality/SignersUpgradePq.lean`) covers a `Run` that stays in the epoch of the upgrade to PQ, past genesis.
 There `NoExitAtBoundary` holds exactly when each unslashed validator active in the epoch before is active in the epoch of the upgrade, by the state before it, and holds a PQ registration.
 `not_signersWithinActive_of_upgradeToPq` (same file) gives a sufficient condition for `SignersWithinActive` to fail there once the roots of the slot are cached: the signers without a registration outweigh the active validators that did not sign.
-Past the epoch of the upgrade, `exitEpoch_origin_of_upgradeToPq` (same file) traces any boundary exit along a `Run` from the upgrade.
-It comes either from a registered pre-upgrade validator with that exit or from a step more than `MAX_SEED_LOOKAHEAD` epochs earlier.
-Within `MAX_SEED_LOOKAHEAD` epochs past the upgrade, `noExitAtBoundary_iff_of_upgradeToPq_within` (same file) reduces `NoExitAtBoundary` to the registered pre-upgrade validators.
-`noExitAtBoundary_of_upgradeToPq` and `signersAtEnds_of_upgradeToPq` (same file) give `NoExitAtBoundary` at the last state and `Run.SignersAtEnds` along any `Run` from the upgrade when no registered pre-upgrade exit or early step schedules one by the last epoch.
-No theorem shows `NoExitAtBoundary` along a `Run` before Fulu or along an honest `Run` that starts before PQ and crosses the upgrade.
+Past the epoch of the upgrade, `exitEpoch_origin_of_upgradeToPq` (same file) traces each boundary exit along a `Run` from the upgrade.
+Either the validator held a PQ registration and had that exit before the upgrade, or a step of the `Run` set it more than `MAX_SEED_LOOKAHEAD` epochs before the last epoch.
+Within `MAX_SEED_LOOKAHEAD` epochs past the epoch of the upgrade, `noExitAtBoundary_iff_of_upgradeToPq_within` (same file) reads `NoExitAtBoundary` on the state before the upgrade.
+It holds exactly when each unslashed, registered validator active in the previous epoch, by that state, is also active in the current epoch.
+`signersAtEnds_of_upgradeToPq` (same file) gives `Run.SignersAtEnds` along a `Run` from the upgrade under three assumptions.
+In the epoch of the upgrade, each unslashed validator active in the epoch before stays active, by the state before the upgrade, and holds a PQ registration.
+No unslashed, registered validator has an exit after the epoch of the upgrade and by the last epoch.
+No step that starts more than `MAX_SEED_LOOKAHEAD` epochs before the last epoch sets an exit by the last epoch for a validator unslashed after it.
+That last assumption is on the steps of the `Run`, and no theorem derives it after PQ.
+It excludes each voluntary exit, ejection or exit request of the execution layer that lands by the last epoch, set more than `MAX_SEED_LOOKAHEAD` epochs before it.
+No theorem shows `NoExitAtBoundary` along a `Run` before Fulu, along a `Run` that starts before PQ and crosses the upgrade, or along a `Run` from a PQ state other than the state right after the upgrade.
+Before PQ, a theorem shows it only along a `Run` whose blocks are honest blocks of the liveness model, with no exit, slashing or request of the execution layer.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
 It holds when no block is counted, since the facts of a chain put the first state at or after the first slot of the chain.
