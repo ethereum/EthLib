@@ -28,6 +28,8 @@ It proves that reading a Python value gives what the reference gives on its JSON
 The result is the same type, the same value or the same error, on every input.
 
 It also proves that the writer gives the same Python value as the reference JSON read back.
+
+It also proves that a value read within a nesting budget reads the same within every larger budget.
 -/
 
 public section
@@ -523,17 +525,18 @@ theorem readValue_valueOf (what : String) (fuel : Nat) (value : PyValue) :
   -- Both sides turn an error into code 0 and the same message, so each case is definitional.
   cases jsonValueOf fuel value.toJson <;> rfl
 
-/-- A value read within a nesting budget reads the same within any larger budget. -/
-theorem valueOf_mono {fuel fuel' : Nat} (value : PyValue) (result : Value)
-    (le : fuel ≤ fuel') (ok : valueOf fuel value = .ok result) :
+/-- A Python value read within a nesting budget gives the same SSZ value within any larger one. -/
+theorem valueOf_eq_ok_of_le {fuel fuel' : Nat} {value : PyValue} {result : Value}
+    (moreFuel : fuel ≤ fuel') (ok : valueOf fuel value = .ok result) :
     valueOf fuel' value = .ok result := by
   induction fuel generalizing value result fuel' with
   | zero => cases ok
   | succ fuel ih =>
     obtain ⟨fuel', rfl⟩ : ∃ rest, fuel' = rest + 1 := ⟨fuel' - 1, by omega⟩
-    -- Each nested read succeeds as before, one element at a time in a sequence.
+    -- A nested read succeeds within the larger budget as before.
     have nested (inner : PyValue) (read : Value) (hread : valueOf fuel inner = .ok read) :
-        valueOf fuel' inner = .ok read := ih inner read (by omega) hread
+        valueOf fuel' inner = .ok read := ih (by omega) hread
+    -- So does each element of a sequence, one element at a time.
     have elements (items : List PyValue) (reads : List Value)
         (hreads : items.mapM (valueOf fuel) = .ok reads) :
         items.mapM (valueOf fuel') = .ok reads :=
