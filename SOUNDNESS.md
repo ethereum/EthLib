@@ -8376,9 +8376,12 @@ The synchronous head theorems state the dependent-root condition of the boost as
 `Store.getShufflingDependentRoot_eq_of_isAncestor` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) equates the two reads, and `Execution.dependentRoots_of_common` (`Consensus/Proofs/ForkChoice/HonestProposalHead.lean`) shows they succeed when the anchor block is at or before the dependent slot.
 A block that descends from a block at or after the dependent slot of the epoch has the dependent root of that block, so a head and a parent that descend from one such block share it.
 A shared ancestor below the dependent slot is not enough: the head may descend from another block at or below that slot, with another root.
-Yet two branches that fork below the dependent slot, with no block between the fork and that slot, share the fork as their dependent root; the ancestry misses that case too.
+`Store.getShufflingDependentRoot_eq_ok_iff` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) characterizes when a block reads a held block at or before the dependent slot as its dependent root.
+That holds exactly when it descends from that block and from no held block after that block and at or before the dependent slot; `Store.getAncestor_root_eq_iff_of_le` (`Consensus/Proofs/ForkChoice/Store.lean`) states this for the walk to any slot.
+By that theorem applied to each branch, two branches that split at a held block at or before the dependent slot share the branch point as their dependent root exactly when neither descends from a held block after it and at or before that slot.
+`Store.getShufflingDependentRoot_of_parent` (`Consensus/Proofs/ForkChoice/HonestProposal.lean`) shows that a child after the dependent slot whose parent is at or before it reads its parent as its dependent root.
+The synchronous head theorems use the ancestor-at-or-after-the-dependent-slot condition, so they do not cover those two cases.
 A parent older than the dependent slot has no ancestor at or after that slot, so the condition covers it only when it is the head, as after an outage when nothing else is held.
-A head that is a child of such a parent after the dependent slot shares its dependent root, yet the condition misses it.
 The condition is sufficient but not necessary, and the lower-level head theorems keep the equal dependent roots as their premise.
 No theorem derives the condition from the network model.
 Nothing bounds the votes against the branch of the parent at the earlier events of the slot, so withheld votes, with a released block, can move the head of the receiver to a branch with another dependent root; the block then gets no boost.

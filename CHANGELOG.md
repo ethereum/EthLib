@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when a block reads a held block at or before the dependent slot as its shuffling dependent root ([#7794](https://github.com/ethereum/EthLib/pull/7794)).
+  `Store.getShufflingDependentRoot_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) characterizes when a block reads a held block at or before the dependent slot as its dependent root.
+  That holds exactly when it descends from that block and from no held block after that block and at or before the dependent slot.
+  `Store.getAncestor_root_eq_iff_of_le` (new, `Consensus/Proofs/ForkChoice/Store.lean`) states this for the walk to any slot.
+  `Store.getShufflingDependentRoot_of_parent` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) shows that a child after the dependent slot whose parent is at or before it reads its parent as its dependent root.
+
 - In Lean, extend the no-empty-account invariant back to Spurious Dragon ([#7793](https://github.com/ethereum/EthLib/pull/7793)).
   `emptyAccount_of_stateTransition_of_spuriousDragon` (new, `Execution/Proofs/Blocks/NoEmptyAccountBeforeParis.lean`) shows that, from Spurious Dragon, a block that passes `stateTransition` adds no empty account, unless it is a block before Paris at the DAO Fork block number of the chain.
   Before Paris, this follows from EIP-161: a new contract starts at nonce 1 and empty touched accounts are deleted; from Paris it is `emptyAccount_of_stateTransition`.

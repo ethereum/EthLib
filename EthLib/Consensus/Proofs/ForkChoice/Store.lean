@@ -834,6 +834,70 @@ theorem isAncestor_of_getAncestor_root {root : Root} {node reached : ForkChoiceN
     simp_all
   exact same ▸ isAncestor_of_getAncestor walk
 
+/-- The walk from a root to a slot reaches its last ancestor at or before the slot, and no other. -/
+theorem getAncestor_root_eq_iff_of_le {root common : Root} {slot : Slot}
+    {block : BeaconBlock preset fork}
+    -- The store holds the block `common`.
+    (found : store.blocks[common]? = some block)
+    -- It is at or before the slot.
+    (atMost : block.slot ≤ slot) :
+    -- The walk from `root` to the slot reaches `common`
+    (∃ reached, store.getAncestor { root } slot = .ok reached ∧ reached.root = common) ↔
+      -- exactly when `root` descends from `common`
+      store.isAncestor { root } { root := common } = .ok true ∧
+      -- and from no held block after `common` and at or before the slot.
+      ∀ other otherBlock, store.blocks[other]? = some otherBlock →
+        block.slot < otherBlock.slot → otherBlock.slot ≤ slot →
+        store.isAncestor { root } { root := other } ≠ .ok true := by
+  constructor
+  · rintro ⟨node, walk, rootEq⟩
+    constructor
+    -- The walk to the slot of `common` ends at `common` too.
+    · have toCommon : store.getAncestor { root } block.slot = .ok node := by
+        rw [getAncestor_trans atMost walk]
+        exact getAncestor_of_le (rootEq ▸ found) (UInt64.le_refl _)
+      exact isAncestor_of_getAncestor_root found rfl toCommon rootEq
+    -- A held ancestor after `common` and at or before the slot would be met first by the walk.
+    · intro other otherBlock otherFound otherAbove otherAtMost otherAnc
+      obtain ⟨reached, walkOther, otherRoot⟩ := getAncestor_of_isAncestor otherFound otherAnc
+      have through := getAncestor_trans otherAtMost walk
+      rw [walkOther, getAncestor_of_le (rootEq ▸ found) (UInt64.le_of_lt otherAbove)] at through
+      obtain rfl : other = common :=
+        otherRoot.symm.trans ((congrArg ForkChoiceNode.root (Except.ok.inj through)).trans rootEq)
+      obtain rfl := Option.some.inj (otherFound.symm.trans found)
+      exact UInt64.lt_irrefl _ otherAbove
+  · rintro ⟨descends, noGap⟩
+    -- The walk to the slot of `common` reaches it.
+    obtain ⟨target, walk, targetRoot⟩ := getAncestor_of_isAncestor found descends
+    -- Induct along that walk, carrying the empty gap down to each node.
+    refine getAncestor_ok_induction
+      (motive := fun node ancestor _ => ancestor.root = common →
+        (∀ other otherBlock, store.blocks[other]? = some otherBlock →
+          block.slot < otherBlock.slot → otherBlock.slot ≤ slot →
+          store.isAncestor { root := node.root } { root := other } ≠ .ok true) →
+        ∃ reached, store.getAncestor node slot = .ok reached ∧ reached.root = common)
+      ?_ ?_ walk targetRoot noGap
+    -- At `common`, the walk to the slot stops.
+    · intro node nodeBlock nodeFound _ ancestorRoot _
+      exact ⟨node, getAncestor_of_le (ancestorRoot ▸ found) atMost, ancestorRoot⟩
+    · intro node ancestor nodeBlock parent nodeFound above parentFound lower _ ih ancestorRoot
+        gapNode
+      -- A node above `common` is not in the gap, so it is above the slot.
+      have nodeAbove : ¬ nodeBlock.slot ≤ slot := fun le =>
+        gapNode node.root nodeBlock nodeFound (UInt64.not_le.mp above) le
+          (isAncestor_self nodeFound)
+      -- The ancestors of the parent are ancestors of the node, so the gap stays empty.
+      have gapParent : ∀ other otherBlock, store.blocks[other]? = some otherBlock →
+          block.slot < otherBlock.slot → otherBlock.slot ≤ slot →
+          store.isAncestor { root := nodeBlock.parentRoot } { root := other } ≠ .ok true := by
+        intro other otherBlock otherFound otherAbove otherAtMost otherAnc
+        refine gapNode other otherBlock otherFound otherAbove otherAtMost ?_
+        exact isAncestor_trans parentFound otherFound
+          (isAncestor_pending_parent_of_slot_lt nodeFound parentFound lower) otherAnc
+      -- The walk moves to the parent.
+      rw [getAncestor_step nodeFound nodeAbove parentFound lower]
+      exact ih ancestorRoot gapParent
+
 /-- A checkpoint read on a head above a block is above the block.
 
 The block must be at or before the first slot of the checkpoint's epoch. -/
