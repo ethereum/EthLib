@@ -37,41 +37,11 @@ The EIPs that add or change an instruction define it:
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork Hash32 U256)
+open EthLib.Base (Fork U256)
 open EthLib.Execution.Fees.BlobBaseFee (blobSchedule getBaseFeePerBlobGas)
 open GasCosts
 
 variable {fork : Fork} {Meter : Type} [GasMeter Meter]
-
-/-- The hash of block `n`, for a block of number `current` with the hashes before it.
-
-It is 0 unless the block is one of the 256 blocks before the current one. -/
-def blockHash (hashes : List Hash32) (current n : Nat) : U256 :=
-  -- Appendix H.2: `mu'_s[0] = P({I_H}_p, mu_s[0], 0)`, which reads at most 256 ancestors.
-  --
-  -- So it is 0 unless `{I_H}_i - 256 ≤ mu_s[0] < {I_H}_i`, with `current = {I_H}_i`.
-  if n < current ∧ current ≤ n + 256 then
-    -- The walk reads the list of recent hashes, the parent's last, in place of the parents.
-    --
-    -- So block `current - k` has the `k`-th hash from the end.
-    match hashes.reverse[current - n - 1]? with
-    -- The hash, read big-endian.
-    | some hash => U256.fromBeBytes hash
-    -- A list too short to hold the hash gives 0 too.
-    --
-    -- The source reads headers and has no such case.
-    --
-    -- No list is too short inside the window on a chain whose recent blocks are linked.
-    --
-    -- The hashes must also number at least 256, or the number of the current block when fewer.
-    | none => 0
-  else 0
-
-/-- Whether the hashes before block `current` hold the hash of block `n`, for BLOCKHASH.
-
-A block outside the window of the 256 blocks before the current one needs no hash. -/
-def hashKnown (hashes : List Hash32) (current n : Nat) : Bool :=
-  !(decide (n < current) && decide (current ≤ n + 256)) || (hashes.reverse[current - n - 1]?).isSome
 
 /-- BLOCKHASH: replace a block number with the hash of that block. -/
 def blockhashStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := do
@@ -79,7 +49,7 @@ def blockhashStep (evm : Evm fork Meter) : Except EvmError (Evm fork Meter) := d
   let (number, evm) ← popWord evm
   let evm ← chargeGas evm OPCODE_BLOCKHASH
   let block := evm.message.blockEnv
-  let evm ← pushWord evm (blockHash block.blockHashes block.number number.toNat)
+  let evm ← pushWord evm (ancestorHash block.blockHashes block.number number.toNat)
   return advance evm
 
 /-- The versioned hash at `index` in a list, read as a word, or 0 past the end. -/

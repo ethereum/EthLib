@@ -3549,7 +3549,7 @@ So the two agree when the recent blocks are linked and reach back far enough.
 Each one is numbered one above the one before it and names the hash of that one as its parent hash.
 The chain also holds at least as many recent blocks as the number of its last block, or 255 when that number is higher.
 `stateTransition_historyOk` proves that a block that passes the transition keeps `HistoryOk`, and `genesis_historyOk` gives the start.
-On such a chain, `blockHash_ancestor` proves that each of the last 256 blocks has an entry in the list, and that BLOCKHASH reads it.
+On such a chain, `ancestorHash_of_historyOk` proves that each of the last 256 blocks has an entry in the list, and that BLOCKHASH reads it.
 For a block number `n` in the window, the entry is the hash of the last block when `n` is its number.
 Otherwise it is the parent hash of the recent block numbered `n + 1`.
 When a recent block is numbered `n`, the entry is its hash.
@@ -3557,7 +3557,7 @@ When a recent block is numbered `n`, the entry is its hash.
 
 The theorems assume `HistoryOk` of the first chain.
 A chain with too few recent blocks does not meet it.
-`blockHash_of_short` proves that on such a chain, BLOCKHASH gives 0 for a block inside the window that the list does not reach.
+`ancestorHash_of_short` proves that on such a chain, BLOCKHASH gives 0 for a block inside the window that the list does not reach.
 For example, from block 100 with only that block recent, BLOCKHASH in block 101 gives 0 for block 98, where the Yellow Paper gives the hash of block 98.
 No theorem relates the recent blocks of a chain to a real network.
 
@@ -3769,7 +3769,7 @@ The state before each transaction keeps the code and storage of the opening (`Sa
 Given a list of accepted blocks and the current accepted block, `HistoryStorage.opening_of_chainRunTo` also identifies the writer in that list or the current block.
 For each written number `q` still in range, the stored word is the parent hash in the header at height `q + 1`.
 
-In block `n`, `HistoryStorage.Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
+In block `n`, `HistoryStorage.Opening.response_eq_ancestorHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
 The direct call is a top-level call without authorizations, in the block environment, from a state with that code and storage.
 The state before each transaction is such a state.
 The theorems do not cover the state after the purchase of gas, a call with authorizations or a nested call.
@@ -13753,7 +13753,7 @@ The view may lack some of the 256 blocks before the block, as a node started fro
 A call fails with code `4444`, the code of pruned history, only when BLOCKHASH reads the hash of such a block.
 That code is a choice of EthLib.
 An observer of the run, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops the run at that read; the run of a block reads 0 there instead.
-A call that reads no such hash runs, and its answer is that of the run (`hashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
+A call that reads no such hash runs, and its answer is that of the run (`ancestorHashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
 `eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
 A halt that is not a revert has code 801 for an out-of-gas error, 4 for an invalid opcode, and `-32000` otherwise.
@@ -14225,10 +14225,10 @@ The source leaves these points of the call tracer open, and EthLib picks:
 - From Glamsterdam, `gas` and `gasUsed` of a nested frame count execution gas only, as the opcode logger does, and a frame holds only the logs of LOG0 to LOG4.
   The place of the transfer logs of EIP-7708 is open upstream ([ethereum/execution-apis#1050](https://github.com/ethereum/execution-apis/issues/1050)); their indices still count in the `index` of the other logs.
 - A block override of `debug_traceCall` keeps the fork of the block.
-  With an override of the number, BLOCKHASH reads the hash of the block of each number, the named block included, and 0 for a number between the named block and the new one (`blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt` and `hashKnown_renumberedHashes_of_gt`, `Proofs/Rpc/TraceCall.lean`).
+  With an override of the number, BLOCKHASH reads the hash of the block of each number, the named block included, and 0 for a number between the named block and the new one (`ancestorHash_renumberedHashes_of_lt`, `ancestorHash_renumberedHashes_self`, `ancestorHash_renumberedHashes_of_gt` and `ancestorHashKnown_renumberedHashes_of_gt`, `Proofs/Rpc/TraceCall.lean`).
   The source does not say what BLOCKHASH reads there, so this is a choice of EthLib.
   It reads the call as a block on top of the named block: the walk `P(h, n, a)` of the Yellow Paper then finds the named block and its ancestors, and no block between the two, since the call runs alone.
-  With a number below that of the block, BLOCKHASH reads the 256 blocks before that number, and gets `4444` only for a block that the view lacks (`blockHash_renumberedHashes_of_le` and `hashKnown_renumberedHashes_of_le`).
+  With a number below that of the block, BLOCKHASH reads the 256 blocks before that number, and gets `4444` only for a block that the view lacks (`ancestorHash_renumberedHashes_of_le` and `ancestorHashKnown_renumberedHashes_of_le`).
   The hashes come from the view, not from the environment that the node chooses.
 
 The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).

@@ -98,14 +98,14 @@ theorem Opening.response_of_mem
   simp [getHash, size, query, lt, within, readResult]
 
 /-- For written ancestors up to 256 blocks old the direct call returns the BLOCKHASH word. -/
-theorem Opening.response_eq_blockHash
+theorem Opening.response_eq_ancestorHash
     -- The run wrote the queried number.
     (written : parent.header.number ≤ q)
     -- It is within 256 blocks below the current block.
     (lt : q < block.header.number) (recent : block.header.number ≤ q + 256) :
     -- The call returns the BLOCKHASH word.
     directResponse state m sub paid =
-      .ok (none, wordBytes (blockHash hashes block.header.number q)) := by
+      .ok (none, wordBytes (ancestorHash hashes block.header.number q)) := by
   have within : block.header.number ≤ q + HISTORY_SERVE_WINDOW := by
     unfold HISTORY_SERVE_WINDOW
     omega
@@ -122,14 +122,14 @@ theorem Opening.response_of_old
     -- The history contract still serves it.
     (within : block.header.number ≤ q + HISTORY_SERVE_WINDOW) :
     -- BLOCKHASH gives 0.
-    blockHash hashes block.header.number q = 0 ∧
+    ancestorHash hashes block.header.number q = 0 ∧
       -- The block after the queried block supplied the hash.
       ∃ hash, ParentHashOn HistoryBlock start chain block q hash ∧
         -- The call returns that hash in big-endian order.
         directResponse state m sub paid = .ok (none, wordBytes (U256.fromBeBytes hash)) := by
   have lt : q < block.header.number := by omega
   obtain ⟨hash, stored, -, source⟩ := opening.written q written lt within
-  refine ⟨blockHash_of_not_mem (by omega), hash, source, ?_⟩
+  refine ⟨ancestorHash_of_not_mem (by omega), hash, source, ?_⟩
   rw [Opening.response_of_mem sub paid opening call same size query lt within, stored]
 
 /-- During the initial fill an unwritten number in range returns its initial word. -/
@@ -156,7 +156,7 @@ theorem Opening.response_during_fill
     directResponse state m sub paid = .ok (none, wordBytes 0) ∧
       -- BLOCKHASH reads the entry even though the contract has no write for it.
       ∃ hash, hashes.reverse[block.header.number - q - 1]? = some hash ∧
-        blockHash hashes block.header.number q = U256.fromBeBytes hash ∧
+        ancestorHash hashes block.header.number q = U256.fromBeBytes hash ∧
         -- A recent block numbered `q` has that hash.
         ∀ b ∈ chain.recent, b.header.number = q → b.header.hash = .ok hash := by
   obtain ⟨hash, hit, result, -, named⟩ := opening.window hashes opening.recent q lt recent
@@ -168,8 +168,8 @@ theorem Opening.response_during_fill
 theorem Opening.revert_of_not_mem
     (outside : ¬(q < block.header.number ∧ block.header.number ≤ q + HISTORY_SERVE_WINDOW)) :
     directResponse state m sub paid = .ok (some .revert, .empty) ∧
-    blockHash hashes block.header.number q = 0 := by
-  refine ⟨?_, blockHash_of_not_mem (by unfold HISTORY_SERVE_WINDOW at outside; omega)⟩
+    ancestorHash hashes block.header.number q = 0 := by
+  refine ⟨?_, ancestorHash_of_not_mem (by unfold HISTORY_SERVE_WINDOW at outside; omega)⟩
   rw [Opening.response_eq sub paid opening call same]
   simp [getHash, size, query, outside, readResult]
 

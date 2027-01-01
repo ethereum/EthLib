@@ -18,6 +18,8 @@ A value that a fork adds is a field from that fork on.
 
 The subsection Execution Environment of the Yellow Paper, Shanghai version, lists them.
 
+Its Appendix H.2 defines the window of BLOCKHASH, where `{I_H}_x` is the field `x` of the header.
+
 Source: [`Paper.tex` at `efc5f9a`][yp] of the Yellow Paper.
 
 The EIPs that add a field:
@@ -66,7 +68,11 @@ structure BlockEnvironment (fork : Fork) where
   difficulty : Nat
   /-- The hashes of the blocks before this one, oldest first, at most 256 of them.
 
-  The last hash is the hash of the parent. -/
+  The last hash is the hash of the parent.
+
+  BLOCKHASH needs the last 256 of them, or all from genesis when there are fewer.
+
+  BLOCKHASH reads 0 for a block of its window that the list misses, where `P` has no such case. -/
   blockHashes : List Hash32
   /-- The base fee per gas of the block, from London. -/
   baseFeePerGas : Since .london fork Nat
@@ -99,6 +105,39 @@ def BlockEnvironment.blobBaseFee {fork : Fork} (env : BlockEnvironment fork)
   -- EIP-7892 makes that blob schedule part of the chain configuration.
   env.blobGasPrice.getD
     (Fees.BlobBaseFee.getBaseFeePerBlobGas (env.blobSchedule h) (env.excessBlobGas h).toNat)
+
+/-- Whether block `n` is one of the 256 blocks before block `current`: the window of BLOCKHASH.
+
+The function `P` of BLOCKHASH in Appendix H.2 of the Yellow Paper reads at most 256 ancestors. -/
+abbrev InAncestorWindow (current n : Nat) : Prop := n < current ∧ current ≤ n + 256
+
+/-- The hash of block `n`, for `n` below `current`, in the hashes before block `current`.
+
+It is none when the list does not reach block `n`.
+
+The list ends with the parent, so block `current - k` has the `k`-th hash from the end. -/
+def recentHash? (hashes : List Hash32) (current n : Nat) : Option Hash32 :=
+  hashes.reverse[current - n - 1]?
+
+/-- BLOCKHASH of block `n`, in the block numbered `current` with the hashes before it.
+
+It is 0 unless block `n` is one of the 256 blocks before the current one. -/
+def ancestorHash (hashes : List Hash32) (current n : Nat) : U256 :=
+  -- Appendix H.2: `mu'_s[0] = P({I_H}_p, mu_s[0], 0)`, with `current = {I_H}_i`.
+  if InAncestorWindow current n then
+    match recentHash? hashes current n with
+    -- The hash, read big-endian.
+    | some hash => U256.fromBeBytes hash
+    -- A list that misses the block gives 0 too: `P` walks headers and has no such case.
+    | none => 0
+  -- `P` gives 0 for a block at or after the current one, or more than 256 blocks before.
+  else 0
+
+/-- Whether the hashes before block `current` hold the hash that BLOCKHASH reads for block `n`.
+
+A block outside the window of BLOCKHASH needs no hash. -/
+def ancestorHashKnown (hashes : List Hash32) (current n : Nat) : Bool :=
+  !(decide (InAncestorWindow current n)) || (recentHash? hashes current n).isSome
 
 /-- The transaction that runs the code, at fork `fork`. -/
 structure TransactionEnvironment (fork : Fork) where

@@ -8,6 +8,7 @@ public import EthLib.Execution.Proofs.Evm.Precompiles
 public import EthLib.Execution.Proofs.Evm.Machine.Memory
 public import EthLib.Execution.Proofs.Evm.Reads
 public import EthLib.Execution.Proofs.Evm.Eip7997Factory
+public import EthLib.Execution.Proofs.Evm.Environment
 public import EthLib.Execution.Proofs.Evm.ExternalCodeReads
 public import EthLib.Execution.Proofs.Evm.Noninterference
 public import EthLib.Execution.Proofs.Evm.Words

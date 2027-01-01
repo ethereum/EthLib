@@ -9852,6 +9852,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the hash that BLOCKHASH reads moves to the block environment, under new names ([#7828](https://github.com/ethereum/EthLib/pull/7828)).
+  `Evm.blockHash` is now `Evm.ancestorHash`, and `Evm.hashKnown` is now `Evm.ancestorHashKnown`, both in `Execution/Evm/Environment.lean`; they compute the same values.
+  `InAncestorWindow` (new, same file) is the window of the 256 blocks before the current one, and `recentHash?` (new, same file) is the lookup in the list of hashes.
+  The lemmas take the new prefix: `ancestorHash_of_not_mem`, `ancestorHash_parent`, `ancestorHash_of_length_lt` and `ancestorHashKnown_eq_false_iff` (moved to `Execution/Proofs/Evm/Environment.lean`), `ancestorHash_of_short`, the `ancestorHash_renumberedHashes_*` and `ancestorHashKnown_renumberedHashes_*` lemmas.
+  `blockHash_ancestor` is now `ancestorHash_of_historyOk`, `HistoryStorage.Opening.response_eq_blockHash` is now `HistoryStorage.Opening.response_eq_ancestorHash`, and `ChainView.prepareTraceCall_blockHash_self` is now `ChainView.prepareTraceCall_ancestorHash_self`.
+
 - In Lean, `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) no longer assumes that the client accepts the server's Finished ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   It drops the hypotheses `finAccepted` and `clientOutput_small`, and the implicit argument `clientFinal`.
   The hypothesis `clientCertificate_small` (new) takes their place.
