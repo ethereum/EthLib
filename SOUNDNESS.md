@@ -4246,8 +4246,6 @@ The block creates the wei of its withdrawals from Shapella, by EIP-4895, and of 
 The DAO transfer only moves wei.
 `stateTransition_supply_le` proves that the supply after the block plus the burned fees is at most the supply before plus the created wei, at every fork.
 `stateTransition_supply_of_glamsterdam` proves the equality from Glamsterdam.
-`accessList_burnedWei_of_stateTransition` (`Execution/Proofs/Blocks/AccessListBurn.lean`) restricts it to the accounts with a balance change in the access list of the block, at their last change.
-It makes none of the assumptions of the rebuild of the state from that list, since the list follows each balance through every call.
 `stateTransition_supply_le_of_lt_glamsterdam` writes the burned fees from the header before Glamsterdam: the gas used and the blob gas used, each at its base fee.
 From Glamsterdam the gas used of the header is the larger of the execution gas before the refunds, by EIP-7778, and the state gas, by EIP-8037, so it does not give the burned fees.
 There the theorems take the fees from the body that the transition runs.
@@ -18236,6 +18234,11 @@ It assumes that each code matches its hash before the block and that no account 
 The theorem does not count the accounts or rule out a wipe.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
+
+The balances need none of these assumptions, since the builder of the list follows each balance through every call.
+From Glamsterdam, `stateTransition_balance_eq_balanceAfter` (`Execution/Proofs/Blocks/AccessListBalances.lean`) proves that the list gives the balance of each account after the block, for every block that passes its transition.
+`stateTransition_accessList_burnedWei` (same file) restricts the Glamsterdam supply equality to the accounts with a balance change in the list.
+Their last balances plus the burned fees equal their balances before plus the created wei.
 
 A block access list also enables parallel transaction validation ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract)).
 The EIP gives no algorithm for parallel runs, and each client chooses its own, so the proofs state a model (`applyTransactionsFromAccessList`, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).

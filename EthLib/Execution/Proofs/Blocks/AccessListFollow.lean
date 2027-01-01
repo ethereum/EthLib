@@ -913,6 +913,19 @@ private theorem storage_find (r : AccountRecord) (address : Address) (key : Byte
           ⟨Std.ExtTreeMap.mem_toList_iff_getElem?_eq_some.mpr hk, by simp [he]⟩
       · simp [Std.ExtTreeMap.isEmpty_iff.mp he, toList_empty]
 
+/-- The list of a builder that follows a balance gives that balance as it is now.
+
+With no balance change in the list, the balance is still `base`. -/
+theorem FieldTracks.balance_build {b : AccessListBuilder} {address : Address}
+    {base start now : U256}
+    (h : FieldTracks id (b.balances address) b.blockAccessIndex base start now) :
+    now = b.build.balanceAfter address base := by
+  rw [← h.lastOr_eq]
+  simp only [BlockAccessList.balanceAfter, entry?_build, balances, lastOr]
+  cases b.accounts[address]? <;>
+    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty]
+  rfl
+
 /-- The list of a builder that follows the block gives each balance as it is now.
 
 An account with no balance change in the list keeps its balance from `base`. -/
@@ -920,12 +933,8 @@ theorem Tracks.balance_build {b : AccessListBuilder} {base now : BlockState}
     (h : b.Tracks base now) (address : Address) :
     ((TransactionState.ofBlock now).getAccount address).balance =
       b.build.balanceAfter address
-        ((TransactionState.ofBlock base).getAccount address).balance := by
-  rw [← (h.balance address).lastOr_eq]
-  simp only [BlockAccessList.balanceAfter, entry?_build, balances, lastOr]
-  cases b.accounts[address]? <;>
-    simp [AccountRecord.toChanges, List.getLast?_map, toList_empty]
-  rfl
+        ((TransactionState.ofBlock base).getAccount address).balance :=
+  (h.balance address).balance_build
 
 /-- The list of a builder that follows the block gives each nonce as it is now.
 

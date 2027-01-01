@@ -1,22 +1,16 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.Supply
-import EthLib.Execution.Proofs.Blocks.AccessListFollow
+public import EthLib.Execution.Proofs.Blocks.AccessListFollow
 import EthLib.Execution.Proofs.Blocks.CallsAgree
 import Batteries.Data.List.Lemmas
 
 /-!
-# Proofs: the burned fees from the balance changes of a block access list
+# Proofs: the balances in the access list of a block
 
-From Glamsterdam, the balance changes in the access list of a block account for its burned fees.
+From Glamsterdam, the list that a block commits to gives the balance of each account after it.
 
-Take each account with a balance change in the list, at its last change and at its balance before.
-
-The last balances plus the burned fees equal the balances before plus the created wei.
-
-The builder follows each balance through every call.
-
-So this needs none of the assumptions on codes, delegations and wipes of the full rebuild.
+Its balance changes, with the balances before, also account for the burned fees of the block.
 
 The sources are these:
 
@@ -125,7 +119,7 @@ private theorem balancesFollow_applyBody {config : ChainConfig} {block : Block f
         logs := []
         transactionResults := [] })
     start (by omega) r.txsOk
-  -- Withdrawals and request calls all compare with the same snapshot after the transactions.
+  -- Withdrawals, request calls and rewards all share the position after the transactions.
   obtain ⟨tx, hw, join⟩ := r.withdrawnOk (Nat.le_trans (by decide) hf)
   have parent : tx.blockState = r.txs.body.blockState :=
     foldlM_ok_invariant (fun s : TransactionState => s.blockState = r.txs.body.blockState)
@@ -155,14 +149,8 @@ private def lastBalance (entry : AccountChanges) : Option (Address × Nat) :=
 /-- The rows of a built list name each address once. -/
 private theorem nodup_lastBalances (b : AccessListBuilder) :
     ((b.build.filterMap lastBalance).map Prod.fst).Nodup := by
-  have d : (b.build.map AccountChanges.address).Nodup := by
-    unfold build
-    apply ((List.mergeSort_perm _ _).map _).nodup_iff.mpr
-    rw [List.map_map]
-    change (b.accounts.toList.map Prod.fst).Nodup
-    exact Std.ExtTreeMap.map_fst_toList_eq_keys (t := b.accounts) ▸ b.accounts.nodup_keys
   rw [List.Nodup, List.pairwise_map, List.pairwise_filterMap]
-  refine (List.pairwise_map.mp d).imp fun ne _ hp _ hq => ?_
+  refine (List.pairwise_map.mp b.nodup_map_address_build).imp fun ne _ hp _ hq => ?_
   obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hp
   obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hq
   exact ne
@@ -236,12 +224,86 @@ private theorem sum_lastBalances {burn create : Nat} (inv : BalancesFollow base 
     Nat.add_right_comm _ _ burn, Nat.add_right_comm _ _ create] at supply
   simpa only [keys, List.map_map, Function.comp_def] using Nat.add_right_cancel supply
 
+/-- From Glamsterdam, the builder of a block that passes its transition follows each balance. -/
+private theorem balancesFollow_stateTransition {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Glamsterdam or later.
+    (hf : .glamsterdam ≤ fork)
+    -- The block passes its state transition to `post`.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
+    ∃ hashes output,
+      -- The hashes `hashes` come from the recent blocks of the chain.
+      recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok output ∧
+      -- The hash in the header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.accessListBuilder.build =
+        .ok (block.header.blockAccessListHash hf) ∧
+      -- The state after the block applies the changes of the body.
+      post = output.block.applyChanges ∧
+      -- The builder after the body follows each balance from the state of the chain.
+      BalancesFollow
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } output.body (block.transactions.length + 1) := by
+  have bound := length_transactions_lt_of_stateTransition (Nat.le_trans (by decide) hf) h
+  obtain ⟨r, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, hh, body, -⟩ := runBody_eq_ok.mp r.bodyOk
+  obtain ⟨_, value, hash⟩ := applyBody_accessListHash body hf
+  rw [accessListHash_of_outputChecks hf r.outputChecksOk] at value
+  cases value
+  exact ⟨hashes, r.body.output, hh, body, hash, rfl, balancesFollow_applyBody hf bound body⟩
+
+/-- From Glamsterdam, the list that a block commits to gives the balance of each account after it.
+
+The builder follows each balance through every call.
+
+So, unlike the rebuild of the whole state from that list, this assumes nothing of the state or run.
+-/
+theorem stateTransition_balance_eq_balanceAfter {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- The fork is Glamsterdam or later.
+    (hf : .glamsterdam ≤ fork)
+    -- The block passes its state transition to `post`.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The transition reads the recent hashes `hashes`, and the body gives `output`.
+    ∃ hashes output,
+      -- The hashes `hashes` come from the recent blocks of the chain.
+      recentHashes chain.recent = .ok hashes ∧
+      -- The body runs on the state of the chain, in the environment of the header.
+      applyBody chain.config (blockEnvironment chain.config hashes block.header) block
+        { preState := chain.state
+          accountWrites := ∅
+          storageWrites := ∅
+          codeWrites := ∅
+          storageClears := ∅ } = .ok output ∧
+      -- The hash in the header is the hash of the list that the builder built after the body.
+      BlockAccessList.hash output.body.accessListBuilder.build =
+        .ok (block.header.blockAccessListHash hf) ∧
+      -- The balance after the block is its last change in the list, or else its balance before.
+      ∀ address, ((post.getAccountOptional address).getD EMPTY_ACCOUNT).balance =
+        output.body.accessListBuilder.build.balanceAfter address
+          ((chain.state.getAccountOptional address).getD EMPTY_ACCOUNT).balance := by
+  obtain ⟨hashes, output, hh, body, hash, rfl, follows⟩ := balancesFollow_stateTransition hf h
+  refine ⟨hashes, output, hh, body, hash, fun address => ?_⟩
+  -- After the block, each account reads as it does at the start of a transaction.
+  rw [BlockState.getAccountOptional_applyChanges]
+  exact (follows.2 address).balance_build
+
 /-- From Glamsterdam, the balance changes in the access list of a block give its burned fees.
 
-Each account with a balance change in the list counts its last change and its balance before. -/
-theorem accessList_burnedWei_of_stateTransition {fork : Fork} {chain : BlockChain}
-    {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State}
+The sums run over the accounts with a balance change in the list, at their last change and before.
+-/
+theorem stateTransition_accessList_burnedWei {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The fork is Glamsterdam or later.
     (hf : .glamsterdam ≤ fork)
     -- The block passes its state transition to `post`.
@@ -269,18 +331,11 @@ theorem accessList_burnedWei_of_stateTransition {fork : Fork} {chain : BlockChai
          (rows.map fun p =>
            ((chain.state.getAccountOptional p.1).getD EMPTY_ACCOUNT).balance.toNat).sum +
          createdWei block) := by
-  have bound := length_transactions_lt_of_stateTransition (Nat.le_trans (by decide) hf) h
-  obtain ⟨r, rfl⟩ := stateTransition_steps h
-  obtain ⟨hashes, hh, body, -⟩ := runBody_eq_ok.mp r.bodyOk
-  obtain ⟨_, value, hash⟩ := applyBody_accessListHash body hf
-  rw [accessListHash_of_outputChecks hf r.outputChecksOk] at value
-  cases value
-  refine ⟨hashes, r.body.output, hh, body, hash, ?_⟩
-  have eq := sum_lastBalances (balancesFollow_applyBody hf bound body)
-    (applyBody_supply_of_glamsterdam hf body)
+  obtain ⟨hashes, output, hh, body, hash, -, follows⟩ := balancesFollow_stateTransition hf h
+  refine ⟨hashes, output, hh, body, hash, ?_⟩
+  have eq := sum_lastBalances follows (applyBody_supply_of_glamsterdam hf body)
   unfold lastBalance at eq
   simpa only [balanceOf, TransactionState.getAccount, TransactionState.getAccountOptional,
     TransactionState.ofBlock, Std.ExtTreeMap.getElem?_empty] using eq
 
 end EthLib.Execution.Blocks
-

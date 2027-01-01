@@ -417,11 +417,11 @@ private theorem eq_of_getD_eq {first second : Option Account}
 private theorem nodup_build (builder : AccessListBuilder) :
     (builder.build.map (·.address)).Nodup ∧
       ∀ changes ∈ builder.build, (changes.storageChanges.map (·.slot)).Nodup := by
-  -- A built list passes the checks of EIP-7928, so its addresses and slots are distinct.
+  -- A built list passes the checks of EIP-7928, so its slots are distinct.
   have checked := (acceptsToken_build builder
     (BlockAccessList.itemCount builder.build * BlockAccessList.ITEM_COST)
     ).mpr (Nat.le_of_eq (Nat.mul_div_cancel _ (by decide)).symm)
-  exact ⟨BlockAccessList.nodup_addresses_of_check checked, fun changes member =>
+  exact ⟨builder.nodup_map_address_build, fun changes member =>
     BlockAccessList.nodup_slots_of_checkAccount
       (((BlockAccessList.check_eq_ok_iff _ _).mp checked).1 changes member)⟩
 

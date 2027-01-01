@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, read the balances of a block from its EIP-7928 access list, and relate its balance changes to the burned fees ([#7800](https://github.com/ethereum/EthLib/pull/7800)).
+  `stateTransition_balance_eq_balanceAfter` (new, `Execution/Proofs/Blocks/AccessListBalances.lean`) shows that, from Glamsterdam, the list of a block that passes its transition gives the balance of each account after it.
+  Unlike the rebuild of the whole state from that list, it makes no assumption on codes, delegations or wipes.
+  `stateTransition_accessList_burnedWei` (new, same file) takes the accounts with a balance change in that list: their last balances plus the burned fees equal their balances before plus the created wei.
+  `AccessListBuilder.FieldTracks.balance_build` (new), `AccessListBuilder.FieldTracks.begin` and `AccessListBuilder.FieldTracks.write` (now public, `Execution/Proofs/Blocks/AccessListFollow.lean`) and `AccessListBuilder.nodup_map_address_build` (new, `Execution/Proofs/Blocks/AccessListBuilder.lean`) support them.
 - In Lean, recover the burned fees of a block from the balance changes in its EIP-7928 access list ([#7800](https://github.com/ethereum/EthLib/pull/7800)).
   `accessList_burnedWei_of_stateTransition` (new, `Execution/Proofs/Blocks/AccessListBurn.lean`) takes a block that passes its transition, from Glamsterdam.
   Take the accounts with a balance change in the built list: their last balances plus the burned fees equal their balances before plus the created wei.
