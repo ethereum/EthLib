@@ -589,7 +589,7 @@ variable {v : ChainView} {p : BlockParam} {c : CallChoices} {s : CallSetup} {o :
 
 /-- From Berlin, a prepared call with its access list replaced prepares iff it fits the gas limit.
 
-Otherwise the preparation fails with code 800, and every other check passes as before. -/
+Otherwise the preparation fails with code 800. -/
 theorem prepareCall_with_accessList
     -- The original call prepares to `s`.
     (first : v.prepareCall tx p c = .ok s)
@@ -612,7 +612,9 @@ private theorem abortError_code_ne (reason : EvmError) : (abortError reason).cod
   cases reason <;> first | exact (show (-32603 : Int) ≠ 800 by decide)
                          | exact (show (4444 : Int) ≠ 800 by decide)
 
-/-- `eth_createAccessList` gives code 800 iff access lists are active and the list does not fit. -/
+/-- When the requested call runs, `eth_createAccessList` gives code 800 iff its list does not fit.
+
+The fork of the call must also be Berlin or later. -/
 theorem createAccessList_intrinsicGasTooLow_iff
     -- The original call runs, possibly with an error in its output.
     (first : v.runCall tx p c = .ok (s, o)) :

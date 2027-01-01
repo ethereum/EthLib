@@ -13,6 +13,7 @@ Not yet released.
   `prepareCall_with_accessList` (new, `Execution/Proofs/Rpc/Estimate.lean`) shows that, from Berlin, a prepared call with its access list replaced prepares again when the new list fits its gas limit, and fails with code 800 otherwise.
   `replacementMinimumGas` (new, same file) is the least gas limit of that call: its intrinsic gas and, from Pectra, the floor of EIP-7623, with the terms of the new list.
   With the list of the transaction itself, it is `minimumGas` (`replacementMinimumGas_accesses`).
+  `createAccessList_intrinsicGasTooLow_iff` (new, same file) shows that, when the call as requested runs, `eth_createAccessList` fails with code 800 exactly when the fork of the call is Berlin or later and the call with the collected list does not fit its gas limit.
   `createAccessList_intrinsicGasTooLow_iff` (new, same file) shows that `eth_createAccessList` fails with code 800 exactly when the fork of the call is Berlin or later and the call with the collected list does not fit its gas limit.
 - In Lean, characterize when `eth_createAccessList` fails with code 800 and bound its byte size.
   `replacementMinimumGas` and `prepareCall_with_accessList` (new, `Execution/Proofs/Rpc/Estimate.lean`) characterize replacing the access list of a prepared call from Berlin.
