@@ -31,7 +31,7 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions
 open EthLib.Execution.State EthLib.Execution.Transactions
 
-/-- A simulated validation prefix that sets a payer bounds the gas, and the tip from below.
+/-- A simulated prefix that sets a payer, such as the validation prefix, bounds gas and tip.
 
 The block shares the verifiers, the coinbase and the initial state with the simulation. -/
 theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
@@ -68,7 +68,7 @@ theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
     let g := after.cumulativeGasUsed - before.cumulativeGasUsed
     -- That gas lies between the floor and the ceiling.
     lo ≤ g ∧ g ≤ hi ∧
-      -- Take the actual inclusion and frame run of the transaction.
+      -- Take the inclusion and frame run of the block, which its application fixes.
       ∀ (a : FrameIncluded fork) (fin : FrameRun),
         checkFrameInclusion env.chainId env before.gas (.ofBlock before.block) tx = .ok a →
         runFrames fork env (a.env tx) a.fees.gasPrice o.precompiles tx.frames 0
@@ -114,8 +114,7 @@ theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
   obtain ⟨mid, -, splitRun, -, sameReceipts, -⟩ := runFrames_escrow_replay_of_le
     (env := q.env tx) frames nb hver hcb a.fees.gasPrice o.precompiles shape prefixRun paid enough
   -- The prefix leaves one receipt per frame.
-  have counted := (runFrames_receipts_take_forall₂ (R := fun _ (_ : Unit) => True)
-    (fun _ _ _ => trivial) (fun _ _ _ _ => trivial) (Nat.zero_le _) .nil rfl prefixRun).1
+  have counted := runFrames_receipts_length (Nat.zero_le _) rfl prefixRun
   -- Later frames keep the execution gas of each prefix receipt, and never raise its state gas.
   have tail : runFrames fork env { q.env tx with maxCost := a.fees.maxCost } a.fees.gasPrice
       o.precompiles (tx.frames.drop pre.length) pre.length
@@ -128,7 +127,7 @@ theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
     (fun _ _ h => ⟨h.1, Nat.zero_le _⟩)
     (fun _ _ _ h => ⟨h.1, Nat.le_trans (Nat.sub_le _ _) h.2⟩)
     (by rw [frames, List.length_append]; omega)
-    (sameReceipts ▸ List.forall₂_same.mpr fun _ _ => ⟨rfl, Nat.le_refl _⟩) counted tail).2
+    (sameReceipts ▸ List.forall₂_same.mpr fun _ _ => ⟨rfl, Nat.le_refl _⟩) counted tail)
   have headExec : ((fin.receipts.take pre.length).map (·.gasUsed.execution)).sum =
       (r.receipts.map (·.gasUsed.execution)).sum := by
     congr 1

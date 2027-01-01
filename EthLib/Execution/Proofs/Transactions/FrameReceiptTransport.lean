@@ -273,10 +273,9 @@ private theorem runFrames_forall₂ {gasPrice : Nat}
     exact runFrames_forall₂ all refs sameLength final start skipped unrolled refunded executed
       rest (index + 1) _ (Nat.le_succ_of_le hstart) h hrest (opened.after unrolled hr2 _ _)
 
-/-- Frames run from an index leave one receipt per frame.
-
-Each earlier receipt stays related to its reference through later refills and rollbacks. -/
-theorem runFrames_receipts_take_forall₂ {R : FrameReceipt → α → Prop} {gasPrice : Nat}
+/-- Frames run from an index leave one receipt per frame, and keep the earlier receipts related. -/
+private theorem runFrames_receipts_length_take_forall₂ {R : FrameReceipt → α → Prop}
+    {gasPrice : Nat}
     -- The rollback of an atomic batch keeps the relation.
     (unrolled : ∀ receipt ref, R receipt ref → R (FrameReceipt.unrolled receipt) ref)
     -- A refill of state gas keeps the relation.
@@ -320,6 +319,47 @@ theorem runFrames_receipts_take_forall₂ {R : FrameReceipt → α → Prop} {ga
   rw [ends.length_eq]
   simp only [padded, List.length_append, List.length_map, List.length_replicate]
   omega
+
+/-- Frames run from an index, outside any atomic batch, leave one receipt per frame. -/
+theorem runFrames_receipts_length {gasPrice : Nat} {all : List Frame} {index : Nat}
+    -- The index is at most the number of frames.
+    (within : index ≤ all.length) {run final : FrameRun}
+    -- There is one receipt per earlier frame.
+    (counted : run.receipts.length = index)
+    -- The frames from that index on run to the final run.
+    (h : runFrames fork blockEnv env gasPrice precompiles (all.drop index) index
+      { run, batch := none, skip := false } = .ok final) :
+    -- There is one receipt per frame.
+    final.receipts.length = all.length :=
+  (runFrames_receipts_length_take_forall₂ (R := fun _ (_ : FrameReceipt) => True)
+    (fun _ _ _ => trivial) (fun _ _ _ _ => trivial) within
+    (List.forall₂_same.mpr fun _ _ => trivial) counted h).1
+
+/-- Frames run from an index, outside any atomic batch, keep each earlier receipt related.
+
+The relation is to one reference per receipt, and refills and rollbacks must keep it. -/
+theorem runFrames_receipts_take_forall₂ {R : FrameReceipt → α → Prop} {gasPrice : Nat}
+    -- The rollback of an atomic batch keeps the relation.
+    (unrolled : ∀ receipt ref, R receipt ref → R (FrameReceipt.unrolled receipt) ref)
+    -- A refill of state gas keeps the relation.
+    (refunded : ∀ receipt ref n, R receipt ref →
+      R { receipt with gasUsed := { receipt.gasUsed with state := receipt.gasUsed.state - n } }
+        ref)
+    -- The frames of the transaction, and the index of the first frame that runs.
+    {all : List Frame} {index : Nat}
+    -- The index is at most the number of frames.
+    (within : index ≤ all.length)
+    {run final : FrameRun} {refs : List α}
+    -- Each earlier receipt relates to its reference.
+    (related : List.Forall₂ R run.receipts refs)
+    -- There is one reference per earlier frame.
+    (counted : refs.length = index)
+    -- The frames from that index on run to the final run.
+    (h : runFrames fork blockEnv env gasPrice precompiles (all.drop index) index
+      { run, batch := none, skip := false } = .ok final) :
+    -- The first receipts of the final run still relate to the references.
+    List.Forall₂ R (final.receipts.take index) refs :=
+  (runFrames_receipts_length_take_forall₂ unrolled refunded within related counted h).2
 
 /-- A relation between each frame and its receipt holds for the settled receipts, in order. -/
 theorem processFrameTransaction_receipts_forall₂ {P : FrameReceipt → Frame → Prop}
