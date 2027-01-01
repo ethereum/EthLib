@@ -1,14 +1,11 @@
 module
 
-public import EthLib.Consensus.BeaconApi.Duties
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
-public import EthLib.Consensus.Proofs.ForkChoice.Handlers
-public import EthLib.Consensus.Proofs.HonestPtcSeat
+public import EthLib.Consensus.Proofs.Transition.Chain
 import EthLib.Consensus.Proofs.LivenessRecentVotes
-import EthLib.Consensus.Proofs.Transition.ForkVersions
+import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.PtcKept
 import EthLib.Consensus.Proofs.Transition.RootLinks
-import EthLib.Consensus.Proofs.Transition.UpgradePq
 
 /-!
 # `Consensus.Proofs.BeaconApi.PtcDutiesReachable`
@@ -28,44 +25,13 @@ open EthLib EthLib.Base EthLib.Consensus EthLib.Base.Uint64
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
+/-! ## Dependent roots along a chain -/
 
-/-! ## Slots and dependent roots along a chain -/
-
-/-- A step of a chain does not lower the slot. -/
-private theorem chainStep_slot_le {x y : ForkedBeaconState preset}
-    (step : ChainStep config checks x y) :
-    x.state.slot.toNat ≤ y.state.slot.toNat := by
-  cases step with
-  | slot computed =>
-    have moved := (advanceSlotAcross_cases computed).1
-    omega
-  | block engine signed validated ok =>
-    obtain ⟨run, rfl⟩ := applySignedBlock_steps ok
-    show _ ≤ run.processed.slot.toNat
-    rw [(frame_processBlock run.processedOk).slot]
-
-/-- Steps of a chain do not lower the slot. -/
-private theorem chainSteps_slot_le {x y : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) x y) :
-    x.state.slot.toNat ≤ y.state.slot.toNat := by
-  induction steps with
-  | refl => exact Nat.le_refl _
-  | tail _ step held => exact Nat.le_trans held (chainStep_slot_le step)
-
-/-- Steps of a chain leave the registry no smaller. -/
-private theorem chainSteps_validators_size_le {x y : ForkedBeaconState preset}
-    (steps : Relation.ReflTransGen (ChainStep config checks) x y) :
-    x.state.validators.data.size ≤ y.state.validators.data.size := by
-  induction steps with
-  | refl => exact Nat.le_refl _
-  | tail _ step held => exact Nat.le_trans held step.validators_size_le
-
-/-- A dependent root with lag 0 or 1 persists along chain steps while held in the ring. -/
+/-- A dependent root persists along chain steps while held in the block-root ring. -/
 theorem dependentRoot_of_chainSteps {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
-    -- The dependent-root lag is 0 or 1.
-    {lag : Nat} (small : lag ≤ 1) {epoch : Epoch} {genesisRoot root : Root}
+    {lag : Nat} {epoch : Epoch} {genesisRoot root : Root}
     -- `x` computes the dependent root.
     (computed : BeaconApi.dependentRoot x.state lag epoch genesisRoot = .ok root)
     -- `y` still holds that root in its block-root ring.
@@ -88,11 +54,11 @@ theorem dependentRoot_of_chainSteps {x y : ForkedBeaconState preset}
   rw [mapError_ok_iff] at rest startOk ⊢
   -- The first slot of the epoch minus the lag, as a number.
   have sub : (epoch - lag.toUInt64).toNat = epoch.toNat - lag := by
-    rcases (show lag = 0 ∨ lag = 1 by omega) with rfl | rfl
-    · simp
-    · have one : (1 : Nat).toUInt64 = 1 := rfl
-      rw [one, UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
-      simp
+    have lagNat : lag.toUInt64.toNat = lag := by
+      have := epoch.toNat_lt
+      simp only [Nat.toUInt64_eq, UInt64.toNat_ofNat']
+      omega
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), lagNat]
   have startNat : start.toNat = (epoch.toNat - lag) * preset.SLOTS_PER_EPOCH.toNat := by
     rw [(mulChecked_ok_iff.mp startOk).2, sub]
   have startPos : 0 < start.toNat := by
@@ -102,7 +68,7 @@ theorem dependentRoot_of_chainSteps {x y : ForkedBeaconState preset}
   have prev : (start - 1).toNat = start.toNat - 1 :=
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simp; omega))
   obtain ⟨below, roomFits, within, -⟩ := getBlockRootAtSlot_ok_iff.mp rest
-  have slotLe := chainSteps_slot_le steps
+  have slotLe := slot_le_of_chainSteps steps
   obtain ⟨other, otherOk⟩ := getBlockRootAtSlot_exists (state := y.state) (slot := start - 1)
     (by omega) roomFits (by rcases kept with k | k <;> omega) (by omega)
   have back := blockRoot_of_chainSteps steps (UInt64.lt_iff_toNat_lt.mpr below) otherOk
@@ -130,8 +96,7 @@ private theorem getPtcAssignment_eq_find {fork : Fork} {state : BeaconState pres
 private theorem getPtcAssignment_ok_cases {fork : Fork} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {epoch : Epoch} {index : ValidatorIndex} {found : Option Slot}
     (assigned : getPtcAssignment config state gloas epoch index = .ok found) :
-    (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64 ∧
-      epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∧
+    epoch.toNat ≤ (getCurrentEpoch state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat ∧
       ∃ slots, epochSlots preset epoch = .ok slots ∧
         findPtcSlot config state gloas index slots = .ok found := by
   have fits := getPtcAssignment_fits assigned
@@ -140,7 +105,7 @@ private theorem getPtcAssignment_ok_cases {fork : Fork} {state : BeaconState pre
     refine Nat.le_of_not_lt fun late => ?_
     rw [getPtcAssignment_too_far late] at assigned
     cases assigned
-  refine ⟨fits, lookahead, ?_⟩
+  refine ⟨lookahead, ?_⟩
   have within : epoch ≤ getCurrentEpoch state + preset.MIN_SEED_LOOKAHEAD := by
     rw [UInt64.le_iff_toNat_le, toNat_add_of_lt fits]
     exact lookahead
@@ -150,21 +115,6 @@ private theorem getPtcAssignment_ok_cases {fork : Fork} {state : BeaconState pre
       Except.bind] at assigned
   | ok slots =>
     exact ⟨slots, rfl, by rwa [getPtcAssignment_eq_find fits lookahead listed] at assigned⟩
-
-/-- A search over committees that all have a value gives a value. -/
-private theorem findPtcSlot_exists {fork : Fork} {state : BeaconState preset fork}
-    {gloas : .glamsterdam ≤ fork} {index : ValidatorIndex} :
-    ∀ {slots : List Slot},
-      (∀ slot ∈ slots, ∃ committee, getPtc config state gloas slot = .ok committee) →
-      ∃ found, findPtcSlot config state gloas index slots = .ok found
-  | [], _ => ⟨none, rfl⟩
-  | first :: rest, read => by
-    obtain ⟨committee, committeeOk⟩ := read first List.mem_cons_self
-    rw [findPtcSlot]
-    simp only [committeeOk, Except.mapError, bind, Except.bind]
-    split
-    · exact ⟨_, rfl⟩
-    · exact findPtcSlot_exists fun slot mem => read slot (List.mem_cons_of_mem _ mem)
 
 /-- One step of the search, once the committee of its first slot is known. -/
 private theorem findPtcSlot_cons {fork : Fork} {state : BeaconState preset fork}
@@ -191,21 +141,6 @@ private theorem findPtcSlot_congr {forkX forkY : Fork} {stateX : BeaconState pre
     obtain ⟨cx, cy, cxOk, cyOk, eq⟩ := same first List.mem_cons_self
     rw [findPtcSlot_cons cxOk, findPtcSlot_cons cyOk, eq,
       findPtcSlot_congr fun slot mem => same slot (List.mem_cons_of_mem _ mem)]
-
-/-- A member of a cut committee: some position below the cut holds it. -/
-private theorem mem_take_iff {α : Type} {l : List α} {n : Nat} {v : α} :
-    v ∈ l.take n ↔ ∃ i < n, l[i]? = some v := by
-  rw [List.mem_iff_getElem?]
-  constructor
-  · rintro ⟨i, hi⟩
-    rw [List.getElem?_take] at hi
-    by_cases lt : i < n
-    · rw [ite_eq_left lt] at hi
-      exact ⟨i, lt, hi⟩
-    · rw [ite_eq_right lt] at hi
-      cases hi
-  · rintro ⟨i, lt, hi⟩
-    exact ⟨i, by rw [List.getElem?_take, ite_eq_left lt]; exact hi⟩
 
 /-- The search where each committee is cut to its first `n` members.
 
@@ -251,7 +186,7 @@ private theorem findPtcSlot_cut {forkX forkY : Fork} {stateX : BeaconState prese
       refine ⟨cx, cxOk, (fun kept => by rw [ite_eq_left kept]), fun lost => ?_⟩
       rw [ite_eq_right lost]
       obtain ⟨result, resultOk⟩ := findPtcSlot_exists (config := config) (state := stateY)
-        (gloas := gloasY) (index := index) (slots := rest) fun slot mem => by
+        (gloas := gloasY) (validatorIndex := index) (slots := rest) fun slot mem => by
           obtain ⟨_, c, _, cOk, _⟩ := restCut slot mem
           exact ⟨c, cOk⟩
       cases result with
@@ -292,7 +227,7 @@ private theorem assignment_frame {x y : ForkedBeaconState preset}
       ∀ s ∈ slots, ∃ cx cy, getPtc config x.state gloas s = .ok cx ∧
         getPtc config y.state gloasY s = .ok cy ∧
         cy.toList = cx.toList.take (ptcSize preset y.fork).toNat := by
-  obtain ⟨-, lookahead, slots, listed, search⟩ := getPtcAssignment_ok_cases assigned
+  obtain ⟨lookahead, slots, listed, search⟩ := getPtcAssignment_ok_cases assigned
   have later := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps steps)
   have assignedY := getPtcAssignment_eq_find (config := config) (gloas := gloasY)
     (index := index) fits (by omega) listed
@@ -320,35 +255,6 @@ private theorem assignment_frame {x y : ForkedBeaconState preset}
     obtain ⟨cx, cxOk, taken⟩ := getPtc_take_of_chainSteps steps gloas
       (by rw [slotEpoch]; exact lookahead) fits windowFits cyOk
     exact ⟨cx, cy, cxOk, cyOk, taken⟩
-
-/-- A requested validator of a state is the validator at its index. -/
-private theorem getValidator_of_requested {fork : Fork} {state : BeaconState preset fork}
-    {index : ValidatorIndex} {validator : Validator}
-    (found : BeaconApi.requestedValidator state index = .ok validator) :
-    state.validators.data[index.toNat]? = some validator := by
-  unfold BeaconApi.requestedValidator at found
-  rw [mapError_ok_iff] at found
-  unfold getValidator at found
-  cases listed : state.validators.data[index.toNat]? with
-  | none => rw [listed] at found; cases found
-  | some entry =>
-    rw [listed] at found
-    cases found
-    rfl
-
-/-- The validator at an index is the requested validator. -/
-private theorem requested_of_getElem? {fork : Fork} {state : BeaconState preset fork}
-    {index : ValidatorIndex} {validator : Validator}
-    (listed : state.validators.data[index.toNat]? = some validator) :
-    BeaconApi.requestedValidator state index = .ok validator ∧
-      getValidator state index = .ok validator := by
-  have read : getValidator state index = .ok validator := by
-    unfold getValidator
-    rw [listed]
-  refine ⟨?_, read⟩
-  unfold BeaconApi.requestedValidator
-  rw [read]
-  rfl
 
 /-! ## The PTC duty of a validator along a chain -/
 
@@ -425,26 +331,15 @@ theorem ptcDuty_of_chainSteps_early {x y : ForkedBeaconState preset}
   obtain ⟨keys, -⟩ :=
     validatorKeys_prefix_and_distinct_of_chainSteps steps (PqUncrossed.of_lt_pq early)
   obtain ⟨current, listed, sameKey⟩ :=
-    validators_getElem?_of_validatorKeys_prefix keys (getValidator_of_requested validatorOk)
-  rw [ptcDuty_of_parts (requested_of_getElem? listed).1 foundY]
+    validators_getElem?_of_validatorKeys_prefix keys
+      (getValidator_eq_ok_iff.mp (mapError_ok_iff.mp validatorOk))
+  rw [ptcDuty_of_parts (mapError_ok_iff.mpr (getValidator_eq_ok_iff.mpr listed)) foundY]
   have pubkey : BeaconApi.dutyPubkey y.fork current = BeaconApi.dutyPubkey x.fork validator := by
     unfold BeaconApi.dutyPubkey
     have notY : ¬.pq ≤ y.fork := Nat.not_le_of_lt early
     have notX : ¬.pq ≤ x.fork := Nat.not_le_of_lt earlyX
     rw [ite_eq_right notY, ite_eq_right notX, sameKey]
   rw [pubkey]
-
-/-- `List.mapM` agrees when `g` matches `f` on every succeeding element. -/
-private theorem mapM_ok_of {α β ε : Type} {f g : α → Except ε β}
-    (agree : ∀ a b, f a = .ok b → g a = .ok b) :
-    ∀ {l : List α} {r : List β}, l.mapM f = .ok r → l.mapM g = .ok r
-  | [], r, mapped => by simpa using mapped
-  | a :: l, r, mapped => by
-    rw [List.mapM_cons] at mapped ⊢
-    obtain ⟨b, bOk, rest⟩ := bind_ok_iff.mp mapped
-    obtain ⟨bs, bsOk, rest⟩ := bind_ok_iff.mp rest
-    rw [agree a b bOk, mapM_ok_of agree bsOk]
-    exact rest
 
 /-- Before PQ: the PTC duties that a state gives, a later state on the chain gives too. -/
 theorem ptcDuties_of_chainSteps_early {x y : ForkedBeaconState preset}
@@ -485,15 +380,19 @@ theorem ptcDuties_of_chainSteps_early {x y : ForkedBeaconState preset}
     by_cases distinct : indices.Nodup
     · rw [ite_eq_left distinct] at computed ⊢
       obtain ⟨mapped, mappedOk, rfl⟩ := map_ok_iff.mp computed
-      rw [mapM_ok_of (fun index duty ok => ptcDuty_of_chainSteps_early steps gloas
-        (gloasY := gloasY) early recent fits windowFits ok) mappedOk]
-      rfl
+      rw [mapM_congr (g := BeaconApi.ptcDuty config x.state gloas epoch) fun index mem => ?_,
+        mappedOk]
+      · rfl
+      obtain ⟨duty, dutyOk⟩ := mapM_ok_of_mem mappedOk index mem
+      rw [ptcDuty_of_chainSteps_early steps gloas (gloasY := gloasY) early recent fits windowFits
+        dutyOk, dutyOk]
     · rw [ite_eq_right distinct] at computed
       cases computed
   · rw [ite_eq_right window] at computed
     cases computed
 
-/-- From PQ, PTC duties keep their slot when seated below `PTC_SIZE_PQ` or move later. -/
+/-- From PQ, a PTC duty keeps its slot when seated below `PTC_SIZE_PQ`, else moves later or ends.
+-/
 theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
@@ -515,11 +414,11 @@ theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
     ∀ index duty, BeaconApi.ptcDuty config x.state gloas epoch index = .ok (some duty) →
       ∃ validator committee, getValidator y.state index = .ok validator ∧
         getPtc config x.state gloas duty.slot = .ok committee ∧
-        ((∃ i < preset.PTC_SIZE_PQ.toNat, committee.toList[i]? = some index) →
+        (index ∈ committee.toList.take preset.PTC_SIZE_PQ.toNat →
           BeaconApi.ptcDuty config y.state gloasY epoch index =
             .ok (some { pubkey := .xmss validator.xmssPubkey, validatorIndex := index,
                         slot := duty.slot })) ∧
-        ((¬∃ i < preset.PTC_SIZE_PQ.toNat, committee.toList[i]? = some index) →
+        (index ∉ committee.toList.take preset.PTC_SIZE_PQ.toNat →
           BeaconApi.ptcDuty config y.state gloasY epoch index = .ok none ∨
             ∃ later, duty.slot < later ∧ computeEpochAtSlot preset later = epoch ∧
               BeaconApi.ptcDuty config y.state gloasY epoch index =
@@ -538,11 +437,12 @@ theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
       ∃ current, BeaconApi.requestedValidator y.state index = .ok current ∧
         getValidator y.state index = .ok current := by
     intro index validator validatorOk
-    have listed := getValidator_of_requested validatorOk
-    obtain ⟨inside, -⟩ := Array.getElem?_eq_some_iff.mp listed
+    obtain ⟨inside, -⟩ :=
+      Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp (mapError_ok_iff.mp validatorOk))
     have insideY : index.toNat < y.state.validators.data.size :=
-      Nat.lt_of_lt_of_le inside (chainSteps_validators_size_le steps)
-    exact ⟨_, requested_of_getElem? (Array.getElem?_eq_getElem insideY)⟩
+      Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps steps)
+    have read := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem insideY)
+    exact ⟨_, mapError_ok_iff.mpr read, read⟩
   constructor
   · intro index computed
     obtain ⟨validator, found, validatorOk, foundOk, same⟩ := ptcDuty_ok_cases computed
@@ -569,10 +469,10 @@ theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
       obtain ⟨cx, cxOk, kept, lost⟩ := (findPtcSlot_cut sorted cut).2 slot search
       refine ⟨current, cx, currentRead, cxOk, fun seated => ?_, fun gone => ?_⟩
       · rw [size] at kept
-        rw [ptcDuty_of_parts currentOk (assignedY.trans (kept (mem_take_iff.mpr seated))), key]
+        rw [ptcDuty_of_parts currentOk (assignedY.trans (kept seated)), key]
         rfl
       · rw [size] at lost
-        rcases lost (fun mem => gone (mem_take_iff.mp mem)) with none | ⟨later, lt, mem, ok⟩
+        rcases lost gone with none | ⟨later, lt, mem, ok⟩
         · left
           rw [ptcDuty_of_parts currentOk (assignedY.trans none)]
           rfl
@@ -581,8 +481,7 @@ theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
           rw [ptcDuty_of_parts currentOk (assignedY.trans ok), key]
           rfl
 
-
-/-- Before PQ, a PTC duties response persists along chain steps while its root is held. -/
+/-- Before PQ, a PTC duties response persists along chain steps. -/
 theorem dutiesResponse_ptc_of_chainSteps_early {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
@@ -606,24 +505,36 @@ theorem dutiesResponse_ptc_of_chainSteps_early {x y : ForkedBeaconState preset}
     -- `x` serves the PTC duties response.
     (computed :
       BeaconApi.dutiesResponse config x.state .ptc epoch indices genesisRoot = .ok response)
-    -- `y` still holds the dependent root in its block-root ring.
-    (kept :
-      (epoch.toNat - if epoch = config.GLOAS_FORK_EPOCH then 0 else 1) *
-            preset.SLOTS_PER_EPOCH.toNat = 0 ∨
-        y.state.slot.toNat <
-          (epoch.toNat - if epoch = config.GLOAS_FORK_EPOCH then 0 else 1) *
-              preset.SLOTS_PER_EPOCH.toNat + preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+    -- The block-root ring spans at least three epochs, so it still holds the dependent root.
+    (ring : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
     -- `y` serves the exact same PTC duties response.
     BeaconApi.dutiesResponse config y.state .ptc epoch indices genesisRoot = .ok response := by
-  have small : (if epoch = config.GLOAS_FORK_EPOCH then 0 else 1) ≤ 1 := by
-    split <;> omega
+  -- The slot of `y` is before the end of the epoch after `epoch`.
+  have kept : ∀ lag ≤ 1, (epoch.toNat - lag) * preset.SLOTS_PER_EPOCH.toNat = 0 ∨
+      y.state.slot.toNat < (epoch.toNat - lag) * preset.SLOTS_PER_EPOCH.toNat +
+        preset.SLOTS_PER_HISTORICAL_ROOT.toNat := by
+    intro lag small
+    rw [getCurrentEpoch_toNat] at recent
+    rcases Nat.eq_zero_or_pos (epoch.toNat - lag) with zero | pos
+    · exact .inl (by rw [zero, Nat.zero_mul])
+    rcases Nat.eq_zero_or_pos preset.SLOTS_PER_EPOCH.toNat with none | positive
+    · exact .inl (by rw [none, Nat.mul_zero])
+    refine .inr ?_
+    have below : y.state.slot.toNat < (epoch.toNat + 1 + 1) * preset.SLOTS_PER_EPOCH.toNat :=
+      Nat.lt_mul_of_div_lt (Nat.lt_succ_of_le recent) positive
+    have shift : (epoch.toNat + 1 + 1) * preset.SLOTS_PER_EPOCH.toNat ≤
+        (epoch.toNat - lag) * preset.SLOTS_PER_EPOCH.toNat +
+          3 * preset.SLOTS_PER_EPOCH.toNat := by
+      rw [← Nat.add_mul]
+      exact Nat.mul_le_mul_right _ (by omega)
+    omega
   unfold BeaconApi.dutiesResponse at computed ⊢
   simp only [gloas, gloasY, ↓reduceDIte] at computed ⊢
   obtain ⟨duties, dutiesOk, rest⟩ := bind_ok_iff.mp computed
   obtain ⟨root, rootOk, rest⟩ := bind_ok_iff.mp rest
   rw [ptcDuties_of_chainSteps_early steps gloas early mixes recent fits windowFits dutiesOk]
   simp only [bind, Except.bind]
-  rw [dependentRoot_of_chainSteps steps small rootOk kept]
+  rw [dependentRoot_of_chainSteps steps rootOk (kept _ (by split <;> omega))]
   exact rest
 
 end EthLib.Consensus.Proofs.BeaconApi
