@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Gossip.Bounds
+public import EthLib.Consensus.Proofs.DataAvailability.Blob
 public import EthLib.Consensus.Proofs.ForkDigest
 public import EthLib.Consensus.ReqResp.ResponseBounds
 public import EthLib.Consensus.Proofs.ReqResp.Bounds
@@ -16,6 +17,10 @@ A successful response chunk passes the length check of its protocol, for the for
 From Gloas, a size limit of its protocol bounds it too.
 
 The fork of a chunk is a parameter, which the caller reads from the context bytes.
+
+A blob sidecar chunk passes the length check only at the fixed width of a sidecar.
+
+When the payload cap is below that width, no length passes.
 -/
 
 @[expose] public section
@@ -373,5 +378,24 @@ theorem responseBounds_snd_eq_topicPayloadBound {topic : GossipTopic}
   simp only [responseBounds, topicPayloadBound, topicMessageDesc, listed, h, same, ↓reduceIte,
       Option.map_some]
   cases topic.sizeLimit preset config chunkFork <;> rfl
+
+/-- The length bounds of a chunk of the two blob sidecar protocols.
+
+They depend on neither the fork of the chunk nor the version of the protocol. -/
+theorem responseBounds_blobSidecars (version : Nat)
+    -- The protocol is blob sidecars by range or by root.
+    (named : protocol = .blobSidecarsByRange ∨ protocol = .blobSidecarsByRoot) :
+    -- The bounds come from the fixed width of a sidecar, at any fork and any version.
+    responseBounds preset config chunkFork { protocol, version } =
+      -- The least length is the sidecar width, held to one byte above the payload cap.
+      some { minLength := UInt64.ofNat
+               (min (blobSidecarSize preset) (config.MAX_PAYLOAD_SIZE.toNat + 1)),
+             -- The largest length is the sidecar width, held to the payload cap.
+             maxLength := UInt64.ofNat
+               (min (blobSidecarSize preset) config.MAX_PAYLOAD_SIZE.toNat) } := by
+  have bounds := bounds_of_fixedSize _ (BlobSidecar.desc_fixedSize preset)
+  rcases named with rfl | rfl <;>
+    simp [responseBounds, responseDesc, ReqRespProtocol.sizeLimit, payloadBounds,
+      bounds.1, bounds.2]
 
 end EthLib.Consensus.Proofs.ReqResp.ResponseBounds

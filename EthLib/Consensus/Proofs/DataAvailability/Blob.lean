@@ -23,6 +23,8 @@ Every sidecar built from a block passes the inclusion check.
 For both presets, a block gives sidecars exactly when it has enough commitments and proofs.
 
 The limit of a request is the exact product of the most blocks and the most blobs of a block.
+
+Every sidecar has one fixed SSZ width: 131,928 bytes for both presets, whose depth is 17.
 -/
 
 @[expose] public section
@@ -767,5 +769,44 @@ theorem verifyBlobSidecarInclusionProof_body
     isValidMerkleBranch_findBranchCollision deep depth valid honest⟩
 
 end Inclusion
+
+/-- The fixed SSZ byte width of a blob sidecar.
+
+The Deneb networking specification lists its fields, §Containers, New BlobSidecar. -/
+def blobSidecarSize (preset : Preset) : Nat :=
+  -- The index is a 64-bit integer, Deneb beacon chain specification §Types.
+  8 +
+  -- The blob holds 4096 field elements of 32 bytes, EIP-4844 §Parameters.
+  Cryptography.Kzg.Constants.BYTES_PER_BLOB +
+  -- The commitment and the proof are 48 bytes each, EIP-4844 §Type aliases.
+  Cryptography.Kzg.Constants.BYTES_PER_COMMITMENT + Cryptography.Kzg.Constants.BYTES_PER_PROOF +
+  -- The header takes two 64-bit integers and three 32-byte roots, Phase 0 §Containers.
+  (2 * 8 + 3 * 32) +
+  -- The proposer signs the header with a 96-byte compressed G2 point, Phase 0 §Types.
+  Cryptography.Bls.Constants.BYTES_PER_SIGNATURE +
+  -- The branch holds one 32-byte root per level of its depth, Deneb networking §Presets.
+  32 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
+
+/-- Every blob sidecar has one fixed SSZ byte width. -/
+theorem BlobSidecar.desc_fixedSize (preset : Preset) :
+    (SszType.desc (BlobSidecar preset)).fixedSize = some (blobSidecarSize preset) := by
+  simp [blobSidecarSize, SszType.desc, Desc.fixedSize, SszFields.descs, Desc.fieldsFixedSize,
+    Desc.uint64,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_BLOB,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_FIELD_ELEMENT,
+    EthLib.Cryptography.Kzg.Constants.FIELD_ELEMENTS_PER_BLOB,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_COMMITMENT,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_PROOF,
+    EthLib.Cryptography.Bls.Constants.BYTES_PER_SIGNATURE]
+  omega
+
+/-- With a branch of depth 17, as in both presets, a blob sidecar encodes to 131,928 bytes. -/
+theorem blobSidecarSize_eq (depth : preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH = 17) :
+    blobSidecarSize preset = 131928 := by
+  simp [blobSidecarSize, depth, Cryptography.Kzg.Constants.BYTES_PER_BLOB,
+    Cryptography.Kzg.Constants.BYTES_PER_FIELD_ELEMENT,
+    Cryptography.Kzg.Constants.FIELD_ELEMENTS_PER_BLOB,
+    Cryptography.Kzg.Constants.BYTES_PER_COMMITMENT, Cryptography.Kzg.Constants.BYTES_PER_PROOF,
+    Cryptography.Bls.Constants.BYTES_PER_SIGNATURE]
 
 end EthLib.Consensus
