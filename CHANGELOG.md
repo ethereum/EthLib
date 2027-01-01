@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, count the BIP-39 last words accepted after English words one short of an allowed length ([#7781](https://github.com/ethereum/EthLib/pull/7781)).
+  `count_accepted_last_words` (new, `Cryptography/Proofs/Bip39.lean`) proves that exactly `2^(11 - CS)` of the 2048 English words complete an accepted sentence, for any such prefix.
+  `getD_mem_english` (new, same file) states that an index below 2048 reads an English word.
 - In Lean, count the exact number of BIP-39 last words accepted after any valid prefix of English words ([#7781](https://github.com/ethereum/EthLib/pull/7781)).
   `count_accepted_last_words` and `count_other_accepted_last_words` (new, `Cryptography/Proofs/Bip39.lean`) prove that `2^(11 - CS)` of the 2048 English words complete an accepted sentence, and `2^(11 - CS) - 1` other words remain accepted once one is.
 - In Lean, characterize when the next EIP-1559 base fee after a full block stays below a bound ([#7783](https://github.com/ethereum/EthLib/pull/7783)).
