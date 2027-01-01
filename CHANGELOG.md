@@ -17,9 +17,7 @@ Not yet released.
   The triple holds exactly when that end is a stopped frame of the postcondition, or sends a message that the last runner fails to run.
   So a proof that uses the triple can follow a path whose runner changes at each step.
   `StepBy.measure_lt` (new, same file) shows that each step under a runner lowers the measure of the frame.
-- In Lean, characterize EVM message contracts by independent per-step child runners.
-  `SpecUnder.iff_independent` (new, `Execution/Proofs/Evm/Logic/Message.lean`) holds for every fork and lawful gas meter.
-  A message contract holds exactly when every maximal prefix choosing an independent meeting runner at each step stops in the postcondition or aborts.
+
 - In Lean, prove that `k` more update fractions of excess multiply the EIP-4844 blob base fee by at least a factor that depends only on `k` ([#7839](https://github.com/ethereum/EthLib/pull/7839)).
   `BlobBaseFee.fakeExponential_mul_le` (new, `Execution/Proofs/Fees/BlobBaseFeeBound.lean`) shows that raising the numerator by `k` denominators multiplies the fake exponential by at least its value at numerator `k`, denominator 1 and factor 1.
   `BlobBaseFee.fakeExponential_mul_getBaseFeePerBlobGas_le` (new, same file) applies it to the blob base fee under every blob schedule: the constant is 2 for one fraction and 6 for two.
