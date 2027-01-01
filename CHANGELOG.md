@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a fresh gossipsub publication reaches a chosen gossip peer after the next heartbeat ([#7841](https://github.com/ethereum/EthLib/pull/7841)).
+  `Steps.publish_heartbeat_pull_delivery` (new, `Networking/Proofs/Gossip/Steps.lean`) chains the IHAVE of the heartbeat, the IWANT of the peer, the publisher's answer and the delivery.
+  EthLib's IHAVE names the new message first, so the peer needs room to request only one more message ID.
+
 - In Lean, state an EVM triple under an assumption with its own runner of messages at each step ([#7840](https://github.com/ethereum/EthLib/pull/7840)).
   `SpecUnder.iff_independent_runners` (new, `Execution/Proofs/Evm/Logic/Message.lean`) holds for every fork and lawful gas meter.
   Take a bound on the gas of messages and a frame of the precondition whose gas is within it.

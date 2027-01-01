@@ -879,4 +879,224 @@ theorem steps_answers_budget
         simp only [hc, hc', Option.isSome_some, ↓reduceIte] at h h2 ⊢
         rwa [h2] at h
 
+/-! ## Pull delivery of a fresh publication -/
+
+/-- Publishing a new message puts it in the message cache and keeps the counts and joined topics. -/
+private theorem publish_new_fields (p : GossipsubParameters) (c : ClientChoices) (sel : Select)
+    (standing : PeerId → Standing) (msgId : Message → MessageId) (now : Nat) (m : Message)
+    (s : RouterState)
+    -- The seen cache does not hold the ID of the message.
+    (new : s.seen.contains now (p.seen_ttl * 1000) (msgId m) = false) :
+    -- The message cache gains the message under its ID.
+    (publish p c sel standing msgId now m s).1.mcache = s.mcache.put (msgId m) m ∧
+    -- The counts of gossip are unchanged.
+    (publish p c sel standing msgId now m s).1.counts = s.counts ∧
+    -- The joined topics are unchanged.
+    (publish p c sel standing msgId now m s).1.topics = s.topics := by
+  simp only [publish, new, Bool.false_eq_true, ↓reduceIte]
+  have keep := Membership.publishPeers_keep p c sel standing now m.topic
+    { s with seen := s.seen.insert now (msgId m), mcache := s.mcache.put (msgId m) m }
+  refine ⟨keep.2.2.2, keep.2.2.1, ?_⟩
+  unfold publishPeers
+  split <;> (try split) <;> rfl
+
+/-- After a put, the gossip IDs of the message topic start with the new ID. -/
+private theorem gossipIds_put_head (cache : MessageCache) (id : MessageId) (m : Message)
+    {gossip : Nat} (pos : 0 < gossip) :
+    ∃ tail, (cache.put id m).gossipIds gossip m.topic = id :: tail := by
+  cases gossip with
+  | zero => omega
+  | succ n =>
+    cases h : cache.windows <;>
+      simp [MessageCache.gossipIds, MessageCache.put, h]
+
+/-- A control message of the output is sent as one RPC. -/
+private theorem mem_rpcs_of_control {o : RouterOutput} {q : PeerId} {ctl : Control}
+    (h : (q, ctl) ∈ o.control) : (q, ({ control := ctl } : Rpc)) ∈ o.rpcs :=
+  List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨(q, ctl), h, rfl⟩))
+
+/-- An IHAVE that leads with an unseen ID, in a joined topic and within the caps, gets an IWANT. -/
+private theorem receiveRpc_ihave_iwant (p : GossipsubParameters) (c : ClientChoices)
+    (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing)
+    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    (s : RouterState) (src : PeerId) (topic : String) (id : MessageId) (tail : List MessageId)
+    -- The router has not seen the advertised ID.
+    (fresh : s.seen.contains now (p.seen_ttl * 1000) id = false)
+    -- The router joined the topic.
+    (joined : topic ∈ s.topics)
+    -- The sender is not graylisted.
+    (notGraylisted : (standing src).belowGraylist = false)
+    -- The sender is not below the gossip threshold.
+    (aboveGossip : (standing src).belowGossip = false)
+    -- The router has room for one more IHAVE from the sender.
+    (ihaveRoom : countOf s.counts.ihaves src < c.maxIHaveMessages)
+    -- The router may request one more message ID from the sender.
+    (room : countOf s.counts.requested src < c.maxIHaveLength) :
+    -- The seen cache is unchanged.
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      { control := { ihave := [
+        { topicId := topic
+          messageIds := (id :: tail).map MessageId.toBytes }] } } s).1.seen = s.seen ∧
+    -- The joined topics are unchanged.
+    (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      { control := { ihave := [
+        { topicId := topic
+          messageIds := (id :: tail).map MessageId.toBytes }] } } s).1.topics = s.topics ∧
+    -- The router answers with an IWANT that names the advertised ID first.
+    ∃ more, (src, ({ control := { iwant := [{ messageIds := id.toBytes :: more }] } } : Rpc)) ∈
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+        { control := { ihave := [
+          { topicId := topic
+            messageIds := (id :: tail).map MessageId.toBytes }] } } s).2.rpcs := by
+  have front : ∃ xs,
+      (wantedIds s.seen now (p.seen_ttl * 1000) ((id :: tail).map MessageId.toBytes)).take
+        (c.maxIHaveLength - countOf s.counts.requested src) = id.toBytes :: xs := by
+    obtain ⟨n, e⟩ := Nat.exists_eq_succ_of_ne_zero
+      (show c.maxIHaveLength - countOf s.counts.requested src ≠ 0 by omega)
+    rw [e]
+    simp [wantedIds, Cache.ofBytes?_toBytes, fresh, List.eraseDups_cons]
+  obtain ⟨xs, e⟩ := front
+  simp only [receiveRpc, notGraylisted, aboveGossip, Bool.false_eq_true, false_and, ↓reduceIte,
+    List.foldl_nil, List.foldl_cons, receiveIHave, Nat.not_le.mpr ihaveRoom, joined,
+    not_true_eq_false, e, receiveIDontWants, List.take_nil]
+  exact ⟨trivial, trivial, xs, mem_rpcs_of_control (by simp)⟩
+
+/-- An IWANT that names a cached message first gets it back, within the retransmission limit. -/
+private theorem receiveRpc_iwant_publish (p : GossipsubParameters) (c : ClientChoices)
+    (backoffMs pruneBackoffMs : Nat) (standing : PeerId → Standing)
+    (msgId : Message → MessageId) (validate : Message → ValidationResult) (now : Nat)
+    (s : RouterState) (src : PeerId) (m : Message) (more : List ByteArray)
+    -- The requesting peer is not graylisted.
+    (notGraylisted : (standing src).belowGraylist = false)
+    -- The requesting peer is not below the gossip threshold.
+    (aboveGossip : (standing src).belowGossip = false)
+    -- The message cache holds the message.
+    (cached : s.mcache.get (msgId m) = some m)
+    -- The answers of this message to the peer are below the retransmission limit.
+    (retry : countOf s.counts.answered (src, msgId m) < c.gossipRetransmission) :
+    -- The router answers with a publish RPC that carries the message.
+    (src, ({ publish := [m] } : Rpc)) ∈
+      (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+        { control := { iwant := [{ messageIds := (msgId m).toBytes :: more }] } } s).2.rpcs := by
+  have cache : (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now src
+      { control := { iwant := [{ messageIds := (msgId m).toBytes :: more }] } }
+      s).1.mcache.get (msgId m) = some m := by
+    simp only [receiveRpc, notGraylisted, aboveGossip, Bool.false_eq_true, false_and, ↓reduceIte,
+      List.foldl_nil, receiveIDontWants, List.take_nil]
+    exact cached
+  have answer := Router.receiveRpc_answer_mem p c backoffMs pruneBackoffMs standing msgId validate
+    now src _ s (by simp [notGraylisted]) (by simp [aboveGossip]) rfl (List.mem_cons_self ..)
+    (Cache.ofBytes?_toBytes _) cache retry
+  exact List.mem_append_left _ (List.mem_append_left _
+    (List.mem_map.mpr ⟨(src, m), List.mem_append_right _ answer, rfl⟩))
+
+/-- Gossip Emission and Message Processing: a fresh publication reaches a chosen gossip peer. -/
+theorem publish_heartbeat_pull_delivery (p : GossipsubParameters) (c : ClientChoices)
+    (sel : Select) (rank : Rank) (backoffMs pruneBackoffMs : Nat)
+    (msgId : Message → MessageId) (validate : Message → ValidationResult)
+    (publishedAt now : Nat) (m : Message)
+    -- The publisher's standing of its peers, and the gossip peer's standing of its own peers.
+    (standing peerStanding : PeerId → Standing)
+    -- The publisher's router and the gossip peer's router.
+    (s peerState : RouterState)
+    -- The publisher's name for the gossip peer, and the gossip peer's name for the publisher.
+    (peer publisher : PeerId)
+    -- The message cache keeps at least two windows.
+    (history : 1 < p.mcache_len)
+    -- Gossip names the IDs of at least one window.
+    (gossip : 0 < p.mcache_gossip)
+    -- The publisher has not seen the message.
+    (new : s.seen.contains publishedAt (p.seen_ttl * 1000) (msgId m) = false)
+    -- The publisher joined the topic of the message.
+    (topic : m.topic ∈ s.topics)
+    -- The gossip peer has not seen the message.
+    (fresh : peerState.seen.contains now (p.seen_ttl * 1000) (msgId m) = false)
+    -- The gossip peer joined the topic of the message.
+    (joined : m.topic ∈ peerState.topics)
+    -- The gossip peer accepts the message.
+    (valid : validate m = .accept)
+    -- The gossip peer does not graylist the publisher.
+    (publisherGray : (peerStanding publisher).belowGraylist = false)
+    -- The gossip peer does not score the publisher below the gossip threshold.
+    (publisherGossip : (peerStanding publisher).belowGossip = false)
+    -- The publisher does not graylist the gossip peer.
+    (peerGray : (standing peer).belowGraylist = false)
+    -- The publisher does not score the gossip peer below the gossip threshold.
+    (peerGossip : (standing peer).belowGossip = false)
+    -- The gossip peer has room for one more IHAVE from the publisher.
+    (ihaveRoom : countOf peerState.counts.ihaves publisher < c.maxIHaveMessages)
+    -- The gossip peer may request one more message ID, the first of the IHAVE, from the publisher.
+    (room : countOf peerState.counts.requested publisher < c.maxIHaveLength)
+    -- The answers of this message to the gossip peer are below the retransmission limit.
+    (retry : countOf s.counts.answered (peer, msgId m) < c.gossipRetransmission)
+    -- The heartbeat after the publish chooses the gossip peer for the topic of the message.
+    (chosen : peer ∈ gossipPeers p c sel standing
+      (heartbeat p c sel rank standing now (publish p c sel standing msgId publishedAt m s).1).1
+      m.topic)
+    -- The gossip peer gets full messages on that topic, not partial ones.
+    (full : getsPartial c
+      (heartbeat p c sel rank standing now (publish p c sel standing msgId publishedAt m s).1).1
+      peer m.topic = false) :
+    -- Some further IDs of the IWANT and of the IHAVE, after the ID of the message.
+    ∃ (more : List ByteArray) (tail : List MessageId),
+      -- The heartbeat sends the gossip peer an IHAVE that names the message first.
+      (peer, ({ control := { ihave := [
+          { topicId := m.topic
+            messageIds := (msgId m :: tail).map MessageId.toBytes }] } } : Rpc)) ∈
+        (heartbeat p c sel rank standing now
+          (publish p c sel standing msgId publishedAt m s).1).2.rpcs ∧
+      -- The gossip peer answers that IHAVE with an IWANT that names the message first.
+      (publisher,
+          ({ control := { iwant := [{ messageIds := (msgId m).toBytes :: more }] } } : Rpc)) ∈
+        (receiveRpc p c backoffMs pruneBackoffMs peerStanding msgId validate now publisher
+          { control := { ihave := [
+            { topicId := m.topic
+              messageIds := (msgId m :: tail).map MessageId.toBytes }] } } peerState).2.rpcs ∧
+      -- The publisher answers that IWANT with a publish RPC that carries the message.
+      (peer, ({ publish := [m] } : Rpc)) ∈
+        (receiveRpc p c backoffMs pruneBackoffMs standing msgId validate now peer
+          { control := { iwant := [{ messageIds := (msgId m).toBytes :: more }] } }
+          (heartbeat p c sel rank standing now
+            (publish p c sel standing msgId publishedAt m s).1).1).2.rpcs ∧
+      -- The gossip peer delivers the message from that publish RPC.
+      (receiveRpc p c backoffMs pruneBackoffMs peerStanding msgId validate now publisher
+        { publish := [m] }
+        (receiveRpc p c backoffMs pruneBackoffMs peerStanding msgId validate now publisher
+          { control := { ihave := [
+            { topicId := m.topic
+              messageIds := (msgId m :: tail).map MessageId.toBytes }] } }
+          peerState).1).2.delivered = [m] := by
+  obtain ⟨cache, counts, topics⟩ := publish_new_fields p c sel standing msgId publishedAt m s new
+  obtain ⟨tail, first⟩ := gossipIds_put_head s.mcache (msgId m) m gossip
+  obtain ⟨seen, joined', more, request⟩ := receiveRpc_ihave_iwant p c backoffMs pruneBackoffMs
+    peerStanding msgId validate now peerState publisher m.topic (msgId m) tail fresh joined
+    publisherGray publisherGossip ihaveRoom room
+  refine ⟨more, tail, ?_, request, ?_, ?_⟩
+  · -- The heartbeat reads the cache of the publish, whose gossip IDs lead with the message.
+    apply mem_rpcs_of_control
+    apply List.mem_append_right
+    apply List.mem_flatMap.mpr
+    refine ⟨_, List.mem_map.mpr ⟨m.topic, List.mem_append_left _ (topics ▸ topic), rfl⟩, ?_⟩
+    dsimp only [gossipOf]
+    rw [cache, first]
+    refine List.mem_map.mpr ⟨peer, List.mem_filter.mpr ⟨chosen, ?_⟩, rfl⟩
+    change (!getsPartial c (heartbeat p c sel rank standing now
+      (publish p c sel standing msgId publishedAt m s).1).1 peer m.topic) = true
+    rw [full]
+    rfl
+  · -- One shift keeps the message in the cache, and with it the count of its answers.
+    have kept : (heartbeat p c sel rank standing now
+        (publish p c sel standing msgId publishedAt m s).1).1.mcache.get (msgId m) = some m := by
+      simp only [heartbeat, cache]
+      exact (Cache.get_shift_iterate s.mcache (msgId m) m (by omega : 0 < p.mcache_len)
+        1).trans (ite_eq_left history)
+    refine receiveRpc_iwant_publish p c backoffMs pruneBackoffMs standing msgId validate now _
+      peer m more peerGray peerGossip kept ?_
+    rw [(Heartbeat.heartbeat_counts p c sel rank standing now _).2.2 (peer, msgId m), kept,
+      Option.isSome_some, ite_eq_left rfl, counts]
+    exact retry
+  · -- The IHAVE keeps the seen cache and the topics that decide the delivery.
+    rw [Router.receiveRpc_delivered_eq, seen, joined']
+    simp [publisherGray, fresh, joined, valid, List.zipIdx_cons]
+
 end EthLib.Networking.Proofs.Gossip.Steps
