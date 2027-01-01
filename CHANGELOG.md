@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, extend pending-deposit accounting from Electra through PQ with registry keys and in-pass postponement.
+  `processPendingDeposits_accounting_pq` (new, `Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) classifies every applied deposit under its registry key.
+  It tracks postponed deposits, including newly created legacy-key exits, and proves balance and queue conservation.
+  `not_depositAccounting_rawKey_of_derivedKey` (new, same file) shows that raw-key accounting fails from PQ when a deposit uses an unregistered legacy key whose derived key is registered.
+
+- In Lean on the PQ branch, characterize delayed replay of carried block attestations and lasting signer rank retention.
+  `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) shows that when an honest sender accepts a vote carried by a signed block, an up-to-date honest peer holding that carrying block at least one network delay after observation and stabilization accepts the vote exactly when it holds the voted block, leaving its store unchanged and retaining at least that vote's rank for every counted non-equivocating signer.
+
 - In Lean on the PQ branch, prove that pending deposits credit a validator registered before PQ exactly ([#7812](https://github.com/ethereum/EthLib/pull/7812)).
   `foldlM_applyPendingDeposit_registeredKey` (new, `Consensus/Proofs/Transition/PqDepositConservation.lean`) takes a validator that the upgrade to PQ gave the key it registered.
   In any state whose keys extend those after the upgrade, deposits raise its balance by exactly the amount of those that name that key.
