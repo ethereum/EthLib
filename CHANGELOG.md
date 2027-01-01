@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when writing into a progressive SSZ spine opens a new tree ([#7782](https://github.com/ethereum/EthLib/pull/7782)).
+  `length_spineWrite` (new, `Serialization/Ssz/Typed/RootedList.lean`) gives the exact spine length after `spineWrite`, growing by one exactly when `4 ^ (level + trees.length) ≤ 3 * position + 4 ^ level`.
+
 - In Lean, characterize when every order of the sync reward steps succeeds with the same balances ([#7776](https://github.com/ethereum/EthLib/pull/7776)).
   `foldlM_applySyncReward_perm_iff` (new, `Consensus/Proofs/Transition/BlockRewards.lean`) shows that each balance then loses all its debits, stopping at zero, then gains all its credits.
   With the indices in range, this holds exactly when each balance fits all its credits in 64 bits and, if it has a credit, covers all its debits.
