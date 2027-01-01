@@ -17,6 +17,8 @@ Not yet released.
   The only exception is two stores that hold different blocks at one root.
   `Execution.latestMessages_of_onAttestation_carried_fixed` (new) shows that such a vote keeps its signers' rank at every later event.
   Only dishonest equivocators are left out, and an honest signer's vote stays this one or gets a later target epoch.
+  `Store.validatePayloadVote_of_validateOnAttestation` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) shows that passed checks give a valid payload vote from Gloas.
+  `Store.validateOnAttestation_fromBlock_of_facts` (new) gives the checks of a carried vote from the facts they read.
   `Store.validateOnAttestation_fromBlock_of_facts` and `Store.validatePayloadVote_of_validateOnAttestation` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) state the checks of a carried vote.
 - In Lean on the PQ branch, characterize delayed replay of carried block attestations and lasting signer rank retention.
   After one network delay past observation and stabilization, the peer accepts the vote exactly when it holds the voted block.

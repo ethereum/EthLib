@@ -3090,13 +3090,11 @@ theorem validatePayloadVote_of_validateOnAttestation {attestation : Attestation 
 
 A carried attestation skips the check of its target epoch against the clock. -/
 theorem validateOnAttestation_fromBlock_of_facts {attestation : Attestation preset fork}
-    {target voted : ForkedBeaconBlock preset}
+    {voted : ForkedBeaconBlock preset}
     -- The current slot of the store is `current`.
     {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
     -- The target epoch is the epoch of the vote's slot.
     (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
-    -- The store holds the target block `target`.
-    (targetKnown : store.blocks[attestation.data.target.root]? = some target)
     -- The store holds the voted block `voted`.
     (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
     -- The voted block is at or before the vote's slot.
@@ -3110,6 +3108,8 @@ theorem validateOnAttestation_fromBlock_of_facts {attestation : Attestation pres
     (past : attestation.data.slot < current) :
     -- The store passes the checks of the vote as a vote from a block.
     store.validateOnAttestation config attestation true = .ok () := by
+  -- A successful checkpoint read holds the target block.
+  obtain ⟨_, _, -, targetKnown, -⟩ := isAncestor_of_getCheckpointBlock checkpoint
   have slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64 := by
     have := current.toNat_lt
     have := UInt64.lt_iff_toNat_lt.mp past

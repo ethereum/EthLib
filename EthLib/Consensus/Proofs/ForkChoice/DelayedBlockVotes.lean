@@ -84,9 +84,8 @@ private theorem validateOnAttestation_of_accepted {localStore peer : Store prese
     Store.validateOnAttestation_ok valid
   obtain rfl := Option.some.inj (known.symm.trans localVoted)
   obtain rfl := Except.ok.inj (previousOk.symm.trans clock)
-  obtain ⟨_, _, -, target, -⟩ := Store.isAncestor_of_getCheckpointBlock checkpoint
-  refine Store.validateOnAttestation_fromBlock_of_facts now epoch target peerVoted le
-    (fun gloas => ?_) checkpoint (UInt64.lt_of_lt_of_le past later)
+  refine Store.validateOnAttestation_fromBlock_of_facts now epoch peerVoted le (fun gloas => ?_)
+    checkpoint (UInt64.lt_of_lt_of_le past later)
   obtain ⟨range, same, full⟩ := Store.validatePayloadVote_ok_iff.mp
     (Store.validatePayloadVote_of_validateOnAttestation gloas valid localVoted)
   exact Store.validatePayloadVote_ok_iff.mpr ⟨range, same, fun one => verified gloas (full one)⟩
@@ -191,7 +190,9 @@ theorem Execution.latestMessages_of_onAttestation_carried_fixed
     rw [getLatestMessageEpoch_of_lt early]
     exact UInt64.lt_of_le_of_ne rank same
 
-/-- A late peer that holds the voted block has counted a carried vote from an honest sender.
+/-- A late, up-to-date peer has counted a carried vote that an honest sender accepted.
+
+The peer holds the carrying block and the voted block.
 
 Both stores read one target state.
 
@@ -199,9 +200,10 @@ The only exception is two stores that hold different blocks at one root. -/
 theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
     {signed : SignedBeaconBlock preset fork}
     {senderAfter : Store preset}
-    -- Honest stores start from one anchor.
-    (initial : ∀ node ∈ honest,
-      getForkchoiceStore config anchorState anchorBlock = .ok (run.start node))
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- Honest validators start from the anchor's store.
+    (start : ∀ node ∈ honest, run.start node = anchor)
     -- The sender is honest.
     (senderHonest : sender ∈ honest)
     -- The receiver is honest.
@@ -248,9 +250,12 @@ theorem Execution.onAttestation_carried_delayed {stabilization delay : ℕ}
     by_contra different
     exact collided ⟨key, (key, left, right),
       by simp [Store.findBlockCollision, leftHeld, rightHeld, different]⟩
+  have initial : ∀ node ∈ honest,
+      getForkchoiceStore config anchorState anchorBlock = .ok (run.start node) :=
+    fun node member => (start node member).symm ▸ anchored
   have anchored := initial sender senderHonest
   have start : ∀ node ∈ honest, run.start node = run.start sender := fun node member =>
-    Except.ok.inj ((initial node member).symm.trans anchored)
+    (start node member).trans (start sender senderHonest).symm
   have forward := run.forwardReachable
     (fun node member => .anchor (initial node member)) arrival receiver receiverHonest
   have reached := forward.reachable

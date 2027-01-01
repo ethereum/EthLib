@@ -204,8 +204,8 @@ private theorem block_vote_accepted (electra : .pectra ≤ fork) (gloas : fork <
       simp only [Std.TreeMap.getElem?_insert_self, Option.some.injEq] at this
       exact this.symm
   have validated : store.validateOnAttestation config attestation true = .ok () :=
-    Store.validateOnAttestation_fromBlock_of_facts currentOk slotEpoch targetKnown votedKnown
-      notFuture (fun late => absurd late (Nat.not_le_of_lt gloas)) votedWalk
+    Store.validateOnAttestation_fromBlock_of_facts currentOk slotEpoch votedKnown notFuture
+      (fun late => absurd late (Nat.not_le_of_lt gloas)) votedWalk
       (UInt64.lt_iff_toNat_lt.mpr (by omega))
   have shuffled : store.validateBlockShuffling attestation (.block blockRoot) = .ok () := by
     unfold Store.validateBlockShuffling
