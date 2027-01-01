@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that `k` more update fractions of excess multiply the EIP-4844 blob base fee by at least a constant ([#7839](https://github.com/ethereum/EthLib/pull/7839)).
+- In Lean, prove that `k` more update fractions of excess multiply the EIP-4844 blob base fee by at least a factor that depends only on `k` ([#7839](https://github.com/ethereum/EthLib/pull/7839)).
   `BlobBaseFee.fakeExponential_mul_le` (new, `Execution/Proofs/Fees/BlobBaseFeeBound.lean`) shows that raising the numerator by `k` denominators multiplies the fake exponential by at least its value at numerator `k`, denominator 1 and factor 1.
   `BlobBaseFee.fakeExponential_mul_getBaseFeePerBlobGas_le` (new, same file) applies it to the blob base fee under every blob schedule: the constant is 2 for one fraction and 6 for two.
 

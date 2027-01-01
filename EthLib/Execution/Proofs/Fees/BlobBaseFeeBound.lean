@@ -15,8 +15,7 @@ Write `c` for `⌈numerator / denominator⌉`, which is `(numerator + denominato
 - Up to 46 update fractions of at most `2^24`, the accumulators, products and sums fit 128 bits.
 - The EIP-7918 reserve holds exactly below an excess of at most `F * ((b - 1) / 16)`.
   Here `F` is the update fraction and `b` the parent execution base fee.
-- `k` more update fractions of excess multiply the blob base fee by at least a constant.
-  That constant is the loop run at numerator `k` and denominator 1: 2 for one fraction.
+- `k` more update fractions of excess multiply the blob base fee by a constant: 2 when `k` is 1.
 
 The bounds read the loop through the real exponential, and the threshold uses Mathlib's search.
 -/
@@ -314,8 +313,9 @@ theorem exists_belowReserve_threshold (blobSchedule : BlobSchedule) (parentBaseF
 
 open Finset
 
-/-- If `a` and `b` step like accumulators at numerators `x` and `y`, so does their Cauchy product
-at `x + y`. -/
+/-- If `a` and `b` step like accumulators at numerators `x` and `y`, so does their convolution.
+
+The convolution steps like an accumulator at numerator `x + y`. -/
 private theorem conv_succ_mul_le (a b : Nat → Nat) (x y d n : Nat)
     (ha : ∀ i, a (i + 1) * (d * (i + 1)) ≤ a i * x)
     (hb : ∀ i, b (i + 1) * (d * (i + 1)) ≤ b i * y) :
@@ -349,8 +349,11 @@ private theorem conv_succ_mul_le (a b : Nat → Nat) (x y d n : Nat)
   rw [hsplit, Nat.mul_add, sum_mul, sum_mul]
   exact Nat.add_le_add hleft hright
 
-/-- The Cauchy product of the accumulators at `numerator` and at `fractions` over 1 is at most
-the accumulator at `numerator + fractions * denominator`. -/
+/-- Each term of the convolution of two accumulators is at most an accumulator of a larger loop.
+
+The first loop has `factor`, `numerator` and `denominator`, and the second 1, `fractions` and 1.
+
+The larger loop has numerator `numerator + fractions * denominator`. -/
 private theorem conv_accum_le (factor numerator fractions denominator : Nat)
     (hd : 0 < denominator) (n : Nat) :
     ∑ i ∈ range (n + 1), accum factor numerator denominator i * accum 1 fractions 1 (n - i) ≤
@@ -369,13 +372,14 @@ private theorem conv_accum_le (factor numerator fractions denominator : Nat)
           Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
         _ = _ := Nat.mul_assoc _ _ _
 
-/-- Raising the numerator by `fractions` denominators multiplies the fake exponential by at least
-its value at numerator `fractions`, denominator 1 and factor 1. -/
+/-- Raising the numerator by `fractions` denominators multiplies the fake exponential by a constant.
+
+That constant is at least the fake exponential at factor 1, numerator `fractions`, denominator 1. -/
 theorem fakeExponential_mul_le (factor numerator fractions denominator : Nat)
     (hd : 0 < denominator) :
     fakeExponential 1 fractions 1 (by decide) * fakeExponential factor numerator denominator hd ≤
       fakeExponential factor (numerator + fractions * denominator) denominator hd := by
-  -- Past these steps, the accumulators of the three loops are 0.
+  -- From these steps on, the accumulators of the three loops are 0.
   let a := fakeExponentialFuel factor numerator denominator
   let b := fakeExponentialFuel 1 fractions 1
   let c := a + b + fakeExponentialFuel factor (numerator + fractions * denominator) denominator
@@ -412,8 +416,9 @@ theorem fakeExponential_mul_le (factor numerator fractions denominator : Nat)
       rw [← partialSum_eq_sum]
       exact partialSum_le_of_le (Nat.le_add_right _ _)
 
-/-- EIP-4844: an excess higher by `fractions` update fractions multiplies the blob base fee by at
-least the fake exponential at numerator `fractions`, denominator 1 and factor 1.
+/-- EIP-4844: an excess at least `fractions` update fractions higher multiplies the blob base fee.
+
+The factor is at least the fake exponential at factor 1, numerator `fractions` and denominator 1.
 
 That value is 2 for one fraction and 6 for two. -/
 theorem fakeExponential_mul_getBaseFeePerBlobGas_le (blobSchedule : BlobSchedule)
