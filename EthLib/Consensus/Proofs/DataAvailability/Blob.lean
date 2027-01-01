@@ -770,21 +770,21 @@ theorem verifyBlobSidecarInclusionProof_body
 
 end Inclusion
 
-/-- The fixed SSZ byte width of a blob sidecar, field by field.
+/-- The fixed SSZ byte width of a blob sidecar.
 
-The Deneb networking specification lists the fields, §Containers, BlobSidecar. -/
+The Deneb networking specification lists its fields, §Containers, New BlobSidecar. -/
 def blobSidecarSize (preset : Preset) : Nat :=
-  -- The index is a 64-bit integer.
+  -- The index is a 64-bit integer, Deneb beacon chain specification §Types.
   8 +
-  -- The blob holds 4096 field elements of 32 bytes, the KZG constants of EIP-4844.
+  -- The blob holds 4096 field elements of 32 bytes, EIP-4844 §Parameters.
   Cryptography.Kzg.Constants.BYTES_PER_BLOB +
   -- The commitment and the proof are compressed G1 points, as in EIP-4844.
   Cryptography.Kzg.Constants.BYTES_PER_COMMITMENT + Cryptography.Kzg.Constants.BYTES_PER_PROOF +
-  -- The Phase 0 header takes two 64-bit integers and three 32-byte roots.
+  -- The header takes two 64-bit integers and three 32-byte roots, Phase 0 §Containers.
   (2 * 8 + 3 * 32) +
-  -- The proposer signs the header with a compressed G2 point.
+  -- The proposer signs the header with a 96-byte compressed G2 point, Phase 0 §Types.
   Cryptography.Bls.Constants.BYTES_PER_SIGNATURE +
-  -- The branch holds one 32-byte root per level of its depth.
+  -- The branch holds one 32-byte root per level, 17 in Deneb networking §Presets.
   32 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
 
 /-- Every blob sidecar has one fixed SSZ byte width. -/
@@ -800,7 +800,7 @@ theorem BlobSidecar.desc_fixedSize (preset : Preset) :
     EthLib.Cryptography.Bls.Constants.BYTES_PER_SIGNATURE]
   omega
 
-/-- For both presets, every blob sidecar is 131,928 bytes. -/
+/-- For both presets, the SSZ encoding of every blob sidecar is 131,928 bytes. -/
 theorem blobSidecarSize_eq (named : preset = .mainnet ∨ preset = .minimal) :
     blobSidecarSize preset = 131928 := by
   rcases named with rfl | rfl <;> rfl

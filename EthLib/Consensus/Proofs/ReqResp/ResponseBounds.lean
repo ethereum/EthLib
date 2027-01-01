@@ -18,7 +18,9 @@ From Gloas, a size limit of its protocol bounds it too.
 
 The fork of a chunk is a parameter, which the caller reads from the context bytes.
 
-A blob sidecar chunk admits only the fixed width of a sidecar when the cap covers it, else none.
+A blob sidecar chunk passes the length check only at the fixed width of a sidecar.
+
+When the payload cap is below that width, no length passes.
 -/
 
 @[expose] public section
@@ -379,9 +381,11 @@ theorem responseBounds_snd_eq_topicPayloadBound {topic : GossipTopic}
 
 /-- The length bounds of a chunk of the two blob sidecar protocols.
 
-They depend on neither the fork of the chunk nor the version, which other checks validate. -/
+They depend on neither the fork of the chunk nor the version of the protocol. -/
 theorem responseBounds_blobSidecars (version : Nat)
+    -- The protocol is blob sidecars by range or by root.
     (named : protocol = .blobSidecarsByRange ∨ protocol = .blobSidecarsByRoot) :
+    -- The bounds come from the fixed width of a sidecar, at any fork and any version.
     responseBounds preset config chunkFork { protocol, version } =
       -- The least length is the sidecar width, held to one byte above the payload cap.
       some { minLength := UInt64.ofNat
