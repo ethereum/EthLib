@@ -273,7 +273,7 @@ theorem validateExecutionPayloadEnvelope_of_failed
 
 /-- An accepted envelope names a held block and state, and agrees with that block and its bid.
 
-These are the checks of its import, stated against the block rather than the state.
+These are the checks of its import, with the bid checks stated against the bid of the block.
 
 The check of the block root against the state, the data check and the engine are not covered. -/
 theorem validateExecutionPayloadEnvelope_checks_of_accept

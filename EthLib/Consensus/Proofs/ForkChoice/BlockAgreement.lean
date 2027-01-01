@@ -394,7 +394,9 @@ theorem Execution.exists_envelope_of_payloads
 
 /-- From Gloas, a payload message stored at the root of a held block passed data and engine checks.
 
-Both checks run against the bid of that block, when it is not the anchor block. -/
+Both checks run against the bid of that block, which must not be the anchor block.
+
+So a peer that stores a message supplies these two checks to the delivery of that message. -/
 theorem Execution.validatePayloadData_and_newPayload_of_payloads
     -- The execution `e` runs the fork choice with the honest set `J`.
     (e : Execution (forkChoice config checks sources signed sends) J)

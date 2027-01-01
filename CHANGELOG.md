@@ -15,7 +15,8 @@ Not yet released.
   `Execution.payloads_getElem?_of_partiallySynchronous` (new, same file) takes an envelope in the view of an honest peer whose gossip checks accept it.
   At least one delay after that and after stabilization, take an up-to-date honest peer that holds the envelope's block, other than the anchor block.
   Under the data and engine checks, that peer stores the envelope's message, or a search names a root where the two stores hold different blocks.
-  `Execution.validatePayloadData_and_newPayload_of_payloads` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) shows that a stored message passed both checks.
+  `Execution.validatePayloadData_and_newPayload_of_payloads` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) shows that a message stored at a block other than the anchor block passed both checks against the bid of that block.
+  So a peer that stores the message discharges the data and engine hypotheses of the delivery theorem.
   `Execution.exists_envelope_of_payloads` (new, same file) traces a stored message to the starting store or to the accepted envelope that carried it.
   `validateExecutionPayloadEnvelope_checks_of_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) lists the checks that an accepted envelope passes against its block and state.
   `Execution.payloads_getElem?_of_partiallySynchronous` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) takes an envelope that the gossip checks of an honest peer accept.

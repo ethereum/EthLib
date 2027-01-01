@@ -6,9 +6,13 @@ public import EthLib.Consensus.Proofs.Gossip.Payload
 /-!
 # Proofs: delivery of a Gloas payload envelope from gossip
 
-A store imports an envelope that gossip accepted against the same block, given data and engine.
+A store imports an envelope that gossip accepted against the same non-anchor block and state.
 
-So an up-to-date honest peer one delay later stores the envelope that an honest peer saw.
+The payload data must be available and the execution engine must accept the payload.
+
+So an up-to-date honest peer, a delay after an honest peer accepted it, stores the message.
+
+Or else a search names a root where the stores of the two peers hold different blocks.
 
 Source: [EIP-7732, p2p changes][p2p] (the envelope topic) and [fork choice changes][fc].
 
@@ -97,11 +101,11 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
     genesisTimeMs) J}
   {gloas : .glamsterdam ≤ fork} {anchor : Store preset fork}
 
-/-- From Gloas, an up-to-date peer one delay later stores an envelope that an honest peer accepted.
+/-- From Gloas, an up-to-date honest peer stores an envelope that an honest peer accepted.
 
-The sender's view supplies delivery, and its gossip checks supply the checks of the import.
+The receiver is at least one delay past the sender's event and past stabilization.
 
-The receiver holds the envelope's block, other than the anchor block, and data and engine pass.
+It holds the envelope's block, other than the anchor block, and data and engine pass.
 
 Then it stores the message, or the sender's and receiver's stores hold different blocks at a root.
 -/
@@ -119,10 +123,10 @@ theorem Execution.payloads_getElem?_of_partiallySynchronous {GST Δ : ℕ}
     -- The receiver starts from it too.
     (startReceiver : e.start u = anchor)
     {i k : ℕ} {signed : SignedExecutionPayloadEnvelope preset fork}
-    -- The sender observes the signed envelope after `i` events.
+    -- The sender observes the signed envelope after `i` events, so synchrony delivers it.
     (seenAt : .envelope gloas signed ∈ (e.world i).view v)
     {seen : Seen} {blockHashOf : BlockHashOf preset fork}
-    -- The sender's gossip checks accept the envelope, with any seen keys and block hash check.
+    -- The sender's gossip checks accept it, which supplies the checks of the import.
     (accepted : validateExecutionPayloadEnvelope config checks blockHashOf seen
       ((e.world i).state v) gloas signed = .ok .accept)
     -- The receiver's event comes at least `Δ` after both the sender's event and `GST`.
