@@ -7,9 +7,11 @@ import EthLib.Networking.Proofs.Discv5.Table
 /-!
 # `Networking.Proofs.Discv5.TableCapacity`
 
-Bucket `i` of a discv5 node table holds at most `2^i` entries, the number of IDs at its distance.
+Bucket `i` of a discv5 node table holds the IDs at logarithmic distance `i + 1`, `2^i` of them.
 
-So buckets 0 to 4 never ask to revalidate, and bucket `i ≥ 5` asks exactly when it is full.
+With distinct IDs, all at its distance, it holds at most `2^i` entries.
+
+Then buckets 0 to 4 never ask to revalidate, and bucket `i ≥ 5` asks exactly when it is full.
 
 The table is that of section [Node Table][node-table] of `discv5-theory.md`.
 
