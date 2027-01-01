@@ -171,7 +171,7 @@ theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_
     (∃ (state : BeaconState preset fork) (committee : PayloadTimelinessCommittee preset fork)
       (blobs : Bool) (seats : Finset (Fin N)),
       getPtc config state g state.slot = .ok committee ∧
-      -- The seats are the overlap of two strict majorities.
+      -- The seats are at least as many as the overlap of two strict majorities.
       2 * (N / 2 + 1) ≤ N + seats.card ∧
       -- Take `yes = true` for the first store and `yes = false` for the second.
       ∀ yes : Bool,
