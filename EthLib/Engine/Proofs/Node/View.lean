@@ -134,21 +134,36 @@ theorem canonical_hashes_of_chainView (h : node.chainView networkId setup = some
         node.forkchoice.headBlockHash := by
   rw [map_hash_of_mapM (mapM_of_chainView h).1, canonicalHashes, List.reverse_reverse]
 
+/-- Each block of the view is the record that the node gives for its hash. -/
+theorem validRecord_of_mem_chainView (h : node.chainView networkId setup = some v)
+    {r : BlockRecord} (hr : r ∈ v.canonical ++ v.side) : node.validRecord r.hash = some r := by
+  obtain ⟨hc, hs⟩ := mapM_of_chainView h
+  obtain ⟨hash, hrec⟩ : ∃ hash, node.validRecord hash = some r := by
+    rcases List.mem_append.mp hr with hr | hr
+    · obtain ⟨hash, -, hrec⟩ := exists_of_mem_mapM hc hr
+      exact ⟨hash, hrec⟩
+    · obtain ⟨hash, -, hrec⟩ := exists_of_mem_mapM hs hr
+      exact ⟨hash, hrec⟩
+  rwa [(validRecord_some hrec).1]
+
 /-- Each block of the view is a valid block of the node, under its hash, with the state after it.
 -/
 theorem lookup_of_mem_chainView (h : node.chainView networkId setup = some v) {r : BlockRecord}
     (hr : r ∈ v.canonical ++ v.side) :
     ∃ pow, node.blocks[r.hash]? = some
-      { full := ⟨r.fork, r.block⟩, powTotalDifficulty := pow, validity := .valid r.postState } := by
-  obtain ⟨hc, hs⟩ := mapM_of_chainView h
-  obtain ⟨hash, hr⟩ : ∃ hash, node.validRecord hash = some r := by
-    rcases List.mem_append.mp hr with hr | hr
-    · obtain ⟨hash, -, hr⟩ := exists_of_mem_mapM hc hr
-      exact ⟨hash, hr⟩
-    · obtain ⟨hash, -, hr⟩ := exists_of_mem_mapM hs hr
-      exact ⟨hash, hr⟩
-  obtain ⟨rfl, hb⟩ := validRecord_some hr
-  exact hb
+      { full := ⟨r.fork, r.block⟩, powTotalDifficulty := pow, validity := .valid r.postState } :=
+  (validRecord_some (validRecord_of_mem_chainView h hr)).2
+
+/-- The view reads the chain config of the node. -/
+theorem config_of_chainView (h : node.chainView networkId setup = some v) :
+    v.config = node.config := by
+  unfold chainView at h
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨_, _, _, _, h⟩ := h
+  split at h
+  · cases h
+  · cases h
+    rfl
 
 /-- Each valid block of the node is a block of the view. -/
 theorem mem_chainView_of_validPostState (h : node.chainView networkId setup = some v)

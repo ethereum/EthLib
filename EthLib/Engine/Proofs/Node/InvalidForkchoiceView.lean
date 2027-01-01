@@ -194,14 +194,7 @@ private theorem tags_of_chainView (view : n.chainView networkId setup = some a) 
 private theorem validRecord_of_byHash (view : n.chainView networkId setup = some a) {x : Hash32}
     {r : BlockRecord} (found : a.byHash x = some r) : n.validRecord x = some r := by
   have hx : r.hash = x := by simpa using List.find?_some found
-  obtain ⟨hc, hs⟩ := mapM_of_chainView view
-  obtain ⟨y, hy⟩ : ∃ y, n.validRecord y = some r := by
-    rcases List.mem_append.mp (List.mem_of_find?_eq_some found) with hr | hr
-    · obtain ⟨y, -, hy⟩ := exists_of_mem_mapM hc hr
-      exact ⟨y, hy⟩
-    · obtain ⟨y, -, hy⟩ := exists_of_mem_mapM hs hr
-      exact ⟨y, hy⟩
-  rwa [← hx, (validRecord_some hy).1]
+  exact hx ▸ validRecord_of_mem_chainView view (List.mem_of_find?_eq_some found)
 
 /-- Block-parameter answers change iff the query is a hash miss on the named block's chain. -/
 private theorem resolve_ne_iff_of_new_hits (canon : b.canonical = a.canonical)
