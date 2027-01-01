@@ -7733,6 +7733,10 @@ The margin is `forkStakeMargin` at the end of the run, for a window that reaches
 This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
 At the end of the leak run the voters need stake of at least `2 * absents.length * threshold + margin + 3 * removed`.
 The theorem needs a run from a genesis state to the end of the leak run and the guard of the drift there.
+
+`stake_le_exp_of_leakRun` (`Consensus/Proofs/Transition/InactivityLeakDecay.lean`) gives an exponential upper bound on the active stake of an offline set after any positive number of leak epochs, from Altair.
+The factor decays as `exp(-n * (n + 1) / (2 * q))`, where `q` is `INACTIVITY_PENALTY_QUOTIENT`.
+Each offline validator adds an allowance for its initial balance gap, the downward hysteresis band and one Gwei per epoch.
 Take any voter outside at least one of the missed sets.
 It must be active at the end of the leak run and unslashed at the end of `e + 1`.
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.

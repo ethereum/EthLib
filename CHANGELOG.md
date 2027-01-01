@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound the active voting weight of an offline set exponentially in the number of inactivity leak epochs.
+  `stake_le_exp_of_leakRun` (new, `Consensus/Proofs/Transition/InactivityLeakDecay.lean`) bounds the active stake of an offline validator set after `n > 0` leak epochs, from Altair.
+  The bound is the starting stake times `exp(-n * (n + 1) / (2 * q))` plus a per-validator allowance for the initial gap, downward band and rounding.
 - In Lean, characterize the gas and the opcode trace cost of a CREATE or CREATE2 whose address collides, from Glamsterdam ([#7804](https://github.com/ethereum/EthLib/pull/7804)).
   `stepCost_create_collision` (new, `Execution/Proofs/Rpc/TraceGas.lean`) splits the gas left before the step into its price, the burned gas of the message and one 64th of the gas left after the price.
   The step keeps the rest of the meter.
