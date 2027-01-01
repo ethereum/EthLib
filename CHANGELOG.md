@@ -13,7 +13,8 @@ Not yet released.
   `Models.Network.Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/BidPtcConflict.lean`) compares two stores from one anchor.
   The first finds the payload timely and its blob data available.
   The second selects the full head and accepts a bid that neither reorgs nor extends its payload.
-  Each seat in the overlap of two strict majorities of the committee then sent two validated wire messages that disagree on one bit, unless the stores hold different blocks at one root.
+  The member at each seat in the overlap of two strict majorities of the committee then sent two validated wire messages.
+  They disagree on one bit, unless the stores hold different blocks at one root.
   `Models.Network.Execution.exists_ptcMessage_of_recorded` (new, `Consensus/Proofs/ForkChoice/PqPtcRetention.lean`) traces each recorded committee vote to the wire message that the store validated and handled.
 - In Lean, from PQ, show that accepting a bid skipping a certified full head requires conflicting validated PTC votes ([#7789](https://github.com/ethereum/EthLib/pull/7789)).
   `exists_conflicting_ptc_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/BidPtcConflict.lean`) proves that when one peer finds a payload timely and available while another selects its full head and accepts a bid that neither reorgs nor extends it, a strict-majority intersection of PTC seats has two validated wire messages disagreeing on the disputed bit.

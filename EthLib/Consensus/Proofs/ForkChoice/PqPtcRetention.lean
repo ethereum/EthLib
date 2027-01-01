@@ -417,8 +417,9 @@ theorem Models.Network.Execution.ptcVotes_retained_of_partiallySynchronous {p : 
 
 /-- From PQ, each vote that a store records at a committee seat came from a wire message.
 
-The member at that seat sent it for the block and its slot, and the store validated and handled it
-on an earlier move. -/
+It names the member at that seat as its validator, and the block and its slot.
+
+The store validated and handled it on an earlier move. -/
 theorem Models.Network.Execution.exists_ptcMessage_of_recorded {p : Preset} {f : Fork}
     -- The fork is from PQ on.
     (pq : .pq ≤ f) {g : .glamsterdam ≤ f}
@@ -434,7 +435,7 @@ theorem Models.Network.Execution.exists_ptcMessage_of_recorded {p : Preset} {f :
     (hs : ((e.world n).state u).blockStates[r]? = some ⟨f, B⟩)
     -- Choose one bit and one seat.
     (da : Bool) (i : Fin (ptcSize p f).toNat) {yes : Bool} :
-    -- Use the same store and view after each event.
+    -- Name the store and the view of the validator after each event.
     let store := fun j => (e.world j).state u
     let view := fun j => (e.world j).view u
     -- The store records the vote `yes` at this seat.
@@ -443,7 +444,7 @@ theorem Models.Network.Execution.exists_ptcMessage_of_recorded {p : Preset} {f :
     -- An earlier move handled a vote in the view that names this block and slot.
     ∃ j < n, ∃ C m, getPtc c B g B.slot = .ok C ∧ Message.payloadAttestation g m ∈ view j ∧
       m.data.beaconBlockRoot = r ∧ m.data.slot = B.slot ∧
-      -- Its sender is the member at this seat.
+      -- It names the member at this seat as its validator.
       m.validatorIndex = C.get i ∧
       -- Its bit is the recorded vote.
       (if da then m.data.blobDataAvailable else m.data.payloadPresent) = yes ∧

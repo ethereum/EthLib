@@ -15942,11 +15942,13 @@ So the adversary can send that negative vote for every position, and the bound t
 Before PQ a block carries votes of the committee, recorded without the check of the current slot.
 A later block could then overwrite a position with no message of the view to record it, so the theorem is stated only from PQ.
 
-On the PQ branch, `Models.Network.Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/BidPtcConflict.lean`) gives committee members with conflicting votes.
-It compares a store that finds a payload timely and available with one that accepts a bid skipping it.
+On the PQ branch, `Models.Network.Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_accept` (`Consensus/Proofs/Gossip/BidPtcConflict.lean`) gives a committee member with conflicting votes.
+It compares a store that finds a payload timely and available with one that selects the full head and accepts a bid skipping its payload.
 Its other outcome is a collision: the two stores hold different blocks at one root.
 The signature checks are a parameter, so with checks that skip signatures the two messages do not identify their signer.
-The anchor is at a fork from PQ on, so the crossing into PQ is not covered.
+The bound counts seats, and one validator can hold several seats, so it names at least one validator.
+Both stores start from one anchor, at a fork from PQ on, so the crossing into PQ is not covered.
+The theorem covers the head check of gossip only: a proposer can include a bid that skips the payload without it.
 
 `ProposalAt.extendsPayload_of_timely` (`Consensus/Proofs/ForkChoice/BuilderReveal.lean`) states the step of an honest proposer in builder reveal safety of EIP-7732, in the network model.
 Take an honest proposal at a slot, and a block of the slot before it in the store of the proposer.

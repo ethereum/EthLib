@@ -1,9 +1,11 @@
 module
 
-public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
+public import EthLib.Consensus.Gossip.Bid
 public import EthLib.Consensus.Proofs.ForkChoice.PqPtcRetention
-public import EthLib.Consensus.Proofs.Gossip.Bid
+public import EthLib.Consensus.Proofs.ForkChoice.SharedAncestry
+import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 import EthLib.Consensus.Proofs.ForkChoice.StoreReads
+import EthLib.Consensus.Proofs.Gossip.Bid
 
 /-!
 # `Consensus.Proofs.Gossip.BidPtcConflict`
@@ -11,6 +13,8 @@ import EthLib.Consensus.Proofs.ForkChoice.StoreReads
 From PQ, accepting a bid that skips a full head's payload needs conflicting committee votes.
 
 This holds when another store from the same anchor finds that payload timely and available.
+
+Otherwise the two stores hold different blocks at one root.
 -/
 
 @[expose] public section
@@ -28,8 +32,9 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config}
 /-- A head check that passes a bid skipping the full head's payload saw a negative verdict. -/
 private theorem exists_negative_verdict_of_isBidCompatibleWithHead
     {block : BeaconBlock preset fork} {bid : ExecutionPayloadBid preset fork}
-    -- The store chose the full node of the block at `r`.
+    -- The store chose the full node at `r`.
     (head : store.getHead config fork = .ok { root := r, payloadStatus := .full })
+    -- The store holds the block at `r`.
     (held : store.blocks[r]? = some { fork := fork, value := block })
     -- The bid passes the head check.
     (ok : store.isBidCompatibleWithHead config g bid = .ok true)
@@ -37,8 +42,9 @@ private theorem exists_negative_verdict_of_isBidCompatibleWithHead
     (notReorg : ¬(bid.parentBlockRoot = block.parentRoot ∧ bid.parentBlockHash =
       (block.body.signedExecutionPayloadBid g).message.parentBlockHash))
     -- The bid does not extend the head payload.
-    (hash : bid.parentBlockHash ≠ (block.body.signedExecutionPayloadBid g).message.blockHash) :
-    -- The committee found the payload late, or its blob data missing.
+    (notExtends : bid.parentBlockHash ≠
+      (block.body.signedExecutionPayloadBid g).message.blockHash) :
+    -- The store judges the payload late, or its blob data unavailable.
     ∃ blobs : Bool, (if blobs then store.payloadDataAvailability r false
       else store.payloadTimeliness r false) = .ok true := by
   have h := (isBidCompatibleWithHead_eq_ok_iff g head held).mp ok
@@ -59,9 +65,9 @@ private theorem exists_negative_verdict_of_isBidCompatibleWithHead
       · cases build
       · exact ⟨true, checked⟩
     · exact ⟨false, timed⟩
-  · exact (hash (pass.mp rfl)).elim
+  · exact (notExtends (pass.mp rfl)).elim
 
-/-- A strict majority of the entries of a list hold a value at a set of that many positions. -/
+/-- If more than half the entries of a list are `some yes`, more than half the positions hold it. -/
 private theorem exists_seats_of_countP {xs : List (Option Bool)} {N : Nat} (size : xs.length = N)
     (win : xs.length / 2 < xs.countP (· == some yes)) :
     ∃ seats : Finset (Fin N), N / 2 < seats.card ∧ ∀ i ∈ seats, xs[i.val]? = some (some yes) := by
@@ -74,10 +80,10 @@ private theorem exists_seats_of_countP {xs : List (Option Bool)} {N : Nat} (size
     simpa using hi
 
 /-- A verdict `yes` that needs the votes gives a strict majority of seats that recorded `yes`. -/
-private theorem exists_majority_seats (gloas : .glamsterdam ≤ fork)
+private theorem exists_majority_seats (g : .glamsterdam ≤ fork)
     -- The handlers built the store from the anchor.
     (reach : Store.ReachableAt config anchorState anchorBlock store)
-    -- A negative verdict needs a verified payload, since an unverified one is late anyway.
+    -- A negative verdict needs a verified payload, since the store rejects an unverified one.
     (localCheck : yes = true ∨ store.isPayloadVerified r = true)
     -- The store gives the verdict `yes` on the chosen bit.
     (won : (if blobs then store.payloadDataAvailability r yes
@@ -111,7 +117,7 @@ private theorem exists_majority_seats (gloas : .glamsterdam ≤ fork)
   obtain ⟨_, rfl⟩ := reach.block_of_fork known
   obtain ⟨state, stored, -⟩ := reach.blockStatesFromParents known
   obtain ⟨seats, many, atSeat⟩ := exists_seats_of_countP
-    (Array.length_toList.trans (reach.votesSized gloas r xs maps)) (ptcMajority_iff.mp majority)
+    (Array.length_toList.trans (reach.votesSized g r xs maps)) (ptcMajority_iff.mp majority)
   refine ⟨state, seats, stored, many, fun i hi => ?_⟩
   have entries := (apply_ite (fun votes : Std.TreeMap Root (Array (Option Bool)) => votes[r]?)
     _ _ _).symm.trans found
@@ -120,13 +126,13 @@ private theorem exists_majority_seats (gloas : .glamsterdam ≤ fork)
 
 end
 
-/-- From PQ, a bid that skips a full head's payload needs members with conflicting votes.
+/-- From PQ, a bid that skips a full head's payload needs a member with conflicting votes.
 
 This holds when another store from the same anchor finds that payload timely and available.
 
-Each seat in the overlap of the two majorities sent two validated wire messages.
+At each seat in the overlap of two majorities, two validated wire messages disagree on one bit.
 
-They name the same block and slot and disagree on one bit, unless the stores collide. -/
+The other outcome is that the two stores hold different blocks at one root. -/
 theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_accept
     {preset : Preset} {fork : Base.Fork} {config : Config}
     {checks : SignatureChecks} {sources : BlockSources preset fork}
@@ -134,8 +140,8 @@ theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_
     {ν κ : Type} [DecidableEq ν] {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset → Message preset fork → Prop}
     {J : Set ν} (e : Execution (forkChoice config checks sources signed sends) J)
-    -- The anchor determines the initial store.
     {anchor : Store preset}
+    -- The anchor determines the initial store.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- Both validators start from that store.
     {u w : ν} (startFirst : e.start u = anchor) (startSecond : e.start w = anchor)
@@ -167,7 +173,7 @@ theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_
       getPtc config state g state.slot = .ok committee ∧
       -- The seats are the overlap of two strict majorities.
       2 * (N / 2 + 1) ≤ N + seats.card ∧
-      -- The first store holds `yes = true` at each seat and the second `yes = false`.
+      -- Take `yes = true` for the first store and `yes = false` for the second.
       ∀ yes : Bool,
         let v := if yes then u else w
         let last := if yes then n else k
@@ -178,7 +184,7 @@ theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_
           .payloadAttestation g m ∈ (e.world j).view v ∧
           -- The message names the block and its slot.
           m.data.beaconBlockRoot = r ∧ m.data.slot = state.slot ∧
-          -- Its sender is the member at this seat.
+          -- It names the member at this seat as its validator.
           m.validatorIndex = committee.get i ∧
           -- Its bit on the disputed axis is `yes`.
           (if blobs then m.data.blobDataAvailable else m.data.payloadPresent) = yes ∧
@@ -189,7 +195,7 @@ theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_
           (store j).onPayloadAttestationMessage config checks g m false = .ok (store (j + 1))) ∨
     -- Or the two stores hold different blocks at one root.
     ∃ root collision, Store.findBlockCollision left right [root] = some collision := by
-  intro left right N timely available head held accepted notReorg hash
+  intro left right N timely available head held accepted notReorg notExtends
   by_cases agree : ∀ (root : Root) x y, left.blocks[root]? = some x →
       right.blocks[root]? = some y → x = y
   swap
@@ -198,7 +204,7 @@ theorem Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_
     exact .inr ⟨root, (root, x, y), by simp [Store.findBlockCollision, hx, hy, different]⟩
   left
   obtain ⟨blobs, negative⟩ := exists_negative_verdict_of_isBidCompatibleWithHead head held
-    (isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept accepted) notReorg hash
+    (isBidCompatibleWithHead_of_validateExecutionPayloadBid_eq_accept accepted) notReorg notExtends
   have positive : (if blobs then left.payloadDataAvailability r true
       else left.payloadTimeliness r true) = .ok true := by rw [available, timely, ite_self]
   have reachFirst := e.reachable_of_start (startFirst ▸ Store.ReachableAt.anchor anchored) n
