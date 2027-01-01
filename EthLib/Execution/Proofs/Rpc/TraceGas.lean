@@ -403,7 +403,7 @@ private theorem createStepWithCharges_collision_gas
   obtain ⟨pays, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hchargedGas
   exact ⟨value, offset, size, e3.stack.val, after, by rw [s1, s2, s3], rfl, pays, burn, gasAfter⟩
 
-/-- With the meter of Glamsterdam, a creation that collides and holds no error costs its price.
+/-- With the meter of Glamsterdam, a creation that collides costs its price, if no error follows.
 
 The gas of the message, all but one 64th of the gas left after the price, burns outside the cost.
 -/
