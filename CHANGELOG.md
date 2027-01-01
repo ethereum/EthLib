@@ -9,8 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, recover the burned fees of a block from the balance changes in its EIP-7928 access list ([#7800](https://github.com/ethereum/EthLib/pull/7800)).
+  `accessList_burnedWei_of_stateTransition` (new, `Execution/Proofs/Blocks/AccessListBurn.lean`) takes a block that passes its transition, from Glamsterdam.
+  Take the accounts with a balance change in the built list: their last balances plus the burned fees equal their balances before plus the created wei.
+  It makes no assumption on codes, delegations or wipes, unlike the rebuild of the state from that list.
+  `AccessListBuilder.FieldTracks.begin` and `AccessListBuilder.FieldTracks.write` (`Execution/Proofs/Blocks/AccessListFollow.lean`) are now public.
 - In Lean, recover burned fees from the balance changes in an EIP-7928 block access list.
-  `accessList_burnedWei_of_stateTransition` (new, `Execution/Proofs/Blocks/AccessListBurn.lean`) takes a passing block from Glamsterdam onward.
   Its closing balance changes in the built access list plus its burned fees equal the opening balances of those accounts plus the wei created by the block.
 - In Lean, derive the committee size bound at the end of a pre-Electra run from the count path from its start ([#7799](https://github.com/ethereum/EthLib/pull/7799)).
   `activeCountPath_scaled_le` (new, `Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the count path in closed form, for the churn limit quotient `q` and the minimum churn `m`.

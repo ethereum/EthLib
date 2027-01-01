@@ -4246,6 +4246,8 @@ The block creates the wei of its withdrawals from Shapella, by EIP-4895, and of 
 The DAO transfer only moves wei.
 `stateTransition_supply_le` proves that the supply after the block plus the burned fees is at most the supply before plus the created wei, at every fork.
 `stateTransition_supply_of_glamsterdam` proves the equality from Glamsterdam.
+`accessList_burnedWei_of_stateTransition` (`Execution/Proofs/Blocks/AccessListBurn.lean`) restricts it to the accounts with a balance change in the access list of the block, at their last change.
+It makes none of the assumptions of the rebuild of the state from that list, since the list follows each balance through every call.
 `stateTransition_supply_le_of_lt_glamsterdam` writes the burned fees from the header before Glamsterdam: the gas used and the blob gas used, each at its base fee.
 From Glamsterdam the gas used of the header is the larger of the execution gas before the refunds, by EIP-7778, and the state gas, by EIP-8037, so it does not give the burned fees.
 There the theorems take the fees from the body that the transition runs.

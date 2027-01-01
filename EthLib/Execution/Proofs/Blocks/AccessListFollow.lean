@@ -205,7 +205,7 @@ private theorem FieldTracks.empty {α β : Type} (view : α → β) (blockAccess
     fun _ => Std.ExtTreeMap.getElem?_empty, fun h => absurd rfl h⟩
 
 /-- A later position starts each field from its present value. -/
-private theorem FieldTracks.begin {α β : Type} {view : α → β}
+theorem FieldTracks.begin {α β : Type} {view : α → β}
     {changes : Std.ExtTreeMap BlockAccessIndex α}
     {blockAccessIndex blockAccessIndex' : BlockAccessIndex} {base start now : β}
     (h : FieldTracks view changes blockAccessIndex base start now)
@@ -315,7 +315,7 @@ private theorem FieldTracks.congr {α β : Type} {view : α → β}
   exact h
 
 /-- Changes that hold the new value at the position, when it differs, follow the field there. -/
-private theorem FieldTracks.write {α β : Type} [DecidableEq β] {view : α → β}
+theorem FieldTracks.write {α β : Type} [DecidableEq β] {view : α → β}
     {changes changes' : Std.ExtTreeMap BlockAccessIndex α} {blockAccessIndex : BlockAccessIndex}
       {base start now : β}
     (h : FieldTracks view changes blockAccessIndex base start now) (after : β)
