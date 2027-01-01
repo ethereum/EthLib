@@ -125,6 +125,12 @@ The exit churn cases of Gloas run as voluntary exits, and the directory keeps on
 Where the handler has both, one case is valid and one invalid.
 Every builder deposit or exit request case of the release has a state after it.
 So the second case of these two handlers is a request that leaves the state as it was.
+At Heze the directory keeps 18 cases of the validator PQ registration request and six of the builder one.
+They cover who may register, which key is free, which target a consolidation may name, and what a registration records.
+It also keeps three cases of the parent execution payload with such requests.
+In two of them, a validator or a builder exits in the same payload, so its registration is ignored and the next one registers the same data.
+In the third, the block leaves out a registration that the parent bid commits to.
+The other Heze operation cases of the release run only from the archive.
 A mainnet state is a few hundred kilobytes, so only the weekly parity job reads the mainnet cases.
 `bindings/python/tests/consensus/test_operations.py` runs each case through the Lean transition and compares the state after it.
 
