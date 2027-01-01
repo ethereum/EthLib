@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, state that reading bytes big-endian turns byte-wise XOR into number XOR ([#7820](https://github.com/ethereum/EthLib/pull/7820)).
+  `ByteOrder.ofBE_zipWith_xor` (now public, moved from `Cryptography/Proofs/Aes/GaloisField.lean` to `Base/Proofs/ByteOrder.lean`) shows that the byte-wise XOR of two byte lists of one length reads big-endian as the XOR of their numbers.
+  With it, a proof can write the discv5 node distance, and so the discv4 key distance, as the big-endian value of the XORed bytes.
+
 - In Lean, bound the storage slots that the transactions of a Glamsterdam block take from zero to nonzero by state gas ([#7817](https://github.com/ethereum/EthLib/pull/7817)).
   `Transactions.processMessageCall_nonceOrCodeFreshSlots_le` (new, `Execution/Proofs/Transactions/StateGasUsed.lean`) shows that the message of a transaction uses at least `STORAGE_SET_STATE_GAS` of net state gas for each fresh slot at an account with a nonce or code; `processMessageCall_stateGasUsed_nonneg` now follows from it.
   `Blocks.applyTransactions_newStorageSlots_le` (new, `Execution/Proofs/Blocks/StateGasStorageBound.lean`) shows that the state gas of the transactions pays `STORAGE_SET_STATE_GAS` for each pair of a transaction and a slot that it takes from zero to nonzero, so a slot cleared and refilled by a later transaction counts twice.

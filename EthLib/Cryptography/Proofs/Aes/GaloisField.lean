@@ -164,46 +164,11 @@ theorem mk_polyOfNat_step {v : Nat} (hv : v < 2 ^ 128) :
 
 /-! ## Blocks as integers -/
 
-/-- The XOR of two numbers, each split at bit `k`, is the XOR of each part. -/
-private theorem xor_two_pow_mul_add {p q r s k : Nat} (hr : r < 2 ^ k) (hs : s < 2 ^ k) :
-    (2 ^ k * p + r) ^^^ (2 ^ k * q + s) = 2 ^ k * (p ^^^ q) + (r ^^^ s) := by
-  apply Nat.eq_of_testBit_eq
-  intro j
-  rw [Nat.testBit_xor, Nat.testBit_two_pow_mul_add _ hr, Nat.testBit_two_pow_mul_add _ hs,
-    Nat.testBit_two_pow_mul_add _ (Nat.xor_lt_two_pow hr hs)]
-  split <;> simp [Nat.testBit_xor]
-
-/-- XOR on bytes of one length is XOR on the numbers they write. -/
-private theorem ofBE_zipWith_xor {a b : List UInt8} (h : a.length = b.length) :
-    Base.ByteOrder.ofBE (List.zipWith (· ^^^ ·) a b)
-      = Base.ByteOrder.ofBE a ^^^ Base.ByteOrder.ofBE b := by
-  induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => rfl
-    | cons _ _ => simp at h
-  | cons x a ih =>
-    cases b with
-    | nil => simp at h
-    | cons y b =>
-      simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-      have ha := Base.ByteOrder.ofBE_lt a
-      have hb := Base.ByteOrder.ofBE_lt b
-      rw [h] at ha
-      have hpow : (256 : Nat) ^ b.length = 2 ^ (8 * b.length) := by rw [Nat.pow_mul]
-      rw [hpow] at ha hb
-      -- The first byte sits above `8 * length` bits, where both rests stay below.
-      rw [List.zipWith_cons_cons, Base.ByteOrder.ofBE_cons, Base.ByteOrder.ofBE_cons,
-        Base.ByteOrder.ofBE_cons,
-        List.length_zipWith, h, Nat.min_self, ih h, UInt8.toNat_xor, hpow, Nat.mul_comm x.toNat,
-        Nat.mul_comm y.toNat, Nat.mul_comm _ (2 ^ _)]
-      exact (xor_two_pow_mul_add ha hb).symm
-
 /-- The integer of the XOR of two blocks is the XOR of their integers. -/
 theorem blockToNat_xorBlock (A B : Block) :
     blockToNat (xorBlock A B) = blockToNat A ^^^ blockToNat B := by
   simp only [blockToNat, xorBlock, Base.xorBytes, Vector.toList_zipWith]
-  exact ofBE_zipWith_xor (by simp)
+  exact Base.ByteOrder.ofBE_zipWith_xor (by simp)
 
 /-! ## The ring of blocks -/
 
