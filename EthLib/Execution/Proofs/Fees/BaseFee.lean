@@ -378,20 +378,16 @@ theorem calculateBaseFeePerGas_lt_iff {limit used fee bound : Nat}
     have hT : 0 < bound * (8 * (limit / 2)) := Nat.mul_pos hbound (by omega)
     omega
 
-/-- Take a positive gas target and a bound of at least 9.
+/-- Take a full parent with base fee `f`, gas limit `l` and a positive gas target `t`.
 
-After a full parent, the next fee is below the bound exactly when `8 f + f (l - t) / t < 8 bound`.
+The next fee is below a bound `B ≥ 9` exactly when `8 * f + f * (l - t) / t < 8 * B`.
 
-Here `f` is the parent fee, `l` its gas limit and `t` its target.
-
-The left side is `9 f` for an even gas limit, and `9 f + f / t` for an odd one.
-
-It gives the least fee reaching the bound in closed form, for a full parent. -/
+The left side is `9 * f` for an even gas limit, and `9 * f + f / t` for an odd one. -/
 theorem calculateBaseFeePerGas_full_lt_iff {parentGasLimit parentBaseFeePerGas bound : Nat}
     -- The gas target of the parent is positive.
     (ht : 0 < parentGasLimit / ELASTICITY_MULTIPLIER)
-    -- The bound is at least 9; below it, a fee of 7 rises by 1 yet `9 * 7` is below `8 * 8`.
-    (large : 9 ≤ bound) :
+    -- The bound is at least 9, since at 8 a fee of 7 reaches 8 while `9 * 7 < 8 * 8`.
+    (hbound : 9 ≤ bound) :
     -- After a full parent, the next base fee is below `bound`.
     calculateBaseFeePerGas parentGasLimit parentGasLimit parentBaseFeePerGas < bound ↔
       -- Eight times the parent fee, plus the scaled distance, is below eight times `bound`.
