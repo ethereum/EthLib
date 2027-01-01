@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that hash-pinned RPC calls keep their results across Engine API reorgs ([#7833](https://github.com/ethereum/EthLib/pull/7833)).
+  `Node.Reachable.ethCall_hash_eq` (new, `Engine/Proofs/Node/PinnedCalls.lean`) shows that a call pinned to a valid block hash keeps its result on any later reachable view above the same missing anchor parent.
+  This holds even when the pinned block leaves the canonical chain.
+  `Node.Reachable.estimateGas_hash_eq` and `Node.Reachable.createAccessList_hash_eq` (new, same file) prove the same invariance for gas estimation and access-list creation under the standard header environment.
+
 - In Lean, prove that a node's lookups by block hash keep their answers in later views, and a transaction's lookups while its block stays canonical ([#7834](https://github.com/ethereum/EthLib/pull/7834)).
   `Node.Reachable.byHash_eq`, `Node.Reachable.blockReceipts_hash_eq` and `Node.Reachable.getLogs_hash_eq` (new, `Engine/Proofs/Node/ReceiptHistory.lean`) keep the block found by a hash, its receipts for a hash query without the canonical flag, and the logs pinned by its hash, even after a reorg takes the block off the canonical chain.
   `Node.Reachable.findTransaction_eq_of_canonical`, `Node.Reachable.transactionReceipt_eq_of_canonical` and `Node.Reachable.transactionByHash_eq_of_canonical` (new, same file) keep a transaction's lookup, receipt and object while its block stays canonical.
