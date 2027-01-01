@@ -23,6 +23,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HonestUnslashe
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.IncludedVotes
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.Indicators
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginDrift
+public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginEquivocation
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginFall
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginRise
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.MarginSlashedRise

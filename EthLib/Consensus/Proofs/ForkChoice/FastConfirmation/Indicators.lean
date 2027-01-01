@@ -284,6 +284,55 @@ theorem computeSafetyThreshold_bound {head root : Root} {balanceSource : BeaconS
   rw [UInt64.toNat_div, UInt64.toNat_sub_of_le _ _ le, two]
   omega
 
+/-- The store's safety threshold, doubled, with the discount, is at most its terms. -/
+theorem computeSafetyThreshold_lower_bound {head root : Root}
+    {balanceSource : BeaconState preset fork} {currentSlot firstSlot lastSlot : Slot}
+    {block parentBlock : BeaconBlock preset fork}
+    {proposerScore maximumSupport discount adversary threshold : Gwei}
+    -- The current slot of the store is `currentSlot`.
+    (slotOk : store.getCurrentSlot config = .ok currentSlot)
+    -- The store holds the block of `root`.
+    (blockOk : store.block root = .ok block)
+    -- It holds the parent of the block too.
+    (parentOk : store.block block.parentRoot = .ok parentBlock)
+    -- The boost from the source of balances is `proposerScore`.
+    (boostOk : computeProposerScore config balanceSource = .ok proposerScore)
+    -- The range since the parent starts at `firstSlot`, the slot after the parent.
+    (firstOk : addChecked parentBlock.slot 1 = .ok firstSlot)
+    -- It ends at `lastSlot`, the last slot before the current one.
+    (lastOk : subChecked currentSlot 1 = .ok lastSlot)
+    -- The committees of that range weigh `maximumSupport`.
+    (weightOk : store.computeCommitteeWeightBetweenSlots head balanceSource firstSlot lastSlot =
+      .ok maximumSupport)
+    -- The discount of the block for its empty slots is `discount`.
+    (discountOk :
+      store.computeEmptySlotSupportDiscount config head balanceSource root = .ok discount)
+    -- The adversary of the block is `adversary`.
+    (adversaryOk : store.getAdversarialWeight config head balanceSource root = .ok adversary)
+    -- The store computes the safety threshold `threshold` of the block.
+    (result : store.computeSafetyThreshold config head root balanceSource = .ok threshold) :
+    -- Twice the threshold and the discount are at most the bound below, since halving rounds down.
+    2 * threshold.toNat + discount.toNat ≤
+      -- The bound adds the weight since the parent, the boost and twice the adversary.
+      maximumSupport.toNat + proposerScore.toNat + 2 * adversary.toNat := by
+  rw [computeSafetyThreshold_of_steps slotOk blockOk parentOk boostOk firstOk lastOk weightOk
+    discountOk adversaryOk] at result
+  split at result
+  · cases result
+  rename_i notAbove
+  simp only [bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at result
+  obtain ⟨withBoost, withBoostOk, doubled, doubledOk, bound, boundOk, rfl⟩ := result
+  rw [addChecked_ok_iff] at withBoostOk boundOk
+  rw [mulChecked_ok_iff] at doubledOk
+  have two : UInt64.toNat 2 = 2 := rfl
+  rw [two] at doubledOk
+  rw [gt_iff_lt, UInt64.lt_iff_toNat_lt] at notAbove
+  have le : discount ≤ bound := by
+    rw [UInt64.le_iff_toNat_le]
+    omega
+  rw [UInt64.toNat_div, UInt64.toNat_sub_of_le _ _ le, two]
+  omega
+
 /-- The terms of a safety threshold that the store computes, each from its own step. -/
 theorem computeSafetyThreshold_eq_ok {head root : Root} {balanceSource : BeaconState preset fork}
     {threshold : Gwei}
