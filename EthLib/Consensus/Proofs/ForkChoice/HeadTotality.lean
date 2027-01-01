@@ -391,7 +391,7 @@ theorem Reachable.proposerBoostRoot_held {anchorState : BeaconState preset fork}
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes accepted
     exact ih
 
-/-- Before Gloas, a held node weighs when the votes and the boosted root name held blocks. -/
+/-- Before Gloas, a held node's weight is computed when votes and boosted root name held blocks. -/
 private theorem VoteReads.getWeight_exists
     -- The fork is before Gloas.
     (before : fork < .glamsterdam)
@@ -2226,7 +2226,7 @@ theorem ReachableWithInvalidPayloads.getHead_ok_iff_of_lt_gloas
     -- Each slot has positive duration.
     (positive : 0 < config.SLOT_DURATION_MS)
     -- The proposer boost score fits in 64 bits under the active stake cap.
-    (fits : config.ProposerScoreFits preset (2 * 10 ^ 17))
+    (fits : config.ProposerScoreFits preset (2 * 10 ^ 17)) {state : BeaconState preset fork}
     -- The store holds the state of its justified checkpoint.
     (stateOk : store.checkpointState store.justifiedCheckpoint = .ok state)
     -- Active stake in that state is at most `2 * 10^17` Gwei.
