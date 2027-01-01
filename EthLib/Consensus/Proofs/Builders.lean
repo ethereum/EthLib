@@ -224,6 +224,28 @@ theorem canBuilderCoverBid_eq_ok_true_iff {state : BeaconState preset fork}
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ fits, sum]
     omega
 
+/-- A builder in the registry covers a bid exactly when its balance holds bid, debt and deposit. -/
+theorem canBuilderCoverBid_eq_ok_true_iff_of_getBuilder {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {builder : Builder}
+    (found : getBuilder state gloas index = .ok builder) (bid : Gwei) :
+    canBuilderCoverBid state gloas index bid = .ok true ↔
+      preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index + bid.toNat ≤
+        builder.balance.toNat := by
+  rw [canBuilderCoverBid_eq_ok_true_iff]
+  constructor
+  · rintro ⟨same, pending, found', owed, enough⟩
+    rw [found, Except.ok.injEq] at found'
+    subst found'
+    have := (getPendingBalanceToWithdrawForBuilder_ok_iff.mp owed).2
+    omega
+  · intro enough
+    have bound := builder.balance.toNat_lt
+    have fits : pendingBuilderTotal state gloas index < 2 ^ 64 := by omega
+    refine ⟨builder, UInt64.ofNat (pendingBuilderTotal state gloas index), found,
+      getPendingBalanceToWithdrawForBuilder_ok_iff.mpr ⟨fits, UInt64.toNat_ofNat_of_lt' fits⟩, ?_⟩
+    rw [UInt64.toNat_ofNat_of_lt' fits]
+    exact enough
+
 /-- A preset whose payment quorum is at least one gwei on every state.
 
 Every total active balance is at least one effective balance increment.

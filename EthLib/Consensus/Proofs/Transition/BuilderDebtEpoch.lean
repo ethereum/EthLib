@@ -7,7 +7,7 @@ public import EthLib.Consensus.Proofs.Transition.BuilderDebt
 /-!
 # Proofs: the epoch step of the builder payments keeps the builder debt invariant
 
-It also lowers what each builder owes by its missed payments, so it can only open new bids.
+It also lowers what each builder owes by its dropped payments, so the step keeps every covered bid.
 
 [EIP-7732] adds the builder payments and their epoch step.
 
@@ -315,17 +315,17 @@ theorem BuilderDebtCovered.processBuilderPendingPayments (positive : preset.Paym
     rw [successor] at this
     simp at this
 
-/-! ## Missed payments and bids covered by the epoch step -/
+/-! ## Dropped payments and bids covered by the epoch step -/
 
 /-- What a builder owes in the payments whose weight is below a quorum. -/
-def missedPaymentsOwed (payments : List BuilderPendingPayment) (quorum : Gwei)
+def droppedPaymentsOwed (payments : List BuilderPendingPayment) (quorum : Gwei)
     (index : BuilderIndex) : Nat :=
   owedBy index ((payments.filter (·.weight < quorum)).map (·.withdrawal))
 
-private theorem owedBy_filter_add_missedPaymentsOwed (payments : List BuilderPendingPayment)
+private theorem owedBy_filter_add_droppedPaymentsOwed (payments : List BuilderPendingPayment)
     (quorum : Gwei) (index : BuilderIndex) :
     owedBy index ((payments.filter (quorum ≤ ·.weight)).map (·.withdrawal)) +
-      missedPaymentsOwed payments quorum index = owedBy index (payments.map (·.withdrawal)) := by
+      droppedPaymentsOwed payments quorum index = owedBy index (payments.map (·.withdrawal)) := by
   have split :=
     owedBy_filter_add_owedBy_filter_not (index := index) (keep := (quorum ≤ ·.weight)) payments
   -- Failing the quorum means a weight below it.
@@ -334,41 +334,24 @@ private theorem owedBy_filter_add_missedPaymentsOwed (payments : List BuilderPen
     List.filter_congr fun payment _ => by simp [← UInt64.not_lt]
   rwa [below] at split
 
-/-- A builder can cover a bid exactly when its balance holds the bid, its debt and the minimum. -/
-private theorem canBuilderCoverBid_eq_ok_true_iff_of_getBuilder {gloas : .glamsterdam ≤ fork}
-    {index : BuilderIndex} {builder : Builder}
-    (found : getBuilder state gloas index = .ok builder) (bid : Gwei) :
-    canBuilderCoverBid state gloas index bid = .ok true ↔
-      preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index + bid.toNat ≤
-        builder.balance.toNat := by
-  rw [canBuilderCoverBid_eq_ok_true_iff]
-  constructor
-  · rintro ⟨same, pending, found', owed, enough⟩
-    rw [found, Except.ok.injEq] at found'
-    subst found'
-    have := (getPendingBalanceToWithdrawForBuilder_ok_iff.mp owed).2
-    omega
-  · intro enough
-    have bound := builder.balance.toNat_lt
-    have fits : pendingBuilderTotal state gloas index < 2 ^ 64 := by omega
-    refine ⟨builder, UInt64.ofNat (pendingBuilderTotal state gloas index), found,
-      getPendingBalanceToWithdrawForBuilder_ok_iff.mpr ⟨fits, UInt64.toNat_ofNat_of_lt' fits⟩, ?_⟩
-    rw [UInt64.toNat_ofNat_of_lt' fits]
-    exact enough
+/-- The epoch step lowers what each builder owes by its dropped payments of the previous epoch.
 
-/-- The epoch step lowers what each builder owes by its missed payments of the previous epoch. -/
-theorem processBuilderPendingPayments_pendingBuilderTotal {gloas : .glamsterdam ≤ fork}
+A later parent payload can still queue the value of the latest bid, so the debt can come back.
+-/
+theorem processBuilderPendingPayments_pendingBuilderTotal
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The step on the pending payments takes `state` to `after`.
     (settled : processBuilderPendingPayments state gloas = .ok after) :
     -- The quorum of `state` is some `quorum`.
     ∃ quorum, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
       -- Each builder owes less by exactly its payments of the previous epoch below the quorum.
       ∀ index, pendingBuilderTotal after gloas index +
-        missedPaymentsOwed ((state.builderPendingPayments gloas).elements.toList.take
+        droppedPaymentsOwed ((state.builderPendingPayments gloas).elements.toList.take
           preset.SLOTS_PER_EPOCH.toNat) quorum index = pendingBuilderTotal state gloas index := by
   obtain ⟨quorum, read, queue, shifted⟩ := processBuilderPendingPayments_spec settled
   refine ⟨quorum, read, fun index => ?_⟩
-  have split := owedBy_filter_add_missedPaymentsOwed
+  have split := owedBy_filter_add_droppedPaymentsOwed
     ((state.builderPendingPayments gloas).elements.toList.take preset.SLOTS_PER_EPOCH.toNat)
     quorum index
   have whole := congrArg (fun payments => owedBy index (payments.map (·.withdrawal)))
@@ -379,10 +362,13 @@ theorem processBuilderPendingPayments_pendingBuilderTotal {gloas : .glamsterdam 
     owedBy_shiftPayments, releasedPayments]
   omega
 
-/-- The epoch step keeps every bid that a builder can cover coverable. -/
-theorem canBuilderCoverBid_true_of_processBuilderPendingPayments {gloas : .glamsterdam ≤ fork}
+/-- The epoch step of the builder payments keeps every bid that a builder can cover coverable. -/
+theorem canBuilderCoverBid_true_of_processBuilderPendingPayments
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
     -- The step on the pending payments takes `state` to `after`.
     (settled : processBuilderPendingPayments state gloas = .ok after)
+    -- A builder index and a bid.
     {index : BuilderIndex} {bid : Gwei}
     -- The builder can cover the bid before the step.
     (covered : canBuilderCoverBid state gloas index bid = .ok true) :
@@ -396,32 +382,5 @@ theorem canBuilderCoverBid_true_of_processBuilderPendingPayments {gloas : .glams
   have := debt index
   have := (canBuilderCoverBid_eq_ok_true_iff_of_getBuilder found bid).mp covered
   exact (canBuilderCoverBid_eq_ok_true_iff_of_getBuilder same bid).mpr (by omega)
-
-/-- After the epoch step, a builder covers a bid exactly when missed payments fill its shortfall.
--/
-theorem canBuilderCoverBid_processBuilderPendingPayments_eq_ok_true_iff
-    -- The fork is Gloas or later.
-    {gloas : .glamsterdam ≤ fork}
-    -- The step on the pending payments takes `state` to `after`.
-    (settled : processBuilderPendingPayments state gloas = .ok after)
-    {index : BuilderIndex} {builder : Builder}
-    -- The builder is in the registry before the step.
-    (found : getBuilder state gloas index = .ok builder) :
-    -- The quorum of `state` is some `quorum`.
-    ∃ quorum, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
-      -- A bid is covered when the balance and missed payments hold it, the old debt and minimum.
-      ∀ bid, canBuilderCoverBid after gloas index bid = .ok true ↔
-        preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index + bid.toNat ≤
-          builder.balance.toNat + missedPaymentsOwed
-            ((state.builderPendingPayments gloas).elements.toList.take
-              preset.SLOTS_PER_EPOCH.toNat) quorum index := by
-  obtain ⟨quorum, read, debt⟩ := processBuilderPendingPayments_pendingBuilderTotal settled
-  refine ⟨quorum, read, fun bid => ?_⟩
-  have same : getBuilder after gloas index = .ok builder := by
-    rw [processBuilderPendingPayments_eq settled]
-    exact found
-  have := debt index
-  rw [canBuilderCoverBid_eq_ok_true_iff_of_getBuilder same bid]
-  omega
 
 end EthLib.Consensus
