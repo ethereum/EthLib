@@ -287,28 +287,6 @@ open EthLib EthLib.Base EthLib.Consensus
 variable {preset : Preset} {config : Config} {fork : Fork} {a b store : Store preset fork}
   {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
 
-/-- Every walk to the slot of the anchor block or later succeeds. -/
-private theorem walk_ok
-    -- The store is reachable from the anchor.
-    (reachable : Store.Reachable config anchorState anchorBlock store)
-    -- The anchor block is at or before the slot of the anchor state.
-    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The store does not hold the parent of the anchor block.
-    (absent : store.blocks[anchorBlock.parentRoot]? = none) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork}
-    -- The store holds the block of the node.
-    (held : store.blocks[node.root]? = some block) {slot : Slot}
-    -- The slot is at or after the anchor block.
-    (from_ : anchorBlock.slot ≤ slot) :
-    -- The walk from the node to the slot succeeds.
-    ∃ visited, store.getAncestor node slot = .ok visited :=
-  Store.getAncestor_ok_of_orphans_le (reachable.parentsBelow anchorSlot absent) (slot := slot)
-    (fun root block held orphan => by
-      by_cases same : block = anchorBlock
-      · rw [same]; exact from_
-      · obtain ⟨_, known, -⟩ := reachable.parent_of_ne_anchor anchorSlot held same
-        rw [orphan] at known; cases known) held
-
 /-- Two stores of one anchor give one ancestor of a shared block, at each slot from the anchor. -/
 private theorem walk_same
     -- The first store is reachable from the anchor.
@@ -333,7 +311,7 @@ private theorem walk_same
     -- Both stores walk from `node` to `slot` and reach the same ancestor node.
     ∃ visited, a.getAncestor node slot = .ok visited ∧
       b.getAncestor node slot = .ok visited := by
-  obtain ⟨visited, walk⟩ := walk_ok left anchorSlot absentLeft heldLeft from_
+  obtain ⟨visited, walk⟩ := left.getAncestor_ok anchorSlot absentLeft heldLeft from_
   exact ⟨visited, walk, Store.getAncestor_of_same_blocks right agree from_ ⟨y, heldRight⟩ walk⟩
 
 /-- Two stores of one anchor answer alike whether a shared block descends from another. -/

@@ -10,7 +10,9 @@ import EthLib.Consensus.Proofs.Preset
 
 Take two fork choice stores reached from their own anchors on the same fork.
 
-They keep each other iff digests match and finalized chains agree, or two held blocks collide.
+They keep each other iff their fork digests and finalized chains agree.
+
+This can fail only if the two stores hold different blocks under one root.
 -/
 
 @[expose] public section
@@ -30,7 +32,9 @@ private theorem anchor_le_state (early : anchor.slot.toNat ≤ currentEpochStart
   exact Nat.div_mul_le_self _ _
 
 /-- Each finalized checkpoint names a held block no later than the start of its epoch. -/
-private theorem finalized_block_le_start (reachable : Store.Reachable config state anchor store)
+private theorem finalized_block_le_start
+    -- The handlers build the store from the anchor.
+    (reachable : Store.Reachable config state anchor store)
     -- The anchor state satisfies the transition invariant.
     (sound : Invariant state)
     -- The anchor block is no later than the start of that epoch.
@@ -64,10 +68,19 @@ private theorem finalized_block_le_start (reachable : Store.Reachable config sta
     exact ⟨slot, block, start, held, le⟩
 
 /-- Every walk below the anchor stops at its absent parent, whichever branch it starts on. -/
-private theorem missing_below_anchor (reachable : Store.Reachable config state anchor store)
-    (early : anchor.slot ≤ state.slot) (missing : store.blocks[anchor.parentRoot]? = none)
-    {slot : Slot} (below : ¬ anchor.slot ≤ slot) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (held : store.blocks[node.root]? = some block) :
+private theorem missing_below_anchor
+    -- The handlers build the store from the anchor.
+    (reachable : Store.Reachable config state anchor store)
+    -- The anchor block is no later than its state.
+    (early : anchor.slot ≤ state.slot)
+    -- The store lacks the parent of the anchor.
+    (missing : store.blocks[anchor.parentRoot]? = none)
+    -- The target slot is before the anchor block.
+    {slot : Slot} (below : ¬ anchor.slot ≤ slot)
+    -- The store holds the block of the starting node.
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    (held : store.blocks[node.root]? = some block) :
+    -- The walk fails at the parent of the anchor.
     store.getAncestor node slot = .error (.unknownBlock anchor.parentRoot) := by
   suffices ∀ n : Nat, ∀ (start : ForkChoiceNode) (value : BeaconBlock preset fork),
       value.slot.toNat = n → store.blocks[start.root]? = some value →
@@ -90,22 +103,14 @@ private theorem missing_below_anchor (reachable : Store.Reachable config state a
     rw [Store.getAncestor_step found above known lower]
     exact ih _ (size ▸ UInt64.lt_iff_toNat_lt.mp lower) _ _ rfl known
 
-/-- At or above the anchor slot, a walk from any held block succeeds. -/
-private theorem ancestor_exists (reachable : Store.Reachable config state anchor store)
-    (early : anchor.slot ≤ state.slot) (missing : store.blocks[anchor.parentRoot]? = none)
-    {slot : Slot} (above : anchor.slot ≤ slot) {node : ForkChoiceNode}
-    {block : BeaconBlock preset fork} (held : store.blocks[node.root]? = some block) :
-    ∃ ancestor, store.getAncestor node slot = .ok ancestor := by
-  obtain ⟨_, _, kept⟩ := reachable.anchor_known
-  exact Store.getAncestor_ok_of_orphans_le (reachable.parentsBelow early missing)
-    (fun _ _ known absent => UInt64.le_trans (reachable.orphans_le early known absent kept) above)
-    held
-
 variable {other : Store preset fork} {otherState : BeaconState preset fork}
   {otherAnchor : BeaconBlock preset fork}
 
-/-- A node checks the shared history only if the peer has not finalized further. -/
-private theorem keep_iff_agree (reachable : Store.Reachable config state anchor store)
+/-- One node keeps its peer iff digests match and both chains agree up to the peer's epoch start.
+-/
+private theorem keep_iff_agree
+    -- The handlers build the local store from its anchor.
+    (reachable : Store.Reachable config state anchor store)
     -- The peer reached its store from its own anchor.
     (remote : Store.Reachable config otherState otherAnchor other)
     -- Each anchor block is no later than its state.
@@ -123,8 +128,11 @@ private theorem keep_iff_agree (reachable : Store.Reachable config state anchor 
     -- The finalized epoch of the peer starts at this slot.
     (boundary : computeStartSlotAtEpoch preset other.finalizedCheckpoint.epoch = .ok start)
     -- The block of the peer is at or before that slot.
-    (bounded : remoteBlock.slot ≤ start) (digest : ForkDigest) {peerWire : Fork}
-    (peer : Status peerWire)
+    (bounded : remoteBlock.slot ≤ start)
+    -- The local fork digest.
+    (digest : ForkDigest)
+    -- The status message of the peer.
+    {peerWire : Fork} (peer : Status peerWire)
     -- The peer sends its finalized epoch.
     (epoch : peer.finalizedEpoch = other.finalizedCheckpoint.epoch)
     -- It sends its finalized root, with zero for genesis.
@@ -134,7 +142,7 @@ private theorem keep_iff_agree (reachable : Store.Reachable config state anchor 
     ∃ verdict, statusVerdict digest store peer = .ok verdict ∧
       -- Keeping the peer requires equal digests and exactly the following agreement.
       (verdict = .keep ↔ peer.forkDigest = digest ∧
-        -- A later checkpoint or the zero root at genesis needs no comparison.
+        -- A peer checkpoint later than ours, or the zero root at genesis, needs no comparison.
         (other.finalizedCheckpoint.epoch ≤ store.finalizedCheckpoint.epoch →
           other.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH →
           -- Take each common slot through the first slot of the peer's finalized epoch.
@@ -163,7 +171,7 @@ private theorem keep_iff_agree (reachable : Store.Reachable config state anchor 
   simp only [genesis, ne_eq, not_false_eq_true, forall_const, ← size, ← UInt64.le_iff_toNat_le]
   let tip : ForkChoiceNode := { root := store.finalizedCheckpoint.root }
   by_cases above : anchor.slot ≤ start
-  · obtain ⟨node, walked⟩ := ancestor_exists (node := tip) reachable early missing above held
+  · obtain ⟨node, walked⟩ := reachable.getAncestor_ok (node := tip) early missing held above
     have read : store.getCheckpointBlock store.finalizedCheckpoint.root peer.finalizedEpoch =
         .ok node.root := by
       rw [Store.getCheckpointBlock, epoch, boundary]
@@ -181,8 +189,8 @@ private theorem keep_iff_agree (reachable : Store.Reachable config state anchor 
         split at keep
         · assumption
         · cases keep
-      obtain ⟨ancestor, lower⟩ := ancestor_exists (node := tip) reachable early missing
-        aboveFirst held
+      obtain ⟨ancestor, lower⟩ := reachable.getAncestor_ok (node := tip) early missing held
+        aboveFirst
       -- Factor the walk through the boundary even if there is no block at that slot.
       have through := (Store.getAncestor_trans le walked).symm.trans lower
       -- From Gloas the boundary node may differ from the pending node in payload status.
@@ -215,8 +223,12 @@ private theorem keep_iff_agree (reachable : Store.Reachable config state anchor 
     exact ⟨_, statusVerdict_of_unknownBlock digestEq read older,
       iff_of_true rfl fun _ lo _ hi => (above (UInt64.le_trans lo hi)).elim⟩
 
-/-- Two status verdicts decide agreement on digests and shared finalized history, or collide. -/
-theorem statusVerdict_keep_both_iff {ownWire peerWire : Fork} (own : Status ownWire)
+/-- Two nodes keep each other iff their fork digests and finalized chains agree.
+
+This can fail only if their stores hold different blocks under one root.
+
+Each node checks the peer against the fork digest it sends itself. -/
+theorem statusVerdict_keep_both_iff_or_collision {ownWire peerWire : Fork} (own : Status ownWire)
     (peer : Status peerWire)
     -- The first node reached its store from its anchor.
     (reached : Store.Reachable config state anchor store)
@@ -251,7 +263,7 @@ theorem statusVerdict_keep_both_iff {ownWire peerWire : Fork} (own : Status ownW
       statusVerdict own.forkDigest store peer = .ok ours ∧
       statusVerdict peer.forkDigest other own = .ok theirs ∧
       (ours = .keep ∧ theirs = .keep ↔ own.forkDigest = peer.forkDigest ∧
-        -- Outside genesis, take each slot from the later anchor through the earlier epoch start.
+        -- Outside genesis, take each slot from the later anchor to the earlier finalized epoch.
         (min store.finalizedCheckpoint.epoch other.finalizedCheckpoint.epoch ≠ GENESIS_EPOCH →
           ∀ slot : Slot, anchor.slot ≤ slot → otherAnchor.slot ≤ slot →
             slot.toNat ≤
@@ -268,16 +280,16 @@ theorem statusVerdict_keep_both_iff {ownWire peerWire : Fork} (own : Status ownW
   · left
     obtain ⟨_, _, start, held, bound⟩ :=
       finalized_block_le_start reached sound early nonzero window
-    obtain ⟨_, _, start', held', bound'⟩ :=
+    obtain ⟨_, _, otherStart, otherHeld, otherBound⟩ :=
       finalized_block_le_start remote otherSound otherEarly otherNonzero window
     obtain ⟨ours, first, firstKeep⟩ := keep_iff_agree reached remote (anchor_le_state early)
-      (anchor_le_state otherEarly) missing agree held held' start' bound' own.forkDigest peer
-      peerEpoch peerRoot
+      (anchor_le_state otherEarly) missing agree held otherHeld otherStart otherBound
+      own.forkDigest peer peerEpoch peerRoot
     obtain ⟨theirs, second, secondKeep⟩ := keep_iff_agree remote reached
-      (anchor_le_state otherEarly)
-      (anchor_le_state early) otherMissing (fun key left right firstBlock secondBlock =>
-        (agree key right left secondBlock firstBlock).symm) held' held start bound peer.forkDigest
-      own ownEpoch ownRoot
+      (anchor_le_state otherEarly) (anchor_le_state early) otherMissing
+      (fun key left right firstBlock secondBlock =>
+        (agree key right left secondBlock firstBlock).symm)
+      otherHeld held start bound peer.forkDigest own ownEpoch ownRoot
     refine ⟨ours, theirs, first, second, ?_⟩
     rw [firstKeep, secondKeep]
     have leftMin {a b : Epoch} (le : a ≤ b) : min a b = a := by
