@@ -148,7 +148,7 @@ private theorem queueGrows_parentPayload {g : .glamsterdam ≤ fork}
     {b : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks s g b = .ok t) : QueueGrows s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, u, _, _, _, _, x, _, o0, o1, o2, o3, o4, o5, -, fin⟩
+    ⟨-, u, _, _, _, _, x, _, _, _, o0, o1, o2, o3, o4, o5, -, -, fin⟩
   · exact .refl _
   have zero : QueueGrows s u := by
     rw [settleParentPayment_eq o0]

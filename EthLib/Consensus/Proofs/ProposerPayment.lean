@@ -381,8 +381,8 @@ private theorem PaymentOwed.processParentExecutionPayload {state after : BeaconS
         (after.builderPendingWithdrawals gloas).data.toList =
           (state.builderPendingWithdrawals gloas).data.toList ++ [withdrawal]) := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · exact .inl owed
   -- The requests keep the payments and the queue.
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk

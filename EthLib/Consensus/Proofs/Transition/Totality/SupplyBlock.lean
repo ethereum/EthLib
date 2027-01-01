@@ -485,8 +485,8 @@ private theorem rise_parentPayload {s t : BeaconState preset fork}
     Rise (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact (Rise.refl _).mono (Nat.zero_le _)
   have settle : Fixed s settled := by
     rw [settleParentPayment_eq settledOk]
@@ -758,8 +758,8 @@ private theorem flags_parentPayload {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     ParticipationKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact ParticipationKept.refl _
   have settle : ParticipationKept s settled := by
     rw [settleParentPayment_eq settledOk]

@@ -632,6 +632,11 @@ inductive FrameStep (config : Config) (checks : SignatureChecks) :
       (gloas : .glamsterdam ≤ fork)
       (ok : processBuilderExitRequest config s gloas request = .ok t) :
       FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
+  -- The PQ registration requests of a payload.
+  | pqRegistrations {fork : Fork} {s t : BeaconState preset fork}
+      {requests : ExecutionRequests preset fork}
+      (ok : processParentPqRegistrations s requests = .ok t) :
+      FrameStep config checks ⟨fork, s⟩ ⟨fork, t⟩
   | payloadRecord {fork : Fork} {s : BeaconState preset fork} (gloas : .glamsterdam ≤ fork)
       {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat}
       (written : writeCircular (s.executionPayloadAvailability gloas).bits

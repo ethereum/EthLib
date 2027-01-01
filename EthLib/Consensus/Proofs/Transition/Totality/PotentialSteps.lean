@@ -919,8 +919,8 @@ theorem potentialRise_parentPayload {epoch : Nat} {s t : BeaconState preset fork
     PotentialRise epoch (((body.parentExecutionRequests gloas).deposits.data.toList.map
       (·.amount.toNat)).sum) s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact (PotentialRiseOn.refl epoch _).mono (Nat.zero_le _)
   have settle : PotentialRise epoch 0 s settled := by
     rw [settleParentPayment_eq settledOk]

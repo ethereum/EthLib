@@ -123,8 +123,8 @@ private theorem parentPayload_release
   have parentHeader : parented.latestBlockHeader = state.latestBlockHeader :=
     (payloadInputs_processParentExecutionPayload parentOk).latestBlockHeader
   rcases processParentExecutionPayload_ok parentOk with ⟨empty, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, parentedEq⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, parentedEq⟩
   -- An empty parent releases nothing, and its bid does not build on the latest bid.
   · exact ⟨[], .refl _ gloas, nofun, List.nil_sublist _, fun full => absurd full empty⟩
   have settledHeader : settled.latestBlockHeader = state.latestBlockHeader := by

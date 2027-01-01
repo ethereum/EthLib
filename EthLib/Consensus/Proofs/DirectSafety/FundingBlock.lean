@@ -698,7 +698,8 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
   apply funding_block_carry _ recordedBound last
   intro a b matched step
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at step
-  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, bits, -, rfl⟩ := step
+  obtain ⟨builderDeposited, buildersOk, exited, exitsOk, _, registeredOk, bits, -, rfl⟩ := step
+  obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
   -- The requests of builders write only the registry of builders.
   have buildersBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
       obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
@@ -706,7 +707,7 @@ private theorem funding_parent_replay {fork : Fork} {s : BeaconState preset fork
   have exitsBound := funding_block_fold (extra := extra) (fun a _ b h ok => by
       obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
       exact ⟨h, (fundingPotential_same rfl rfl rfl rfl).le⟩) buildersBound.1 exitsOk
-  -- The record of the payload writes only its bit and the latest block hash.
+  -- The PQ registrations and the record of the payload write no balance and no registry.
   exact ⟨exitsBound.1, (fundingPotential_same rfl rfl rfl rfl).le.trans
     (exitsBound.2.trans buildersBound.2)⟩
 

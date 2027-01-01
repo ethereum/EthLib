@@ -1154,7 +1154,7 @@ private theorem processParentExecutionPayload_fields
       ∀ entry ∈ (after.builderPendingWithdrawals gloas).data.toList,
         entry ∈ (state.builderPendingWithdrawals gloas).data.toList ∨ 0 < entry.amount := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, one, two, three, four, five, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, one, two, three, four, five, -, -, rfl⟩
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ member => .inl member⟩
   -- Each of the five lists of requests is empty, so each fold returns its start.
   obtain ⟨deposits, withdrawals, consolidations, builderDeposits, exits⟩ :=

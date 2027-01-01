@@ -3786,8 +3786,8 @@ private theorem CapStepR.parentPayload
       fun held => held.reframe (by simp only [getCurrentEpoch, slot, Nat.le_refl])
         (by simp only [getCurrentEpoch, slot, Nat.le_refl]) data (congrArg (·.data) balances)⟩
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact refl _
   · have settled := settleParentPayment_eq settledOk
     exact trans (plain (by rw [settled]) (by rw [settled]) (by rw [settled]) (by rw [settled])

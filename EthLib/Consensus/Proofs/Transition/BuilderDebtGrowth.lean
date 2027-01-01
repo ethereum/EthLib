@@ -461,8 +461,8 @@ private theorem account_parentPayload
           -- The account is what it owes at `state`, with the latest bid for the parent payment.
           builderPaymentAccount state gloas index := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, same⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · subst after
     refine ⟨fun _ => .inl rfl, fun index => ?_⟩
     cases located : parentPosition state with

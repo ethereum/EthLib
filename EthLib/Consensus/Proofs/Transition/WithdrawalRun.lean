@@ -139,8 +139,8 @@ private theorem attestation {x : Attestation preset fork} {p : Slot}
 private theorem parent {gloas : .glamsterdam ≤ fork} {body : BeaconBlockBody preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) : LedgerKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact refl _
   have fold {α ε : Type} {f : BeaconState preset fork → α → Except ε _}
       (each : ∀ s x t, f s x = .ok t → LedgerKept s t) {items : List α}
@@ -400,7 +400,7 @@ private theorem latestBlockHash_of_parentFull {gloas : .glamsterdam ≤ fork}
       (s.latestExecutionPayloadBid gloas).blockHash) :
     t.latestBlockHash gloas = (s.latestExecutionPayloadBid gloas).blockHash := by
   rcases processParentExecutionPayload_ok ok with ⟨differs, -, -⟩ |
-    ⟨-, _, _, _, _, _, _, _, _, _, _, _, _, _, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, rfl⟩
   · exact absurd full differs
   · rfl
 
@@ -1056,8 +1056,8 @@ private theorem processParentExecutionPayload_queue {gloas : .glamsterdam ≤ fo
       more.length ≤ (decide ((body.signedExecutionPayloadBid gloas).message.parentBlockHash =
         (state.latestExecutionPayloadBid gloas).blockHash)).toNat := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨full, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨full, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact ⟨[], (List.append_nil _).symm, Nat.zero_le _⟩
   rw [decide_eq_true full, Bool.toNat_true]
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk

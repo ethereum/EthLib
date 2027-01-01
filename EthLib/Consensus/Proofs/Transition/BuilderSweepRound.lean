@@ -367,8 +367,8 @@ private theorem HoldsAtLeast.processParentExecutionPayload {gloas : .glamsterdam
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     HoldsAtLeast after gloas i builder := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact holds
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
   have kept : HoldsAtLeast settled gloas i builder := by

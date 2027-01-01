@@ -1304,8 +1304,9 @@ private theorem blockReplay_gloas
       · exact absurd full empty
     rename_i full
     obtain ⟨empty, -, -⟩ | ⟨fullEq, settled, deposited, withdrawn, consolidated,
-      builderDeposited, builderExited, bits, settledOk, depositsOk, withdrawalsOk,
-      consolidationsOk, buildersOk, builderExitsOk, bitsOk, rfl⟩ :=
+      builderDeposited, builderExited, validatorRegistrations, builderRegistrations, bits,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, builderExitsOk,
+      registered, bitsOk, rfl⟩ :=
       processParentExecutionPayload_ok paidRun
     · exact absurd empty full
     obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp paidOk
@@ -1316,8 +1317,8 @@ private theorem blockReplay_gloas
     have consPlain := recordFold_plain _ _ _ _ _ recordedOk
     rw [consolidationsOk, Except.ok.injEq] at consPlain
     subst consPlain
-    simp only [carryBalance, buildersOk, builderExitsOk, liftAccessor, bitsOk, Except.mapError,
-      bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at last
+    simp only [carryBalance, buildersOk, builderExitsOk, registered, liftAccessor, bitsOk,
+      Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at last
     obtain ⟨rfl, rfl⟩ := last
     -- The settlement keeps every field but the queues of builder payments and withdrawals.
     have settledSame := settleParentPayment_eq settledOk
@@ -1387,18 +1388,24 @@ private theorem blockReplay_gloas
         electra withdrawn consolidated addedC wide := ⟨replayC, epochC, factsC⟩
     have recordStage : Stage (config := config) (checks := checks) G x high rounding electra
         builderExited { builderExited with
+          validatorPqRegistrations := validatorRegistrations
+          builderPqRegistrations := builderRegistrations
           executionPayloadAvailability := fun _ => ⟨bits⟩
           latestBlockHash := fun _ => (s.latestExecutionPayloadBid gloas).blockHash } [] [] :=
+      -- The PQ registrations write only their two lists.
+      --
       -- The payment and the requests of the parent keep its bid, whose hash is recorded.
       --
       -- They also keep the header, whose slot is the one marked available.
       have kept := payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk
-        buildersOk builderExitsOk (bits := bits) (hash := 0)
+        buildersOk builderExitsOk (validatorRegistrations := validatorRegistrations)
+        (builderRegistrations := builderRegistrations) (bits := bits) (hash := 0)
       have bid :
           builderExited.latestExecutionPayloadBid gloas = s.latestExecutionPayloadBid gloas :=
         congrFun kept.latestExecutionPayloadBid gloas
       have header : builderExited.latestBlockHeader = s.latestBlockHeader := kept.latestBlockHeader
-      bid ▸ Stage.kept (.cons (.payloadRecord gloas (header ▸ bitsOk)) .nil)
+      bid ▸ Stage.kept (.cons (.pqRegistrations registered)
+          (.cons (.payloadRecord gloas (header ▸ bitsOk)) .nil))
         ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (BlockFrame.of_validators ⟨rfl, rfl⟩)
     exact (settleStage.append (depositStage.append (withdrawalStage.append
       (consolidationStage.append (builderStage.append recordStage lower) lower) lower) lower)

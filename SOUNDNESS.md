@@ -86,15 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1528 | 101 |
-| altair | 1548 | 103 |
-| bellatrix | 1557 | 103 |
-| shapella | 1568 | 103 |
-| dencun | 1580 | 103 |
-| pectra | 1607 | 103 |
-| fusaka | 1615 | 103 |
-| glamsterdam | 1737 | 113 |
-| heze | 1721 | 112 |
+| phase0 | 1533 | 101 |
+| altair | 1553 | 103 |
+| bellatrix | 1562 | 103 |
+| shapella | 1573 | 103 |
+| dencun | 1585 | 103 |
+| pectra | 1612 | 103 |
+| fusaka | 1620 | 103 |
+| glamsterdam | 1741 | 113 |
+| heze | 1730 | 112 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -16948,7 +16948,9 @@ A validator post-quantum (PQ) registration request carries 80 bytes of data and 
 Their request types are 0x05 and 0x06, where EIP-8483 gives 0x06 and 0x07 (`Consensus/Containers/Requests.lean`, `Consensus/Constants.lean`).
 A pending deposit to a new key with BLS credentials, queued before the Heze fork epoch, still creates its validator, which [EIP-8365](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing) rejects (`applyPendingDeposit`, `Consensus/Transition/Operations.lean`).
 The upgrade to Heze checks no condition on the two deposit indices, which [EIP-8015](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#activation-conditions) states as an activation condition (`upgradeToHeze`, `Consensus/Transition/Upgrade.lean`).
-EthLib does not process PQ registration requests yet, so a payload with one fails as not yet specified (`processParentRequests`, `Consensus/Transition/ParentPayload.lean`).
+A validator request also carries a sweep threshold, and data that starts with 32 zero bytes consolidates into the validator named by its last 48, where EIP-8483 has neither (`Consensus/Transition/PqRegistrations.lean`).
+EIP-8483 leaves the checks and writes of these requests to the consensus layer, and EthLib takes them from the Heze beacon chain specification, §Operations (`processValidatorPqRegistrationRequest`, `processBuilderPqRegistrationRequest`).
+The key uniqueness that these checks keep protects a key owner only because the predeploy contract checks a proof of possession of the key, which EthLib does not model.
 From Heze, the proposer preferences of the Beacon API lack the version that their schema requires, since the source names none after Gloas (`Consensus/BeaconApi/Preferences.lean`).
 
 A creation at an address that holds storage but no code and nonce 0 has two readings.

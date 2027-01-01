@@ -287,8 +287,8 @@ private theorem builderDeposits_processParentExecutionPayload
         (deposited.builders gloas).data.map Builder.registration := by
   rcases processParentExecutionPayload_cases computed with ⟨-, -, rfl⟩ | ⟨full, root, applied⟩
   · exact .inl rfl
-  obtain ⟨_, _, _, consolidated, deposited, _, _, settledOk, depositsOk, withdrawalsOk,
-    consolidationsOk, buildersOk, exitsOk, -, rfl⟩ := applyParentExecutionPayload_ok applied
+  obtain ⟨_, _, _, consolidated, deposited, _, _, _, _, settledOk, depositsOk, withdrawalsOk,
+    consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩ := applyParentExecutionPayload_ok applied
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk
   refine .inr ⟨consolidated, deposited,
     ⟨full, root, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk⟩,

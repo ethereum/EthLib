@@ -166,8 +166,8 @@ private theorem pendingPartialsKept_parentPayload {gloas : .glamsterdam ≤ fork
     (computed : processParentExecutionPayload config checks s gloas body = .ok t) :
     PendingPartialsKept electra s t := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, a, b, c, d, f, l, _, settled, deposits, withdrawals, consolidations, builders,
-      leaving, -, rfl⟩
+    ⟨-, a, b, c, d, f, l, _, _, _, settled, deposits, withdrawals, consolidations, builders,
+      leaving, -, -, rfl⟩
   · exact pendingPartialsKept_refl _
   have start : PendingPartialsKept electra s a := by
     rw [settleParentPayment_eq settled]
