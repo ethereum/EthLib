@@ -2905,6 +2905,11 @@ Fix a positive maximum gas and a blob base fee for which the total blob charge f
 Then the run passes the prefix at every admitted base fee exactly when the balance covers the largest escrow (`runFrames_all_baseFees_iff`).
 These results make no claim about wallet code or mempool admission.
 
+`applyFrameTransaction_gasUsed_tip_of_prefix` in `Proofs/Blocks/FramePrefixTip.lean` takes such a simulated prefix, on the state before the transaction.
+It assumes that a block applies the whole transaction; the simulation alone does not show that.
+Then the gas the transaction adds lies between a floor and a ceiling fixed by the prefix receipts and the limits of the remaining frames.
+Settlement adds to the coinbase at least the tip that these bounds imply at the fees of the block.
+
 [refill8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills
 [setkey8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code

@@ -9,10 +9,11 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean on the PQ branch, bound EIP-8141 gas used and coinbase tip from a replayed validation prefix.
-  `applyFrameTransaction_gasUsed_bounds_of_prefix` (new, `Execution/Proofs/Blocks/FramePrefixTip.lean`) takes a simulated native validation prefix that sets a payer.
-  When the actual block applies the transaction, even at a different base fee, cumulative gas stays between the prefix floor and the remaining-limits ceiling.
-  `applyFrameTransaction_coinbase_balance_ge_of_prefix` (same file) lower-bounds the coinbase balance after settlement by the implied priority tip plus any payer refund.
+- In Lean on the PQ branch, bound the gas and the coinbase tip of an EIP-8141 frame transaction from a simulated validation prefix ([#7809](https://github.com/ethereum/EthLib/pull/7809)).
+  `applyFrameTransaction_gasUsed_tip_of_prefix` (new, `Execution/Proofs/Blocks/FramePrefixTip.lean`) takes a prefix of protocol proofs and `VERIFY` frames on the default code that sets a payer.
+  If a block applies the transaction, even at other base fees, the gas it adds lies between a floor and a ceiling that the prefix and the remaining frame limits fix.
+  Settlement then adds to the coinbase at least the tip these bounds imply, and the payer refund when the coinbase is the payer.
+  `runFrames_receipts_take_forall₂` (new, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) shows that later frames keep a relation of the earlier receipts that refills and rollbacks keep.
 
 - In Lean on the PQ branch, prove that an equivocator known to one honest node reaches every honest node after a network delay ([#7805](https://github.com/ethereum/EthLib/pull/7805)).
   `Models.Network.Execution.mem_equivocatingIndices_of_pq` (new, `Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows it from PQ under partial synchrony, with an up-to-date receiver that holds each block the sender received and held with a slashing of that validator.
