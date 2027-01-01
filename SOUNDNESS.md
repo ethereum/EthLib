@@ -1906,6 +1906,8 @@ A wrong word changes entropy bits, and its new checksum can match by chance.
 BIP-39 says so in its section "Shortcomings": "The checksum is short. This means it only gives modest odds of catching random errors (1-in-256 errors will be missed)."
 1-in-256 is 2^-8, the odds for CS = 8, that is 24 words.
 For 12 words CS is 4, and the odds are 1 in 16.
+`count_accepted_last_words` proves that for any valid prefix of English words, `2^(11 - CS)` of the 2048 last words are accepted (128 for 12 words, down to 8 for 24).
+`count_other_accepted_last_words` proves that `2^(11 - CS) - 1` other last words remain accepted once one is.
 BIP-39 "From mnemonic to seed" requires software to warn of a wrong checksum, and the reverse rejects such a sentence instead.
 The seed accepts any sentence short enough for SHA-512 (`seed_ok_iff`), as BIP-39 allows.
 A sentence is read as its words separated by single spaces, as the sentence is written.
