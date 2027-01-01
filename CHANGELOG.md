@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when `eth_createAccessList` fails with code 800 ([#7791](https://github.com/ethereum/EthLib/pull/7791)).
+  `prepareCall_with_accessList` (new, `Execution/Proofs/Rpc/Estimate.lean`) shows that, from Berlin, a prepared call with its access list replaced prepares again when the new list fits its gas limit, and fails with code 800 otherwise.
+  `replacementMinimumGas` (new, same file) is the least gas limit of that call: its intrinsic gas and, from Pectra, the floor of EIP-7623, with the terms of the new list.
+  `createAccessList_intrinsicGasTooLow_iff` (new, same file) shows that `eth_createAccessList` fails with code 800 exactly when the collected list does not fit the gas limit of the call.
 - In Lean, characterize when `eth_createAccessList` fails with code 800 and bound its byte size.
   `replacementMinimumGas` and `prepareCall_with_accessList` (new, `Execution/Proofs/Rpc/Estimate.lean`) characterize replacing the access list of a prepared call from Berlin.
   `createAccessList_intrinsicGasTooLow_iff` and `replacementMinimumGas_createAccessList_le` (new, same file) show that `eth_createAccessList` returns code 800 exactly when the collected list exceeds the call gas limit.
