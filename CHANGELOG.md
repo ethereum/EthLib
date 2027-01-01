@@ -12,6 +12,7 @@ Not yet released.
 - In Lean, prove that the DAO Fork leaves each listed account and the recovery contract present before Paris ([#7848](https://github.com/ethereum/EthLib/pull/7848)).
   `applyDaoFork_present` (new, `Execution/Proofs/Blocks/DaoFork.lean`) shows that every other account, or its absence, is unchanged.
   So the fork creates a listed account that was absent, as the empty account that the state root then holds.
+
 - In Lean, prove that the first frame of a system call never reads `SYSTEM_ADDRESS`, the sender that EIP-7928 keeps out of the block access list ([#7850](https://github.com/ethereum/EthLib/pull/7850)).
   `mem_accountReads_prepareFirstFrame_systemMessage` (new, `Execution/Proofs/Blocks/SystemCall/SenderReads.lean`) states the reads of that frame exactly: those of the state before it, the target, and the delegate that the target's code names.
   `system_address_not_mem_accountReads_prepareFirstFrame` (new, same file) excludes `SYSTEM_ADDRESS` when the call starts from a block state, with a target and a delegate other than that address.
