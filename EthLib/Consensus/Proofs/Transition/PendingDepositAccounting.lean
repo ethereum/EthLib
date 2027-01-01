@@ -11,7 +11,9 @@ An earlier deposit in the same pass can turn a later one into a top-up.
 
 From Heze, a deposit to a new key with BLS withdrawal credentials is lost, as [EIP-8365] specifies.
 
-A deposit names its validator by its registry key, from PQ derived from a legacy key ([EIP-8530]).
+A deposit names its validator by its registry key; from PQ a legacy key names a derived key.
+
+[EIP-8530] specifies the derivation.
 
 [EIP-7251]: https://eips.ethereum.org/EIPS/eip-7251#consensus-layer-1
 [EIP-8365]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing

@@ -1,7 +1,7 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.DepositExtras
 public import EthLib.Consensus.Proofs.Transition.PendingDepositAccounting
+import EthLib.Consensus.Proofs.Transition.DepositExtras
 
 /-!
 # Proofs: credits, losses and postponed pending deposits from PQ
@@ -452,8 +452,6 @@ theorem processPendingDeposits_accounting_pq {electra : .pectra ≤ fork}
     -- The key in the form of the registry: a legacy BLS key names its derived key.
     let key := fun deposit : PendingDeposit => depositRegistryKey fork deposit.pubkey
     -- The first validator with key `k` in `state` exits and is not withdrawn.
-    --
-    -- The far future: Phase 0 beacon chain specification, §Constants, Misc.
     let waits := fun k : BLSPubkey => (state.validators.data.find? (·.pubkey == k)).any
       fun validator => validator.exitEpoch < FAR_FUTURE_EPOCH &&
         getCurrentEpoch state < validator.withdrawableEpoch
