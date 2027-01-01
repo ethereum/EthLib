@@ -567,6 +567,222 @@ theorem decodePacketNumber_encodePacketNumber_of_packetNumberWidth (number : Var
     decodePacketNumber_encodePacketNumberList_of_packetNumberWidth number largestAcked width
       selected expected afterAcknowledged atMost
 
+/-! ## Exact reconstruction window and permitted arrival histories -/
+
+/-- Exact reconstruction window for a truncated packet number at a given expectation. -/
+theorem decodePacketNumber_encodePacketNumberList_eq_ok_iff (width : PacketNumberLength)
+    (number : Varint) (expected : Nat) :
+    -- Decoding the low bytes recovers `number` iff `expected` lies in the RFC 9000 window.
+    decodePacketNumber width (Base.ByteOrder.ofBE (encodePacketNumberList width number)) expected =
+        .ok number.val ↔
+      expected ≤ 2 ^ 62 ∧
+        (number.val < 256 ^ numberLength width ∨
+          number.val ≤ expected + 256 ^ numberLength width / 2) ∧
+        (expected < number.val + 256 ^ numberLength width / 2 ∨
+          (expected < 2 ^ 62 ∧ 2 ^ 62 ≤ number.val + 256 ^ numberLength width)) := by
+  rw [ofBE_encodePacketNumberList]
+  have hlt := number.isLt
+  rcases width with ⟨w, hw⟩
+  have hw' : w = 0 ∨ w = 1 ∨ w = 2 ∨ w = 3 := by omega
+  rcases hw' with rfl | rfl | rfl | rfl
+  all_goals
+    simp only [decodePacketNumber, numberLength, Nat.reduceAdd, Nat.reducePow,
+      pure, Except.pure, bind, Except.bind]
+    repeat' (split_ifs <;> simp_all [throw, throwThe])
+    all_goals omega
+
+/-- Minimum packet-number span `256 ^ numberLength w` needed to decode `number` at `expected`. -/
+def packetNumberSpanDemand (number : Varint) (expected : Nat) : Nat :=
+  if expected < 2 ^ 62 then
+    min (2 * (expected + 1 - number.val)) (2 ^ 62 - number.val)
+  else
+    2 * (expected + 1 - number.val)
+
+/-- A width assignment reconstructs every packet in `history` from expectation `expected`. -/
+def ReconstructsPacketNumbers (width : Varint → PacketNumberLength) (history : List Varint)
+    (expected : Nat) : Prop :=
+  ∃ final, history.foldlM (fun s n =>
+    if (decodePacketNumber (width n) (Base.ByteOrder.ofBE (encodePacketNumberList (width n) n))
+        s).toOption = some n.val then
+      some (max s (n.val + 1))
+    else none) expected = some final
+
+private def upperWindow (number : Varint) (span expected : Nat) : Prop :=
+  expected < number.val + span / 2 ∨ (expected < 2 ^ 62 ∧ 2 ^ 62 ≤ number.val + span)
+
+private theorem upperWindow_iff_demand_le (number : Varint) (expected span : Nat) :
+    upperWindow number span expected ↔ packetNumberSpanDemand number expected ≤ span := by
+  unfold upperWindow packetNumberSpanDemand
+  split <;> omega
+
+private theorem reconstructsPacketNumbers_cons_iff (width : Varint → PacketNumberLength)
+    (expected : Nat) (head : Varint) (tail : List Varint) :
+    ReconstructsPacketNumbers width (head :: tail) expected ↔
+      decodePacketNumber (width head)
+          (Base.ByteOrder.ofBE (encodePacketNumberList (width head) head)) expected =
+        .ok head.val ∧
+      ReconstructsPacketNumbers width tail (max expected (head.val + 1)) := by
+  unfold ReconstructsPacketNumbers
+  rw [List.foldlM_cons]
+  cases h : decodePacketNumber (width head)
+      (Base.ByteOrder.ofBE (encodePacketNumberList (width head) head)) expected with
+  | error err => simp [Except.toOption]
+  | ok v =>
+    by_cases hv : v = head.val <;> simp [Except.toOption, hv]
+
+private theorem reconstructs_all_iff (packets : List Varint) (allow : Varint → Varint → Prop)
+    (width : Varint → PacketNumberLength) {lo hi : Nat}
+    -- The initial expectation interval is ordered.
+    (order : lo ≤ hi)
+    -- The upper endpoint lies within the 62-bit packet-number space.
+    (valid : hi ≤ 2 ^ 62) :
+    -- Every permitted arrival history reconstructs from `[lo, hi]` iff the window bounds hold.
+    (∀ xs : List Varint, xs ⊆ packets → xs.Pairwise allow →
+      ∀ e, lo ≤ e → e ≤ hi → ReconstructsPacketNumbers width xs e) ↔
+    ∀ n ∈ packets,
+      let span := 256 ^ numberLength (width n)
+      (n.val < span ∨ n.val ≤ lo + span / 2) ∧
+      upperWindow n span hi ∧
+      ∀ q ∈ packets, allow q n → upperWindow n span (q.val + 1) := by
+  constructor
+  · intro all n member
+    have single (e : Nat) (a : lo ≤ e) (b : e ≤ hi) :=
+      (decodePacketNumber_encodePacketNumberList_eq_ok_iff (width n) n e).mp
+        ((reconstructsPacketNumbers_cons_iff width e n []).mp
+          (all [n] (by simpa using member) (by simp) e a b)).1
+    refine ⟨(single lo (Nat.le_refl _) order).2.1, (single hi order (Nat.le_refl _)).2.2, ?_⟩
+    intro q inList allowed
+    have pair := (reconstructsPacketNumbers_cons_iff width hi q [n]).mp
+      (all [q, n] (by simp [inList, member]) (by simpa using allowed) hi order (Nat.le_refl _))
+    have top := (decodePacketNumber_encodePacketNumberList_eq_ok_iff (width n) n _).mp
+      ((reconstructsPacketNumbers_cons_iff width _ n []).mp pair.2).1
+    unfold upperWindow
+    omega
+  · intro bounds xs sub ok e low high
+    have start : ∀ n ∈ xs, upperWindow n (256 ^ numberLength (width n)) e := by
+      intro n hn
+      have top := (bounds n (sub hn)).2.1
+      unfold upperWindow at top ⊢
+      omega
+    have limit : e ≤ 2 ^ 62 := by omega
+    clear high
+    induction xs generalizing e with
+    | nil => exact ⟨e, rfl⟩
+    | cons q rest ih =>
+      obtain ⟨allowed, good⟩ := List.pairwise_cons.mp ok
+      have hq := sub (List.mem_cons_self (a := q) (l := rest))
+      refine (reconstructsPacketNumbers_cons_iff width e q rest).mpr
+        ⟨(decodePacketNumber_encodePacketNumberList_eq_ok_iff (width q) q e).mpr
+            ⟨limit, ?_, start q (by simp)⟩,
+          ih (fun _ h => sub (List.mem_cons_of_mem _ h)) good _ (by omega) ?_ ?_⟩
+      · have := (bounds q hq).1
+        omega
+      · intro n hn
+        have mem := List.mem_cons_of_mem q hn
+        have first := start n mem
+        have more := (bounds n (sub mem)).2.2 q hq (allowed n hn)
+        unfold upperWindow at *
+        omega
+      · have := q.isLt
+        omega
+
+private theorem not_decode_of_demand_gt (number : Varint) (expected state : Nat)
+    (late : 256 ^ 4 < packetNumberSpanDemand number expected) (hs : expected ≤ state)
+    (width : PacketNumberLength) :
+    decodePacketNumber width (Base.ByteOrder.ofBE (encodePacketNumberList width number)) state ≠
+      .ok number.val := by
+  intro ok
+  have win := ((decodePacketNumber_encodePacketNumberList_eq_ok_iff width number state).mp ok).2.2
+  have no := mt (upperWindow_iff_demand_le number expected (256 ^ 4)).mp (Nat.not_le.mpr late)
+  have limit : 256 ^ numberLength width ≤ 256 ^ 4 :=
+    Nat.pow_le_pow_right (by decide) width.isLt
+  unfold upperWindow at no
+  omega
+
+/-- Extending `packetNumberWidth` floors reconstructs every permitted arrival iff each span fits.
+
+The floors cover the lower bound, so reconstruction holds iff every upper span demand is met. -/
+theorem reconstructsPacketNumbers_iff {lo hi : Nat} (packets : List Varint)
+    (allow : Varint → Varint → Prop) (ack : Varint → Option Varint)
+    (base width : Varint → PacketNumberLength)
+    -- Each packet's base width comes from `packetNumberWidth` at its acknowledged packet.
+    (chosen : ∀ n ∈ packets, packetNumberWidth n (ack n) = .ok (base n))
+    -- Every acknowledged packet is already below the low initial expectation.
+    (acked : ∀ n ∈ packets, (ack n).elim 0 (fun a => a.val + 1) ≤ lo)
+    -- The initial expectation interval is ordered.
+    (order : lo ≤ hi)
+    -- The upper endpoint lies within the 62-bit packet-number space.
+    (valid : hi ≤ 2 ^ 62)
+    -- The chosen width assignment is at least as wide as the base width on every packet.
+    (above : ∀ n ∈ packets, base n ≤ width n) :
+    -- Every permitted arrival history reconstructs from `[lo, hi]` iff every span demand is met.
+    (∀ xs : List Varint, xs ⊆ packets → xs.Pairwise allow →
+      ∀ e, lo ≤ e → e ≤ hi → ReconstructsPacketNumbers width xs e) ↔
+    ∀ n ∈ packets,
+      packetNumberSpanDemand n hi ≤ 256 ^ numberLength (width n) ∧
+      ∀ q ∈ packets, allow q n →
+        packetNumberSpanDemand n (q.val + 1) ≤ 256 ^ numberLength (width n) := by
+  refine (reconstructs_all_iff packets allow width order valid).trans ?_
+  constructor
+  · intro h n hn
+    exact ⟨(upperWindow_iff_demand_le _ _ _).mp (h n hn).2.1,
+      fun q hq a => (upperWindow_iff_demand_le _ _ _).mp ((h n hn).2.2 q hq a)⟩
+  · intro fits n hn
+    refine ⟨?_, (upperWindow_iff_demand_le _ _ _).mpr (fits n hn).1,
+      fun q hq a => (upperWindow_iff_demand_le _ _ _).mpr ((fits n hn).2 q hq a)⟩
+    have monotone : 256 ^ numberLength (base n) ≤ 256 ^ numberLength (width n) :=
+      Nat.pow_le_pow_right (by decide) (Nat.succ_le_succ (above n hn))
+    have suff := packetNumberWidth_sufficient n (ack n) (base n) (chosen n hn)
+    have bound := acked n hn
+    cases eq : ack n with
+    | none =>
+      rw [eq] at suff
+      simp only [WidthSufficient] at suff
+      exact .inl (Nat.lt_of_lt_of_le suff monotone)
+    | some a =>
+      rw [eq] at suff bound
+      simp only [WidthSufficient, Option.elim] at suff bound
+      right
+      omega
+
+/-- Either 4-byte packet numbers reconstruct every arrival, or a history of at most 2 fails all. -/
+theorem reconstructsPacketNumbers_four_or_exists_counterexample {lo hi : Nat}
+    (packets : List Varint) (allow : Varint → Varint → Prop) (ack : Varint → Option Varint)
+    (base : Varint → PacketNumberLength)
+    -- Each packet's base width comes from `packetNumberWidth` at its acknowledged packet.
+    (chosen : ∀ n ∈ packets, packetNumberWidth n (ack n) = .ok (base n))
+    -- Every acknowledged packet is already below the low initial expectation.
+    (acked : ∀ n ∈ packets, (ack n).elim 0 (fun a => a.val + 1) ≤ lo)
+    -- The initial expectation interval is ordered.
+    (order : lo ≤ hi)
+    -- The upper endpoint lies within the 62-bit packet-number space.
+    (valid : hi ≤ 2 ^ 62) :
+    -- Either 4-byte widths always work, or one history of length at most 2 defeats every width.
+    (∀ xs : List Varint, xs ⊆ packets → xs.Pairwise allow →
+      ∀ e, lo ≤ e → e ≤ hi → ReconstructsPacketNumbers (fun _ => ⟨3, by decide⟩) xs e) ∨
+    ∃ xs : List Varint, xs ⊆ packets ∧ xs.Pairwise allow ∧ xs.length ≤ 2 ∧
+      ∀ width, ¬ ReconstructsPacketNumbers width xs hi := by
+  by_cases works : ∀ xs : List Varint, xs ⊆ packets → xs.Pairwise allow →
+      ∀ e, lo ≤ e → e ≤ hi → ReconstructsPacketNumbers (fun _ => ⟨3, by decide⟩) xs e
+  · exact .inl works
+  right
+  have bad := mt (reconstructsPacketNumbers_iff packets allow ack base (fun _ => ⟨3, by decide⟩)
+    chosen acked order valid (fun n _ => Nat.le_of_lt_succ (base n).isLt)).mpr works
+  simp only [Classical.not_forall] at bad
+  obtain ⟨n, hn, bad⟩ := bad
+  by_cases one : packetNumberSpanDemand n hi ≤ 256 ^ 4
+  · have pair : ¬ ∀ q ∈ packets, allow q n → packetNumberSpanDemand n (q.val + 1) ≤ 256 ^ 4 :=
+      fun h => bad ⟨one, h⟩
+    simp only [Classical.not_forall] at pair
+    obtain ⟨q, hq, a, x⟩ := pair
+    refine ⟨[q, n], by simp [hq, hn], by simpa using a, by simp, fun w h => ?_⟩
+    have tail := ((reconstructsPacketNumbers_cons_iff w hi q [n]).mp h).2
+    exact not_decode_of_demand_gt n (q.val + 1) _ (Nat.lt_of_not_ge x) (Nat.le_max_right _ _) _
+      ((reconstructsPacketNumbers_cons_iff w _ n []).mp tail).1
+  · refine ⟨[n], by simpa using hn, by simp, by simp, fun w h => ?_⟩
+    exact not_decode_of_demand_gt n hi hi (Nat.lt_of_not_ge one) (Nat.le_refl _) _
+      ((reconstructsPacketNumbers_cons_iff w _ n []).mp h).1
+
 /-! ## Error codes -/
 
 /-- Two errors with one code come from one constructor. -/
