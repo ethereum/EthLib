@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the first frame of a system call never reads `SYSTEM_ADDRESS`, the sender that EIP-7928 keeps out of the block access list ([#7850](https://github.com/ethereum/EthLib/pull/7850)).
+  `mem_accountReads_prepareFirstFrame_systemMessage` (new, `Execution/Proofs/Blocks/SystemCall/SenderReads.lean`) states the reads of that frame exactly: those of the state before it, the target, and the delegate that the target's code names.
+  `system_address_not_mem_accountReads_prepareFirstFrame` (new, same file) excludes `SYSTEM_ADDRESS` when the call starts from a block state, with a target and a delegate other than that address.
 - In Lean, prove that the epoch step of the builder payments lowers what each builder owes by exactly its dropped payments, so a bid that a builder covers stays covered ([#7842](https://github.com/ethereum/EthLib/pull/7842)).
   `processBuilderPendingPayments_pendingBuilderTotal` (new, `Consensus/Proofs/Transition/BuilderDebtEpoch.lean`) shows that the debt drops by the payments of the previous epoch below the payment quorum, which `droppedPaymentsOwed` (new, same file) sums.
   `canBuilderCoverBid_true_of_processBuilderPendingPayments` (new, same file) keeps every covered bid covered through that step.
