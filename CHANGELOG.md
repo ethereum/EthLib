@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize PTC duties fetched ahead along chain steps before and across PQ ([#7790](https://github.com/ethereum/EthLib/pull/7790)).
+  `dependentRoot_of_chainSteps`, `ptcDuty_of_chainSteps_early`, `ptcDuties_of_chainSteps_early`, and `dutiesResponse_ptc_of_chainSteps_early` (new, `Consensus/Proofs/BeaconApi/PtcDutiesReachable.lean`) show that before PQ, dependent roots, PTC duties, and PTC duty responses persist along chain steps.
+  `ptcDuty_of_chainSteps_pq` (new, same file) shows that from PQ, a validator with no duty keeps none, and a validator with a duty keeps its slot iff seated below `PTC_SIZE_PQ`, else moves to a later slot in the epoch or none with its leanXMSS key.
+
 - In Lean on the PQ branch, give in closed form the first-frame code and entry gas of a call from Glamsterdam ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
   `prepareFirstFrame_call_code_gas_eq` (new, `Execution/Proofs/Transactions/FirstFrameAuthorization.lean`) gives the code, the execution gas and reservoir left, and the out-of-gas threshold of the first frame under the state gas meter.
   They follow from the EIP-7702 authorizations that each authority accepts, and from the authorities they recover.
