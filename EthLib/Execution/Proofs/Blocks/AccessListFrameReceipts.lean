@@ -8,16 +8,17 @@ import EthLib.Execution.Proofs.Transactions.FrameReceiptTransport
 /-!
 # `Execution.Proofs.Blocks.AccessListFrameReceipts`
 
-An accepted EIP-8141 frame transaction names its sender, payer, and coinbase in the access list.
+An accepted EIP-8141 frame transaction puts its sender, payer and coinbase in the block access list.
 
-Each frame target is named too, unless its receipt or its protocol verifier exempts it.
+Each frame target is named too, unless its receipt exempts it or it verifies a proof natively.
 
 This holds across atomic batch rollbacks.
 
-Sources: [protocol verifiers][verifiers] and the [frame entry access charge][behavior] in EIP-8141.
+Sources: [protocol verifiers][verifiers] and [behavior] in EIP-8141, [gas checks][gas] in EIP-7928.
 
 [verifiers]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#protocol-verifiers
 [behavior]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
+[gas]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#gas-validation-before-state-access
 -/
 
 @[expose] public section
@@ -32,7 +33,7 @@ open EthLib.Execution.Transactions
 
 /-- The target of a frame is named in the block access list, or one of three exemptions holds.
 
-The exemptions read only the frame, its receipt and the fork, so a verifier can check them. -/
+The exemptions read only the transaction, the frame, its receipt and the fork. -/
 def FrameTargetNamedOrExempt (fork : Fork) (tx : FrameTransaction) (bal : BlockAccessList)
     (receipt : FrameReceipt) (frame : Frame) : Prop :=
   let target := tx.resolveTarget frame
@@ -40,14 +41,13 @@ def FrameTargetNamedOrExempt (fork : Fork) (tx : FrameTransaction) (bal : BlockA
   bal.NamesAccount target ∨
     -- EIP-8141, Protocol Verifiers: native evaluation in a proof frame reads no state.
     (frame.mode = .proof ∧ isProtocolVerifier fork target = true) ∨
-    -- A frame of a failed atomic batch never runs.
+    -- EIP-8141, Behavior: a frame of a failed atomic batch is skipped, and never runs.
     receipt = skippedReceipt ∨
-    -- EIP-8141, Behavior: a frame that cannot pay the access charge halts before the read.
-    --
-    -- The receipt does not show which addresses were warm, so this takes the largest charge.
-    --
-    -- A frame that halts later with its whole budget used is exempt too, even after the read.
+    -- EIP-8141, Behavior: a frame that cannot pay the access charge halts.
+    -- EIP-7928: an access that fails its gas check is not recorded.
+    -- A frame that halts later with its whole budget used is exempt too.
     (receipt = failedReceipt budget ∧
+      -- The receipt hides the warm set, so this takes the largest charge.
       budget < accountAccessCost fork (AccessKind.of target (precompileAddresses fork)))
 
 variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
@@ -55,6 +55,7 @@ variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
   {out : FrameOutcome} {bal : BlockAccessList} {tx : FrameTransaction}
   {used : BlockGas} {state : TransactionState} {inc : FrameIncluded fork}
 
+-- The warm set of a frame holds the precompiles, so its access charge is at most the largest one.
 private theorem accessBound (env : BlockEnvironment fork) (run : FrameRun) (a : Address) :
     accountAccessCost fork (AccessKind.of a (frameWarm fork env run)) ≤
       accountAccessCost fork (AccessKind.of a (precompileAddresses fork)) := by
@@ -66,7 +67,7 @@ private theorem accessBound (env : BlockEnvironment fork) (run : FrameRun) (a : 
     hw (Std.ExtTreeSet.mem_insertMany_list.mpr (.inr (List.contains_iff_mem.mpr h)))
   simp only [ite_eq_right hw, ite_eq_right hp, Nat.le_refl]
 
--- Recording a contract verifier twice has the same effect as recording it once.
+-- Recording the read of a contract verifier twice has the same effect as recording it once.
 private theorem claimRead
     (h : proveClaim fork blockEnv env price pre i f run = .ok (true, state))
     (hn : ¬isProtocolVerifier fork (env.tx.resolveTarget f) = true) :
@@ -157,7 +158,7 @@ private theorem transactionRequired {res : FrameTxOutput} {base blob : Nat}
     simp only [List.forall_mem_cons]
     exact ⟨named, reads _ (.inr (.inl rfl)), reads _ (.inl rfl), fun _ h => nomatch h⟩
 
-/-- The receipt of a frame transaction gives accounts that the block access list names. -/
+/-- An accepted frame transaction names its sender, payer, coinbase and each target not exempt. -/
 theorem applyBody_namesAccount_frame {fork : Fork} {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {out : BlockOutput fork}
@@ -165,14 +166,15 @@ theorem applyBody_namesAccount_frame {fork : Fork} {config : ChainConfig}
     (h : applyBody config env block start = .ok out)
     -- The transaction at index `i` is a frame transaction.
     {i : Nat} {tx : FrameTransaction} (htx : block.transactions[i]? = some (.frame tx)) :
-    -- Its receipt gives the payer and the settled frames, even after an atomic rollback.
+    -- The block access list that the body builds.
     let bal := out.body.accessListBuilder.build
+    -- Its receipt gives the payer and the frame receipts, even after an atomic rollback.
     ∃ (since : Fork.hegota ≤ fork) (gas : Nat) (payer : Address) (rs : List FrameReceipt),
       -- The receipt at index `i` is a frame receipt, from Hegotá.
       out.receipts[i]? = some (.frame, .frame since gas payer rs) ∧
       -- The sender, payer and coinbase are named in the block access list.
       (∀ a ∈ [tx.sender, payer, env.coinbase], bal.NamesAccount a) ∧
-      -- Each frame target is named, or the receipt of its frame exempts it.
+      -- Each frame target is named, or its frame, its receipt and the fork exempt it.
       List.Forall₂ (FrameTargetNamedOrExempt fork tx bal) rs tx.frames := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   obtain ⟨hi, get⟩ := List.getElem?_eq_some_iff.mp htx

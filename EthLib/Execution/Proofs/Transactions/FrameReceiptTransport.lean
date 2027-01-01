@@ -11,7 +11,7 @@ A frame leaves the receipts of the earlier frames as they were.
 
 A relation between a receipt and its frame then holds for each settled receipt, in frame order.
 
-It must hold for each skipped frame, and for each executed frame that the loop goes past.
+It must hold for each skipped frame, and for each executed frame that leaves the transaction valid.
 
 The refills of state gas and the rollback of an atomic batch must keep it.
 
@@ -186,7 +186,7 @@ private theorem runFrames_forall₂ {gasPrice : Nat}
     -- Each executed frame relates to its receipt.
     (executed : ∀ index frame run outcome, all[index]? = some frame →
       executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome →
-        -- A proof or `VERIFY` frame that fails would end the loop.
+        -- A proof or `VERIFY` frame that fails would make the transaction invalid.
         ¬(frame.mode = .proof ∧ outcome.receipt.status = .failure) →
         ¬(frame.mode = .verify ∧ outcome.receipt.status = .failure) →
         -- The final run keeps the reads of the frame.

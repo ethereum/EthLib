@@ -10,8 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean on the PQ branch, show which accounts an accepted EIP-8141 frame transaction puts in the block access list ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
-  `FrameTargetNamedOrExempt` and `applyBody_namesAccount_frame` (new, `Execution/Proofs/Blocks/AccessListFrameReceipts.lean`) show that an accepted body names the sender, the payer of the receipt and the coinbase.
-  It names each frame target too, except the protocol verifier of a proof frame, a skipped frame, and a failed frame that used its whole budget, below the largest access charge of its target.
+  `FrameTargetNamedOrExempt` and `applyBody_namesAccount_frame` (new, `Execution/Proofs/Blocks/AccessListFrameReceipts.lean`) show that the block access list of an accepted body names the sender, the payer of the receipt and the coinbase.
+  It names each frame target too, except the protocol verifier of a proof frame and the target of a skipped frame.
+  A failed frame is exempt too when it used its whole budget and that budget is below the largest access charge of its target.
   This holds after atomic batch rollbacks.
 - In Lean, determine which accounts an accepted EIP-8141 frame transaction forces into the block access list ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
   `FrameTargetRequired` and `applyBody_frameReceipt_namesAccounts` (new, `Execution/Proofs/Blocks/AccessListFrameReceipts.lean`) show that an accepted body names the sender, payer, coinbase, and every frame target except native protocol verifier proofs, skipped frames, and frames that fail before affording account access, even after atomic batch rollbacks.
@@ -8838,7 +8839,8 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean on the PQ branch, the relation that each settled frame receipt keeps with its frame needs less of each executed frame ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
-  `processFrameTransaction_receipts_forall₂` (changed, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) gives its hypothesis on an executed frame three more facts: the frame is no failed proof or `VERIFY` frame, and the output state keeps the reads of the frame.
+  `processFrameTransaction_receipts_forall₂` (changed, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) gives its hypothesis on an executed frame three more facts.
+  The frame is no failed proof or `VERIFY` frame, and the output state keeps the reads of the frame.
   A caller adds three ignored arguments to that hypothesis.
 
 - In Lean on the PQ branch, the nonce-order theorems of a block and of a chain also cover EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
