@@ -7733,10 +7733,6 @@ The margin is `forkStakeMargin` at the end of the run, for a window that reaches
 This holds at every fork from Altair, Gloas included, but the guard of the drift fails for a window from before Electra that crosses it.
 At the end of the leak run the voters need stake of at least `2 * absents.length * threshold + margin + 3 * removed`.
 The theorem needs a run from a genesis state to the end of the leak run and the guard of the drift there.
-
-`stake_le_exp_of_leakRun` (`Consensus/Proofs/Transition/InactivityLeakDecay.lean`) gives an exponential upper bound on the active stake of an offline set after any positive number of leak epochs, from Altair.
-The factor decays as `exp(-n * (n + 1) / (2 * q))`, where `q` is `INACTIVITY_PENALTY_QUOTIENT`.
-Each offline validator adds an allowance for its initial balance gap, the downward hysteresis band and one Gwei per epoch.
 Take any voter outside at least one of the missed sets.
 It must be active at the end of the leak run and unslashed at the end of `e + 1`.
 Every validator active at the end of `e` or of `e + 1` and slashed at the end of `e + 1` must have been slashed at the end of the leak run.
@@ -7791,6 +7787,21 @@ Between epoch transitions it takes only steps that cannot lower its capped balan
 Its effective balance at the end is then at least the lesser of two values at the start.
 They are its effective balance, and its balance capped at its largest effective balance and rounded down to a whole increment.
 `twoThirds_of_leakRun_start` uses that bound to state the two-thirds result with the stake of each voter read at the start of the run.
+
+`stake_le_exp_of_leakRun` (`Consensus/Proofs/Transition/InactivityLeakDecay.lean`) bounds the stake of offline validators after `n` leak epochs, from Altair.
+It counts the offline validators active at the end, and reads their effective balances at the start and at the end.
+The stake at the end is at most the stake at the start times `exp(-n * (n + 1) / (2 * q))`, where `q` is the penalty quotient of the fork.
+Each of them adds an allowance: a gap, the downward band and one Gwei per epoch.
+The gap bounds the balance at the start above its capped effective balance.
+It must be at least one increment, `10^9` Gwei on mainnet, as the Phase 0 beacon chain specification sets in §Presets, Gwei values.
+The theorem assumes that every epoch of the run leaks and that the finalized epoch does not rise.
+Each visited state ends an epoch, the next slot succeeds, and from Gloas the registry is within its limit at the end.
+Each offline validator was activated by the previous epoch at the start and misses the timely target in every epoch.
+Between epoch transitions it takes only steps that credit nothing to it.
+From Electra, no pending deposit carries its key and no pending consolidation targets it.
+The preset needs a positive score bias, penalty quotient and increment, and more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
+From Electra, it also needs the activation balance at most the compounding cap.
+It derives eligibility in each epoch from the activity at the end, rather than assuming it.
 
 Finality under synchrony starts from the votes of an anchored epoch ([#6516](https://github.com/ethereum/EthLib/issues/6516)).
 `link_of_anchored_duty` (`Consensus/Proofs/ForkChoice/FastConfirmation/DutyWindows.lean`) takes a root `C` that covers a stretch (`HonestHeadsCover`): it is an ancestor of every up-to-date honest head there.
