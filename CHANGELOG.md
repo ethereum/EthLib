@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize the fixed SSZ byte width and request/response chunk-length window of blob sidecars ([#7787](https://github.com/ethereum/EthLib/pull/7787)).
+  `blobSidecarSize` and `blobSidecar_fixedSize` (new, `Consensus/Proofs/DataAvailability/Blob.lean`) give the exact fixed SSZ width of a `BlobSidecar`.
+  `blobSidecar_serialize_exists` and `blobSidecars_serialize_exists` (new) give the serialized chunk widths of one sidecar and a list.
+  `blobSidecarSize_mainnet` and `blobSidecarSize_mul_maxRequest_mainnet` (new) give the mainnet width (`131,928` bytes) and full by-range byte totals (`101,320,704` before Electra, `151,981,056` from Electra).
+  `responseBounds_blobSidecars`, `responseBounds_blobSidecars_of_le`, `responseBounds_blobSidecars_empty`, and `responseBounds_blobSidecars_mainnet` (new, `Consensus/Proofs/ReqResp/ResponseBounds.lean`) show that `blobSidecarsByRange` and `blobSidecarsByRoot` admit only that width when covered by `MAX_PAYLOAD_SIZE`, and no chunk length below it.
+
 - In Lean, characterize when QUIC packet numbers decode under reordering ([#7785](https://github.com/ethereum/EthLib/pull/7785)).
   `decodePacketNumber_encodePacketNumberList_eq_ok_iff` (new, `Networking/Proofs/Quic/Packet.lean`) gives the exact window of RFC 9000 Appendix A.3 in which the low bytes of a packet number decode back to it, with EthLib's `2^62` checks (§12.3).
   `lateArrivalWindow` and `ReconstructsPacketNumbers` (new, same file) give the smallest window that decodes a late packet, and decoding along a history of arrivals.

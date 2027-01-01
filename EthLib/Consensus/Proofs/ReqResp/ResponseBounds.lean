@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Uint64
 public import EthLib.Consensus.Gossip.Bounds
+public import EthLib.Consensus.Proofs.DataAvailability.Blob
 public import EthLib.Consensus.Proofs.ForkDigest
 public import EthLib.Consensus.ReqResp.ResponseBounds
 public import EthLib.Consensus.Proofs.ReqResp.Bounds
@@ -373,5 +374,70 @@ theorem responseBounds_snd_eq_topicPayloadBound {topic : GossipTopic}
   simp only [responseBounds, topicPayloadBound, topicMessageDesc, listed, h, same, ↓reduceIte,
       Option.map_some]
   cases topic.sizeLimit preset config chunkFork <;> rfl
+
+
+/-- The chunk-length window of the two blob-sidecar protocols, at every version and chunk fork. -/
+theorem responseBounds_blobSidecars (preset : Preset) (config : Config) (chunkFork : Base.Fork)
+    (version : Nat) {protocol : ReqRespProtocol}
+    -- Either of the two blob-sidecar request/response protocols.
+    (blobs : protocol = .blobSidecarsByRange ∨ protocol = .blobSidecarsByRoot) :
+    -- Both bounds clamp the fixed sidecar width against the configured payload cap.
+    responseBounds preset config chunkFork ⟨protocol, version⟩ =
+      some { minLength := UInt64.ofNat
+               (min (blobSidecarSize preset) (config.MAX_PAYLOAD_SIZE.toNat + 1)),
+             maxLength := UInt64.ofNat
+               (min (blobSidecarSize preset) config.MAX_PAYLOAD_SIZE.toNat) } := by
+  have bounds := Serialization.Ssz.bounds_of_fixedSize _ (blobSidecar_fixedSize preset)
+  rcases blobs with rfl | rfl <;>
+    simp [responseBounds, responseDesc, ReqRespProtocol.sizeLimit, payloadBounds,
+      bounds.1, bounds.2]
+
+/-- When the payload cap covers a blob sidecar, the chunk-length window admits only that width. -/
+theorem responseBounds_blobSidecars_of_le (preset : Preset) (config : Config)
+    (chunkFork : Base.Fork) (version : Nat) {protocol : ReqRespProtocol}
+    -- Either of the two blob-sidecar request/response protocols.
+    (blobs : protocol = .blobSidecarsByRange ∨ protocol = .blobSidecarsByRoot)
+    -- The configured payload cap is at least the fixed sidecar width.
+    (room : blobSidecarSize preset ≤ config.MAX_PAYLOAD_SIZE.toNat) :
+    -- The minimum and maximum lengths coincide at the fixed sidecar width.
+    responseBounds preset config chunkFork ⟨protocol, version⟩ =
+      some { minLength := UInt64.ofNat (blobSidecarSize preset),
+             maxLength := UInt64.ofNat (blobSidecarSize preset) } := by
+  rw [responseBounds_blobSidecars preset config chunkFork version blobs,
+    Nat.min_eq_left (Nat.le_succ_of_le room), Nat.min_eq_left room]
+
+/-- Below a payload cap of the sidecar width, the chunk-length window is empty. -/
+theorem responseBounds_blobSidecars_empty (preset : Preset) (config : Config)
+    (chunkFork : Base.Fork) (version : Nat) {protocol : ReqRespProtocol}
+    -- Either of the two blob-sidecar request/response protocols.
+    (blobs : protocol = .blobSidecarsByRange ∨ protocol = .blobSidecarsByRoot)
+    -- The fixed sidecar width fits in the 32-bit SSZ offset space.
+    (small : blobSidecarSize preset < 2 ^ 32)
+    -- The configured payload cap falls strictly below the fixed sidecar width.
+    (tight : config.MAX_PAYLOAD_SIZE.toNat < blobSidecarSize preset) :
+    -- The protocol returns a bound whose upper limit lies below its lower limit.
+    ∃ bounds,
+      -- The response bounds exist for the protocol.
+      responseBounds preset config chunkFork ⟨protocol, version⟩ = some bounds ∧
+      -- No chunk length can satisfy both bounds.
+      bounds.maxLength < bounds.minLength := by
+  refine ⟨_, responseBounds_blobSidecars preset config chunkFork version blobs, ?_⟩
+  have cap : config.MAX_PAYLOAD_SIZE.toNat < 2 ^ 64 := config.MAX_PAYLOAD_SIZE.toNat_lt
+  have one : config.MAX_PAYLOAD_SIZE.toNat + 1 < 2 ^ 64 := by omega
+  simp only [UInt64.lt_iff_toNat_lt,
+    UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt (Nat.min_le_right _ _) cap),
+    UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt (Nat.min_le_right _ _) one)]
+  omega
+
+/-- On mainnet, both blob-sidecar protocols admit only the 131,928-byte chunk length. -/
+theorem responseBounds_blobSidecars_mainnet (chunkFork : Base.Fork) (version : Nat)
+    {protocol : ReqRespProtocol}
+    -- Either of the two blob-sidecar request/response protocols.
+    (blobs : protocol = .blobSidecarsByRange ∨ protocol = .blobSidecarsByRoot) :
+    -- Both bounds equal 131,928 bytes.
+    responseBounds Preset.mainnet Config.mainnet chunkFork ⟨protocol, version⟩ =
+      some { minLength := 131928, maxLength := 131928 } := by
+  rw [responseBounds_blobSidecars Preset.mainnet Config.mainnet chunkFork version blobs]
+  rfl
 
 end EthLib.Consensus.Proofs.ReqResp.ResponseBounds

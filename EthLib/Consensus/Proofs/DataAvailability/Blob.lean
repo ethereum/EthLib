@@ -4,6 +4,7 @@ public import EthLib.Consensus.DataAvailability.Blob
 public import EthLib.Consensus.Proofs.Containers.Block
 public import EthLib.Consensus.Proofs.Containers.Misc
 public import EthLib.Serialization.Proofs.Ssz.Typed.Basic
+import EthLib.Serialization.Proofs.Ssz.Typed.Bounds
 public import EthLib.Serialization.Proofs.Ssz.Typed.Collections
 public import EthLib.Serialization.Proofs.Ssz.Typed.Container
 public import EthLib.Serialization.Proofs.Ssz.Merkle.Branch
@@ -767,5 +768,72 @@ theorem verifyBlobSidecarInclusionProof_body
     isValidMerkleBranch_findBranchCollision deep depth valid honest⟩
 
 end Inclusion
+
+
+/-- The fixed SSZ byte width of a blob sidecar. -/
+def blobSidecarSize (preset : Preset) : Nat :=
+  131384 + 32 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
+
+/-- Every blob sidecar has one fixed SSZ byte width. -/
+theorem blobSidecar_fixedSize (preset : Preset) :
+    (SszType.desc (BlobSidecar preset)).fixedSize = some (blobSidecarSize preset) := by
+  simp [blobSidecarSize, SszType.desc, Desc.fixedSize, SszFields.descs, Desc.fieldsFixedSize,
+    Desc.uint64,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_BLOB,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_FIELD_ELEMENT,
+    EthLib.Cryptography.Kzg.Constants.FIELD_ELEMENTS_PER_BLOB]
+  omega
+
+/-- Every blob sidecar serializes to its fixed SSZ byte width. -/
+theorem blobSidecar_serialize_exists (preset : Preset)
+    [NeZero preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat]
+    -- The fixed sidecar width fits in the 32-bit SSZ offset space.
+    (small : blobSidecarSize preset < 2 ^ 32)
+    (sidecar : BlobSidecar preset) :
+    -- Some byte array is the SSZ encoding of the sidecar, with the fixed width.
+    ∃ bytes, SszType.serialize sidecar = .ok bytes ∧ bytes.size = blobSidecarSize preset := by
+  obtain ⟨bytes, wrote⟩ := SszType.serialize_exists_ok_of_maxSize sidecar
+    (bounds_of_fixedSize _ (blobSidecar_fixedSize preset)).2 small
+  exact ⟨bytes, wrote, SszType.serialize_size (blobSidecar_fixedSize preset) wrote⟩
+
+/-- A list of blob sidecars serializes chunk by chunk to the exact multiple of the fixed width. -/
+theorem blobSidecars_serialize_exists (preset : Preset)
+    [NeZero preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat]
+    -- The fixed sidecar width fits in the 32-bit SSZ offset space.
+    (small : blobSidecarSize preset < 2 ^ 32)
+    (sidecars : List (BlobSidecar preset)) :
+    -- Some list of chunks encodes the sidecars one by one.
+    ∃ chunks : List ByteArray,
+      -- One serialized chunk per sidecar.
+      chunks.length = sidecars.length ∧
+      -- Each chunk serializes its sidecar to the fixed width.
+      (∀ pair ∈ sidecars.zip chunks,
+        SszType.serialize pair.1 = .ok pair.2 ∧ pair.2.size = blobSidecarSize preset) ∧
+      -- The total byte count is the fixed width times the number of sidecars.
+      (chunks.map ByteArray.size).sum = blobSidecarSize preset * sidecars.length := by
+  induction sidecars with
+  | nil => exact ⟨[], rfl, by simp, by simp⟩
+  | cons head rest ih =>
+    obtain ⟨chunks, count, each, total⟩ := ih
+    obtain ⟨bytes, wrote, sized⟩ := blobSidecar_serialize_exists preset small head
+    refine ⟨bytes :: chunks, by simp [count], ?_, ?_⟩
+    · intro pair mem
+      simp only [List.zip_cons_cons, List.mem_cons] at mem
+      rcases mem with rfl | mem
+      · exact ⟨wrote, sized⟩
+      · exact each pair mem
+    · simp only [List.map_cons, List.sum_cons, sized, total, List.length_cons, Nat.mul_succ]
+      omega
+
+/-- On mainnet, every blob sidecar is 131,928 bytes. -/
+theorem blobSidecarSize_mainnet : blobSidecarSize Preset.mainnet = 131928 := rfl
+
+/-- On mainnet, a full by-range blob sidecar response has an exact byte count. -/
+theorem blobSidecarSize_mul_maxRequest_mainnet (fork : Fork) :
+    blobSidecarSize Preset.mainnet * computeMaxRequestBlobSidecars Config.mainnet fork =
+      if Fork.pectra ≤ fork then 151981056 else 101320704 := by
+  simp [blobSidecarSize_mainnet, computeMaxRequestBlobSidecars, maxBlobSidecarsPerBlock,
+    Config.mainnet]
+  split <;> rfl
 
 end EthLib.Consensus
