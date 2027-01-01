@@ -55,10 +55,15 @@ private theorem map_kind_of_mapM_encodedPayload {payloads : List Payload}
   map_of_mapM_ok (fun _ _ => encodedPayload_kind) encoded
 
 /-- Each payload reads back from a block of encoded payloads without a repeated type. -/
-private theorem payload_of_mapM_encodedPayload {payloads : List Payload}
+theorem payload_of_mapM_encodedPayload {payloads : List Payload}
     {extensions : List Extension}
+    -- The payloads encode as `extensions`.
     (encoded : payloads.mapM encodedPayload = .ok extensions)
-    (distinct : (payloads.map (·.form.type)).Nodup) {value : Payload} (member : value ∈ payloads) :
+    -- No extension type repeats.
+    (distinct : (payloads.map (·.form.type)).Nodup)
+    -- `value` is one of the payloads.
+    {value : Payload} (member : value ∈ payloads) :
+    -- Reading the extension of its form gives `value` back.
     payload value.form extensions = .ok value := by
   induction payloads generalizing extensions with
   | nil => simp at member
