@@ -13,7 +13,7 @@ It also raises the equivocation score, which lowers the adversarial weight and t
 
 That second effect stops once the score passes the Byzantine share of the committees.
 
-So only the rise of the score above that share can lower the margin of a confirmed block.
+So only the rise of the score above that share can lower the margin of a block.
 -/
 
 @[expose] public section
@@ -321,17 +321,17 @@ private theorem combine_margin_loss {v0 v1 h0 h1 d0 d1 a0 a1 base x y : Nat}
     v0 + h1 ≤ v1 + h0 + x + (y + 1) / 2 := by
   omega
 
-/-- Accepted attester slashings lower a confirmed block's margin only by the rise of the excess.
+/-- Accepted attester slashings lower the margin of a block only by the rise of the excess.
 
 The margin is the support less the safety threshold, for a fixed head, clock and balance source.
 
-The empty slots before the block count half, rounded up, and the new verdict must be returned. -/
+The rise over the empty slots before the block counts half, rounded up. -/
 theorem Store.confirmationMargin_le_of_onAttesterSlashing_foldlM
     {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
     {anchor : BeaconState preset fork} {ab : BeaconBlock preset fork}
     {s t : Store preset fork} {opt : OptimisticStore preset fork}
     {src : BeaconState preset fork} {head root : Root}
-    {b parent : BeaconBlock preset fork} {now : Slot} {kept : Bool}
+    {b parent : BeaconBlock preset fork} {now : Slot} {kept0 kept : Bool}
     (batch : List (AttesterSlashing preset fork))
     -- Every slashing in the batch is accepted by the store.
     (run : batch.foldlM (fun st item => st.onAttesterSlashing config checks item) s = .ok t)
@@ -357,9 +357,9 @@ theorem Store.confirmationMargin_le_of_onAttesterSlashing_foldlM
     (desc : s.isAncestor { root := head } { root := root } = .ok true)
     -- The current epoch is at most one past the block's epoch.
     (near : (computeEpochAtSlot preset now).toNat ≤ (computeEpochAtSlot preset b.slot).toNat + 1)
-    -- The original tally confirms the block.
-    (confirmed : s.isOneConfirmed config opt head src (s.tallyVotes src) root = .ok true)
-    -- The rule returns a verdict on the new tally.
+    -- The rule returns the verdict `kept0` on the original tally.
+    (before : s.isOneConfirmed config opt head src (s.tallyVotes src) root = .ok kept0)
+    -- It returns the verdict `kept` on the new tally.
     (retest : t.isOneConfirmed config opt head src (t.tallyVotes src) root = .ok kept) :
     -- The weights, scores, supports and thresholds before and after the batch are as follows.
     ∃ w q0 q1 z r0 r1 v0 v1 h0 h1 : Gwei,
@@ -388,8 +388,8 @@ theorem Store.confirmationMargin_le_of_onAttesterSlashing_foldlM
       v0.toNat + h1.toNat ≤
         v1.toNat + h0.toNat + (equivocationExcess config w q1 - equivocationExcess config w q0) +
           (equivocationExcess config z r1 - equivocationExcess config z r0 + 1) / 2 ∧
-      -- A margin above that fall keeps the block confirmed.
-      (h0.toNat + (equivocationExcess config w q1 - equivocationExcess config w q0) +
+      -- A confirmed block with a margin above that fall stays confirmed.
+      (kept0 = true → h0.toNat + (equivocationExcess config w q1 - equivocationExcess config w q0) +
           (equivocationExcess config z r1 - equivocationExcess config z r0 + 1) / 2 <
         v0.toNat → kept = true) := by
   have grow := equivocatorGrowth_of_foldlM run
@@ -398,9 +398,8 @@ theorem Store.confirmationMargin_le_of_onAttesterSlashing_foldlM
     exact clock
   have block' : t.block root = .ok b := by rw [block_of_growth grow, blockOk]
   have parent' : t.block b.parentRoot = .ok parent := by rw [block_of_growth grow, parentOk]
-  obtain ⟨v0, h0, votes0, bound0, test0⟩ := isOneConfirmed_parts blockOk confirmed
+  obtain ⟨v0, h0, votes0, bound0, test0⟩ := isOneConfirmed_parts blockOk before
   obtain ⟨v1, h1, votes1, bound1, test1⟩ := isOneConfirmed_parts block' retest
-  obtain ⟨above, valid⟩ := test0.mp rfl
   obtain ⟨boost, m, disc0, adv0, score, firstOk, lastOk, weight, gap0, range0, -, upper⟩ :=
     safetyThreshold_parts clock blockOk parentOk bound0
   obtain ⟨boost', m', disc1, adv1, score', -, -, weight', gap1, range1, lower, -⟩ :=
@@ -423,7 +422,8 @@ theorem Store.confirmationMargin_le_of_onAttesterSlashing_foldlM
   have margin := combine_margin_loss upper lower loss gap
   refine ⟨w, q0, q1, z, r0, r1, v0, v1, h0, h1, ww, qr0, qr1, wz, gr0, gr1,
     votes0, votes1, bound0, bound1, margin, ?_⟩
-  intro surplus
+  intro confirmed surplus
+  obtain ⟨-, valid⟩ := test0.mp confirmed
   refine test1.mpr ⟨UInt64.lt_iff_toNat_lt.mpr ?_, valid⟩
   omega
 

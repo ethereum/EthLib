@@ -11,9 +11,10 @@ Not yet released.
 
 - In Lean, bound the fall of a fast-confirmation margin across an accepted batch of attester slashings ([#7786](https://github.com/ethereum/EthLib/pull/7786)).
   `Store.confirmationMargin_le_of_onAttesterSlashing_foldlM` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/MarginEquivocation.lean`) fixes the head, the clock and the balance source.
-  The margin of a confirmed block then falls by at most the rise of the equivocation above the Byzantine share of the window of the adversary.
+  The margin of a block, its support less its safety threshold, then falls by at most the rise of the equivocation above the Byzantine share of the window of the adversary.
   The rise over the empty slots before the block adds half of itself, rounded up.
-  It assumes that the rule returns a verdict after the batch.
+  A confirmed block with a margin above that fall stays confirmed.
+  It assumes that the rule returns a verdict before and after the batch.
   The same file adds `equivocationExcess` and `adversaryRangeStart`, with `Store.getAdversarialWeight_eq_adversaryRangeStart` tying that window to the rule.
   `Store.computeSafetyThreshold_lower_bound` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds twice the threshold and the discount by the terms of the threshold.
 - In Lean, bound fast-confirmation margin loss across accepted batches of attester slashings ([#7786](https://github.com/ethereum/EthLib/pull/7786)).
