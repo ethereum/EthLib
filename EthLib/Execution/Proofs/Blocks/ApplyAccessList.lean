@@ -190,9 +190,10 @@ private theorem entry?_cons_self {changes : AccountChanges} {rest : BlockAccessL
   refine ⟨by simp [BlockAccessList.entry?], List.find?_eq_none.mpr fun other member same => ?_⟩
   exact (List.nodup_cons.mp addresses).1 (List.mem_map.mpr ⟨other, member, by simpa using same⟩)
 
-/-- A list with distinct addresses gives each address its optional account.
+/-- After a list with distinct addresses, each address it names holds its updated account.
 
-An address absent from the list keeps its optional account; one left empty reads as absent. -/
+It holds no account when that account is left empty, and an address absent from the list keeps
+its optional account. -/
 theorem getAccountOptional_applyAccessList {state : State} {bal : BlockAccessList}
     -- The list names each address at most once.
     (addresses : (bal.map (·.address)).Nodup) (address : Address) :
@@ -475,19 +476,9 @@ private theorem reads_applyAccessList {pre post state : State} {bal : BlockAcces
   · -- The entry leaves the account empty, so `post` has none there.
     rename_i deleted
     obtain ⟨changes, found, empty⟩ := Option.map_eq_some_iff.mp deleted
-    have after : (post.getAccountOptional address).getD EMPTY_ACCOUNT =
-        changes.accountAfter ((pre.getAccountOptional address).getD EMPTY_ACCOUNT) := by
-      rw [account, getD_getAccountOptional_applyAccessList addresses, ← same]
-      simp only [BlockAccessList.nonceAfter, BlockAccessList.balanceAfter,
-        BlockAccessList.codeHashAfter, found, Option.bind_some, AccountChanges.accountAfter,
-        valueAfter_eq]
-      -- The code hash is left, since its type stands there as the digest of Keccak-256.
-      exact congrArg (Account.mk _ _) (valueAfter_eq _ _ _).symm
-    rw [empty] at after
     refine .inr ⟨?_, read⟩
-    cases held : post.getAccountOptional address with
-    | none => rfl
-    | some other => exact absurd (by simpa [held] using after) (held ▸ noEmptyPost)
+    rw [account, getAccountOptional_applyAccessList addresses, found, ← same]
+    simp [empty]
   · exact .inl read.symm
 
 /-- From Glamsterdam, the list of a block updates the part of the state that a node holds.
