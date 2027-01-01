@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, from Heze the set of validators with `0x00` withdrawal credentials only shrinks, once no such deposit from before the fork epoch is queued ([#XXXX](https://github.com/ethereum/EthLib/pull/XXXX)).
+- In Lean, from Heze the set of validators with `0x00` withdrawal credentials only shrinks, once no such deposit from before the fork epoch is queued ([#7845](https://github.com/ethereum/EthLib/pull/7845)).
   `Run.mem_blsValidatorIndices_last_iff` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) shows that the validators with these credentials at the end of a run are those at its start that no accepted BLS-to-execution change names.
   `Run.card_blsValidatorIndices_add_changes` (new, same file) shows that their number falls by exactly one for each accepted change.
   Both start from a Heze state on the fork schedule (`OnForkSchedule`) whose queue holds no such deposit (`PreHezeBlsDepositsDrained`, new, same file).
@@ -9847,7 +9847,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `applyPendingDeposit_blsValidator` (`Consensus/Proofs/Transition/Operations.lean`) needs its slot condition only for a deposit with BLS credentials ([#XXXX](https://github.com/ethereum/EthLib/pull/XXXX)).
+- In Lean, `applyPendingDeposit_blsValidator` (`Consensus/Proofs/Transition/Operations.lean`) needs its slot condition only for a deposit with BLS credentials ([#7845](https://github.com/ethereum/EthLib/pull/7845)).
   Its hypothesis `postFork` now takes a proof that the deposit has these credentials.
   A switch to compounding credentials can queue a deposit with slot 0, which fails the old condition unless the fork epoch is 0.
   Migration: pass `fun _ => postFork` in place of `postFork`.
