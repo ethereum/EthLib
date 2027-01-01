@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when an up-to-date peer stores a Gloas payload envelope from gossip.
+  `Execution.payloads_getElem?_of_gossip_iff` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that after one network delay past stabilization, an up-to-date peer holding the envelope's block stores its exact message.
+  This holds exactly when the column source returns an array covering all sampled columns and the execution engine accepts the payload request.
 - In Lean, bound from below the ether that a run of blocks from London takes out of the supply, by its base fees ([#7811](https://github.com/ethereum/EthLib/pull/7811)).
   `ChainRunTo.baseFeeBurn_le` (new, `Execution/Proofs/Blocks/BaseFeeBurnBound.lean`) weighs each block's base fee by 5 times its gas limit, or 4 times from Glamsterdam.
   Along any run whose first block is from London, the left side adds 63 times the weighted base fees, 449 times the weighted base fee of the last block and 640 times the supply after.
