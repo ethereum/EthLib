@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that a later sender nonce inside an EIP-7702 self-authorization range forces a failed receipt at full execution gas.
+  `glamsterdam_of_selfAuthorization_nonce_gap` and `receipt_of_selfAuthorization_nonce_gap` (new, `Execution/Proofs/Blocks/SelfAuthorizationReceipt.lean`) cover a later sender nonce inside an earlier transaction's self-authorization range.
+  They show the fork is Glamsterdam or later and the earlier receipt fails with no logs at full `executionCapacity`.
+
 - In Lean, give the fixed SSZ width of a blob sidecar and the chunk lengths it admits ([#7787](https://github.com/ethereum/EthLib/pull/7787)).
   `blobSidecarSize` and `BlobSidecar.desc_fixedSize` (new, `Consensus/Proofs/DataAvailability/Blob.lean`) give the fixed width of a sidecar, field by field: `131,928` bytes at the depth 17 of both presets (`blobSidecarSize_eq`).
   `responseBounds_blobSidecars` (new, `Consensus/Proofs/ReqResp/ResponseBounds.lean`) gives the exact length bounds of a blob sidecar chunk, by range and by root: that width when `MAX_PAYLOAD_SIZE` covers it, and no length otherwise.
