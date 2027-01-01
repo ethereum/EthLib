@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the epoch step of the builder payments lowers what each builder owes by exactly its dropped payments, so a bid that a builder covers stays covered ([#7842](https://github.com/ethereum/EthLib/pull/7842)).
+  `processBuilderPendingPayments_pendingBuilderTotal` (new, `Consensus/Proofs/Transition/BuilderDebtEpoch.lean`) shows that the debt drops by the payments of the previous epoch below the payment quorum, which `droppedPaymentsOwed` (new, same file) sums.
+  `canBuilderCoverBid_true_of_processBuilderPendingPayments` (new, same file) keeps every covered bid covered through that step.
+  `canBuilderCoverBid_eq_ok_true_iff_of_getBuilder` (new, `Consensus/Proofs/Builders.lean`) states that a builder in the registry covers a bid exactly when its balance holds the minimum deposit, its debt and the bid.
+  `owedBy_filter_add_owedBy_filter_not` (new, same file) splits what a builder owes between the payments that pass a filter and those that fail it.
+
 - In Lean, prove that the SSZ export value reader is monotone in its nesting budget ([#7843](https://github.com/ethereum/EthLib/pull/7843)).
   `Ssz.Exports.Proofs.valueOf_eq_ok_of_le` (new, `Serialization/Proofs/Exports/Ssz.lean`) shows that a Python value read within one nesting budget gives the same SSZ value within every larger budget.
 
