@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, bound the storage slots that the transactions of a Glamsterdam block take from zero to nonzero by state gas ([#7817](https://github.com/ethereum/EthLib/pull/7817)).
   `Transactions.processMessageCall_nonceOrCodeFreshSlots_le` (new, `Execution/Proofs/Transactions/StateGasUsed.lean`) shows that the message of a transaction uses at least `STORAGE_SET_STATE_GAS` of net state gas for each fresh slot at an account with a nonce or code; `processMessageCall_stateGasUsed_nonneg` now follows from it.
-  `Blocks.applyTransactions_newStorageSlots_le` (new, `Execution/Proofs/Blocks/StateGasStorageBound.lean`) shows that the state gas of the transactions pays `STORAGE_SET_STATE_GAS` for each transaction that takes a slot from zero to nonzero, so a slot cleared and refilled by a later transaction counts twice.
+  `Blocks.applyTransactions_newStorageSlots_le` (new, `Execution/Proofs/Blocks/StateGasStorageBound.lean`) shows that the state gas of the transactions pays `STORAGE_SET_STATE_GAS` for each pair of a transaction and a slot that it takes from zero to nonzero, so a slot cleared and refilled by a later transaction counts twice.
   `Blocks.stateTransition_newStorageSlots_le` (new, same file) bounds that count by `block.header.gasUsed / STORAGE_SET_STATE_GAS` for any accepted Glamsterdam block, with no assumption on the state before the block.
 - In Lean, bound settled zero-to-nonzero storage slot writes in a Glamsterdam block by its state gas.
   `Blocks.stateTransition_newStorageSlots_le` (new, same file) lifts this to any accepted Glamsterdam block.

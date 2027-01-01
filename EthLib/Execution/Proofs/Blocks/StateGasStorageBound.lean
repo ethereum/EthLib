@@ -8,8 +8,11 @@ import EthLib.Execution.Proofs.Transactions.StorageAt
 /-!
 # Glamsterdam state gas bound on new storage slots
 
-In an accepted Glamsterdam block, state gas bounds the storage slots that transactions take from
-zero to nonzero.
+In an accepted Glamsterdam block, state gas bounds the storage slots that go from zero to nonzero.
+
+Each such slot costs the state gas of a new slot ([EIP-8037, Parameter changes][eip8037]).
+
+[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#parameter-changes
 -/
 
 @[expose] public section
@@ -21,11 +24,11 @@ open EthLib.Execution.Transactions
 open EthLib.Execution.State.TransactionState
 open EthLib.Execution.Evm.GasCosts (STORAGE_SET_STATE_GAS)
 
-/-- A message keeps or wipes storage at every address left without nonce or code. -/
+/-- A message keeps or wipes the storage of each address that it leaves without nonce or code. -/
 private theorem keptOrWiped_processMessage_of_not_hasNonceOrCode (n : Nat) :
     -- An address without nonce or code cannot have gained a nonzero word.
     let plain (s t : TransactionState) := ∀ a, ¬HasNonceOrCode t a → KeptOrWiped a s t
-    -- A call must run its code at an account with nonce or code.
+    -- A call whose code is not empty runs at an account with nonce or code.
     (∀ (m : Message .glamsterdam) s u (g : StateGasMeter) h, m.gas = n → ∀ e,
       processMessage .glamsterdam m s u g h = .ok e → KeepsNonceOrCodeCall m s u g e.val ∧
         ((m.code.size ≠ 0 → HasNonceOrCode s m.currentTarget) → plain s e.val.state)) ∧
@@ -107,17 +110,21 @@ private theorem keptOrWiped_processMessage_of_not_hasNonceOrCode (n : Nat) :
       exact init hx
     · exact (init (hx ∘ (keepsNonceOrCode_setCode pos h).2 x)).trans (keptOrWiped_setCode h)
 
-/-- A transaction message pays for its fresh slots, and keeps the storage of plain accounts. -/
+/-- A transaction message pays for each fresh slot at an account with nonce or code.
+
+It keeps or wipes the storage of every account left without nonce or code. -/
 private theorem processMessageCall_newStorageSlots {m : Message .glamsterdam}
     {state : TransactionState} {sub : Substate} {auths : List Authorization}
     {paid : Std.ExtTreeSet Address} {out : CallOutput} {id : Nat}
-    -- No storage has been written, and a call runs at its recipient.
+    -- No slot is fresh yet, and a call runs at its recipient.
     (empty : state.freshSlots = ∅) (target : ∀ t, m.target = some t → t = m.currentTarget)
     -- The message returns an output, possibly a halt.
     (h : processMessageCall (Meter := StateGasMeter) id m state sub auths paid = .ok out) :
-    -- The original block stays fixed. Only accounts with nonce or code can gain a slot.
+    -- The block state under the transaction stays the same.
     out.state.blockState = state.blockState ∧
+      -- An account left without nonce or code keeps all its storage or reads 0 at every key.
       (∀ a, ¬HasNonceOrCode out.state a → KeptOrWiped a state out.state) ∧
+      -- Each fresh slot at an account with nonce or code costs the state gas of a new slot.
       STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots out.state).card ≤ out.stateGasUsed.toNat := by
   have pay := processMessageCall_nonceOrCodeFreshSlots_le (by decide) empty target h
   suffices out.state.blockState = state.blockState ∧
@@ -147,7 +154,9 @@ private theorem processMessageCall_newStorageSlots {m : Message .glamsterdam}
     exact ⟨hk.1.2.trans parent,
       fun a ha => (keptOrWiped_prepareFirstFrame hfirst).trans (hw code a ha)⟩
 
-/-- A wipe preserves an initial zero. A nonzero result must therefore be a paid slot. -/
+/-- A slot that goes from zero to nonzero is fresh and at an account with nonce or code.
+
+A wipe reads 0 at every key, so it cannot give the nonzero value. -/
 private theorem mem_nonceOrCodeFreshSlots_of_getStorage_ne_zero {tx : TransactionState}
     {b : BlockState} {a : Address} {k : Bytes32}
     (parent : tx.blockState = b) (plain : ¬HasNonceOrCode tx a → KeptOrWiped a (.ofBlock b) tx)
@@ -211,19 +220,23 @@ private theorem applyTransaction_newStorageSlots {env : BlockEnvironment .glamst
   change (a, k) ∈ s ↔ _ ∧ run.out.state.incorporateTxIntoBlock.getStorage a k ≠ 0
   rw [TransactionState.getStorage_incorporateTxIntoBlock, mem]
 
-/-- Transaction state gas bounds how many zero storage slots become nonzero across transactions. -/
+/-- Transaction state gas pays for each transaction and each slot that it takes from zero. -/
 theorem applyTransactions_newStorageSlots_le {env : BlockEnvironment .glamsterdam}
     {body : BodyState}
     {txs : List Transaction} {out : BodyOutput .glamsterdam}
     -- All transactions run in order.
     (h : applyTransactions env body txs = .ok out) :
-    -- The total covers the union of the sets tagged by position.
+    -- The state gas of the transactions pays the state gas of a new slot per element of `s`.
     ∃ s : Finset (Nat × Address × Bytes32), STORAGE_SET_STATE_GAS * s.card ≤ out.gas.state ∧
-      -- Compare the states on either side of transaction i.
+      -- `(i, a, k)` is in `s` exactly when the transaction at index `i`, from 0, exists.
       ∀ i a k, (i, a, k) ∈ s ↔ i < txs.length ∧ ∃ x y,
+        -- The first `i` transactions give the body output `x`.
         applyTransactions env body (txs.take i) = .ok x ∧
+        -- The first `i + 1` transactions give the body output `y`.
         applyTransactions env body (txs.take (i + 1)) = .ok y ∧
+        -- Slot `k` of `a` reads 0 before transaction `i`.
         (TransactionState.ofBlock x.block).getStorage a k = 0 ∧
+        -- It reads nonzero after transaction `i`.
         (TransactionState.ofBlock y.block).getStorage a k ≠ 0 := by
   induction txs using List.reverseRecOn generalizing out with
   | nil =>
@@ -264,23 +277,28 @@ theorem stateTransition_newStorageSlots_le {chain : BlockChain}
     let start : BlockState :=
       { preState := chain.state, accountWrites := ∅, storageWrites := ∅,
         codeWrites := ∅, storageClears := ∅ }
-    -- Recover the run and the set of changes without any restriction on storage wipes.
+    -- Recover the recent hashes, the state after the first system calls, the output and `s`.
     ∃ (hashes : List Hash32) (started : BodyState) (txs : BodyOutput .glamsterdam)
       (s : Finset (Nat × Address × Bytes32)),
+      -- The block environment is built from the header and those hashes.
       let env := blockEnvironment chain.config hashes block.header none
-      -- The environment uses the recent hashes of this chain.
+      -- `hashes` are the recent block hashes of the chain.
       recentHashes chain.recent = .ok hashes ∧
-      -- The starting system calls precede the first storage comparison.
+      -- The system calls at the start of the block give `started`, before any transaction.
       startSystemCalls env block.header.parentHash (.init start) = .ok started ∧
-      -- Run the transactions of this block from that state.
+      -- The transactions of the block run from `started` to `txs`.
       applyTransactions env started block.transactions = .ok txs ∧
-      -- At most gas used over 97,920 such changes, the state gas of a new slot in EIP-8037.
+      -- `s` has at most `gasUsed / 97920` elements, 97920 being the state gas of a new slot.
       s.card ≤ block.header.gasUsed / STORAGE_SET_STATE_GAS ∧
-      -- A slot counts once per transaction that takes it from zero to nonzero.
+      -- `(i, a, k)` is in `s` exactly when the transaction at index `i`, from 0, exists.
       ∀ i a k, (i, a, k) ∈ s ↔ i < block.transactions.length ∧ ∃ x y,
+        -- The first `i` transactions give the body output `x`.
         applyTransactions env started (block.transactions.take i) = .ok x ∧
+        -- The first `i + 1` transactions give the body output `y`.
         applyTransactions env started (block.transactions.take (i + 1)) = .ok y ∧
+        -- Slot `k` of `a` reads 0 before transaction `i`.
         (TransactionState.ofBlock x.block).getStorage a k = 0 ∧
+        -- It reads nonzero after transaction `i`.
         (TransactionState.ofBlock y.block).getStorage a k ≠ 0 := by
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨hashes, hh, hApply, -⟩ := runBody_eq_ok.mp run.bodyOk

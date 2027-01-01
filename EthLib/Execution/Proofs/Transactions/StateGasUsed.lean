@@ -168,7 +168,7 @@ theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId : Nat}
 
 /-! ## The net state gas of the message -/
 
-/-- From Glamsterdam, the message of a transaction pays state gas for each slot it makes fresh. -/
+/-- From Glamsterdam, a message pays for the fresh slots of accounts with nonce or code. -/
 theorem processMessageCall_nonceOrCodeFreshSlots_le
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
@@ -215,7 +215,7 @@ theorem processMessageCall_nonceOrCodeFreshSlots_le
   have hzero : (nonceOrCodeFreshSlots first.state).card = 0 := by
     rw [hfresh, Finset.subset_empty] at hslots
     simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, hslots]
-  -- A frame that pays for its slots from that meter then uses that much net state gas.
+  -- A frame that pays for its slots from that meter then uses at least that much net state gas.
   have finish : ∀ (evm : Evm fork StateGasMeter) (refund : Nat) touched,
       MessagePays first.message first.state first.substate first.meter evm →
       ((GasCosts.STORAGE_SET_STATE_GAS *
