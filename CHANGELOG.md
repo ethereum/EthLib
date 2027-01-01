@@ -15,8 +15,7 @@ Not yet released.
   These six theorems take nodes reached from an anchor, and assume that the later node knows no block under the anchor's parent hash.
   `Node.Reachable.ancestors_eq_take_canonical` (new, `Engine/Proofs/Node/ValidView.lean`) gives the walk from a canonical block of a reachable node's view as the hashes of the canonical chain from that block down, under the same assumption.
   `Node.validRecord_of_mem_chainView` and `Node.config_of_chainView` (new, `Engine/Proofs/Node/View.lean`) give each block of a view as the node's record for its hash, and the view's chain config as the node's.
-- In Lean, prove canonical transaction lookup stability and side-block receipt persistence across Engine API transitions ([#7834](https://github.com/ethereum/EthLib/pull/7834)).
-  `Node.Reachable.byHash_eq_of_findTransaction`, `Node.Reachable.blockReceipts_hash_eq_of_findTransaction`, and `Node.Reachable.getLogs_hash_eq_of_findTransaction` (new, same file) keep block lookups, block receipts, and hash-scoped logs even after a reorg.
+
 - In Lean, prove that the chain events of a node cover every cached ancestor root it loses with a reorganization event ([#7835](https://github.com/ethereum/EthLib/pull/7835)).
   `BeaconApi.chainEvents_ancestor_or_reorg` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) follows the beacon block root that the head reaches at a slot along a fork-choice execution, where stores keep every block.
   Either the last head still reaches that root, or a move where the head still reached it has a reorganization event.
