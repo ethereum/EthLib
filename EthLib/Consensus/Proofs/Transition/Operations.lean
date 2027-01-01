@@ -1897,14 +1897,15 @@ theorem applyPendingDeposit_of_blsCredentials {deposit : PendingDeposit} (heze :
   simp only [applyPendingDeposit, new, heze, bls, postFork, and_self, ↓reduceIte, pure,
     Except.pure]
 
-/-- From Heze, a deposit queued from the fork epoch on creates no validator with BLS credentials.
+/-- From Heze, a deposit creates no BLS validator, unless it was queued before the fork epoch.
 
 Each validator with BLS credentials after the deposit was at the same index before. -/
 theorem applyPendingDeposit_blsValidator {deposit : PendingDeposit}
     -- The fork is Heze or later.
     (heze : .heze ≤ fork)
-    -- The deposit was queued at a slot of the Heze fork epoch or later.
-    (postFork : config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset deposit.slot)
+    -- If the deposit has BLS credentials, it was queued from the Heze fork epoch on.
+    (postFork : deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] →
+      config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset deposit.slot)
     -- The deposit takes `state` to `after`.
     (computed : applyPendingDeposit config checks state deposit = .ok after) {i : Nat}
     -- The validator at index `i` after the deposit.
@@ -1925,7 +1926,7 @@ theorem applyPendingDeposit_blsValidator {deposit : PendingDeposit}
     split at computed
     · refine (addValidatorToRegistry_validator computed found).resolve_right fun added => ?_
       subst added
-      exact notBls ⟨heze, bls, postFork⟩
+      exact notBls ⟨heze, bls, postFork bls⟩
     · cases computed
       exact found
   · simp only [liftAccessor_ok, bind_ok_iff] at computed

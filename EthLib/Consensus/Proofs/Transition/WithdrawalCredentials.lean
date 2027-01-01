@@ -1,6 +1,9 @@
 module
 
+public import EthLib.Consensus.Proofs.Transition.OnForkSchedule
 public import EthLib.Consensus.Proofs.Transition.Trace
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Finset.Range
 import EthLib.Consensus.Proofs.Transition.ActiveKept
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
 import EthLib.Consensus.Proofs.Transition.Requests
@@ -8,6 +11,7 @@ import EthLib.Consensus.Proofs.Transition.Withdrawals
 import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 import EthLib.Consensus.Proofs.Transition.Operations
 import EthLib.Consensus.Proofs.Transition.ForkVersions
+import EthLib.Consensus.Proofs.Transition.Totality.RegistryLoadBlock
 
 /-!
 # Proofs: a validator's withdrawal address is set once
@@ -888,6 +892,418 @@ theorem getExpectedWithdrawals_address_of_chainSteps
   · have atN := getValidator_eq_ok_iff.mp located
     rw [named, read] at atN
     rw [pays, ← Option.some.inj atN, sameAddress]
+
+/-! ## BLS withdrawal credentials from Heze
+
+[EIP-8365][eip] closes the registry to new validators with BLS withdrawal credentials.
+
+[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing
+-/
+
+/-- The registry positions whose withdrawal credentials start with the BLS prefix `0x00`. -/
+def blsValidatorIndices (s : BeaconState preset fork) : Finset Nat :=
+  (Finset.range s.validators.data.size).filter fun i =>
+    s.validators.data[i]?.any (fun v => v.withdrawalCredentials[0] == BLS_WITHDRAWAL_PREFIX[0])
+
+/-- A BLS index holds a validator with the prefix `0x00`. -/
+theorem mem_blsValidatorIndices {s : BeaconState preset fork} {i : Nat} :
+    i ∈ blsValidatorIndices s ↔
+      ∃ v, s.validators.data[i]? = some v ∧
+        v.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] := by
+  simp only [blsValidatorIndices, Finset.mem_filter, Finset.mem_range, Option.any_eq_true,
+    beq_iff_eq]
+  exact and_iff_right_of_imp fun ⟨_, found, _⟩ => (Array.getElem?_eq_some_iff.mp found).1
+
+/-- No deposit with BLS credentials from before the Heze fork epoch is still queued.
+
+Such a deposit is exempt from the rule of Heze, and can still add a BLS validator. -/
+def PreHezeBlsDepositsDrained (config : Config) (s : BeaconState preset fork) : Prop :=
+  ∀ electra : .pectra ≤ fork, ∀ deposit ∈ (s.pendingDeposits electra).data,
+    deposit.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] →
+      config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset deposit.slot
+
+/-- The indices of the BLS-to-execution changes in an accepted block, in order. -/
+def Step.blsChangeIndices {x y : ForkedBeaconState preset} : Step config checks x y → List Nat
+  | .slot _ => []
+  | .block (fork := fork) _ signed _ _ =>
+    if capella : .shapella ≤ fork then
+      (signed.message.body.blsToExecutionChanges capella).data.toList.map
+        (·.message.validatorIndex.toNat)
+    else []
+
+variable {s t : BeaconState preset fork}
+
+/-- Without signed changes, only an append could add a BLS index. -/
+private theorem CredentialMoves.bls_eq
+    (moves : CredentialMoves (fun _ _ _ => False) s t)
+    (inside : ∀ i w, t.validators.data[i]? = some w →
+      w.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] → i < s.validators.data.size) :
+    blsValidatorIndices s = blsValidatorIndices t := by
+  ext i
+  rw [mem_blsValidatorIndices, mem_blsValidatorIndices]
+  by_cases bound : i < s.validators.data.size
+  · obtain ⟨w, read, move⟩ := moves i s.validators.data[i] (Array.getElem?_eq_getElem bound)
+    simp only [Array.getElem?_eq_getElem bound, read, Option.some.injEq, exists_eq_left']
+    rcases move with same | ⟨eth1, compound⟩ | ⟨-, _, impossible, -⟩
+    · rw [same]
+    · simp [eth1, compound, Ne.symm bls_prefix_ne_eth1_prefix,
+        Ne.symm bls_prefix_ne_compounding_prefix]
+    · exact impossible.elim
+  · exact iff_of_false (fun ⟨_, read, _⟩ => bound (Array.getElem?_eq_some_iff.mp read).1)
+      (fun ⟨w, read, bls⟩ => bound (inside i w read bls))
+
+/-- A step that keeps the queue adds no exempt deposit. -/
+private theorem PreHezeBlsDepositsDrained.of_loadKept (drained : PreHezeBlsDepositsDrained config s)
+    (load : LoadKept s t) : PreHezeBlsDepositsDrained config t := by
+  unfold PreHezeBlsDepositsDrained
+  rw [load.2]
+  exact drained
+
+/-- From a state whose exempt deposits are drained, a step keeps that and the BLS indices. -/
+private def BlsKept (config : Config) (s t : BeaconState preset fork) : Prop :=
+  PreHezeBlsDepositsDrained config s →
+    PreHezeBlsDepositsDrained config t ∧ blsValidatorIndices s = blsValidatorIndices t
+
+namespace BlsKept
+
+private theorem refl (s : BeaconState preset fork) : BlsKept config s s := fun drained =>
+  ⟨drained, rfl⟩
+
+private theorem trans {u : BeaconState preset fork} (one : BlsKept config s t)
+    (two : BlsKept config t u) : BlsKept config s u := fun drained =>
+  have first := one drained
+  have second := two first.1
+  ⟨second.1, first.2.trans second.2⟩
+
+/-- A step that signs no change, adds no validator and keeps the queue. -/
+private theorem of_moves (moves : CredentialMoves (fun _ _ _ => False) s t)
+    (load : LoadKept s t) : BlsKept config s t := fun drained =>
+  ⟨drained.of_loadKept load,
+    moves.bls_eq fun _ _ read _ => load.1 ▸ (Array.getElem?_eq_some_iff.mp read).1⟩
+
+private theorem foldlM {α : Type} {f : BeaconState preset fork → α → Except TransitionError _}
+    {items : List α} (each : ∀ x item y, f x item = .ok y → BlsKept config x y)
+    (folded : items.foldlM f s = .ok t) : BlsKept config s t :=
+  foldlM_ok_rel (BlsKept config) refl (fun one two => one.trans two) each folded
+
+/-- Each deposit that an epoch reads leaves the queue or moves to its end.
+
+If the queue holds no exempt deposit, none of them adds a BLS validator. -/
+private theorem of_processPendingDeposits (heze : .heze ≤ fork) {electra : .pectra ≤ fork}
+    (ok : processPendingDeposits config checks s electra = .ok t) : BlsKept config s t := by
+  intro drained
+  obtain ⟨run, rfl⟩ := processPendingDeposits_applied ok
+  have queued : ∀ deposit ∈ run.read ++ run.rest, deposit ∈ (s.pendingDeposits electra).data :=
+    fun _ member => Array.mem_toList_iff.mp (run.split ▸ member)
+  constructor
+  · intro _ deposit member
+    refine drained electra deposit (queued _ ?_)
+    rw [← Array.mem_toList_iff, run.pushed, List.mem_append] at member
+    exact List.mem_append.mpr (member.symm.imp_left (run.postponedSublist.subset ·))
+  · have kept : blsValidatorIndices s = blsValidatorIndices run.next := by
+      refine foldlM_ok_invariant_of_mem (fun x => blsValidatorIndices s = blsValidatorIndices x)
+        (fun x deposit y member same applied => same.trans ?_) rfl run.applies
+      exact CredentialMoves.bls_eq (.of_applyPendingDeposit applied) fun _ _ read bls =>
+        (Array.getElem?_eq_some_iff.mp (applyPendingDeposit_blsValidator heze
+          (drained electra deposit (queued _ (List.mem_append_left _
+            (run.appliedSublist.subset member)))) applied read bls)).1
+    exact kept
+
+/-- From Heze an epoch adds no BLS validator once the exempt deposits are drained. -/
+private theorem of_processEpoch (heze : .heze ≤ fork)
+    (ok : processEpoch config checks s = .ok t) : BlsKept config s t := by
+  apply (processEpoch_trace ok).transport (BlsKept config) refl (fun one two => one.trans two)
+  intro stage _ a b action
+  have edge := EpochStage.action_cases.mp action
+  cases stage
+  case pendingDeposits =>
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · exact of_processPendingDeposits heze edge
+    · exact edge ▸ refl _
+  case justification => exact of_moves (.of_epochStageEdge edge) (loadKept_justification edge)
+  case payments =>
+    refine of_moves (.of_epochStageEdge edge) ?_
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · exact loadKept_builderPayments edge
+    · exact edge ▸ .refl _
+  case participation =>
+    refine of_moves (.of_epochStageEdge edge) ?_
+    simp only [EpochStage.Edge] at edge
+    split at edge
+    · exact edge ▸ ⟨rfl, rfl⟩
+    · exact loadKeptLaws.processParticipationRecordUpdates edge
+  all_goals exact of_moves (.of_epochStageEdge edge) (loadKeptLaws.epochEdge (by simp) action)
+
+private theorem of_advanceSlot (heze : .heze ≤ fork)
+    (ok : advanceSlot config checks s = .ok t) : BlsKept config s t := by
+  obtain ⟨run, rfl⟩ := advanceSlot_steps ok
+  have cached : BlsKept config s run.cached := by
+    obtain ⟨_, same⟩ := processSlot_ok run.cachedOk
+    exact same ▸ of_moves (.of_data rfl) ⟨rfl, rfl⟩
+  have epoched : BlsKept config run.cached run.epoched := by
+    obtain ⟨_, epoch⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
+    · exact of_processEpoch heze epoch
+    · exact same ▸ refl _
+  exact (cached.trans epoched).trans (of_moves (.of_data rfl) ⟨rfl, rfl⟩)
+
+end BlsKept
+
+/-- A consolidation request queues at most the excess of a validator with prefix `0x02`. -/
+private theorem drained_processConsolidationRequest {electra : .pectra ≤ fork}
+    {request : ConsolidationRequest}
+    (ok : processConsolidationRequest config s electra request = .ok t)
+    (drained : PreHezeBlsDepositsDrained config s) : PreHezeBlsDepositsDrained config t := by
+  rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ | ⟨_, _, _, _, _, queued⟩
+  · exact drained
+  · obtain ⟨switch, rfl⟩ := switchToCompoundingValidator_steps switched
+    obtain ⟨run, same⟩ := queueExcessActiveBalance_steps switch.queuedOk
+    have queue : switch.switched.pendingDeposits = s.pendingDeposits := by
+      obtain ⟨_, written⟩ := setValidator_ok switch.switchedOk
+      rw [written]
+      rfl
+    intro _ deposit member bls
+    change deposit ∈ (switch.queued.pendingDeposits electra).data at member
+    rw [same, run.pendingDeposits_result] at member
+    by_cases above : preset.MIN_ACTIVATION_BALANCE < run.balance
+    · rw [ite_eq_left above, appendWithinLimit_data (run.pendingOk above), queue,
+        Array.mem_push] at member
+      rcases member with old | rfl
+      · exact drained electra deposit old bls
+      · -- The queued deposit has the credentials just written, so its prefix is `0x02`.
+        have written := (run.validatorOk above).symm.trans
+          (getValidator_setValidator_self switch.switchedOk)
+        rw [Except.ok.inj written] at bls
+        exact absurd (by simpa using bls.symm) bls_prefix_ne_compounding_prefix
+    · rw [ite_eq_right above, queue] at member
+      exact drained electra deposit member bls
+  · exact drained.of_loadKept (loadKept_queueConsolidation queued)
+
+/-- From the Heze fork epoch, a parent payload queues no exempt deposit. -/
+private theorem drained_processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    (started : config.HEZE_FORK_EPOCH ≤ getCurrentEpoch s)
+    (ok : processParentExecutionPayload config checks s gloas body = .ok t)
+    (drained : PreHezeBlsDepositsDrained config s) : PreHezeBlsDepositsDrained config t := by
+  rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
+    ⟨-, settled, _, _, _, _, _, _, _, _, settledOk, deposits, withdrawals, consolidations,
+      builders, exits, -, -, rfl⟩
+  · exact drained
+  have paid : config.HEZE_FORK_EPOCH ≤ getCurrentEpoch settled ∧
+      PreHezeBlsDepositsDrained config settled := by
+    rw [settleParentPayment_eq settledOk]
+    exact ⟨started, drained⟩
+  -- A deposit request carries the slot of the state, which is in the fork epoch or later.
+  have deposited := (foldlM_ok_invariant
+    (fun x => config.HEZE_FORK_EPOCH ≤ getCurrentEpoch x ∧ PreHezeBlsDepositsDrained config x)
+    (fun x _ y held ok => by
+      obtain ⟨run, rfl⟩ := processDepositRequest_ok ok
+      refine ⟨held.1, fun electra deposit member bls => ?_⟩
+      change deposit ∈ run.pending.data at member
+      rw [run.pendingOk, Array.mem_push] at member
+      rcases member with old | rfl
+      · exact held.2 electra deposit old bls
+      · exact held.1) paid deposits).2
+  have withdrawn := deposited.of_loadKept (LoadKept.foldlM
+    (fun _ _ _ ok => loadKept_processWithdrawalRequest ok) withdrawals)
+  have consolidated := foldlM_ok_invariant (PreHezeBlsDepositsDrained config)
+    (fun _ _ _ held ok => drained_processConsolidationRequest ok held)
+    withdrawn consolidations
+  have served := foldlM_ok_invariant (PreHezeBlsDepositsDrained config) (fun _ _ _ held ok => by
+    obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders ok
+    exact held) consolidated builders
+  have exited := foldlM_ok_invariant (PreHezeBlsDepositsDrained config) (fun _ _ _ held ok => by
+    obtain ⟨_, rfl⟩ := processBuilderExitRequest_builders ok
+    exact held) served exits
+  exact exited
+
+private theorem drained_operationsInput {engine : ExecutionEngine preset fork}
+    {block : BeaconBlock preset fork} (heze : .heze ≤ fork)
+    (input : OperationsInput config checks engine s block t)
+    (started : config.HEZE_FORK_EPOCH ≤ getCurrentEpoch s)
+    (drained : PreHezeBlsDepositsDrained config s) : PreHezeBlsDepositsDrained config t := by
+  refine (input.step_of (fun x y => config.HEZE_FORK_EPOCH ≤ getCurrentEpoch x ∧
+      PreHezeBlsDepositsDrained config x → config.HEZE_FORK_EPOCH ≤ getCurrentEpoch y ∧
+      PreHezeBlsDepositsDrained config y) (fun _ => id) (fun one two => two ∘ one)
+    (fun _ ok held => ⟨?_, drained_processParentExecutionPayload held.1 ok held.2⟩)
+    (fun ok held => ?_) (fun _ ok held => ⟨?_, ?_⟩) (fun ok held => ?_)
+    (fun before _ _ => absurd before (Nat.not_lt_of_le heze)) ⟨started, drained⟩).2
+  · simpa only [getCurrentEpoch, (frame_processParentExecutionPayload ok).slot] using held.1
+  · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
+    exact held
+  · simpa only [getCurrentEpoch, (frame_processBlockExecution ok).slot] using held.1
+  · exact held.2.of_loadKept (loadKept_processBlockExecution ok)
+  · obtain ⟨_, rfl⟩ := processRandao_eq ok
+    exact held
+
+private theorem blsValidatorIndices_change {signed : SignedBLSToExecutionChange}
+    (ok : processBlsToExecutionChange config checks s signed = .ok t) :
+    (blsValidatorIndices s).val =
+      signed.message.validatorIndex.toNat ::ₘ (blsValidatorIndices t).val := by
+  obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
+  have member : signed.message.validatorIndex.toNat ∈ blsValidatorIndices s :=
+    mem_blsValidatorIndices.mpr ⟨_, getValidator_eq_ok_iff.mp run.validatorOk, run.blsPrefix⟩
+  -- The write changes the prefix at the named index and leaves every other position alone.
+  have erased : blsValidatorIndices run.result =
+      (blsValidatorIndices s).erase signed.message.validatorIndex.toNat := by
+    obtain ⟨inside, same⟩ := setValidator_ok run.nextOk
+    ext i
+    rw [Finset.mem_erase, mem_blsValidatorIndices, mem_blsValidatorIndices]
+    by_cases eq : signed.message.validatorIndex.toNat = i
+    · subst i
+      simp [BlsToExecutionChangeRun.result, same, BeaconState.putValidator,
+        Serialization.Ssz.RootedForkList.data_set, inside, eth1WithdrawalCredentials_prefix,
+        Ne.symm bls_prefix_ne_eth1_prefix]
+    · simp [BlsToExecutionChangeRun.result, same, BeaconState.putValidator,
+        Serialization.Ssz.RootedForkList.data_set, eq, Ne.symm eq]
+  rw [erased, Finset.erase_val, Multiset.cons_erase (show _ ∈ (blsValidatorIndices s).val
+    from member)]
+
+private theorem blsValidatorIndices_changes {items : List SignedBLSToExecutionChange}
+    (ok : items.foldlM (processBlsToExecutionChange config checks) s = .ok t) :
+    (blsValidatorIndices s).val =
+      ↑(items.map (·.message.validatorIndex.toNat)) + (blsValidatorIndices t).val := by
+  induction items generalizing s with
+  | nil =>
+    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at ok
+    simp [ok]
+  | cons item items ih =>
+    rw [List.foldlM_cons, bind_ok_iff] at ok
+    obtain ⟨_, first, rest⟩ := ok
+    rw [blsValidatorIndices_change first, ih rest, List.map_cons, ← Multiset.cons_coe,
+      Multiset.cons_add]
+
+/-- From the Heze fork epoch, a block takes from the BLS indices exactly those that it changes. -/
+private theorem blsValidatorIndices_processBlock {engine : ExecutionEngine preset fork}
+    {block : BeaconBlock preset fork}
+    -- The fork is Heze or later.
+    (heze : .heze ≤ fork)
+    -- The state is in the Heze fork epoch or later.
+    (started : config.HEZE_FORK_EPOCH ≤ getCurrentEpoch s)
+    -- It holds no exempt deposit.
+    (drained : PreHezeBlsDepositsDrained config s)
+    -- The block takes `s` to `t`.
+    (ok : processBlock config checks engine s block = .ok t) :
+    -- The block queues no exempt deposit, and its changes split the initial indices.
+    PreHezeBlsDepositsDrained config t ∧ (blsValidatorIndices s).val =
+      ↑((block.body.blsToExecutionChanges
+          (Nat.le_trans (by decide : Fork.shapella ≤ .heze) heze)).data.toList.map
+        (·.message.validatorIndex.toNat)) + (blsValidatorIndices t).val := by
+  obtain ⟨blockRun, rfl⟩ := processBlock_ok ok
+  have input := OperationsInput.of_run blockRun.input
+  obtain ⟨ops, operated⟩ := processOperations_steps_of_gloas
+    (Nat.le_trans (by decide : Fork.glamsterdam ≤ .heze) heze) blockRun.operatedOk
+  -- A parent payload can switch a validator to compounding credentials, but not a BLS one.
+  have inputBls := CredentialMoves.bls_eq (.of_operationsInput input) fun _ _ read _ =>
+    input.validators_size_eq ▸ (Array.getElem?_eq_some_iff.mp read).1
+  obtain ⟨exited, before⟩ :=
+    ((BlsKept.foldlM (fun _ _ _ h => .of_moves (.of_processProposerSlashing h)
+      (loadKept_processProposerSlashing h)) ops.proposerSlashedOk).trans <|
+    (BlsKept.foldlM (fun _ _ _ h => .of_moves (.of_processAttesterSlashing h)
+      (loadKept_processAttesterSlashing h)) ops.attesterSlashedOk).trans <|
+    (BlsKept.foldlM (fun _ _ _ h => .of_moves (.of_processAttestation h)
+      (loadKept_processAttestation h)) ops.attestedOk).trans <|
+    BlsKept.foldlM (fun _ _ _ h => .of_moves
+      (.of_initiateValidatorExit (processVoluntaryExit_initiates h))
+      (loadKeptLaws.processVoluntaryExit h)) ops.exitedOk)
+      (drained_operationsInput heze input started drained)
+  have changed := exited.of_loadKept (LoadKept.foldlM
+    (fun _ _ _ h => loadKeptLaws.processBlsToExecutionChange h) ops.changedOk)
+  -- The payload votes and the sync aggregate write neither the registry nor the queue.
+  obtain ⟨_, synced⟩ := processSyncAggregate_eq
+    (blockRun.syncedOk (Nat.le_trans (by decide : Fork.altair ≤ .heze) heze))
+  have tail : BlsKept config ops.changed blockRun.result := by
+    rw [BlockRun.result, synced, operated, ops.result_eq_changed]
+    exact .of_moves (.of_data rfl) ⟨rfl, rfl⟩
+  have last := tail changed
+  refine ⟨last.1, ?_⟩
+  rw [inputBls, before, ← last.2]
+  exact blsValidatorIndices_changes ops.changedOk
+
+variable {first last : ForkedBeaconState preset}
+
+/-- From Heze the initial BLS indices are the changed ones, each once, plus the final ones. -/
+private theorem Run.blsValidatorIndices_partition (scheduled : OnForkSchedule config first)
+    (heze : .heze ≤ first.fork) (drained : PreHezeBlsDepositsDrained config first.state)
+    (run : Run config checks first last) :
+    (blsValidatorIndices first.state).val =
+      ↑(run.stepList Step.blsChangeIndices) + (blsValidatorIndices last.state).val := by
+  have started : config.HEZE_FORK_EPOCH ≤ getCurrentEpoch first.state :=
+    (Config.consensusForkAtEpoch_eq_heze_iff _).mp (scheduled.symm.trans
+      (Fork.ctorIdx_injective (Nat.le_antisymm (Fork.le_last _) heze)))
+  suffices PreHezeBlsDepositsDrained config last.state ∧ (blsValidatorIndices first.state).val =
+      ↑(run.stepList Step.blsChangeIndices) + (blsValidatorIndices last.state).val from this.2
+  induction run with
+  | nil => exact ⟨drained, by simp [Run.stepList]⟩
+  | @snoc middle last pre step ih =>
+    have reached := Nat.le_trans heze (fork_le_of_chainSteps pre.chainSteps)
+    have late := UInt64.le_trans started (currentEpoch_le_of_chainSteps pre.chainSteps)
+    obtain ⟨held, partition⟩ := ih
+    rw [partition, Run.stepList, ← Multiset.coe_add, Multiset.add_assoc]
+    cases step with
+    | slot ok =>
+      -- No fork follows Heze, so no upgrade can run here.
+      obtain ⟨advanced, slot, upgrades⟩ := bind_ok_iff.mp ok
+      obtain rfl := processUpgrades_eq_of_fork_le (forked := ⟨middle.fork, advanced⟩) upgrades
+        (Nat.le_trans (Fork.le_last _) reached)
+      have kept := BlsKept.of_advanceSlot reached slot held
+      exact ⟨kept.1, by simp [Step.blsChangeIndices, kept.2]⟩
+    | @block fork _ _ engine signed due ok =>
+      obtain ⟨blockRun, rfl⟩ := applySignedBlock_steps ok
+      have capella : .shapella ≤ fork := Nat.le_trans (by decide : Fork.shapella ≤ .heze) reached
+      have kept := blsValidatorIndices_processBlock reached late held blockRun.processedOk
+      exact ⟨kept.1, by rw [kept.2, Step.blsChangeIndices, dite_eq_left capella]⟩
+
+/-- **From Heze the set of BLS validators only shrinks**, once no exempt deposit is queued.
+
+Only a BLS-to-execution change takes a validator out of it. -/
+theorem Run.mem_blsValidatorIndices_last_iff
+    -- The fork of the first state is the one of its epoch.
+    --
+    -- This holds after the genesis upgrades on an ordered fork schedule.
+    (scheduled : OnForkSchedule config first)
+    -- That fork is Heze or later.
+    (heze : .heze ≤ first.fork)
+    -- No BLS deposit from before the fork epoch is still queued there.
+    (drained : PreHezeBlsDepositsDrained config first.state)
+    -- A run of slots and accepted blocks.
+    (run : Run config checks first last) (i : Nat) :
+    -- A validator has BLS credentials at the end exactly when two facts hold.
+    i ∈ blsValidatorIndices last.state ↔
+      -- It was there at the start, with BLS credentials.
+      i ∈ blsValidatorIndices first.state ∧
+      -- No accepted block changed them.
+      i ∉ run.stepList Step.blsChangeIndices := by
+  have partition := run.blsValidatorIndices_partition scheduled heze drained
+  have covers : i ∈ blsValidatorIndices first.state ↔
+      i ∈ run.stepList Step.blsChangeIndices ∨ i ∈ blsValidatorIndices last.state := by
+    rw [← Finset.mem_val, partition, Multiset.mem_add, Multiset.mem_coe, Finset.mem_val]
+  -- The initial set has no repetitions, so a converted index cannot also be final.
+  have unique := (blsValidatorIndices first.state).nodup
+  rw [partition] at unique
+  have apart : i ∈ run.stepList Step.blsChangeIndices → i ∉ blsValidatorIndices last.state :=
+    Multiset.disjoint_left.mp (Multiset.disjoint_of_nodup_add unique)
+  exact ⟨fun h => ⟨covers.mpr (.inr h), fun changed => apart changed h⟩,
+    fun ⟨h, kept⟩ => (covers.mp h).resolve_left kept⟩
+
+/-- From Heze, once no exempt deposit is queued, each accepted change removes one BLS validator. -/
+theorem Run.card_blsValidatorIndices_add_changes
+    -- The fork of the first state is the one of its epoch.
+    --
+    -- This holds after the genesis upgrades on an ordered fork schedule.
+    (scheduled : OnForkSchedule config first)
+    -- That fork is Heze or later.
+    (heze : .heze ≤ first.fork)
+    -- No BLS deposit from before the fork epoch is still queued there.
+    (drained : PreHezeBlsDepositsDrained config first.state)
+    -- A run of slots and accepted blocks.
+    (run : Run config checks first last) :
+    -- The final count and the number of changes add up to the initial count.
+    (blsValidatorIndices last.state).card + (run.stepList Step.blsChangeIndices).length =
+      (blsValidatorIndices first.state).card := by
+  rw [Finset.card_def, Finset.card_def, run.blsValidatorIndices_partition scheduled heze drained,
+    Multiset.card_add, Multiset.coe_card, Nat.add_comm]
 
 end WithdrawalCredentials
 
