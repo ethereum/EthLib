@@ -382,6 +382,19 @@ theorem processTransaction_codeHash_of_lt_dencun {env : BlockEnvironment fork}
 
 /-! ## A sender that authorizes itself -/
 
+/-- A sender that passes inclusion has empty code or a delegation indicator, so it may authorize. -/
+theorem CheckInclusionRun.code_delegable {chainId : UInt64} {env : BlockEnvironment fork}
+    {used : BlockGas} {state : State.TransactionState}
+    (run : CheckInclusionRun chainId env used state tx) :
+    (run.code.size = 0 || isValidDelegation run.code) = true := by
+  rcases run.eoaOk with empty | ⟨-, valid⟩
+  · have read := run.codeOk
+    rw [empty] at read
+    simp only [State.TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at read
+    rw [← read]
+    rfl
+  · simp [valid]
+
 /-- A sender that signs its own authorization ends a failed call 2 nonces above its transaction. -/
 theorem processTransaction_selfAuthorization_of_error {env : BlockEnvironment fork}
     {block : State.BlockState} {chainId : UInt64} {used : BlockGas} {included : Included}
@@ -409,17 +422,8 @@ theorem processTransaction_selfAuthorization_of_error {env : BlockEnvironment fo
   have same : run.sender = included.sender := (congrArg Included.sender hrun).symm
   have hsender := run.nonceOk
   have hcode := run.codeOk
-  have hkind := run.eoaOk
-  rw [same] at hsender hcode hkind
-  -- Name the code of the sender, so the case of the empty code can replace it.
-  generalize run.code = code at hcode hkind
-  have hdelegable : (code.size = 0 || isValidDelegation code) = true := by
-    rcases hkind with hempty | ⟨-, hvalid⟩
-    · rw [hempty] at hcode
-      simp only [State.TransactionState.getCode, ↓reduceIte, Except.ok.injEq] at hcode
-      subst hcode
-      rfl
-    · simp [hvalid]
+  have hdelegable := run.code_delegable
+  rw [same] at hsender hcode
   have guard := checkInclusion_sender_nonce_ne hcheck
   have hn := (processTransaction_authority_of_error h guard failed hstarts hcode hdelegable).1
   -- The nonce of the sender after the gas purchase is the nonce of the authorization.

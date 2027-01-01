@@ -63,6 +63,7 @@ public import EthLib.Execution.Proofs.Blocks.Reaches
 public import EthLib.Execution.Proofs.Blocks.Requests
 public import EthLib.Execution.Proofs.Blocks.Roots
 public import EthLib.Execution.Proofs.Blocks.RootsRandomOracle
+public import EthLib.Execution.Proofs.Blocks.SelfAuthorizationReceipt
 public import EthLib.Execution.Proofs.Blocks.SimulatedLogs
 public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Blocks.StateAborts
