@@ -532,7 +532,7 @@ theorem decodePacketNumber_encodePacketNumberList_eq_ok_iff (width : PacketNumbe
           number.val ≤ expected + 256 ^ numberLength width / 2) ∧
         -- The expectation is less than half a window above the number.
         (expected < number.val + 256 ^ numberLength width / 2 ∨
-          -- Or no number one window higher is below `2^62`.
+          -- Or the expectation is below `2^62` and no number one window higher is.
           (expected < 2 ^ 62 ∧ 2 ^ 62 ≤ number.val + 256 ^ numberLength width)) := by
   rw [ofBE_encodePacketNumberList]
   have bounded := number.isLt
@@ -596,7 +596,7 @@ theorem decodePacketNumber_encodePacketNumber_of_packetNumberWidth (number : Var
 
 A history lists received packets in arrival order, each earlier one allowed before each later one.
 
-It may repeat a packet, as the network can duplicate one.
+It may repeat a packet allowed after itself, as the network can duplicate one.
 -/
 
 /-- The smallest window that decodes `number` when it arrives late, at the expectation `expected`.
@@ -622,11 +622,14 @@ def ReconstructsPacketNumbers (width : Varint → PacketNumberLength) :
       .ok number.val ∧
     ReconstructsPacketNumbers width later (max expected (number.val + 1))
 
-/-- The upper side of the exact window holds iff the late-arrival window fits. -/
-private theorem upperSide_iff_lateArrivalWindow_le (number : Varint) (expected window : Nat) :
-    (expected < number.val + window / 2 ∨
-        (expected < 2 ^ 62 ∧ 2 ^ 62 ≤ number.val + window)) ↔
-      lateArrivalWindow number expected ≤ window := by
+/-- A late-arrival window fits iff the upper side of the exact window holds. -/
+theorem lateArrivalWindow_le_iff (number : Varint) (expected window : Nat) :
+    -- The late-arrival window fits in the window.
+    lateArrivalWindow number expected ≤ window ↔
+      -- The expectation is less than half a window above the number.
+      (expected < number.val + window / 2 ∨
+        -- Or the expectation is below `2^62` and no number one window higher is.
+        (expected < 2 ^ 62 ∧ 2 ^ 62 ≤ number.val + window)) := by
   unfold lateArrivalWindow
   split <;> omega
 
@@ -639,7 +642,7 @@ private theorem decodePacketNumber_ne_of_lateArrivalWindow (number : Varint)
   intro decoded
   have upper :=
     ((decodePacketNumber_encodePacketNumberList_eq_ok_iff width number expected).mp decoded).2.2
-  have notUpper := mt (upperSide_iff_lateArrivalWindow_le number late (256 ^ 4)).mp
+  have notUpper := mt (lateArrivalWindow_le_iff number late (256 ^ 4)).mpr
     (Nat.not_le.mpr tooLate)
   have atMostFour : 256 ^ numberLength width ≤ 256 ^ 4 :=
     Nat.pow_le_pow_right (by decide) width.isLt
@@ -675,21 +678,21 @@ theorem forall_reconstructsPacketNumbers_iff (packets : List Varint)
       (decodePacketNumber_encodePacketNumberList_eq_ok_iff (width number) number expected).mp
         (all [number] (by simpa using member) (by simp) expected low high).1
     refine ⟨(alone lowestExpected (Nat.le_refl _) order).2.1,
-      (upperSide_iff_lateArrivalWindow_le _ _ _).mp
+      (lateArrivalWindow_le_iff _ _ _).mpr
         (alone highestExpected order (Nat.le_refl _)).2.2, ?_⟩
     intro earlier earlierMember allowed
     have pair := all [earlier, number] (by simp [earlierMember, member])
       (by simpa using allowed) highestExpected order (Nat.le_refl _)
     have upper := ((decodePacketNumber_encodePacketNumberList_eq_ok_iff (width number) number
       _).mp pair.2.1).2.2
-    apply (upperSide_iff_lateArrivalWindow_le _ _ _).mp
+    apply (lateArrivalWindow_le_iff _ _ _).mpr
     omega
   · intro fits history sub permitted expected low high
     have start : ∀ number ∈ history,
         lateArrivalWindow number expected ≤ 256 ^ numberLength (width number) := by
       intro number member
-      have upper := (upperSide_iff_lateArrivalWindow_le _ _ _).mpr (fits number (sub member)).2.1
-      apply (upperSide_iff_lateArrivalWindow_le _ _ _).mp
+      have upper := (lateArrivalWindow_le_iff _ _ _).mp (fits number (sub member)).2.1
+      apply (lateArrivalWindow_le_iff _ _ _).mpr
       omega
     have limit : expected ≤ 2 ^ 62 := by omega
     clear high
@@ -698,7 +701,7 @@ theorem forall_reconstructsPacketNumbers_iff (packets : List Varint)
     | cons first rest ih =>
       obtain ⟨allowed, restPermitted⟩ := List.pairwise_cons.mp permitted
       have firstMember := sub (List.mem_cons_self (a := first) (l := rest))
-      have firstUpper := (upperSide_iff_lateArrivalWindow_le _ _ _).mpr (start first (by simp))
+      have firstUpper := (lateArrivalWindow_le_iff _ _ _).mp (start first (by simp))
       refine ⟨(decodePacketNumber_encodePacketNumberList_eq_ok_iff (width first) first
           expected).mpr ⟨limit, ?_, firstUpper⟩,
         ih (fun _ member => sub (List.mem_cons_of_mem _ member)) restPermitted _ (by omega) ?_
@@ -707,17 +710,17 @@ theorem forall_reconstructsPacketNumbers_iff (packets : List Varint)
         omega
       · intro number member
         have inHistory := List.mem_cons_of_mem first member
-        have atStart := (upperSide_iff_lateArrivalWindow_le _ _ _).mpr (start number inHistory)
-        have afterFirst := (upperSide_iff_lateArrivalWindow_le _ _ _).mpr
+        have atStart := (lateArrivalWindow_le_iff _ _ _).mp (start number inHistory)
+        have afterFirst := (lateArrivalWindow_le_iff _ _ _).mp
           ((fits number (sub inHistory)).2.2 first firstMember (allowed number member))
-        apply (upperSide_iff_lateArrivalWindow_le _ _ _).mp
+        apply (lateArrivalWindow_le_iff _ _ _).mpr
         omega
       · have := first.isLt
         omega
 
 /-- With widths that meet the bound of §17.1, the arrival orders decode iff each late window fits.
 
-The bound of §17.1 already covers the lower side of the window. -/
+With initial expectations past each acknowledged number, §17.1 covers the lower side. -/
 theorem forall_reconstructsPacketNumbers_iff_of_widthSufficient (packets : List Varint)
     (arrivesBefore : Varint → Varint → Prop) (largestAcked : Varint → Option Varint)
     (width : Varint → PacketNumberLength) {lowestExpected highestExpected : Nat}

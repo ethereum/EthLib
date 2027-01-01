@@ -10,8 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, characterize when QUIC packet numbers decode under reordering ([#7785](https://github.com/ethereum/EthLib/pull/7785)).
-  `decodePacketNumber_encodePacketNumberList_eq_ok_iff` (new, `Networking/Proofs/Quic/Packet.lean`) gives the exact window of RFC 9000 Appendix A.3 in which the low bytes of a packet number decode back to it, with the `2^62` checks of §12.3.
+  `decodePacketNumber_encodePacketNumberList_eq_ok_iff` (new, `Networking/Proofs/Quic/Packet.lean`) gives the exact window of RFC 9000 Appendix A.3 in which the low bytes of a packet number decode back to it, with EthLib's `2^62` checks (§12.3).
   `lateArrivalWindow` and `ReconstructsPacketNumbers` (new, same file) give the smallest window that decodes a late packet, and decoding along a history of arrivals.
+  `lateArrivalWindow_le_iff` (new) ties that window to the upper side of the exact window.
   `forall_reconstructsPacketNumbers_iff` (new) shows that every allowed arrival order decodes from every initial expectation in an interval exactly when each packet's window fits alone and after each packet allowed before it.
   `forall_reconstructsPacketNumbers_iff_of_widthSufficient` (new) drops the lower-side condition for widths that meet the bound of §17.1, when every initial expectation is past each acknowledged packet.
   `exists_short_history_forall_not_reconstructsPacketNumbers` (new) shows that if 4-byte numbers fail some allowed order, an allowed history of at most two packets fails from one initial expectation under every choice of widths.
