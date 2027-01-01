@@ -147,7 +147,7 @@ private theorem getCheckpointBlock_anchor_of_held
     (held : b.blocks[root]? = some block) :
     -- The checkpoint block of `epoch` from `root` is the anchor block.
     b.getCheckpointBlock root epoch = .ok first := by
-  obtain ⟨visited, walk⟩ := walk_ok new slot absent (node := { root := root }) held
+  obtain ⟨visited, walk⟩ := new.getAncestor_ok slot absent (node := { root := root }) held
     (UInt64.le_refl _)
   obtain ⟨last, lastHeld, le⟩ := Store.getAncestor_le walk
   have same : last = firstBlock := by
@@ -653,7 +653,7 @@ private theorem head_eq (before : fork < .glamsterdam)
       b.getCheckpointBlock root a.finalizedCheckpoint.epoch =
         .ok a.finalizedCheckpoint.root := by
     intro root block held read
-    obtain ⟨visited, walked⟩ := walk_ok new.reachable newSlot absentNew
+    obtain ⟨visited, walked⟩ := new.reachable.getAncestor_ok newSlot absentNew
       (node := { root := root }) held aboveFirst
     have mine := getCheckpointBlock_of_getAncestor (node := { root := root }) finalOk walked
     rw [Store.getCheckpointBlock_of_blocks (within _ _) mine, Except.ok.injEq] at read
@@ -780,7 +780,7 @@ private theorem head_eq (before : fork < .glamsterdam)
       ∃ descends, a.isAncestor { root := voted } { root := root } = .ok descends ∧
         b.isAncestor { root := voted } { root := root } = .ok descends := by
     intro voted x held
-    obtain ⟨visited, walked⟩ := walk_ok new.reachable newSlot absentNew
+    obtain ⟨visited, walked⟩ := new.reachable.getAncestor_ok newSlot absentNew
       (node := { root := voted }) held slotLe
     refine ⟨visited == { root := root }, ?_, ?_⟩
     · simp only [Store.isAncestor, Store.block_ok_iff.mpr one,
@@ -792,7 +792,7 @@ private theorem head_eq (before : fork < .glamsterdam)
       ∃ descends, a.isAncestor { root := voted } { root := root } = .ok descends ∧
         (descends = true → a.getCheckpointBlock voted epoch = .ok first) := by
     intro voted x held
-    obtain ⟨visited, walked⟩ := walk_ok old.reachable oldSlot absentOld
+    obtain ⟨visited, walked⟩ := old.reachable.getAncestor_ok oldSlot absentOld
       (node := { root := voted }) held (UInt64.le_trans firstLe slotLe)
     refine ⟨visited == { root := root }, ?_, fun same => ?_⟩
     · simp only [Store.isAncestor, Store.block_ok_iff.mpr one, walked, later,
