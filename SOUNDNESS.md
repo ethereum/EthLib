@@ -18235,6 +18235,11 @@ The theorem does not count the accounts or rule out a wipe.
 Only a creation at one of them wipes its storage, and a creation reaches none of them without a spent nonce or a Keccak-256 preimage, as the paragraph on EIP-7610 under A1 explains.
 So the assumption holds on every mainnet block where no creation lands on one of the 28 accounts.
 
+The balances need none of these assumptions, since the builder of the list follows each balance through every call.
+From Glamsterdam, `stateTransition_balance_eq_balanceAfter` (`Execution/Proofs/Blocks/AccessListBalances.lean`) proves that the list gives the balance of each account after the block, for every block that passes its transition.
+`stateTransition_accessList_burnedWei` (same file) restricts the Glamsterdam supply equality to the accounts with a balance change in the list.
+Their last balances plus the burned fees equal their balances before plus the created wei.
+
 A block access list also enables parallel transaction validation ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#abstract)).
 The EIP gives no algorithm for parallel runs, and each client chooses its own, so the proofs state a model (`applyTransactionsFromAccessList`, `Execution/Proofs/Blocks/TransactionsFromAccessList.lean`).
 Each transaction runs alone, on the state before the block with the changes that the list has at earlier positions.

@@ -135,6 +135,15 @@ theorem AccessListBuilder.toChanges_mem_build {b : AccessListBuilder} {address :
     {r : AccountRecord} (h : b.accounts[address]? = some r) : r.toChanges address ∈ b.build :=
   mem_build_iff.mpr ⟨address, r, h, rfl⟩
 
+/-- The built list names each address once. -/
+theorem AccessListBuilder.nodup_map_address_build (b : AccessListBuilder) :
+    (b.build.map (·.address)).Nodup := by
+  unfold AccessListBuilder.build
+  apply ((List.mergeSort_perm _ _).map _).nodup_iff.mpr
+  rw [List.map_map]
+  change (b.accounts.toList.map Prod.fst).Nodup
+  exact Std.ExtTreeMap.map_fst_toList_eq_keys (t := b.accounts) ▸ b.accounts.nodup_keys
+
 /-! ## The order of the accounts -/
 
 /-- The accounts of every built list ascend by address. -/

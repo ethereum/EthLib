@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListAgrees
+public import EthLib.Execution.Proofs.Blocks.AccessListBalances
 public import EthLib.Execution.Proofs.Blocks.AccessListBuilder
 public import EthLib.Execution.Proofs.Blocks.AccessListChain
 public import EthLib.Execution.Proofs.Blocks.AccessListComplete
