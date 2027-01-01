@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that applying a block access list a second time leaves accounts and storage unchanged.
+  `getAccountOptional_applyAccessList_idem` and `getStorage_applyAccessList_idem` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) show that replaying a list with distinct addresses and slots changes no account or storage word, keeping deleted accounts absent.
+
 - In Lean, extend the no-empty-account invariant back to Spurious Dragon ([#7793](https://github.com/ethereum/EthLib/pull/7793)).
   `emptyAccount_of_stateTransition_of_spuriousDragon` (new, `Execution/Proofs/Blocks/NoEmptyAccountBeforeParis.lean`) shows that, from Spurious Dragon, a block that passes `stateTransition` adds no empty account, unless it is a block before Paris at the DAO Fork block number of the chain.
   Before Paris, this follows from EIP-161: a new contract starts at nonce 1 and empty touched accounts are deleted; from Paris it is `emptyAccount_of_stateTransition`.

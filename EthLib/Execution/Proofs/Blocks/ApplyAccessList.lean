@@ -277,6 +277,97 @@ theorem getStorage_applyAccessList {state : State} {bal : BlockAccessList}
     · simp [here, BlockAccessList.storageAfter, BlockAccessList.entry?,
         getAccountOptional_applyAccountChanges]
 
+/-- Applying `valueAfter` twice with the same list keeps the value from the first application. -/
+private theorem valueAfter_idem {α β : Type} (changes : List α) (value : α → β) (before : β) :
+    valueAfter changes value (valueAfter changes value before) =
+      valueAfter changes value before := by
+  simp only [valueAfter_eq]
+  cases changes.getLast? <;> rfl
+
+/-- Applying an entry to an account twice gives the same account as applying it once. -/
+private theorem accountAfter_idem (changes : AccountChanges) (before : Account) :
+    changes.accountAfter (changes.accountAfter before) = changes.accountAfter before := by
+  obtain ⟨nonce, balance, codeHash⟩ := before
+  simp only [AccountChanges.accountAfter, valueAfter_idem]
+  congr 1
+  exact valueAfter_idem _ _ _
+
+/-- A list with distinct addresses gives each address its optional account as below. -/
+private theorem getAccountOptional_applyAccessList {state : State} {bal : BlockAccessList}
+    -- The list names each address at most once.
+    (addresses : (bal.map (·.address)).Nodup) (address : Address) :
+    -- An address named by the list takes its updated account, or `none` when left empty.
+    (applyAccessList state bal).getAccountOptional address =
+      match bal.entry? address with
+      | none => state.getAccountOptional address
+      | some changes =>
+        let after := changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT)
+        if after = EMPTY_ACCOUNT then none else some after := by
+  unfold applyAccessList
+  induction bal generalizing state with
+  | nil => simp [BlockAccessList.entry?]
+  | cons changes rest ih =>
+    rw [List.foldl_cons, ih (List.nodup_cons.mp addresses).2,
+      getAccountOptional_applyAccountChanges]
+    by_cases here : changes.address = address
+    · subst here
+      obtain ⟨found, absent⟩ := entry?_cons_self addresses
+      simp [absent, found]
+    · simp [here, BlockAccessList.entry?]
+
+/-- Applying a list with distinct addresses a second time leaves every account unchanged.
+
+Deleted accounts remain absent. -/
+theorem getAccountOptional_applyAccessList_idem {state : State} {bal : BlockAccessList}
+    -- The list names each address at most once.
+    (addresses : (bal.map (·.address)).Nodup) (address : Address) :
+    -- Replaying the list gives the same optional account as applying it once.
+    (applyAccessList (applyAccessList state bal) bal).getAccountOptional address =
+      (applyAccessList state bal).getAccountOptional address := by
+  rw [getAccountOptional_applyAccessList addresses, getAccountOptional_applyAccessList addresses]
+  cases found : bal.entry? address with
+  | none => rfl
+  | some changes =>
+    dsimp only
+    by_cases empty : changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT) =
+        EMPTY_ACCOUNT
+    · have same : changes.accountAfter EMPTY_ACCOUNT = EMPTY_ACCOUNT := by
+        simpa [empty] using accountAfter_idem changes
+          ((state.getAccountOptional address).getD EMPTY_ACCOUNT)
+      simp [empty, same]
+    · simp [empty, accountAfter_idem]
+
+/-- Applying a list with distinct addresses and slots a second time leaves storage unchanged. -/
+theorem getStorage_applyAccessList_idem {state : State} {bal : BlockAccessList}
+    -- The list names each address at most once.
+    (addresses : (bal.map (·.address)).Nodup)
+    -- Each entry writes each slot at most once.
+    (slots : ∀ changes ∈ bal, (changes.storageChanges.map (·.slot)).Nodup)
+    (address : Address) (key : Bytes32) :
+    -- Replaying the list gives the same storage word as applying it once.
+    (applyAccessList (applyAccessList state bal) bal).getStorage address key =
+      (applyAccessList state bal).getStorage address key := by
+  rw [getStorage_applyAccessList addresses slots, getStorage_applyAccessList addresses slots,
+    getAccountOptional_applyAccessList addresses]
+  cases found : bal.entry? address with
+  | none =>
+    simp [BlockAccessList.storageAfter, found]
+  | some changes =>
+    dsimp only
+    by_cases empty : changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT) =
+        EMPTY_ACCOUNT
+    · have same : changes.accountAfter EMPTY_ACCOUNT = EMPTY_ACCOUNT := by
+        simpa [empty] using accountAfter_idem changes
+          ((state.getAccountOptional address).getD EMPTY_ACCOUNT)
+      simp [empty, same]
+    · simp only [empty, ↓reduceIte, Option.getD_some, Option.map_some, accountAfter_idem,
+        Option.some.injEq, BlockAccessList.storageAfter, found, Option.bind_some]
+      cases changes.storageChanges.find? (·.slot = U256.fromBeBytes key) with
+      | none => rfl
+      | some slotChanges =>
+        simp only [Option.bind_some]
+        cases slotChanges.changes.getLast? <;> rfl
+
 /-- After any list, the state holds the code of the account at an address.
 
 It needs the state before to hold the code of the account there, if it had one. -/
