@@ -13,8 +13,6 @@ A relation between a receipt and its frame then holds for each settled receipt, 
 
 It must hold for each skipped frame, and for each executed frame that leaves the transaction valid.
 
-Such a frame keeps its reads to the end of the transaction, which the proof may use.
-
 The refills of state gas and the rollback of an atomic batch must keep the relation.
 
 Sources: [receipts][receipts], [atomic batches][batch] and [refills][refills] in EIP-8141.

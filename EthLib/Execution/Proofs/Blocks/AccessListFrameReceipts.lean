@@ -43,11 +43,9 @@ def FrameTargetNamedOrExempt (fork : Fork) (tx : FrameTransaction) (bal : BlockA
     (frame.mode = .proof ∧ isProtocolVerifier fork target = true) ∨
     -- EIP-8141, Behavior: a frame of a failed atomic batch is skipped, and never runs.
     receipt = skippedReceipt ∨
-    -- EIP-8141, Behavior: a frame that cannot pay the access charge halts.
-    -- EIP-7928: an access that fails its gas check is not recorded.
-    -- A frame that halts later with its whole budget used is exempt too.
+    -- EIP-8141, Behavior, and EIP-7928: a frame that cannot pay the access charge reads nothing.
     (receipt = failedReceipt budget ∧
-      -- The receipt hides the warm set, so this takes the largest charge.
+      -- The receipt hides the warm set, so this takes the largest charge, a wider exemption.
       budget < accountAccessCost fork (AccessKind.of target (precompileAddresses fork)))
 
 variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
