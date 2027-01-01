@@ -157,87 +157,40 @@ theorem activeCount_le_countPath {g x z : ForkedBeaconState preset}
       rw [UInt64.lt_iff_toNat_lt, ← same]
       omega
 
-/-- One step of the shifted count path grows by at most `(q + 1) / q`. -/
-private theorem activeCountPath_step_scaled (config : Config) (start t : Nat) :
-    -- Scale the shifted next step by `q`.
-    config.CHURN_LIMIT_QUOTIENT.toNat *
-        (activeCountPath config start (t + 1) +
-          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-            config.CHURN_LIMIT_QUOTIENT.toNat) ≤
-      -- Bound it by the shifted current step scaled by `q + 1`.
-      (config.CHURN_LIMIT_QUOTIENT.toNat + 1) *
-        (activeCountPath config start t +
-          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-            config.CHURN_LIMIT_QUOTIENT.toNat) := by
-  set q := config.CHURN_LIMIT_QUOTIENT.toNat
-  set m := config.MIN_PER_EPOCH_CHURN_LIMIT.toNat
-  set a := activeCountPath config start t
-  have step : activeCountPath config start (t + 1) = a + max m (a / q) := rfl
-  rw [step]
-  have branch : q * max m (a / q) ≤ a + m * q := by
-    rcases le_total m (a / q) with h | h
-    · rw [max_eq_right h]
-      have := Nat.mul_div_le a q
-      omega
-    · rw [max_eq_left h]
-      have : q * m = m * q := Nat.mul_comm q m
-      omega
-  have expand : q * (a + max m (a / q) + m * q) =
-      q * a + q * max m (a / q) + q * (m * q) := by
-    rw [Nat.mul_add, Nat.mul_add]
-  have expand' : (q + 1) * (a + m * q) = q * a + a + q * (m * q) + m * q := by
-    rw [Nat.add_mul, Nat.mul_add, Nat.one_mul]
-    omega
-  rw [expand, expand']
-  omega
-
-/-- The shifted count path grows by at most the factor `(q + 1) / q` per epoch. -/
+/-- `q ^ t` times the count path plus `m q` is at most `(q + 1) ^ t` times the start plus `m q`. -/
 theorem activeCountPath_scaled_le (config : Config) (start t : Nat) :
-    -- Scale the shifted path at epoch `t` by `q ^ t`.
+    -- Scale by `q ^ t` the path at epoch `t` plus the minimum churn `m` times the quotient `q`.
     config.CHURN_LIMIT_QUOTIENT.toNat ^ t *
         (activeCountPath config start t +
-          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-            config.CHURN_LIMIT_QUOTIENT.toNat) ≤
-      -- Bound it by the shifted start scaled by `(q + 1) ^ t`.
+          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat * config.CHURN_LIMIT_QUOTIENT.toNat) ≤
+      -- Bound it by the start plus `m q`, scaled by `(q + 1) ^ t`.
       (config.CHURN_LIMIT_QUOTIENT.toNat + 1) ^ t *
-        (start + config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-          config.CHURN_LIMIT_QUOTIENT.toNat) := by
+        (start + config.MIN_PER_EPOCH_CHURN_LIMIT.toNat * config.CHURN_LIMIT_QUOTIENT.toNat) := by
+  set q := config.CHURN_LIMIT_QUOTIENT.toNat
+  set m := config.MIN_PER_EPOCH_CHURN_LIMIT.toNat
   induction t with
   | zero => simp [activeCountPath]
   | succ t ih =>
-    have step := activeCountPath_step_scaled config start t
-    have scaled := Nat.mul_le_mul_left (config.CHURN_LIMIT_QUOTIENT.toNat ^ t) step
-    have combined :
-        config.CHURN_LIMIT_QUOTIENT.toNat ^ (t + 1) *
-            (activeCountPath config start (t + 1) +
-              config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-                config.CHURN_LIMIT_QUOTIENT.toNat) ≤
-          (config.CHURN_LIMIT_QUOTIENT.toNat + 1) *
-            (config.CHURN_LIMIT_QUOTIENT.toNat ^ t *
-              (activeCountPath config start t +
-                config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-                  config.CHURN_LIMIT_QUOTIENT.toNat)) := by
-      rw [pow_succ, Nat.mul_assoc]
-      calc config.CHURN_LIMIT_QUOTIENT.toNat ^ t *
-              (config.CHURN_LIMIT_QUOTIENT.toNat *
-                (activeCountPath config start (t + 1) +
-                  config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-                    config.CHURN_LIMIT_QUOTIENT.toNat))
-          ≤ config.CHURN_LIMIT_QUOTIENT.toNat ^ t *
-              ((config.CHURN_LIMIT_QUOTIENT.toNat + 1) *
-                (activeCountPath config start t +
-                  config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-                    config.CHURN_LIMIT_QUOTIENT.toNat)) := scaled
-        _ = (config.CHURN_LIMIT_QUOTIENT.toNat + 1) *
-              (config.CHURN_LIMIT_QUOTIENT.toNat ^ t *
-                (activeCountPath config start t +
-                  config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
-                    config.CHURN_LIMIT_QUOTIENT.toNat)) := by
-            rw [← Nat.mul_assoc, Nat.mul_comm (config.CHURN_LIMIT_QUOTIENT.toNat ^ t)
-              (config.CHURN_LIMIT_QUOTIENT.toNat + 1), Nat.mul_assoc]
-    refine combined.trans ?_
-    rw [pow_succ', Nat.mul_assoc]
-    exact Nat.mul_le_mul_left _ ih
+    set a := activeCountPath config start t
+    -- One epoch adds `max m (a / q)`, and `q` times that is at most `a + m q`.
+    have step : q * (activeCountPath config start (t + 1) + m * q) ≤ (q + 1) * (a + m * q) := by
+      change q * (a + max m (a / q) + m * q) ≤ _
+      have churn : q * max m (a / q) ≤ a + m * q := by
+        rcases le_total m (a / q) with le | le
+        · rw [max_eq_right le]
+          have := Nat.mul_div_le a q
+          omega
+        · rw [max_eq_left le, Nat.mul_comm]
+          omega
+      rw [Nat.mul_add, Nat.mul_add, Nat.succ_mul, Nat.mul_add]
+      omega
+    calc q ^ (t + 1) * (activeCountPath config start (t + 1) + m * q)
+        = q ^ t * (q * (activeCountPath config start (t + 1) + m * q)) := by
+          rw [Nat.pow_succ, Nat.mul_assoc]
+      _ ≤ q ^ t * ((q + 1) * (a + m * q)) := Nat.mul_le_mul_left _ step
+      _ = (q + 1) * (q ^ t * (a + m * q)) := Nat.mul_left_comm _ _ _
+      _ ≤ (q + 1) * ((q + 1) ^ t * (start + m * q)) := Nat.mul_le_mul_left _ ih
+      _ = (q + 1) ^ (t + 1) * (start + m * q) := by rw [Nat.pow_succ', Nat.mul_assoc]
 
 /-- The count path grows by at most the final count churn at each epoch. -/
 theorem countPath_growth_le (config : Config) (start horizon : Nat) :

@@ -11799,8 +11799,13 @@ So the count bound fails at a genesis state built from 4,194,305 deposits of `MA
 The theorem reads the condition only at states of the continuation, from Altair; no theorem shows that the bound fails at such a state, and an argument, not a Lean witness, says that a run from that genesis state reaches one.
 Take a run from a genesis state built from deposits to a state `x`, and a run from `x` to a state before Electra.
 `activeCount_le_countPath` (`Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the validators active in the current epoch of that state by a count path from the validators active or scheduled at `x`, at the epochs since `x`.
-`committeeSizes_of_length_le` does not use it directly.
-`committeeSizes_of_countPath` (`Consensus/Proofs/PlausibleLiveness.lean`) derives the committee size bound at the end of a pre-Electra run from the count path at `x`, using the exponential growth envelope `activeCountPath_scaled_le` (`Consensus/Proofs/DirectSafety/CountPath.lean`), when the churn limit quotient is positive and the shifted start scaled by `(q + 1)^t` stays within the shifted committee cap scaled by `q^t`.
+`activeCountPath_scaled_le` (same file) bounds that count path `A_t` in closed form: with churn limit quotient `q` and minimum churn `m`, `q^t * (A_t + m * q) <= (q + 1)^t * (A_0 + m * q)`.
+`committeeSizes_of_countPath` (`Consensus/Proofs/PlausibleLiveness.lean`) joins this bound, `activeCount_le_countPath` and `committeeSizes_of_length_le`.
+With `B` the count bound, it gives the committee size condition at the end state when `q` is positive and `(q + 1)^t * (A_0 + m * q) <= q^t * (B + m * q)`.
+That condition is an assumption; it reads only `x` and the number `t` of epochs since `x`, not the end state.
+With `A_t <= B` in place of that condition, the committee size condition follows in one step from `activeCount_le_countPath` and `committeeSizes_of_length_le`; the closed form gives a condition that one checks by arithmetic at `x`.
+With `q = 0` the count path grows by `m` per epoch and the closed form says nothing, so the theorem asks for a positive `q`.
+A run that crosses an epoch boundary before Electra computes the validator churn limit, which fails when `q = 0`, so such a run has a positive `q`; no theorem derives this, so the theorem assumes it.
 
 The proof of `committeeSizes_of_length_le` reads the committee formula.
 Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).
