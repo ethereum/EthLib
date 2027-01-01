@@ -101,7 +101,7 @@ It also builds the matrix of two blobs of the KZG vectors under `tests/cryptogra
 The directory `operations/` holds block operation cases of `minimal.tar.gz`, copied byte for byte under their path in the archive.
 A case gives a state before the operation, the operation, and the state after it when the operation is valid.
 A case without a state after it must be rejected.
-The directory keeps two cases of each handler that EthLib runs, at each fork where it runs.
+The directory keeps two cases of each handler that EthLib runs, at each fork from Phase 0 to Gloas where it runs.
 These are the block header, and the proposer and attester slashings, from Phase 0 to Gloas.
 They are also the attestation from Phase 0 to Gloas and the deposit from Phase 0 to Electra.
 The voluntary exit runs from Phase 0 to Gloas too.
@@ -125,13 +125,17 @@ The exit churn cases of Gloas run as voluntary exits, and the directory keeps on
 Where the handler has both, one case is valid and one invalid.
 Every builder deposit or exit request case of the release has a state after it.
 So the second case of these two handlers is a request that leaves the state as it was.
-At Heze the directory keeps 18 cases of the validator PQ registration request and six of the builder one.
+At Heze the directory keeps 16 cases of the validator PQ registration request and six of the builder one.
+No CI job runs the Heze operation cases of the archive.
+So each of these cases is chosen for a check that no other kept case reaches.
 They cover who may register, which key is free, which target a consolidation may name, and what a registration records.
 It also keeps three cases of the parent execution payload with such requests.
-In two of them, a validator or a builder exits in the same payload, so its registration is ignored and the next one registers the same data.
+In two of them, a validator or a builder starts to exit in the same payload, so its registration is ignored.
+Another validator or builder then registers the same data.
+These two cases stand in for the handler cases of a validator or a builder that has started to exit.
 In the third, the block leaves out a registration that the parent bid commits to.
-The other Heze operation cases of the release run only from the archive.
-A mainnet state is a few hundred kilobytes, so only the weekly parity job reads the mainnet cases.
+The other Heze operation cases of the release run only locally, from the archive.
+A mainnet state is a few hundred kilobytes, so only the weekly parity job reads the mainnet cases, up to Gloas.
 `bindings/python/tests/consensus/test_operations.py` runs each case through the Lean transition and compares the state after it.
 
 The directory `epoch_processing/` holds epoch step cases of `minimal.tar.gz` in the same way.

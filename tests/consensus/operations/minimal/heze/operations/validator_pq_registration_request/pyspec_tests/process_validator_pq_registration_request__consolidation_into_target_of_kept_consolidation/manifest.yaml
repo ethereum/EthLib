@@ -3,4 +3,4 @@ fork: heze
 runner: operations
 handler: validator_pq_registration_request
 suite: pyspec_tests
-case: process_validator_pq_registration_request__exit_initiated_validator
+case: process_validator_pq_registration_request__consolidation_into_target_of_kept_consolidation
