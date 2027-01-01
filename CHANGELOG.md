@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that `k` more update fractions of excess multiply the EIP-4844 blob base fee by at least a factor that depends only on `k` ([#7839](https://github.com/ethereum/EthLib/pull/7839)).
+  `BlobBaseFee.fakeExponential_mul_le` (new, `Execution/Proofs/Fees/BlobBaseFeeBound.lean`) shows that raising the numerator by `k` denominators multiplies the fake exponential by at least its value at numerator `k`, denominator 1 and factor 1.
+  `BlobBaseFee.fakeExponential_mul_getBaseFeePerBlobGas_le` (new, same file) applies it to the blob base fee under every blob schedule: the constant is 2 for one fraction and 6 for two.
+
 - In Lean, prove that RPC calls at a block hash keep their results across Engine API steps ([#7833](https://github.com/ethereum/EthLib/pull/7833)).
   `Node.Reachable.ethCall_hash_eq` (new, `Engine/Proofs/Node/PinnedCalls.lean`) shows that a call at a valid block hash, without `requireCanonical` (EIP-1898), keeps its result in the view of any later reachable node.
   It holds even when the block leaves the canonical chain.
