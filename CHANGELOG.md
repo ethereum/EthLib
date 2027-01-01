@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a fresh gossipsub publication reaches a chosen gossip peer after the next heartbeat ([#7841](https://github.com/ethereum/EthLib/pull/7841)).
+  `Steps.publish_heartbeat_pull_delivery` (new, `Networking/Proofs/Gossip/Steps.lean`) chains the IHAVE of the heartbeat, the IWANT of the peer, the publisher's answer and the delivery.
+  EthLib's IHAVE names the new message first, so the peer needs room to request only one more message ID.
 - In Lean, prove that a fresh GossipSub publication reaches a selected gossip peer in three RPC packets on the next heartbeat.
   `Heartbeat.publish_heartbeat_pull_delivery` (new, `Networking/Proofs/Gossip/Heartbeat.lean`) chains `publish`, `heartbeat` IHAVE emission, IWANT request, publish reply, and delivery.
   Delivery succeeds even when the receiver has only one IHAVE request slot remaining.
