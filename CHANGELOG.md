@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize the gas and the opcode trace cost of a CREATE or CREATE2 whose address collides, from Glamsterdam ([#7804](https://github.com/ethereum/EthLib/pull/7804)).
+  `stepCost_create_collision` (new, `Execution/Proofs/Rpc/TraceGas.lean`) splits the gas left before the step into its price, the burned gas of the message and one 64th of the gas left after the price.
+  The step keeps the rest of the meter.
+  If the next frame holds no error, its logged cost is the price alone, without the burned gas.
+
 - In Lean, show that one common canonical block hash fixes `eth_getLogs` across independently pruned valid RPC views ([#7803](https://github.com/ethereum/EthLib/pull/7803)).
   `ChainView.getLogs_range_eq_of_common_hash` (new, `Execution/Proofs/Rpc/FilterCommonHash.lean`) takes two valid views with one chain configuration and one common canonical hash.
   Take a numeric range that ends at or before that checkpoint and starts above both lowest blocks.

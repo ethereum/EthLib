@@ -14093,6 +14093,9 @@ From Glamsterdam, for two such entries, the gas falls by the cost of the first p
 That change is 0 except at SSTORE.
 There it is the part of the state gas of a new slot that the reservoir cannot pay, minus the part of a refill that goes back to the gas left, as [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level) fixes them.
 
+With the meter of Glamsterdam, a CREATE or CREATE2 whose address collides, and whose next frame holds no error, costs its price alone (`stepCost_create_collision`).
+The gas of its message burns, as [EIP-684](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-684.md#specification) fails the creation, and one 64th of the gas left after the price remains ([EIP-150](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-150.md#specification)).
+
 Take a CALL, CALLCODE, DELEGATECALL or STATICCALL entry in a trace run that returns a result.
 If the next entry is one level deeper, `traceRun_call_gas` (`Proofs/Rpc/TraceGas.lean`) identifies the sending step and the first step of its child in that same run.
 The child's `gas` is the grant plus any stipend, even if its first step fails.
