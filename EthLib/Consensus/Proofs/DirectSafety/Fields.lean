@@ -1304,7 +1304,7 @@ private theorem history_target_bound {g a : ForkedBeaconState preset}
         · exact tailBound call member
   exact bound history.calls history.finish history.consecutive call member
 
-/-- The last call of a history targets its checkpoint. -/
+/-- A justification history of a checkpoint gives a quorum call of the run that targets it. -/
 theorem JustificationHistory.exists_call_target {g a : ForkedBeaconState preset}
     {run : Run config checks g a} {c : Checkpoint} (history : JustificationHistory run c) :
     ∃ call : QuorumCall run, call.target = c :=

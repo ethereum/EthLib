@@ -791,7 +791,7 @@ theorem weighJustificationAndFinalization_finalizesPrevious {fork : Fork}
     cases h₃
     simp at notPrevious
 
-/-- A rule of the old current justified checkpoint that applies finalizes it. -/
+/-- A rule of the old current justified checkpoint that the new bits meet finalizes it. -/
 theorem weighJustificationAndFinalization_finalizesCurrentJustified {fork : Fork}
     {state after : BeaconState preset fork} {total previous current : Gwei}
     -- The weighing of justification and finalization succeeds.

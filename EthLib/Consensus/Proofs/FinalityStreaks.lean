@@ -9,13 +9,9 @@ import EthLib.Consensus.Proofs.Transition.FfgSlotSteps
 /-!
 # Proofs: quorum streaks that advance Casper FFG finality
 
-A quorum streak is a run of consecutive epochs whose target quorums pass.
+On a run from genesis, finality passes a cutoff exactly when a quorum streak starts above it.
 
-On a run from genesis, the finalized epoch exceeds a cutoff exactly when a streak starts above it.
-
-Two epochs are enough when the first passes at the end of its own epoch.
-
-Otherwise three are needed, and they may pass at any timing.
+A streak is two consecutive passing targets, the first in its own epoch, or three at any timing.
 
 The rules: Phase 0 beacon chain specification, §Epoch processing, Justification and finalization.
 
@@ -196,9 +192,7 @@ private theorem split_at_source
       (getCurrentEpoch z.state).toNat = q.target.epoch.toNat + 1 ∧
       -- Its previous justified checkpoint is the source of the call.
       z.state.previousJustifiedCheckpoint = q.source ∧
-      -- The source epoch is below the target epoch.
-      q.source.epoch < q.target.epoch ∧
-      -- Bit 1, with bit 2 when the gap is two, finalizes the source by the last state.
+      -- Bit 1, with bit 2 when the gap is two, lifts the last finalized epoch to the source.
       (z.state.justificationBits.bits[1] = true →
         (q.source.epoch.toNat + 1 = q.target.epoch.toNat ∨
           z.state.justificationBits.bits[2] = true ∧
@@ -208,7 +202,6 @@ private theorem split_at_source
   obtain ⟨holds, -, -⟩ := run_justified_separated pre genesis
   have frame := frame_processSlot q.cachedOk
   have inv := frame.invariant holds
-  have lt := q.source_epoch_lt_target genesis
   have after := advanceSlotAcross_epoch_of_lastSlot q.advanced q.boundary
   have date := currentEpoch_of_call q
   obtain ⟨_, _, _, weigh, -, current, previous⟩ := call_justifies q
@@ -218,7 +211,7 @@ private theorem split_at_source
   rw [final] at mono
   cases timing : q.current
   · simp [timing] at date
-    refine ⟨q.before, pre, _, split.trans (pre.snoc_append_eq _ post), by omega, ?_, lt, ?_⟩
+    refine ⟨q.before, pre, _, split.trans (pre.snoc_append_eq _ post), by omega, ?_, ?_⟩
     · simpa [QuorumCall.source, timing] using frame.previousJustified.symm
     intro one gap
     simp only [QuorumCall.source, timing, Bool.false_eq_true, ↓reduceIte] at gap ⊢
@@ -234,7 +227,7 @@ private theorem split_at_source
     · rw [hit] at mono
       exact UInt64.le_trans inv.ordered.2 mono
   · simp [timing] at date
-    refine ⟨q.after, pre.snoc (.slot q.advanced), post, split, by omega, ?_, lt, ?_⟩
+    refine ⟨q.after, pre.snoc (.slot q.advanced), post, split, by omega, ?_, ?_⟩
     · simpa [QuorumCall.source, timing] using prev.trans rotated
     intro one gap
     simp only [QuorumCall.source, timing, ↓reduceIte, bits] at one gap ⊢
@@ -249,7 +242,8 @@ private theorem lt_finalizedEpoch_of_streak (genesis : Genesis config checks g)
       ∃ a : QuorumCall run, cut < a.target.epoch.toNat ∧
         b.target.epoch.toNat = a.target.epoch.toNat + 1) :
     cut < last.state.finalizedCheckpoint.epoch.toNat := by
-  obtain ⟨z, pre, post, split, date, source, lt, finish⟩ := split_at_source genesis q
+  obtain ⟨z, pre, post, split, date, source, finish⟩ := split_at_source genesis q
+  have lt := q.source_epoch_lt_target genesis
   obtain ⟨one, -, lift⟩ := bits_after_call genesis b split (by omega)
   have rule := finish (one (by omega))
   rw [source] at lift
@@ -276,7 +270,7 @@ private theorem timely_call_of_gap_one (genesis : Genesis config checks g) (a q 
     rw [toNat_genesisEpoch_add_one] at late
     rw [same] at bound
     omega
-  obtain ⟨z, pre, post, split, date, source, -, -⟩ := split_at_source genesis q
+  obtain ⟨z, pre, post, split, date, source, -⟩ := split_at_source genesis q
   have first := UInt64.le_iff_toNat_le.mp (currentEpoch_le_of_chainSteps
     (Run.reach_of_contains a.member))
   have bound := a.currentEpoch_le
@@ -322,7 +316,7 @@ theorem lt_finalizedEpoch_iff_quorumStreak {preset : Preset} {config : Config}
         cut < a.target.epoch.toNat ∧
         -- The second target is the epoch after the first.
         b.target.epoch.toNat = a.target.epoch.toNat + 1 ∧
-        -- Either the first passes in its own epoch or a third consecutive target passes.
+        -- Some passing call of the first target runs in its own epoch, or a third target passes.
         (a.current = true ∨ ∃ c : QuorumCall run,
           c.target.epoch.toNat = b.target.epoch.toNat + 1) := by
   constructor
