@@ -11799,7 +11799,8 @@ So the count bound fails at a genesis state built from 4,194,305 deposits of `MA
 The theorem reads the condition only at states of the continuation, from Altair; no theorem shows that the bound fails at such a state, and an argument, not a Lean witness, says that a run from that genesis state reaches one.
 Take a run from a genesis state built from deposits to a state `x`, and a run from `x` to a state before Electra.
 `activeCount_le_countPath` (`Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the validators active in the current epoch of that state by a count path from the validators active or scheduled at `x`, at the epochs since `x`.
-`committeeSizes_of_length_le` does not use it, and no theorem derives the count bound from it.
+`committeeSizes_of_length_le` does not use it directly.
+`committeeSizes_of_countPath` (`Consensus/Proofs/PlausibleLiveness.lean`) derives the committee size bound at the end of a pre-Electra run from the count path at `x`, using the exponential growth envelope `activeCountPath_scaled_le` (`Consensus/Proofs/DirectSafety/CountPath.lean`), when the churn limit quotient is positive and the shifted start scaled by `(q + 1)^t` stays within the shifted committee cap scaled by `q^t`.
 
 The proof of `committeeSizes_of_length_le` reads the committee formula.
 Committee `i` of the `c` committees of an epoch with `n` active validators holds the shuffled positions from `floor(n * i / c)` up to `floor(n * (i + 1) / c)`, so it has at most `b` members when `n <= c * b` (`size_le_of_getBeaconCommittee`, `Consensus/Proofs/Accessors.lean`).

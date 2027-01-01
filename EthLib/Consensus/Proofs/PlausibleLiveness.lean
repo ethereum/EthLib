@@ -4,6 +4,7 @@ public import EthLib.Consensus.Proofs.LivenessBlock
 public import EthLib.Consensus.Proofs.LivenessVotes
 public import EthLib.Consensus.Proofs.SlotCommitteeStake
 import EthLib.Consensus.Proofs.Accessors
+public import EthLib.Consensus.Proofs.DirectSafety.CountPath
 import EthLib.Consensus.Proofs.Containers.State
 import EthLib.Consensus.Proofs.PlausibleLivenessSteps
 import EthLib.Consensus.Proofs.Transition.ActiveKept
@@ -206,6 +207,71 @@ theorem committeeSizes_of_length_le {fork : Base.Fork} (state : BeaconState pres
   fun _ _ _ epochEq _ computed =>
     size_le_of_getBeaconCommittee_of_length_le
       fit.twice (epochEq ▸ few) computed
+
+/-- Committee sizes at the end of a pre-Electra run fit from the start count path. -/
+theorem committeeSizes_of_countPath {checks : SignatureChecks}
+    {g x z : ForkedBeaconState preset}
+    -- A run leads from genesis `g` to `x`.
+    (shared : Run config checks g x)
+    -- The state `g` is a genesis state built from deposits.
+    (genesis : Genesis (config := config) (checks := checks) g)
+    -- A run leads from `x` to `z`.
+    (tail : Run config checks x z)
+    -- The end state is before Electra.
+    (early : z.fork < .pectra)
+    -- The preset meets the committee size bounds.
+    (fit : preset.CommitteeSizesFit)
+    -- The churn limit quotient is positive.
+    (quotient : 0 < config.CHURN_LIMIT_QUOTIENT.toNat)
+    -- The exponential growth envelope from `x` over the run epochs fits the committee cap.
+    (room : (config.CHURN_LIMIT_QUOTIENT.toNat + 1) ^
+          ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) *
+        (DirectSafety.Apriori.referenceCount x +
+          DirectSafety.Apriori.scheduledActivationCount x +
+          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
+            config.CHURN_LIMIT_QUOTIENT.toNat) ≤
+      config.CHURN_LIMIT_QUOTIENT.toNat ^
+          ((getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat) *
+        (preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
+            preset.MAX_VALIDATORS_PER_COMMITTEE.toNat +
+          config.MIN_PER_EPOCH_CHURN_LIMIT.toNat *
+            config.CHURN_LIMIT_QUOTIENT.toNat)) :
+    -- The facts below hold for every slot, committee index and committee.
+    ∀ (slot : Slot) (index : CommitteeIndex) committee,
+      -- The slot is in the current epoch of `z`.
+      computeEpochAtSlot preset slot = getCurrentEpoch z.state →
+      -- The index is less than the count of committees of a slot in the current epoch.
+      index < getCommitteeCountPerSlot z.state (getCurrentEpoch z.state) →
+      -- The committee at that slot and index is `committee`.
+      getBeaconCommittee z.state slot index = .ok committee →
+        -- The committee has at most `MAX_VALIDATORS_PER_COMMITTEE` members.
+        committee.size ≤ preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
+  set t := (getCurrentEpoch z.state).toNat - (getCurrentEpoch x.state).toNat
+  set q := config.CHURN_LIMIT_QUOTIENT.toNat
+  set m := config.MIN_PER_EPOCH_CHURN_LIMIT.toNat
+  have envelope := DirectSafety.Apriori.Internal.activeCountPath_scaled_le config
+    (DirectSafety.Apriori.referenceCount x +
+      DirectSafety.Apriori.scheduledActivationCount x) t
+  have scaled : q ^ t *
+        (DirectSafety.Apriori.activeCountPath config
+          (DirectSafety.Apriori.referenceCount x +
+            DirectSafety.Apriori.scheduledActivationCount x) t + m * q) ≤
+      q ^ t * (preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
+          preset.MAX_VALIDATORS_PER_COMMITTEE.toNat + m * q) :=
+    envelope.trans room
+  have pathLe : DirectSafety.Apriori.activeCountPath config
+        (DirectSafety.Apriori.referenceCount x +
+          DirectSafety.Apriori.scheduledActivationCount x) t ≤
+      preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
+        preset.MAX_VALIDATORS_PER_COMMITTEE.toNat := by
+    have qPowPos : 0 < q ^ t := Nat.pow_pos quotient
+    have cancel := Nat.le_of_mul_le_mul_left scaled qPowPos
+    omega
+  have few : (getActiveValidatorIndices z.state (getCurrentEpoch z.state)).length ≤
+      preset.SLOTS_PER_EPOCH.toNat * preset.MAX_COMMITTEES_PER_SLOT.toNat *
+        preset.MAX_VALIDATORS_PER_COMMITTEE.toNat :=
+    (DirectSafety.Apriori.Internal.activeCount_le_countPath shared genesis tail early).trans pathLe
+  exact committeeSizes_of_length_le z.state fit few
 
 /-- The conditions on a state of the continuation other than its committees, before Gloas. -/
 structure ContinuationSteps (config : Config) (honest : Finset ValidatorIndex)

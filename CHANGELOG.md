@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, derive committee size bounds at the end of a pre-Electra run from the count path at its start.
+  `activeCountPath_scaled_le` (new, `Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the shifted count path scaled by `q ^ t` by the shifted start scaled by `(q + 1) ^ t`.
+  `committeeSizes_of_countPath` (new, `Consensus/Proofs/PlausibleLiveness.lean`) derives the committee size bound at the end of a pre-Electra run from that growth envelope at the start state, with no count bound assumed at the end state.
 - In Lean, give the optional account at each address after applying a block access list ([#7798](https://github.com/ethereum/EthLib/pull/7798)).
   `getAccountOptional_applyAccessList` (new, `Execution/Proofs/Blocks/ApplyAccessList.lean`) gives the optional account at any address after applying a list with distinct addresses.
   An address that the list names holds the account after its entry, or none when its entry leaves the account empty.
