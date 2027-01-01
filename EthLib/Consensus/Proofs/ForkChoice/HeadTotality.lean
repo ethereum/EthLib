@@ -31,9 +31,7 @@ From Gloas, it also states exactly when the head is computed after invalid paylo
 
 Those removals start from a store that the handlers build, with no other handler between them.
 
-Before Gloas, it also states exactly when the head is computed on runs with invalid payload removals.
-
-Those removals may fall between any handler steps, and no tick needs to move the clock forward.
+Before Gloas, it states the same for runs that remove invalid payloads between any steps.
 
 This is part of [#2060][issue].
 

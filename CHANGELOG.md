@@ -12,6 +12,8 @@ Not yet released.
 - In Lean, state exactly when the fork-choice head is computed before Gloas, on runs that remove invalid payloads at any point ([#7827](https://github.com/ethereum/EthLib/pull/7827)).
   `Store.ReachableWithInvalidPayloads.getHead_ok_iff_of_lt_gloas` (new, `Consensus/Proofs/ForkChoice/HeadTotality.lean`) shows that such a store computes a head exactly when it holds its justified block.
   Unlike `Store.getHead_exists`, it needs no forward clock and allows removals between blocks, ticks, attestations and attester slashings.
+  The anchor block starts an epoch, and its parent root names no held block.
+  It also assumes at least two slots per epoch, a positive slot duration, a fitting proposer score and at most `2 * 10^17` Gwei of active stake in the justified state.
   It assumes a valid anchor state, an anchor block at an epoch start whose parent root names no held block, at least two slots per epoch, a positive slot duration, a fitting proposer score and a justified state of at most `2 * 10^17` Gwei of active stake.
 - In Lean, characterize fork-choice head totality along runs with interleaved invalid payload removals.
   `Store.ReachableWithInvalidPayloads.getHead_ok_iff_of_lt_glamsterdam` (new, `Consensus/Proofs/ForkChoice/HeadInvalidPayloadRuns.lean`) shows that before Gloas, a store reached with invalid payload removals interleaved between blocks, ticks, attestations and slashings computes a head exactly when it holds its justified block, with no forward-clock premise.
