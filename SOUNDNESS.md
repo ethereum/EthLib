@@ -15269,6 +15269,11 @@ The reward is the effective balance of the validator over the whistleblower rewa
 An earlier slashing of the block marks its validator slashed (`slashValidator_slashedFlag`), and `attesterSlashingIndexReward_of_slashed` shows that a validator already slashed adds nothing.
 `slashingIndices_nodup` shows that an attester slashing names each validator once.
 `blockRewards_slashings` shows that the two slashing parts are these sums over the slashings of the block, and `blockRewards_proposerSlashings_of_single` gives the part of a block with one proposer slashing.
+`blockRewards_slashings_eq_sum` (`Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives both parts in closed form, with the credits read in the state before the operations.
+The credit of a validator, `whistleblowerCredit`, is its whistleblower reward if that state can slash it, and zero otherwise.
+The proposer part sums the credits of the validators that the proposer slashings slash.
+The attester part sums them over the validators that the attester slashings name in both attestations and no proposer slashing slashes.
+So no slashed validator counts twice, even when several slashings of the block name it.
 `processBlock` itself runs these steps through `stateBeforeOperations`; `processBlock_stateBeforeOperations` shows that it then runs its operations and its sync aggregate on that state.
 `stateBeforeOperations_ok_iff` shows that this state is the input that `processBlock` gives its operations, and `blockRewardsResponse_ok` that an answer is the JSON of `blockRewards`.
 `blockRewards_total` shows that the total is the sum of the four parts and that the answer names the proposer of the block, as the source says.
