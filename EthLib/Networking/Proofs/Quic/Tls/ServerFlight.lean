@@ -10,11 +10,11 @@ The server answers a fresh client with its whole flight and no HelloRetryRequest
 
 Each message fits the input bound, and the client's policy authenticates the server's chain.
 
-The client accepts the ServerHello, and then the next four messages in turn.
+The client accepts the ServerHello and the next four messages, and the server's Finished passes.
 
-The server's Finished then passes the client's check.
+Certificate, CertificateVerify and Finished encode, and either role sends the last two.
 
-The client's own flight and an active attacker are out of scope.
+An active attacker is out of scope.
 -/
 
 @[expose] public section
@@ -436,18 +436,6 @@ theorem receiveCertificate_certificateMessage {config peerConfig : Config}
   simp [receiveCertificate, nonempty, entriesChecked, authenticated, Function.comp_def, ensure,
     bind, Except.bind, pure, Except.pure]
 
-/-- An encoded signature algorithms extension offers the schemes that it encodes. -/
-private theorem offeredSignatureSchemes_of_encoded {schemes : List CodePoint}
-    {extensions : List Extension}
-    (encoded : [Payload.signatureAlgorithms schemes].mapM encodedPayload = .ok extensions) :
-    offeredSignatureSchemes extensions = .ok schemes := by
-  obtain ⟨extension, _, made, rest, rfl⟩ := mapM_cons_ok.mp encoded
-  have kind := encodedPayload_kind made
-  have decoded := decodePayload_encodePayload (mapError_ok_iff.mp made)
-  simp only [Payload.form, PayloadForm.type] at kind decoded
-  simp [offeredSignatureSchemes, payload, Handshake.extension, kind, required, liftWireError,
-    decoded, PayloadForm.type, Except.mapError, bind, Except.bind, pure, Except.pure]
-
 /-- A client accepts the encoded CertificateRequest emitted by a validated server. -/
 theorem clientCertificateRequest_emitted {clientConfig serverConfig : Config}
     {client : State} {request : CertificateRequest} {extensions : List Extension}
@@ -481,7 +469,9 @@ theorem clientCertificateRequest_emitted {clientConfig serverConfig : Config}
       next.state.peerChain = client.peerChain ∧
       -- The request is saved for the client's Certificate.
       next.state.request = some request := by
-  have offered := offeredSignatureSchemes_of_encoded encoded
+  have offered : offeredSignatureSchemes extensions = .ok serverConfig.policy.signatureSchemes :=
+    bind_ok_iff.mpr ⟨_, payload_of_mapM_encodedPayload encoded (by simp)
+      List.mem_cons_self, rfl⟩
   simp [List.mapM, List.mapM.loop, encodedPayload] at encoded
   obtain ⟨signatureExt, hsignature, rfl⟩ := encoded
   have signatureKind : signatureExt.kind = PayloadForm.signatureAlgorithms.type := by
@@ -673,11 +663,19 @@ theorem clientCertificateVerify_step {clientConfig serverConfig : Config}
 
 Its body has the uint24 length of a handshake message, RFC 9846 §4, and the fields of §4.5.1.
 
-The other 9 bytes are the empty context, 1, two lengths, 3 each, and the empty extensions, 2. -/
+The other 9 bytes are the empty context, 1, two lengths, 3 each, and the empty extensions, 2.
+
+With the header of 4 bytes, the message takes 13 bytes more than the certificate. -/
 theorem certificateMessage_encodes {config : Config} {certificate : ByteArray}
-    (chain : config.certificates = [certificate]) (nonempty : 1 ≤ certificate.size)
+    -- The configuration holds the one certificate `certificate`.
+    (chain : config.certificates = [certificate])
+    -- The certificate is not empty.
+    (nonempty : 1 ≤ certificate.size)
+    -- The body fits the uint24 length of a handshake message.
     (fit : 9 + certificate.size ≤ 2 ^ 24 - 1) :
-    ∃ data, encode 32 (certificateMessage config) = .ok data := by
+    -- Certificate encodes as `data`, of 13 bytes more than the certificate.
+    ∃ data, encode 32 (certificateMessage config) = .ok data ∧
+      data.size = 13 + certificate.size := by
   -- The entry is a three-byte length, the certificate and an empty extension block.
   obtain ⟨entries, hentries, length⟩ := encodePrefixedEntries_ok (width := 3) (minimum := 0)
     (maximum := 2 ^ 24 - 1) (encoder := encodeCertificateEntry)
@@ -690,54 +688,90 @@ theorem certificateMessage_encodes {config : Config} {certificate : ByteArray}
       simp
       omega)
     (by simp) (by simp; omega) (by simp; omega)
-  obtain ⟨data, hdata, _⟩ := encode_ok (hashLength := 32) (message := certificateMessage config)
+  obtain ⟨data, hdata, size⟩ := encode_ok (hashLength := 32) (message := certificateMessage config)
     (bind_ok_iff.mpr ⟨[0], rfl, bind_ok_iff.mpr ⟨entries, by simpa [chain] using hentries, rfl⟩⟩)
     (by simp at length ⊢; omega)
-  exact ⟨data, hdata⟩
+  simp at length size
+  exact ⟨data, hdata, by omega⟩
 
-/-- Sending CertificateVerify between validated endpoints fails only when no nonce is usable. -/
-theorem sendCertificateVerify_cases {config peerConfig : Config} {key : Secp256r1.Fn}
+/-- CertificateVerify with scheme 0x0403 and a DER signature encodes in at most 80 bytes.
+
+The header takes 4 bytes, the scheme and the signature length 2 each, RFC 9846 §§4 and 4.5.2.
+
+A DER signature of two scalars takes at most 72 bytes. -/
+theorem certificateVerify_encodes (r s : Secp256r1.Fn) :
+    -- CertificateVerify with the DER encoding of `(r, s)` encodes as `data`,
+    ∃ data, encode 32 (.certificateVerify 0x0403
+        (Serialization.Der.encodeEcdsaSignature r.val s.val)) = .ok data ∧
+      -- of at most 80 bytes.
+      data.size ≤ 80 := by
+  have small := Serialization.Proofs.Der.size_encodeEcdsaSignature_le
+    (Nat.lt_trans r.isLt (by decide)) (Nat.lt_trans s.isLt (by decide))
+  obtain ⟨data, encoded, size⟩ := encode_ok (hashLength := 32) (message := .certificateVerify 0x0403
+    (Serialization.Der.encodeEcdsaSignature r.val s.val)) (bind_ok_iff.mpr ⟨_,
+      (encodeBlob_eq_ok_iff ..).mpr ⟨Nat.zero_le _, by simp; omega, by simp; omega, rfl⟩, rfl⟩)
+    (by simp; omega)
+  simp at size
+  exact ⟨data, encoded, by omega⟩
+
+/-- Finished with an HMAC of 32 bytes encodes in 36 bytes, with a header of 4, RFC 9846 §4.5.3. -/
+theorem finished_encodes (verifyData : Vector UInt8 32) :
+    -- Finished with `verifyData` encodes as `data`, of 36 bytes.
+    ∃ data, encode 32 (.finished (bytesOfVector verifyData)) = .ok data ∧ data.size = 36 := by
+  obtain ⟨data, encoded, size⟩ := encode_ok (hashLength := 32)
+    (message := .finished (bytesOfVector verifyData)) (bind_ok_iff.mpr
+      ⟨(), ensure_ok_iff.mpr (size_bytesOfVector verifyData), rfl⟩) (by simp)
+  exact ⟨data, encoded, by simpa using size⟩
+
+/-- Between validated endpoints, CertificateVerify is sent when a nonce gives a signature. -/
+theorem sendCertificateVerify_eq_ok_of_sign {config peerConfig : Config} {key : Secp256r1.Fn}
+    {server : Bool} {state : State} {r s : Secp256r1.Fn}
     -- The sender's configuration validates.
     (valid : validateConfig config = .ok ())
     -- The peer's configuration validates.
     (peerValid : validateConfig peerConfig = .ok ())
     -- The sender's signing key reads as the scalar `key`.
     (read : Crypto.readScalar config.signingKey .privateKey = .ok key)
-    -- The sender has any role and any state.
-    (server : Bool) (state : State) :
-    -- Suppose that a nonce of RFC 6979 gives the signature `(r, s)` of the role's content.
-    (∀ r s, Secp256r1.Ecdsa.sign key (Sha256.hash32 (certificateVerifyInput server
-        state.transcript.hash)) = some (r, s) →
-      -- CertificateVerify encodes with scheme 0x0403 and the DER encoding of `(r, s)`.
-      ∃ data, encode 32 (.certificateVerify 0x0403
-          (Serialization.Der.encodeEcdsaSignature r.val s.val)) = .ok data ∧
-        -- The sender sends those bytes and appends them to its transcript.
-        sendCertificateVerify config server peerConfig.policy.signatureSchemes state =
-          .ok ({ state with transcript :=
-            { bytes := state.transcript.bytes ++ data, retried := state.transcript.retried } },
-            { level := .handshake, data })) ∧
-    -- If no nonce gives a signature, sending fails with the nonce error.
-    (Secp256r1.Ecdsa.sign key (Sha256.hash32 (certificateVerifyInput server
-        state.transcript.hash)) = none →
+    -- A nonce of RFC 6979 gives the signature `(r, s)` of the role's content.
+    (signed : Secp256r1.Ecdsa.sign key
+      (Sha256.hash32 (certificateVerifyInput server state.transcript.hash)) = some (r, s)) :
+    -- CertificateVerify encodes with scheme 0x0403 and the DER encoding of `(r, s)`.
+    ∃ data, encode 32 (.certificateVerify 0x0403
+        (Serialization.Der.encodeEcdsaSignature r.val s.val)) = .ok data ∧
+      -- The sender sends those bytes and appends them to its transcript.
       sendCertificateVerify config server peerConfig.policy.signatureSchemes state =
-        .error (.crypto .nonce)) := by
-  -- Both policies select 0x0403, and the signing key is in range, so only the nonce can fail.
-  have selected := select_signatureSchemes_eq_ok_of_validateConfig valid peerValid
+        .ok ({ state with transcript :=
+          { bytes := state.transcript.bytes ++ data, retried := state.transcript.retried } },
+          { level := .handshake, data }) := by
+  -- Both policies select 0x0403, and the signing key is in range.
   have signs := signCertificateVerify_eq_of_readScalar
     (certificateVerifyInput server state.transcript.hash) read
-  refine ⟨fun r s signed => ?_, fun unsigned => ?_⟩
-  · rw [signed] at signs
-    -- CertificateVerify encodes, since a DER signature has at most 72 bytes.
-    have small := Serialization.Proofs.Der.size_encodeEcdsaSignature_le
-      (Nat.lt_trans r.isLt (by decide)) (Nat.lt_trans s.isLt (by decide))
-    obtain ⟨data, encoded, _⟩ := encode_ok (hashLength := 32) (message := .certificateVerify 0x0403
-      (Serialization.Der.encodeEcdsaSignature r.val s.val)) (bind_ok_iff.mpr ⟨_,
-        (encodeBlob_eq_ok_iff ..).mpr ⟨Nat.zero_le _, by simp; omega, by simp; omega, rfl⟩, rfl⟩)
-      (by simp; omega)
-    exact ⟨data, encoded, bind_ok_iff.mpr ⟨_, selected, bind_ok_iff.mpr
+  rw [signed] at signs
+  obtain ⟨data, encoded, _⟩ := certificateVerify_encodes r s
+  exact ⟨data, encoded, bind_ok_iff.mpr
+    ⟨_, select_signatureSchemes_eq_ok_of_validateConfig valid peerValid, bind_ok_iff.mpr
       ⟨_, mapError_ok_iff.mpr signs, emit_eq_ok_of_encode encoded rfl⟩⟩⟩
-  · rw [unsigned] at signs
-    simp [sendCertificateVerify, selected, signs, ok_bind, error_bind, Except.mapError]
+
+/-- Between validated endpoints, sending CertificateVerify fails when no nonce is usable. -/
+theorem sendCertificateVerify_eq_error_of_sign {config peerConfig : Config} {key : Secp256r1.Fn}
+    {server : Bool} {state : State}
+    -- The sender's configuration validates.
+    (valid : validateConfig config = .ok ())
+    -- The peer's configuration validates.
+    (peerValid : validateConfig peerConfig = .ok ())
+    -- The sender's signing key reads as the scalar `key`.
+    (read : Crypto.readScalar config.signingKey .privateKey = .ok key)
+    -- No nonce of RFC 6979 gives a signature of the role's content.
+    (unsigned : Secp256r1.Ecdsa.sign key
+      (Sha256.hash32 (certificateVerifyInput server state.transcript.hash)) = none) :
+    -- Sending fails with the nonce error.
+    sendCertificateVerify config server peerConfig.policy.signatureSchemes state =
+      .error (.crypto .nonce) := by
+  have signs := signCertificateVerify_eq_of_readScalar
+    (certificateVerifyInput server state.transcript.hash) read
+  rw [unsigned] at signs
+  simp [sendCertificateVerify, select_signatureSchemes_eq_ok_of_validateConfig valid peerValid,
+    signs, ok_bind, error_bind, Except.mapError]
 
 /-- Sending Finished succeeds in any state that holds negotiated parameters. -/
 theorem sendFinished_ok {state : State} {negotiated : Negotiated}
@@ -755,9 +789,7 @@ theorem sendFinished_ok {state : State} {negotiated : Negotiated}
   obtain ⟨verifyData, made⟩ := finishedVerifyData_ok (if server then
     negotiated.secrets.serverHandshake else negotiated.secrets.clientHandshake)
     state.transcript.bytes
-  obtain ⟨data, encoded, _⟩ := encode_ok (hashLength := 32)
-    (message := .finished (bytesOfVector verifyData)) (bind_ok_iff.mpr
-      ⟨(), ensure_ok_iff.mpr (size_bytesOfVector verifyData), rfl⟩) (by simp)
+  obtain ⟨data, encoded, _⟩ := finished_encodes verifyData
   exact ⟨verifyData, data, made, encoded, bind_ok_iff.mpr
     ⟨negotiated, (saved_eq_ok_iff ..).mpr saved, bind_ok_iff.mpr
       ⟨verifyData, mapError_ok_iff.mpr made, emit_eq_ok_of_encode encoded rfl⟩⟩⟩
@@ -1309,7 +1341,8 @@ theorem serverFlight_accepted_of_start
         clientAccepted, stepEe,
         stepCr, stepCert, stepCv, cvPhase, cvPeerChain.trans certPeerChain, ?_, finRead,
         finishedChecked, request, cvRequest.trans (certRequest.trans crRequest),
-        offeredSignatureSchemes_of_encoded hrequestEncoded⟩
+        bind_ok_iff.mpr ⟨_, payload_of_mapM_encodedPayload hrequestEncoded (by simp)
+          List.mem_cons_self, rfl⟩⟩
       rw [cvTranscript, certTranscript, crTranscript, eeTranscript, clientHelloTranscript,
         clientTranscript]
     | _ => simp at clientRest

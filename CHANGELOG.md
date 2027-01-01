@@ -16,8 +16,11 @@ Not yet released.
   The theorem gives the encoding of each message, and the client completes with the peer ID that it expected.
   If no nonce does, the client's step fails with the nonce error.
   `clientFlight_accepted_of_start` now derives that step from it, as "Changes that break callers" says.
-  `sendCertificateVerify_cases`, `sendFinished_ok` and `serverBoundary_ok` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) state when an endpoint of either role signs, sends Finished and derives its final secrets.
-  `certificateMessage_encodes` (now public, moved to the same file) bounds the certificate that the Certificate message can hold.
+  `sendCertificateVerify_eq_ok_of_sign`, `sendCertificateVerify_eq_error_of_sign`, `sendFinished_ok` and `serverBoundary_ok` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) state when an endpoint of either role signs, sends Finished and derives its final secrets.
+  `certificateMessage_encodes` (now public, moved to the same file) shows when Certificate encodes, and that it takes 13 bytes more than its one certificate.
+  It needs that certificate not empty and at most 16777206 bytes.
+  `certificateVerify_encodes` and `finished_encodes` (new, same file) show that CertificateVerify with scheme 0x0403 and a DER P-256 signature takes at most 80 bytes, and Finished 36.
+  `payload_of_mapM_encodedPayload` (`Networking/Proofs/Quic/Tls/Agreement.lean`) is now public.
 
 - In Lean, characterize when a block reads a held block at or before the dependent slot as its shuffling dependent root ([#7794](https://github.com/ethereum/EthLib/pull/7794)).
   `Store.getShufflingDependentRoot_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) characterizes when a block reads a held block at or before the dependent slot as its dependent root.
@@ -9735,13 +9738,13 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean, `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) no longer assumes that the client accepts the server's Finished ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
-  It drops the hypothesis `finAccepted` and the implicit argument `clientFinal`.
-  The hypothesis `clientCertificate_fit` (new) takes the place of `finAccepted`, and bounds the client's certificate.
-  `clientOutput_small` now holds for every result of the client's step on Finished.
+  It drops the hypotheses `finAccepted` and `clientOutput_small`, and the implicit argument `clientFinal`.
+  The hypothesis `clientCertificate_small` (new) takes their place.
+  It says that the client's certificate takes at most 65523 bytes, so that its Certificate fits the input bound of 64 KiB.
   The conclusion has a new first case, in which that step fails with the nonce error.
   The other case first gives the step, as a new witness and conjunct.
-  Migration: pass the bound on the certificate for `finAccepted`, and `fun _ accepted => …` for `clientOutput_small`.
-  Your own step excludes the first case, and matches the new witness by `Except.ok.inj`.
+  Migration: pass the bound on the certificate in place of `finAccepted` and `clientOutput_small`.
+  A caller that has the client's step on Finished excludes the first case with it, and matches the new witness by `Except.ok.inj`.
 
 - In Lean, `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) also gives that the client saves a CertificateRequest that offers the server's signature schemes ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   The new conjunct comes last.

@@ -286,7 +286,7 @@ theorem clientHello_accepted_of_start
   obtain ⟨eeExtensions, ee, heeExtensions, hee⟩ := encryptedExtensions_encodes parameters_fit
   obtain ⟨requestExtensions, cr, hrequestExtensions, hcr⟩ := certificateRequest_encodes
     (validateConfig_signatureSchemes serverValid).1 schemes_fit
-  obtain ⟨cert, hcert⟩ := certificateMessage_encodes chain nonempty
+  obtain ⟨cert, hcert, _⟩ := certificateMessage_encodes chain nonempty
     (certificate_fit certificate (by simp [chain]))
   obtain ⟨secrets, hsecrets⟩ := keySchedule_ok (bytesOfVector shared) (sent.data ++ serverHello)
     .empty
@@ -321,13 +321,13 @@ theorem clientHello_accepted_of_start
     simp only [negotiate, hsecrets, mapError_ok_bind, heeExtensions, hrequestExtensions, offered,
       emit_eq_ok_of_encode hee rfl, emit_eq_ok_of_encode hcr rfl, emit_eq_ok_of_encode hcert rfl,
       ok_bind, pure_eq_ok]
-  -- So only the nonce can fail.
-  have sends := sendCertificateVerify_cases serverValid clientValid hkey true certified
-  simp only [Transcript.hash, transcript] at sends
   refine ⟨_, helloExtensions, eeExtensions, requestExtensions, serverHello, ee, cr, cert, key, _,
     own, hhelloExtensions, hserverHello, heeExtensions, hee, hrequestExtensions, hcr, hcert,
     ((readScalar_eq_ok_iff ..).mp hkey).1, rfl, fun r s signed => ?_, fun unsigned => ?_⟩
-  · obtain ⟨cv, hcv, cvSent⟩ := sends.1 r s signed
+  · -- So only the nonce can fail.
+    obtain ⟨cv, hcv, cvSent⟩ := sendCertificateVerify_eq_ok_of_sign (state := certified)
+      serverValid clientValid hkey (by simpa only [Transcript.hash, transcript] using signed)
+    simp only [transcript] at cvSent
     obtain ⟨verifyData, fin, hverifyData, hfin, finSent⟩ := sendFinished_ok (state := { certified
       with transcript := { bytes := sent.data ++ serverHello ++ ee ++ cr ++ cert ++ cv
                            retried := certified.transcript.retried } }) saved true
@@ -342,6 +342,7 @@ theorem clientHello_accepted_of_start
     -- The final key schedule keeps the handshake traffic secret that Finished used.
     rw [← (keySchedule_handshake_fields_eq schedule hfinal).2.2.2]
     exact hverifyData
-  · rw [answered, sends.2 unsigned, error_bind]
+  · rw [answered, sendCertificateVerify_eq_error_of_sign serverValid clientValid hkey
+      (by simpa only [Transcript.hash, transcript] using unsigned), error_bind]
 
 end EthLib.Networking.Proofs.Quic.Tls.ClientHello

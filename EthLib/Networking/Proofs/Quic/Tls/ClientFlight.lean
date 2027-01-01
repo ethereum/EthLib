@@ -109,11 +109,9 @@ private theorem size_sendFinished {server : Bool} {state after : State} {output 
   simp only [sendFinished, emit, bind_ok_iff, liftWireError, mapError_ok_iff, pure, Except.pure,
     Except.ok.injEq, Prod.mk.injEq] at sent
   obtain ⟨_, _, verifyData, _, _, encoded, _, _, _, rfl⟩ := sent
-  obtain ⟨_, same, size⟩ := encode_ok (hashLength := 32)
-    (message := .finished (bytesOfVector verifyData)) (bind_ok_iff.mpr
-      ⟨(), ensure_ok_iff.mpr (size_bytesOfVector verifyData), rfl⟩) (by simp)
+  obtain ⟨_, same, size⟩ := finished_encodes verifyData
   cases Except.ok.inj (encoded.symm.trans same)
-  simpa using size
+  exact size
 
 /-- A client step that completes sends the client's final flight. -/
 private theorem clientFinished_flight {config : Config} {expected : ByteArray} {state : State}
@@ -175,7 +173,7 @@ private theorem clientFinished_flight {config : Config} {expected : ByteArray} {
 
 /-- A fresh client accepts the server's Finished with its own flight when signing finds a nonce.
 
-Signing tries a bounded number of nonces.
+Signing tries at most 16 nonces of RFC 6979 §3.2, a bound that EthLib chooses.
 
 Under these hypotheses, nothing else in the client's step can fail. -/
 theorem serverFinished_accepted_of_start
@@ -198,7 +196,7 @@ theorem serverFinished_accepted_of_start
     -- The client's certificate policy authenticates the server chain as `peer`.
     (authenticated :
       authenticate clientConfig (some expected) serverConfig.certificates = .ok peer)
-    -- Certificate (RFC 9846 §§4, 4.5.1) has room for the client's certificate and 9 other bytes.
+    -- The body of Certificate (RFC 9846 §§4, 4.5.1), the certificate and 9 bytes, fits a uint24.
     (clientCertificate_fit : ∀ certificate ∈ clientConfig.certificates,
       9 + certificate.size ≤ 2 ^ 24 - 1) :
     -- The client's configuration fixes its Certificate, and so the digest that it signs.
@@ -258,7 +256,7 @@ theorem serverFinished_accepted_of_start
   obtain ⟨_, serverValid, _⟩ := serverStarted
   -- The client's Certificate encodes, and its signing key is in range.
   obtain ⟨certificate, key, chain, nonempty, hkey⟩ := validateConfig_credentials clientValid
-  obtain ⟨clientCert, hclientCert⟩ := certificateMessage_encodes chain nonempty
+  obtain ⟨clientCert, hclientCert, _⟩ := certificateMessage_encodes chain nonempty
     (clientCertificate_fit certificate (by simp [chain]))
   -- The client checked Finished, so it holds negotiated parameters.
   obtain ⟨negotiated, _, saved, _⟩ := (checkFinished_eq_ok_iff ..).mp checked
@@ -288,12 +286,13 @@ theorem serverFinished_accepted_of_start
     rw [answer, clientFinished, checked, ok_bind, appendReceived_of_read read rfl, ok_bind, bounded,
       ok_bind, (saved_eq_ok_iff ..).mpr requestSaved, ok_bind, offered, ok_bind,
       emit_eq_ok_of_encode hclientCert rfl, ok_bind]
-  have sends := sendCertificateVerify_cases clientValid serverValid hkey false certified
-  simp only [Transcript.hash, certifiedTranscript] at sends
   refine ⟨clientAnswer, afterEe, afterCr, afterCert, afterCv, clientCert, key, _, clientAccepted,
     eeAccepted, crAccepted, certAccepted, cvAccepted, transcript, hclientCert,
     ((readScalar_eq_ok_iff ..).mp hkey).1, rfl, fun r s signed => ?_, fun unsigned => ?_⟩
-  · obtain ⟨clientCv, hclientCv, cvSent⟩ := sends.1 r s signed
+  · obtain ⟨clientCv, hclientCv, cvSent⟩ := sendCertificateVerify_eq_ok_of_sign
+      (state := certified) clientValid serverValid hkey
+      (by simpa only [Transcript.hash, certifiedTranscript] using signed)
+    simp only [certifiedTranscript] at cvSent
     obtain ⟨verifyData, clientFin, hverifyData, hclientFin, finSent⟩ := sendFinished_ok
       (state := { certified with transcript :=
         { bytes := afterCv.state.transcript.bytes ++ fin.data ++ clientCert ++ clientCv
@@ -316,7 +315,8 @@ theorem serverFinished_accepted_of_start
     obtain ⟨_, _, _, peerId⟩ := clientStep_peerId _ _ _ _ _ _ finAccepted completion
     exact ⟨clientFinal, clientCv, clientFin, _, verifyData, finAccepted, output, hclientCv,
       completion, peerId, rfl, hverifyData, hclientFin⟩
-  · rw [answered, sends.2 unsigned, error_bind]
+  · rw [answered, sendCertificateVerify_eq_error_of_sign clientValid serverValid hkey
+      (by simpa only [Transcript.hash, certifiedTranscript] using unsigned), error_bind]
 
 /-- A server accepts the Certificate emitted by a client with an authenticated chain. -/
 theorem serverCertificate_emitted {clientConfig serverConfig : Config}
@@ -503,13 +503,13 @@ theorem serverFinished_emitted {serverConfig : Config}
   · simp [next, nextState, received]
   · exact ⟨result, rfl, rfl, rfl, rfl⟩
 
-/-- A server accepts the final flight of a client that accepts the server's flight.
-
-The only other case is that the client's step on Finished fails with the nonce error.
+/-- A client that signs accepts the server's Finished, and the server accepts its final flight.
 
 Both sides then complete with the same key schedule over the handshake's transcripts.
 
-The client reports the peer ID that it expected, and the server the client's peer ID. -/
+The client reports the peer ID that it expected, and the server the client's peer ID.
+
+Otherwise the client's step on Finished fails with the nonce error. -/
 theorem clientFlight_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
     {clientStarted serverAnswer : Step}
@@ -539,13 +539,9 @@ theorem clientFlight_accepted_of_start
     -- The client accepts CertificateVerify after Certificate.
     (cvAccepted :
       clientStep clientConfig expected afterCert.state cv = .ok afterCv)
-    -- Certificate (RFC 9846 §§4, 4.5.1) has room for the client's certificate and 9 other bytes.
-    (clientCertificate_fit : ∀ certificate ∈ clientConfig.certificates,
-      9 + certificate.size ≤ 2 ^ 24 - 1)
-    -- Every message of the client's answer to Finished fits the receiver's input bound.
-    (clientOutput_small : ∀ clientFinal,
-      clientStep clientConfig expected afterCv.state fin = .ok clientFinal →
-        ∀ message ∈ clientFinal.output, message.data.size ≤ maxMessageSize)
+    -- Certificate (RFC 9846 §§4, 4.5.1), 13 bytes more than the certificate, fits the bound.
+    (clientCertificate_small : ∀ certificate ∈ clientConfig.certificates,
+      13 + certificate.size ≤ maxMessageSize)
     -- The server authenticates the client's configured chain as `clientPeer`.
     (serverAuthenticated :
       authenticate serverConfig none clientConfig.certificates = .ok clientPeer) :
@@ -643,7 +639,7 @@ theorem clientFlight_accepted_of_start
   obtain ⟨clientAnswer, clientAccepted⟩ := serverHello_accepted_of_start (expected := expected)
     clientStarted_ok clientSent serverStarted serverAccepted serverOutput
   have eeAccepted := eeAccepted clientAnswer clientAccepted
-  -- The client reads the first five server messages, so each fits the input bound.
+  -- The client reads the first five server messages, and Finished takes 36 bytes, so each fits.
   have serverOutput_small : ∀ message ∈ serverAnswer.output,
       message.data.size ≤ maxMessageSize := by
     rw [serverOutput]
@@ -679,12 +675,15 @@ theorem clientFlight_accepted_of_start
       clientCertificate_negotiated crFields.1 certRead certAccepted
     have cvFields := clientCertificateVerify_negotiated certPhase cvAccepted
     -- The client then accepts the server's Finished, unless no nonce gives its signature.
-    obtain ⟨clientAnswer', afterEe', afterCr', afterCert', afterCv', _, key, digest,
-      clientAccepted', eeAccepted', crAccepted', certAccepted', cvAccepted', clientTranscript, _,
-      _, _, signed, unsigned⟩ := serverFinished_accepted_of_start clientStarted_ok clientSent
-        serverStarted serverAccepted serverOutput serverOutput_small
+    obtain ⟨clientAnswer', afterEe', afterCr', afterCert', afterCv', clientCertBytes, key, digest,
+      clientAccepted', eeAccepted', crAccepted', certAccepted', cvAccepted', clientTranscript,
+      clientCertEncoded, _, _, signed, unsigned⟩ := serverFinished_accepted_of_start
+        clientStarted_ok clientSent serverStarted serverAccepted serverOutput serverOutput_small
         (by simpa [certificateMessage, Function.comp_def] using clientAuthenticated)
-        clientCertificate_fit
+        (fun certificate member => by
+          have small := clientCertificate_small certificate member
+          simp only [maxMessageSize] at small
+          omega)
     cases Except.ok.inj (clientAccepted'.symm.trans clientAccepted)
     cases Except.ok.inj (eeAccepted'.symm.trans eeAccepted)
     cases Except.ok.inj (crAccepted'.symm.trans crAccepted)
@@ -693,9 +692,25 @@ theorem clientFlight_accepted_of_start
     cases signature : Secp256r1.Ecdsa.sign key digest with
     | none => exact .inl (unsigned signature)
     | some pair =>
-    obtain ⟨clientFinal, _, _, clientResult, _, finAccepted, _, _, clientCompletion, peerExpected,
-      clientResultPeerChain, _⟩ := signed pair.1 pair.2 signature
-    have clientOutput_small := clientOutput_small clientFinal finAccepted
+    obtain ⟨clientFinal, clientCvBytes, clientFinBytes, clientResult, verifyData, finAccepted,
+      finOutput, clientCvEncoded, clientCompletion, peerExpected, clientResultPeerChain, _,
+      clientFinEncoded⟩ := signed pair.1 pair.2 signature
+    -- The client's certificate bounds its Certificate, and its other two messages are small.
+    have clientOutput_small : ∀ message ∈ clientFinal.output,
+        message.data.size ≤ maxMessageSize := by
+      obtain ⟨certificate, _, chain, nonempty, _⟩ := validateConfig_credentials clientValidUnit
+      have small := clientCertificate_small certificate (by simp [chain])
+      obtain ⟨_, certEncoded, certSize⟩ := certificateMessage_encodes chain nonempty
+        (by simp only [maxMessageSize] at small; omega)
+      obtain ⟨_, cvEncoded, cvSize⟩ := certificateVerify_encodes pair.1 pair.2
+      obtain ⟨_, finEncoded, finSize⟩ := finished_encodes verifyData
+      cases Except.ok.inj (clientCertEncoded.symm.trans certEncoded)
+      cases Except.ok.inj (clientCvEncoded.symm.trans cvEncoded)
+      cases Except.ok.inj (clientFinEncoded.symm.trans finEncoded)
+      rw [finOutput]
+      simp only [List.mem_cons, List.not_mem_nil, or_false]
+      rintro message (rfl | rfl | rfl)
+      exacts [certSize ▸ small, cvSize.trans (by decide), finSize.trans_le (by decide)]
     -- The two sides agree on the ECDHE secret and the hello transcript.
     have noRetry : ¬ (∃ retry, readMessage .initial serverHello = .ok (.serverHello retry) ∧
         retry.random = retryRandom ∧ clientAnswer.state.negotiated = none ∧

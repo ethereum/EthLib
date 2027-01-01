@@ -1624,7 +1624,8 @@ The theorem models the client reading the server's bytes unchanged.
 It assumes fresh starts, and a server that accepts the ClientHello and answers with exactly the six messages of its flight.
 The client must also accept EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify.
 `serverFlight_accepted_of_start` gives these four steps from the bound and the authentication.
-The client's certificate has the bound above, and each message that the client sends after the server's Finished fits 64 KiB.
+The client's certificate takes at most 65523 bytes, so that its Certificate message fits 64 KiB.
+Its CertificateVerify takes at most 80 bytes and its Finished 36, so the theorem proves that they fit.
 The server's policy authenticates the client's chain as `clientPeer`.
 The theorem does not assume that the client accepts Finished: its conclusion has two cases.
 In the first, the client's step on Finished fails with the nonce error.
