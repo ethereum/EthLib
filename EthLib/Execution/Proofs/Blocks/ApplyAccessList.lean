@@ -203,8 +203,10 @@ theorem getAccountOptional_applyAccessList {state : State} {bal : BlockAccessLis
       | none => state.getAccountOptional address
       -- An address named by the list takes its updated account, or `none` when left empty.
       | some changes =>
-        let after := changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT)
-        if after = EMPTY_ACCOUNT then none else some after := by
+        if changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT) =
+          EMPTY_ACCOUNT then none
+        else
+          some (changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT)) := by
   unfold applyAccessList
   induction bal generalizing state with
   | nil => simp [BlockAccessList.entry?]
@@ -243,7 +245,6 @@ theorem getD_getAccountOptional_applyAccessList {state : State} {bal : BlockAcce
       BlockAccessList.codeHashAfter, found]
     rfl
   | some changes =>
-    dsimp only
     -- A deleted account reads as the empty account that the entry left.
     have read : ∀ after : Account,
         (if after = EMPTY_ACCOUNT then none else some after).getD EMPTY_ACCOUNT = after :=
