@@ -11,8 +11,11 @@ Not yet released.
 
 - In Lean on the PQ branch, characterize PTC duties fetched ahead along chain steps before and across PQ ([#7790](https://github.com/ethereum/EthLib/pull/7790)).
   `dependentRoot_of_chainSteps` (new, `Consensus/Proofs/BeaconApi/PtcDutiesReachable.lean`) shows that at every fork, a dependent root persists along chain steps while the block-root ring still holds it.
-  `ptcDuty_of_chainSteps_early`, `ptcDuties_of_chainSteps_early` and `dutiesResponse_ptc_of_chainSteps_early` (new, same file) show that before PQ, PTC duties, duty lists and whole PTC duty responses persist along chain steps; the response needs a block-root ring of at least three epochs.
-  `ptcDuty_of_chainSteps_pq` (new, same file) shows that from PQ, a validator with no duty keeps none, and a validator with a duty keeps its slot when seated below `PTC_SIZE_PQ`, else moves to a later slot of the epoch or has none, with its leanXMSS key.
+  `ptcDuty_of_chainSteps_early`, `ptcDuties_of_chainSteps_early` and `dutiesResponse_ptc_of_chainSteps_early` (new, same file) show that before PQ, PTC duties, duty lists and whole PTC duty responses persist along chain steps.
+  The response also needs a block-root ring of at least three epochs.
+  `ptcDuty_of_chainSteps_pq` (new, same file) shows that from PQ, a validator with no duty keeps none.
+  A validator with a duty keeps its slot if among the first `PTC_SIZE_PQ` members of its committee.
+  Otherwise it moves to a later slot of the epoch or has no duty, with its leanXMSS key.
   `findPtcSlot_exists` (`Consensus/Proofs/HonestValidator.lean`) is now public.
 
 - In Lean on the PQ branch, give in closed form the first-frame code and entry gas of a call from Glamsterdam ([#7780](https://github.com/ethereum/EthLib/pull/7780)).
