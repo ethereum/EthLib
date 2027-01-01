@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize the exact 64-bit threshold for the next EIP-1559 base fee after a full block ([#7783](https://github.com/ethereum/EthLib/pull/7783)).
+  `calculateBaseFeePerGas_full_lt_two_pow_64_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) gives the exact even- and odd-limit condition for a full parent from gas limit 2.
+  `calculateBaseFeePerGas_lt_two_pow_64_of_exact_bound` (new) lifts that exact condition to any parent whose gas cost stays within `supply`.
 - In Lean, characterize when writing into a progressive SSZ spine opens a new tree ([#7782](https://github.com/ethereum/EthLib/pull/7782)).
   `length_spineWrite` (new, `Serialization/Proofs/Ssz/Typed/RootedList.lean`) gives the exact spine length after `spineWrite`, for any trees and position.
   The spine grows by one tree exactly when the position, counted from the first tree, reaches the end of the last tree.
