@@ -9,9 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, bound the ether burned by a high EIP-1559 base fee along any accepted run of blocks from London on.
-  `ChainRunTo.baseFeeBurn_le` (new, `Execution/Proofs/Blocks/BaseFeeBurnBound.lean`) bounds the weighted sum of base fees, closing potential, and ending supply by the starting supply, created ether, one starting potential term, and 17 wei per weighted gas across upgrades including Glamsterdam.
-  `ChainRunTo.baseFeeBurn_filter_le` and `ChainRunTo.baseFee_le_maxFeePerGas` (new, same file) derive the filtered threshold bound and show every included transaction has max fee at least the block base fee.
+- In Lean, bound the base fees that a run of blocks from London pays out of the supply ([#7811](https://github.com/ethereum/EthLib/pull/7811)).
+  `ChainRunTo.baseFeeBurn_le` (new, `Execution/Proofs/Blocks/BaseFeeBurnBound.lean`) weighs each block's base fee by 5 times its gas limit, or 4 times from Glamsterdam.
+  Along any run whose first block is from London, 63 times the weighted base fees, plus 449 times the weighted base fee of the last block and 640 times the supply after, are at most 640 times the supply before plus the created ether, plus 512 times the weighted base fee of the first block and 1071 times the weights.
+  `stateTransition_baseFeeBurn_add_supply_le` and `stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam` (new, `Execution/Proofs/Blocks/BaseFeeBound.lean`) bound one block's burn at its base fee, with the supply after it: four fifths of its gas used from London, and all of it before Glamsterdam.
 
 - In Lean, show that two light clients accepting the same updates converge ([#7806](https://github.com/ethereum/EthLib/pull/7806)).
   `lightClientStore_eq_except_optimisticHeader_of_shared_updates` (new, `Consensus/Proofs/LightClient/Convergence.lean`) starts from any two stores with the same configuration, signature checks and genesis validators root, and the updates may arrive at different slots.

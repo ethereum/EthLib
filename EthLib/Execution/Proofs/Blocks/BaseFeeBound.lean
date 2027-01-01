@@ -35,46 +35,34 @@ open EthLib.Execution.Fees.BaseFee
 open EthLib.Execution.State (State)
 open EthLib.Execution.Transactions (Transaction)
 
-/-- A block burns its gas used at its base fee out of the supply before it and what it creates.
+/-- Before Glamsterdam, a block from London burns its gas used at its base fee.
 
-It also uses at most its gas limit.
-
-The block passes the transition, from London to before Glamsterdam. -/
-private theorem paid_of_stateTransition {chain : BlockChain} {fork : Fork}
-    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+That burn and the supply after the block fit in the supply before it and what it creates. -/
+theorem stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam {chain : BlockChain}
+    {fork : Fork} {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hLondon : .london ≤ fork) (hFork : fork < .glamsterdam)
     (h : stateTransition chain block checkSeal = .ok post) :
-    block.header.gasUsed ≤ block.header.gasLimit ∧
-      block.header.baseFeePerGas hLondon * block.header.gasUsed ≤
-        chain.state.supply + createdWei block := by
+    block.header.baseFeePerGas hLondon * block.header.gasUsed + post.supply ≤
+      chain.state.supply + createdWei block := by
   obtain ⟨hashes, -, hle⟩ := stateTransition_supply_le_of_lt_glamsterdam hFork h
   -- The burn of the header counts the gas used at the base fee of the block.
   have burn : block.header.gasUsed * block.header.baseFeePerGas hLondon ≤
       headerBurnedWei (blockEnvironment chain.config hashes block.header) block.header := by
     simp only [headerBurnedWei, Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment]
     exact Nat.le_add_right _ _
-  -- A block that passes its checks uses at most its gas limit.
-  refine ⟨stateTransition_gasUsed_le h, ?_⟩
   rw [Nat.mul_comm]
   omega
 
 /-- From London, a block burns its base fee for at least four fifths of its gas used.
 
-That burn comes out of the supply before it and what it creates.
-
-It also uses at most its gas limit.
-
-The block passes the transition. -/
-private theorem paid_five_fourths_of_stateTransition {chain : BlockChain} {fork : Fork}
+That burn and the supply after the block fit in the supply before it and what it creates. -/
+theorem stateTransition_baseFeeBurn_add_supply_le {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hLondon : .london ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
-    block.header.gasUsed ≤ block.header.gasLimit ∧
-      4 * (block.header.baseFeePerGas hLondon * block.header.gasUsed) ≤
-        5 * (chain.state.supply + createdWei block) := by
+    4 * (block.header.baseFeePerGas hLondon * block.header.gasUsed) + 5 * post.supply ≤
+      5 * (chain.state.supply + createdWei block) := by
   obtain ⟨hashes, output, hHashes, hOutput, hle⟩ := stateTransition_supply_le h
-  -- The block uses at most its gas limit.
-  refine ⟨stateTransition_gasUsed_le h, ?_⟩
   obtain ⟨run, -⟩ := stateTransition_steps h
   obtain ⟨hashes', hHashes', hOutput', -⟩ := runBody_eq_ok.mp run.bodyOk
   cases Except.ok.inj (hHashes'.symm.trans hHashes)
@@ -88,19 +76,18 @@ private theorem paid_five_fourths_of_stateTransition {chain : BlockChain} {fork 
     (of_outputChecks hChecks).1.symm
   -- The burn counts the gas used after the refunds at the base fee.
   simp only [burnedWei, Transactions.baseFeeOf, hLondon, ↓reduceDIte, blockEnvironment] at hle
-  have hBurn : bodyRun.txs.cumulativeGasUsed * block.header.baseFeePerGas hLondon ≤
+  have hBurn : post.supply + bodyRun.txs.cumulativeGasUsed * block.header.baseFeePerGas hLondon ≤
       chain.state.supply + createdWei block :=
-    Nat.le_trans (Nat.le_add_right _ _) (Nat.le_trans (Nat.le_add_left _ post.supply) hle)
+    Nat.le_trans (Nat.add_le_add_left (Nat.le_add_right _ _) _) hle
   have hGas : 4 * block.header.gasUsed ≤ 5 * bodyRun.txs.cumulativeGasUsed := by
     rw [hUsed]
     show 4 * max bodyRun.txs.gas.execution bodyRun.txs.gas.state ≤ _
     omega
-  have hMul := Nat.mul_le_mul_left (block.header.baseFeePerGas hLondon) hGas
   -- Four fifths of the gas used at the base fee is within the burn, which the supply pays.
-  rw [Nat.mul_left_comm]
-  calc _ ≤ _ := hMul
-    _ = 5 * (bodyRun.txs.cumulativeGasUsed * block.header.baseFeePerGas hLondon) := by ac_rfl
-    _ ≤ _ := Nat.mul_le_mul_left 5 hBurn
+  have hMul := Nat.mul_le_mul_right (block.header.baseFeePerGas hLondon) hGas
+  simp only [Nat.mul_assoc] at hMul
+  rw [Nat.mul_comm (block.header.baseFeePerGas hLondon)]
+  omega
 
 /-- From London, a block that passes its transition has the base fee that its parent gives.
 
@@ -171,8 +158,9 @@ theorem stateTransition_expectedBaseFee_le
           ((chain.state.supply + createdWei block) /
             -- The target `t` is the gas limit over the elasticity multiplier.
             (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1))) :=
-  let ⟨used, paid⟩ := paid_of_stateTransition hLondon hFork h
-  calculateBaseFeePerGas_le_of_mul_le used paid
+  calculateBaseFeePerGas_le_of_mul_le (stateTransition_gasUsed_le h)
+    (Nat.le_of_add_right_le
+      (stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam hLondon hFork h))
 
 /-- The base fee a block passes on is below `2^64` while the supply over the target is small. -/
 theorem stateTransition_expectedBaseFee_lt_two_pow_64
@@ -192,8 +180,9 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64
       (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
     -- The base fee that the block passes on is below `2^64`.
     expectedBaseFee hLondon block.header < 2 ^ 64 :=
-  let ⟨used, paid⟩ := paid_of_stateTransition hLondon hFork h
-  calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target used paid fee
+  calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target (stateTransition_gasUsed_le h)
+    (Nat.le_of_add_right_le
+      (stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam hLondon hFork h)) fee
     (eight_le_target_of_stateTransition h) small
 
 /-- From London, a block passes on at most its own base fee, or what the supply pays. -/
@@ -215,8 +204,8 @@ theorem stateTransition_expectedBaseFee_le_five_fourths
           (5 * (chain.state.supply + createdWei block) / 4 /
             -- The target `t` is the gas limit over the elasticity multiplier.
             (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1))) :=
-  let ⟨used, paid⟩ := paid_five_fourths_of_stateTransition hLondon h
-  calculateBaseFeePerGas_le_of_mul_le used (by omega)
+  have paid := stateTransition_baseFeeBurn_add_supply_le hLondon h
+  calculateBaseFeePerGas_le_of_mul_le (stateTransition_gasUsed_le h) (by omega)
 
 /-- From London, the base fee that a block passes on is below `2^64` while the supply is small. -/
 theorem stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths
@@ -234,8 +223,9 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths
       (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
     -- The base fee that the block passes on is below `2^64`.
     expectedBaseFee hLondon block.header < 2 ^ 64 :=
-  let ⟨used, paid⟩ := paid_five_fourths_of_stateTransition hLondon h
-  calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target used (by omega) fee
+  have paid := stateTransition_baseFeeBurn_add_supply_le hLondon h
+  calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target (stateTransition_gasUsed_le h)
+    (by omega) fee
     (eight_le_target_of_stateTransition h) small
 
 /-- From London, the base fee that a block passes on is below `2^256` when its own is.
