@@ -992,9 +992,7 @@ private theorem ancestorRoot_of_root_eq {node other : ForkChoiceNode}
   unfold ancestorRoot
   rw [Store.getAncestor_root node .pending, Store.getAncestor_root other .pending, same]
 
-/-- A held descendant is at or above its held ancestor.
-
-Both agree on every ancestor root at or below the ancestor's slot. -/
+/-- A held descendant is at or above its held ancestor, and agrees with it on roots below it. -/
 private theorem ancestorRoot_eq_of_isAncestor {ancestor node : ForkChoiceNode}
     {ancestorBlock nodeBlock : BeaconBlock preset fork}
     (ancestorHeld : after.blocks[ancestor.root]? = some ancestorBlock)
@@ -1105,7 +1103,7 @@ private theorem ancestorRoot_or_reorg_step {oldBlock newBlock : BeaconBlock pres
       -- Or the events hold a reorganization from the old to the new head.
       ∃ event, .chainReorg event ∈ events ∧ event.oldHeadBlock = old.root ∧
         event.newHeadBlock = new.root ∧
-        -- Its depth is at most the old head slot.
+        -- Its depth is at most the old head slot, so the subtraction below does not wrap.
         event.depth ≤ oldBlock.slot ∧
         -- Its common ancestor slot, the old head slot minus the depth, is below the queried slot.
         oldBlock.slot - event.depth < querySlot := by
@@ -1160,7 +1158,7 @@ theorem chainEvents_ancestor_or_reorg {ν κ : Type*} [DecidableEq ν] {checks :
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
     {J : Set ν}
-    -- An execution of the fork-choice protocol, whose moves never remove a block.
+    -- An execution of the fork-choice protocol, whose handlers never remove a block.
     (e : Execution (forkChoice config checks sources signed sends) J)
     {u : ν} {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
     -- The observed node starts from a store reachable from an anchor state and block.
@@ -1176,12 +1174,12 @@ theorem chainEvents_ancestor_or_reorg {ν κ : Type*} [DecidableEq ν] {checks :
     {first last : ℕ}
     -- The observation window runs from index `first` to index `last`.
     (range : first ≤ last)
-    -- The node does not hold the anchor's parent at the end of the window, so nor earlier in it.
+    -- No block at the anchor's parent root reaches the node by the end of the window.
     (unknown : ((e.world (sample last)).state u).blocks[anchorBlock.parentRoot]? = none)
     -- At every index in the window, the node computes its head.
     (got : ∀ j, first ≤ j → j ≤ last →
       ((e.world (sample j)).state u).getHead config = .ok (heads j))
-    -- At every index in the window, the node holds its head block.
+    -- The head blocks, which the node holds as it computes those heads.
     (held : ∀ j, first ≤ j → j ≤ last →
       ((e.world (sample j)).state u).blocks[(heads j).root]? = some (headBlocks j))
     -- Between consecutive indices, the node emits its chain events.
@@ -1205,7 +1203,7 @@ theorem chainEvents_ancestor_or_reorg {ν κ : Type*} [DecidableEq ν] {checks :
         -- And the events of that move hold a reorganization from that head to the next one.
         ∃ event, .chainReorg event ∈ batch j ∧ event.oldHeadBlock = (heads j).root ∧
           event.newHeadBlock = (heads (j + 1)).root ∧
-          -- Its depth is at most the old head slot.
+          -- Its depth is at most the old head slot, so the subtraction below does not wrap.
           event.depth ≤ (headBlocks j).slot ∧
           -- Its common ancestor slot, the old head slot minus the depth, is below the queried slot.
           (headBlocks j).slot - event.depth < querySlot := by
