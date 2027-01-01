@@ -14,7 +14,8 @@ Not yet released.
   The margin of a block, its support less its safety threshold, then falls by at most the rise of the equivocation above the Byzantine share of the window of the adversary.
   The rise over the empty slots before the block adds half of itself, rounded up.
   A confirmed block with a margin above that fall stays confirmed.
-  It assumes that the rule returns a verdict before and after the batch.
+  It assumes a store built by the handlers with a forward clock, and a head that descends from the block.
+  It also assumes a current epoch at most one past the block's, the seed lookahead bounds on the preset, and a verdict from the rule before and after the batch.
   The same file adds `equivocationExcess` and `adversaryRangeStart`, with `Store.getAdversarialWeight_eq_adversaryRangeStart` tying that window to the rule.
   `Store.computeSafetyThreshold_lower_bound` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds twice the threshold and the discount by the terms of the threshold.
 - In Lean, bound fast-confirmation margin loss across accepted batches of attester slashings ([#7786](https://github.com/ethereum/EthLib/pull/7786)).
