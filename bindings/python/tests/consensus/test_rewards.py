@@ -24,6 +24,7 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
+    "heze",
 )
 
 # The groups of cases of the vectors.
@@ -40,8 +41,8 @@ COMPONENTS = (
 
 # The release archives that hold the cases.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.4/minimal",
-    "mainnet": "consensus-specs/v1.7.4/mainnet",
+    "minimal": "consensus-specs/v1.7.5/minimal",
+    "mainnet": "consensus-specs/v1.7.5/mainnet",
 }
 
 

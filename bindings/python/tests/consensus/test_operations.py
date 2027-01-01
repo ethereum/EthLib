@@ -69,13 +69,10 @@ HANDLERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "builder_pq_registration_request": ("builder_pq_registration_request", ("heze",)),
 }
 
-# The EthLib name of each fork of the cases; Heze keeps its name.
-OPERATION_FORKS = {**FORKS, "heze": "heze"}
-
 # The release archives, and the forks whose archived cases this file runs.
 ARCHIVES = {
-    "minimal": "consensus-specs/v1.7.4/minimal",
-    "mainnet": "consensus-specs/v1.7.4/mainnet",
+    "minimal": "consensus-specs/v1.7.5/minimal",
+    "mainnet": "consensus-specs/v1.7.5/mainnet",
 }
 ARCHIVE_FORKS = ("electra", "fulu", "gloas", "heze")
 
@@ -117,20 +114,18 @@ def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
     post = case / "post.ssz_snappy"
     if post.exists():
         got = consensus.process_operation(
-            preset, OPERATION_FORKS[fork], handler, pre, operation, setting != 2, config, valid
+            preset, FORKS[fork], handler, pre, operation, setting != 2, config, valid
         )
         assert got == snappy.decompress(post.read_bytes())
     else:
         with pytest.raises(consensus.TransitionError) as rejected:
             consensus.process_operation(
-                preset, OPERATION_FORKS[fork], handler, pre, operation, setting != 2, config, valid
+                preset, FORKS[fork], handler, pre, operation, setting != 2, config, valid
             )
         rejections.check_transition(
             rejected.value,
             case,
-            lambda: consensus.state_transitions(
-                preset, OPERATION_FORKS[fork], pre, [], setting != 2, config
-            ),
+            lambda: consensus.state_transitions(preset, FORKS[fork], pre, [], setting != 2, config),
         )
 
 

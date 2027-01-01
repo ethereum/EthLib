@@ -9607,7 +9607,7 @@ A vote sent at its deadline, `PAYLOAD_ATTESTATION_DUE_BPS` = 7500 basis points o
 Recording is not counting: a vote counts toward payload timeliness only once the payload is verified (`payloadTimeliness_of_verified`, `Consensus/Proofs/ForkChoice/PayloadVotes.lean`).
 
 Gossip validation of the message reads the validator, the committee and the signature in the state of the block that the message names, as the handler does.
-This follows [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-payload_attestation_message) in the pinned release `v1.7.4`.
+This follows [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/gloas/p2p-interface.md#new-payload_attestation_message) in the pinned release `v1.7.5`.
 `exists_mem_ptc_of_validatePayloadAttestationMessage_eq_accept` (`Consensus/Proofs/Gossip/Payload.lean`) reads the seat of an accepted message in that state.
 Within one store at one fork, `Store.ForwardReachableWith.validatePayloadAttestationMessage_eq_accept_of_getPtcAssignment` (`Consensus/Proofs/HonestPtcSeat.lean`) covers a block whose chain has the dependent root of the duty.
 From Gloas, gossip then accepts a message signed under the state of the duty exactly when two checks pass.
@@ -9762,7 +9762,7 @@ The head can still be on the previous fork when the first block of a fork is lat
 Gossip takes the genesis validators root from that state and the fork version from the schedule at the signed slot.
 This applies to the member's signature, the selection proof, the aggregator's signature and the aggregate of the members' signatures.
 These checks and the construction of the selection proof follow [consensus-specs#6110](https://github.com/ethereum/consensus-specs/pull/6110), merged at commit `c519adba0c` on 2026-12-30.
-The pinned release `v1.7.4` reads the version from the state's fork record in all five places.
+The pinned release `v1.7.5` includes that change.
 
 From Altair, two theorems take two runs of slots and blocks from one state, to the state of the duty and to the head state of the receiver, perhaps on two branches.
 `validateSyncCommitteeMessage_eq_accept_of_getSyncCommitteeMessage_of_runs` (`Consensus/Proofs/HonestSyncCommittee.lean`) shows that the topic accepts a message on a subnet of its member exactly when no valid one of the member was seen before for the slot and the subnet, and the clock is in the slot.
@@ -9827,7 +9827,7 @@ It is also at least the validator custody minimum, whenever that minimum is at m
 So the sum succeeds exactly when it is below `2^64` (`sumEffectiveBalances_eq_ok_iff`), and otherwise the error is overflow.
 A repeated index counts again.
 An index outside the registry adds nothing.
-That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.4` includes.
+That rule follows [consensus-specs#5918](https://github.com/ethereum/consensus-specs/pull/5918), at commit `029d4c8c8`, which the pinned release `v1.7.5` includes.
 Its test is a unit test of the specification, so the vectors of that release do not cover the rule.
 `getValidatorsCustodyRequirement_perm` shows that the order of the validators changes neither the requirement nor its error.
 `advertiseCustody` gives the metadata and the status of a node after it computes its custody requirement at a slot.
@@ -9869,7 +9869,7 @@ Callers can still override the finalized checkpoint after the imports, but the p
 In that state they reject a committee index that is not below its count of committees for the target epoch.
 The two vote topics also reject a subnet that is not the one of the committee by that count.
 They read the committee, its members and the signatures in the same state.
-These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) in the pinned release `v1.7.4`.
+These checks follow [consensus-specs#6108](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/phase0/p2p-interface.md#beacon_attestation_subnet_id) in the pinned release `v1.7.5`.
 
 From Electra, `validateSingleAttestation_ne_reject_of_accept` (`Consensus/Proofs/Gossip/AttestationPortability.lean`) relies on this reading of the voted block's state.
 A single attestation accepted by one store is never rejected by another reachable store that agrees on every block both hold and on the voted block's state.
@@ -12924,7 +12924,7 @@ Each selected index keeps one bit per bid position and only the present pairs in
 
 The reply carries no block identity or cell indices.
 The caller must associate it with the bid request and its bitarray.
-Suppose the store holds that block at the group root and has its state.
+Suppose the store holds that block at the group root and has its state, and the block is from a slot after the finalized slot.
 The Gloas sidecar validator then accepts a returned column exactly when it is nonempty and its KZG proofs pass against the bid at that index (`validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns`).
 Conversion alone establishes neither proof validity nor data availability.
 
@@ -15314,7 +15314,7 @@ Through Fulu, `preferLocalV3` is the rule of the v3 endpoint, and `preferLocalV3
 From Gloas, the containers of the builder configuration of the v4 endpoint are in `Consensus/Containers/BuilderConfig.lean`, with the terms that each gives to a bid.
 `selectPayload` first drops each bid that does not fit the proposer (`bidEligible`).
 A bid fits when it pays the proposer's fee recipient, and its gas limit is the step from the gas limit of its parent payload toward the proposer's target, by `isGasLimitTargetCompatible`.
-The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6` on, and the tests pin `v1.7.4`.
+The honest validator guide of consensus-specs asks this of every external bid from its release `v1.7.0-beta.6` on, and the tests pin `v1.7.5`.
 It asks it however the proposer obtained the bid, and also when the proposer sent no preferences.
 When it sent them, the fee recipient and the target are those of its preferences, and the caller of `selectPayload` passes them.
 `CandidateBid.ofBid` takes the gas limit of the parent payload from its caller, since it depends on the parent hash of each bid.
@@ -19496,6 +19496,6 @@ The setup raises three separate assumptions, and each use of KZG relies on a dif
 
 A client that tests against the vectors trusts whatever produced their expected values.
 `tests/generators.toml` names that program for each pinned set, where a record names one, and A1 says what a match with each kind of program shows.
-The KZG vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte, and the `eth_*` BLS vectors match the general vectors of `v1.7.4`.
+The KZG vectors match the consensus-specs `v1.7.0-alpha.12` general vectors byte for byte, and the `eth_*` BLS vectors match the general vectors of `v1.7.5`.
 The other BLS vectors match `ethereum/bls12-381-tests` `v0.1.2`, and the hash-to-curve vectors come from RFC 9380.
 `v1.7.0-alpha.12` was the last release before consensus-specs removed its KZG specification, in ethereum/consensus-specs#5398.

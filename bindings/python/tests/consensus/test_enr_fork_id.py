@@ -41,7 +41,7 @@ GLOAS_VERSION = bytes.fromhex("07000000")
 #
 # File: configs/mainnet.yaml
 # Repository: ethereum/consensus-specs
-# Commit: 6d0669e6a6c7a5b985a95e518f4e991a412422cd
+# Commit: fcc2faa420e03a279afd49b439e8cc03d510c324
 HEZE_VERSION = bytes.fromhex("08000000")
 
 

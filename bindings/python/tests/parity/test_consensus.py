@@ -157,11 +157,13 @@ def test_every_runnable_group_has_vendored_cases() -> None:
     # The run on each change reads vendored cases.
     # So each preset, fork and handler that a runner covers keeps some of its cases.
     groups = {"/".join(case.path.split("/")[1:5]) for case in harness.runnable(CASES)}
+    # The catalogue stops at Gloas, so the Heze groups of the runners are not listed.
+    listed = {group for group in NOT_VENDORED if group.split("/")[1] in catalogue.CONSENSUS_FORKS}
     # An exception for a group that no longer runs is stale.
-    assert NOT_VENDORED <= groups
+    assert listed <= groups
     # An exception for a group with vendored cases is stale too.
-    assert sorted(filter(has_vendored_cases, NOT_VENDORED)) == []
-    missing = sorted(group for group in groups - NOT_VENDORED if not has_vendored_cases(group))
+    assert sorted(filter(has_vendored_cases, listed)) == []
+    missing = sorted(group for group in groups - listed if not has_vendored_cases(group))
     assert missing == []
 
 

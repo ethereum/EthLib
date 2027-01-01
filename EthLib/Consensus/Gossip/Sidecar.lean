@@ -230,7 +230,14 @@ def validateGloasDataColumnSidecar (config : Config) (setup : TrustedSetup) (see
   --
   -- Ignore it when `t + MAXIMUM_GOSSIP_CLOCK_DISPARITY` is before the start of `s`.
   let future ← store.isFutureSlot config (sidecar.slot gloas) currentTimeMs
-  (ignoreUnless (!future) "sidecar is from a future slot").andThenM fun _ =>
+  (ignoreUnless (!future) "sidecar is from a future slot").andThenM fun _ => do
+  -- Ignore it unless `f * SLOTS_PER_EPOCH < s`, for the finalized epoch `f`.
+  --
+  -- Gloas networking specification, §Modified `data_column_sidecar_{subnet_id}`.
+  let finalizedSlot ←
+    (computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch).mapError .arith
+  (ignoreUnless (finalizedSlot < sidecar.slot gloas)
+    "sidecar is not from a slot greater than the latest finalized slot").andThenM fun _ =>
   -- Ignore it unless the block `r` is known.
   match store.blocks[root]? with
   | none => return .ignore "block for sidecar's beacon block root has not been seen"
@@ -424,7 +431,12 @@ def validateGloasPartialDataColumnSidecar (setup : TrustedSetup) (store : Store 
   -- Let `r` be the block root of the group.
   let root := group.beaconBlockRoot
   -- The counts come first: at least one cell, and one cell and one proof per set bit.
-  (partialCountsOutcome sidecar).andThenM fun _ =>
+  (partialCountsOutcome sidecar).andThenM fun _ => do
+  -- Ignore it unless `f * SLOTS_PER_EPOCH < g`, for the finalized epoch `f` and group slot `g`.
+  let finalizedSlot ←
+    (computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch).mapError .arith
+  (ignoreUnless (finalizedSlot < group.slot gloas)
+    "group id is not from a slot greater than the latest finalized slot").andThenM fun _ =>
   -- Ignore it unless the block `r` is known.
   match store.blocks[root]? with
   | none => return .ignore "group id's block has not been seen"

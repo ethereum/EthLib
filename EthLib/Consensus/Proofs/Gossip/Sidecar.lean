@@ -915,8 +915,8 @@ From Gloas a column sidecar has no header, and its chain reads the block that it
 section GloasColumn
 
 variable {gloas : .glamsterdam ≤ fork} {sidecar : DataColumnSidecar preset fork}
-  {subnet : SubnetID} {future valid : Bool} {block : BeaconBlock preset fork}
-  {state : BeaconState preset fork}
+  {subnet : SubnetID} {future valid : Bool} {finalizedSlot : Slot}
+  {block : BeaconBlock preset fork} {state : BeaconState preset fork}
 
 /-- From Gloas the commitments of a sidecar are those of the bid it is checked against. -/
 theorem DataColumnSidecar.commitments_of_gloas
@@ -945,6 +945,9 @@ theorem validateGloasDataColumnSidecar_eq
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     -- The clock check gives `future`, whether the slot of the sidecar is a future slot.
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The store holds the block `block` for the block root that the sidecar names.
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
     -- The store holds the state `state` for that block root.
@@ -961,6 +964,9 @@ theorem validateGloasDataColumnSidecar_eq
         (rejectUnless (subnet == subnetId) "sidecar is for wrong subnet").andThen fun _ =>
         -- Ignore it if its slot is a future slot.
         (ignoreUnless (!future) "sidecar is from a future slot").andThen fun _ =>
+        -- Ignore it unless its slot is after `finalizedSlot`.
+        (ignoreUnless (finalizedSlot < sidecar.slot gloas)
+          "sidecar is not from a slot greater than the latest finalized slot").andThen fun _ =>
         -- Reject it unless its slot is the slot of `block`.
         (rejectUnless (sidecar.slot gloas == block.slot)
           "sidecar's slot does not match block's slot").andThen fun _ =>
@@ -970,9 +976,9 @@ theorem validateGloasDataColumnSidecar_eq
         -- Reject it unless the KZG check passes.
         rejectUnless valid "invalid sidecar kzg proofs") := by
   unfold validateGloasDataColumnSidecar
-  simp only [subnetOf, clock, known, held, proofs, bind, Except.bind, pure, Except.pure,
-    Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM,
-    rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
+  simp only [subnetOf, clock, finalized, known, held, proofs, bind, Except.bind, pure,
+    Except.pure, Except.mapError, ignoreUnless_andThenM, ignoreUnless_andThen,
+    rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
 
 /-- From Gloas, once its inputs are computed, a column sidecar is valid when every check passes. -/
 theorem validateGloasDataColumnSidecar_eq_accept
@@ -980,6 +986,9 @@ theorem validateGloasDataColumnSidecar_eq_accept
     (subnetOf : computeSubnetForDataColumnSidecar config sidecar.index = .ok subnet)
     -- The clock check gives `future`, whether the slot of the sidecar is a future slot.
     (clock : store.isFutureSlot config (sidecar.slot gloas) currentTimeMs = .ok future)
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The store holds the block `block` for the block root that the sidecar names.
     (known : store.blocks[sidecar.beaconBlockRoot gloas]? = some block)
     -- The store holds the state `state` for that block root.
@@ -995,13 +1004,15 @@ theorem validateGloasDataColumnSidecar_eq_accept
         subnet = subnetId ∧
         -- Its slot is not a future slot.
         future = false ∧
+        -- Its slot is after `finalizedSlot`.
+        finalizedSlot < sidecar.slot gloas ∧
         -- Its slot is the slot of `block`.
         sidecar.slot gloas = block.slot ∧
         -- Its shape is valid for the bid commitments of `block`.
         verifyDataColumnSidecar preset config sidecar block.bidCommitments = true ∧
         -- The KZG check passes.
         valid = true := by
-  rw [validateGloasDataColumnSidecar_eq subnetOf clock known held proofs]
+  rw [validateGloasDataColumnSidecar_eq subnetOf clock finalized known held proofs]
   simp only [Except.ok.injEq, andThen_eq_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept]
   simp
 
@@ -1808,7 +1819,7 @@ end Partial
 
 From Gloas a partial sidecar has no header either, and its chain also reads its block.
 
-It is ignored only when that block is unseen.
+It is ignored only when its group is not after the finalized slot or its block is unseen.
 -/
 
 section GloasPartial
@@ -1816,10 +1827,13 @@ section GloasPartial
 variable {gloas : .glamsterdam ≤ fork} {sidecar : PartialDataColumnSidecar preset fork}
   {group : PartialDataColumnGroupID fork} {columnIndex : DataAvailability.ColumnIndex}
   {block : BeaconBlock preset fork} {state : BeaconState preset fork} {valid : Bool}
-  {reason : String}
+  {reason : String} {finalizedSlot : Slot}
 
 /-- From Gloas, once its inputs are computed, a partial sidecar gives its chain of checks. -/
 theorem validateGloasPartialDataColumnSidecar_eq
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The store holds the block `block` for the block root of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     -- The store holds the state `state` for that block root.
@@ -1831,6 +1845,9 @@ theorem validateGloasPartialDataColumnSidecar_eq
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
       -- The counts of the sidecar come first.
       .ok ((partialCountsOutcome sidecar).andThen fun _ =>
+        -- Ignore it unless the slot of the group is after `finalizedSlot`.
+        (ignoreUnless (finalizedSlot < group.slot gloas)
+          "group id is not from a slot greater than the latest finalized slot").andThen fun _ =>
         -- Reject it unless the slot of the group is the slot of `block`.
         (rejectUnless (group.slot gloas == block.slot)
           "group id's slot does not match the block's slot").andThen fun _ =>
@@ -1842,14 +1859,18 @@ theorem validateGloasPartialDataColumnSidecar_eq
         rejectUnless valid "invalid sidecar kzg proofs") := by
   unfold validateGloasPartialDataColumnSidecar
   by_cases counts : partialCountsOutcome sidecar = .accept
-  · simp only [counts, known, held, proofs, ValidationResult.accept_andThenM,
-      ValidationResult.accept_andThen, pure, Except.pure,
-      rejectUnless_andThenM, rejectUnless_andThen, apply_ite (Except.ok (ε := ForkChoiceError))]
+  · simp only [counts, finalized, known, held, proofs, ValidationResult.accept_andThenM,
+      ValidationResult.accept_andThen, bind, Except.bind, pure, Except.pure, Except.mapError,
+      ignoreUnless_andThenM, ignoreUnless_andThen, rejectUnless_andThenM, rejectUnless_andThen,
+      apply_ite (Except.ok (ε := ForkChoiceError))]
   · simp only [ValidationResult.andThenM_of_ne_accept counts, ValidationResult.andThen_of_ne_accept
       counts, pure, Except.pure]
 
 /-- From Gloas, once its inputs are computed, a partial sidecar is valid when every check passes. -/
 theorem validateGloasPartialDataColumnSidecar_eq_accept
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
     -- The store holds the block `block` for the block root of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
     -- The store holds the state `state` for that block root.
@@ -1862,27 +1883,46 @@ theorem validateGloasPartialDataColumnSidecar_eq_accept
         .ok accept ↔
       -- Its counts pass.
       partialCountsOutcome sidecar = .accept ∧
+        -- The slot of the group is after `finalizedSlot`.
+        finalizedSlot < group.slot gloas ∧
         -- The slot of the group is the slot of `block`.
         group.slot gloas = block.slot ∧
         -- Its bitmap has one bit per bid commitment of `block`.
         sidecar.cellsPresentBitmap.bits.size = (block.bidCommitments gloas).data.size ∧
         -- The KZG check passes.
         valid = true := by
-  rw [validateGloasPartialDataColumnSidecar_eq (gloas := gloas) known held proofs]
+  rw [validateGloasPartialDataColumnSidecar_eq (gloas := gloas) finalized known held proofs]
   simp only [Except.ok.injEq, ValidationResult.andThen_eq_accept, rejectUnless_eq_accept]
   simp
 
-/-- From Gloas a partial sidecar is ignored exactly when its counts pass and its block is unseen.
+/-- From Gloas a partial sidecar is ignored exactly when its counts pass and its group is stale.
 
-So the rule ignores for no other reason, whatever the store and the KZG check give. -/
-theorem validateGloasPartialDataColumnSidecar_eq_ignore :
+Its group is stale when it is not after the finalized slot or its block is unseen.
+
+So the rule ignores for no other reason, whatever the rest of the store and the KZG check give. -/
+theorem validateGloasPartialDataColumnSidecar_eq_ignore
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot) :
+    -- The sidecar is ignored for `reason` exactly when the facts below hold.
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
         .ok (.ignore reason) ↔
-      partialCountsOutcome sidecar = .accept ∧ store.blocks[group.beaconBlockRoot]? = none ∧
-        reason = "group id's block has not been seen" := by
+      -- Its counts pass.
+      partialCountsOutcome sidecar = .accept ∧
+        -- The slot of the group is at most `finalizedSlot`, and `reason` says so.
+        ((group.slot gloas ≤ finalizedSlot ∧
+            reason = "group id is not from a slot greater than the latest finalized slot") ∨
+          -- Or the slot of the group is after `finalizedSlot`, and its block is unseen.
+          (finalizedSlot < group.slot gloas ∧ store.blocks[group.beaconBlockRoot]? = none ∧
+            reason = "group id's block has not been seen")) := by
   unfold validateGloasPartialDataColumnSidecar
   by_cases counts : partialCountsOutcome sidecar = .accept
-  · simp only [counts, ValidationResult.accept_andThenM, true_and]
+  · simp only [counts, finalized, ValidationResult.accept_andThenM, true_and, bind, Except.bind,
+      Except.mapError, ignoreUnless_andThenM]
+    by_cases stale : finalizedSlot < group.slot gloas
+    case neg => simp [stale, pure, Except.pure, UInt64.not_lt.mp stale, eq_comm]
+    simp only [stale, decide_true, ite_true, true_and, UInt64.not_le.mpr stale, false_and,
+      false_or]
     cases known : store.blocks[group.beaconBlockRoot]? with
     | none => simp [pure, Except.pure, eq_comm]
     | some block =>
@@ -1904,15 +1944,27 @@ theorem validateGloasPartialDataColumnSidecar_eq_ignore :
 
 /-- From Gloas a partial sidecar whose block is known without a state is rejected.
 
-That holds once its counts pass, since its block failed validation. -/
+That holds once its counts pass and its group is after the finalized slot.
+
+Its block failed validation. -/
 theorem validateGloasPartialDataColumnSidecar_of_failed
+    -- Its counts pass.
     (counts : partialCountsOutcome sidecar = .accept)
+    -- The first slot of the finalized epoch of the store is `finalizedSlot`.
+    (finalized :
+      computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot)
+    -- The slot of the group is after `finalizedSlot`.
+    (recent : finalizedSlot < group.slot gloas)
+    -- The store holds the block `block` for the block root of the group.
     (known : store.blocks[group.beaconBlockRoot]? = some block)
+    -- The store holds no state for that block root.
     (failed : store.blockStates[group.beaconBlockRoot]? = none) :
+    -- The sidecar is rejected because its block failed validation.
     validateGloasPartialDataColumnSidecar setup store gloas sidecar group columnIndex =
       .ok (.reject "group id's block failed validation") := by
   unfold validateGloasPartialDataColumnSidecar
-  simp [counts, known, failed, pure, Except.pure]
+  simp [counts, finalized, recent, known, failed, bind, Except.bind, Except.mapError, pure,
+    Except.pure]
 
 /-- From Gloas the counts of an accepted partial sidecar pass, whatever the store holds. -/
 theorem partialCountsOutcome_eq_accept_of_validateGloasPartialDataColumnSidecar

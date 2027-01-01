@@ -4,8 +4,8 @@ A preset or a configuration of the beacon chain is a list of named values.
 EthLib writes each list in Lean, and a typo in one value would change every rule that reads it.
 So the Python suite compares the Lean values with the files that consensus-specs publishes.
 
-The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Gloas, and the mainnet and minimal configurations.
-They come from `ethereum/consensus-specs` at commit `6d0669e6a6c7a5b985a95e518f4e991a412422cd`, the release `v1.7.4`.
+The directory `parameters/` holds those files: the mainnet and minimal presets from Phase 0 to Heze, and the mainnet and minimal configurations.
+They come from `ethereum/consensus-specs` at commit `fcc2faa420e03a279afd49b439e8cc03d510c324`, the release `v1.7.5`.
 Each file keeps its upstream bytes and its upstream path below `parameters/`, and `parameters/SHA256SUMS` records its digest.
 
 `bindings/python/tests/consensus/test_parameters.py` reads them and runs three comparisons:
@@ -13,8 +13,10 @@ Each file keeps its upstream bytes and its upstream path below `parameters/`, an
 - Each preset in Lean holds every value of the preset files, under the same name.
 - Each configuration in Lean holds every value of its file, except three kinds.
   The gossip message ID defines the two message domains of the file as constants, so the configuration leaves them out.
-  It leaves out Heze and Izar, the forks after Gloas in the release, which EthLib does not define: their fork versions and epochs, and five values of Izar.
-  These are the withdrawal delay of unregistered validators, the sizes of the core and of an orbit, the number of attestation subnets and the subnets per node.
+  It leaves out Izar, the fork after Heze in the release, which EthLib does not define: its fork version and epoch, and seven values of Izar.
+  These are the withdrawal delay of unregistered validators and the activation churn quotient of Izar.
+  They are also the sizes of the core and of an orbit, and the entry churn quotient of the core.
+  The last two are the number of attestation subnets and the subnets per node.
   It also leaves out the values of the feature forks of EIP-8198 and EIP-7805, which no fork schedules.
 - At each fork from Phase 0 on, the parameters in Lean hold each value that a fork replaces.
   Each one is the value of the latest fork that names it.
@@ -23,7 +25,7 @@ A replacement carries the name of its fork as a suffix, such as `INACTIVITY_PENA
 One suffixed value is new rather than a replacement: `MAX_EFFECTIVE_BALANCE_ELECTRA`, the largest effective balance of a compounding validator.
 The suite fails on any other suffixed value, so a replacement that Lean does not hold cannot pass unnoticed.
 
-The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.4` of `ethereum/consensus-specs`, built at the same commit.
+The directory `networking/` holds the custody vectors of Fulu from the test release `v1.7.5` of `ethereum/consensus-specs`, built at the same commit.
 They are the cases of the handlers `get_custody_groups` and `compute_columns_for_custody_group`, copied byte for byte under their path in `mainnet.tar.gz` and `minimal.tar.gz`.
 The minimal cases hold the same values as the mainnet ones, because the two presets share every custody parameter.
 They still run the Lean definitions on the minimal preset.
@@ -32,16 +34,19 @@ The release repeats the same cases for Gloas, with only the fork name changed, s
 
 The directory `ssz_static/` holds static SSZ cases of the containers that EthLib defines.
 A case gives the bytes of a container, compressed with Snappy, and the root of its value.
-They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`, from Phase 0 to Gloas.
+They are copied byte for byte under their path in `minimal.tar.gz` and `mainnet.tar.gz`, from Phase 0 to Heze.
 From each archive the directory keeps the first case of each suite.
 The suite `ssz_limit` is the exception, and the directory keeps only its minimal cases.
-At Gloas it gives one case at the limit and one case past it for each list whose limit the release tests.
+From Gloas it gives one case at the limit and one case past it for each list whose limit the release tests.
+At Heze these include the two lists of PQ registration requests.
 The directory keeps every case of the suite for the containers that EthLib defines.
 A case keeps the file `meta.yaml` that says whether it is valid, and a case past the limit has no `roots.yaml`.
 Such a case must fail to decode at that limit, with one element more than the limit allows.
 The suite also gives cases of bare list types, such as `Attestations`, which EthLib names only as fields of a container.
 Each of those lists is a field of a container whose cases the directory keeps, so the directory leaves them out.
 It keeps the files `serialized.ssz_snappy` and `roots.yaml` of each case, and leaves out `value.yaml`.
+The release has no Heze case of `Deposit`, `Eth1Block` and `Eth1Data`.
+[EIP-8015](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md) removes the deposits and the eth1 data of the block body, and the eth1 fields of the state.
 `bindings/python/tests/consensus/test_ssz_static.py` decodes each case in Lean, then checks the root and the bytes encoded again.
 Every week, the same test also runs every case of both archives for the containers that EthLib defines.
 It then checks that the vendored files are copies of the archived ones.
@@ -125,7 +130,7 @@ A mainnet state is a few hundred kilobytes, so only the weekly parity job reads 
 
 The directory `epoch_processing/` holds epoch step cases of `minimal.tar.gz` in the same way.
 A case gives a state before the step and the state after it.
-The directory keeps two cases of each step that EthLib runs, at each fork where it runs.
+The directory keeps two cases of each step that EthLib runs, at each fork from Phase 0 to Gloas where it runs.
 These are justification and finalization, and the rewards and penalties, from Phase 0 to Gloas.
 The inactivity scores, the rotation of the flags and the sync committee update run from Altair to Gloas.
 The historical summaries run from Capella to Gloas.
@@ -141,6 +146,7 @@ The deposit churn cases of Gloas run as pending deposits, and the directory keep
 The release has a single case of the window, so the directory keeps that one.
 Where a step has no case without a state after it, both kept cases are valid.
 The release has no mainnet case of the sync committee update, since its period is 256 epochs.
+At Heze the steps run only from the archive, so the directory keeps no Heze case.
 `bindings/python/tests/consensus/test_epoch_processing.py` runs each case through the Lean step and compares the state after it.
 
 The directory `rewards/` holds rewards cases of `minimal.tar.gz` in the same way.
@@ -149,6 +155,7 @@ Before Altair the kinds are the source, the target, the head, the inclusion dela
 From Altair the source, the target and the head are participation flags, and the inclusion delay is gone.
 The directory keeps one case of each group at each fork from Phase 0 to Gloas.
 The groups are `basic`, `leak` and `random`, and from Altair also `inactivity_scores`.
+At Heze the groups run only from the archive, so the directory keeps no Heze case.
 `bindings/python/tests/consensus/test_rewards.py` computes each kind of deltas in Lean and compares them with the case.
 
 The directory `transition/` holds cases of the whole state transition from `minimal.tar.gz` in the same way.
@@ -157,11 +164,12 @@ A `sanity/blocks`, `finality` or `random` case runs a list of signed blocks, and
 The directory keeps two cases of each group at Phase 0, Altair, Bellatrix, Capella and Deneb.
 Electra, Fulu and Gloas keep one case of each group.
 Gloas keeps three `sanity/slots` cases: two reset the availability of a payload, and one crosses an epoch.
+At Heze the groups run only from the archive, so the directory keeps no Heze case.
 `bindings/python/tests/consensus/test_transition.py` runs each case through the Lean transition and compares the state after it.
 
 The directory `fork/` holds upgrade cases from `minimal.tar.gz` in the same way.
 A case gives a state of one fork and the state that the upgrade to the next fork makes of it.
-The directory keeps at least two cases of each upgrade from Altair to Gloas.
+The directory keeps at least two cases of each upgrade from Altair to Heze.
 It keeps more where the upgrade has steps of its own: the attestations of Altair, the queues of Electra and the builders of Gloas.
 `bindings/python/tests/consensus/test_fork.py` runs each case through the Lean upgrade and compares the state after it.
 
@@ -185,7 +193,7 @@ A generator derives these cases from models of block trees.
 In the Altair case the store must reject three of the blocks.
 Two cases run at Gloas.
 In one the store rejects four blocks.
-In the other it rejects three blocks, and it accepts some payload committee votes and rejects others.
+In the other it rejects two blocks, and it accepts some payload committee votes and rejects others.
 At each of Fulu and Gloas, two cases set `ATTESTER_SLASHINGS_DISABLED_EPOCH` to 1 for EIP-8560.
 In one, the store accepts a block with an attester slashing at slot 7 and rejects one at slot 8, the first slot of epoch 1.
 In the other, the store clock reaches slot 8 before the block from slot 7 arrives.
@@ -224,7 +232,7 @@ It keeps ten Gloas cases of the bid topic.
 A bid case can send proposer preferences before a bid.
 The store takes the verified parent payload from the blocks of the case.
 A separate test sends the parent envelope through gossip alone and checks that the node ignores the bid.
-It keeps 21 Gloas cases of blocks, attestations and aggregates, for the checks that Gloas adds.
+It keeps 23 Gloas cases of blocks, attestations and aggregates, for the checks that Gloas adds.
 Those checks read the bid of a block, its parent payload, and the payload that a vote sees.
 The anchor block of a case may come with the envelope of its payload too.
 At Gloas it keeps one valid case of each of the six topics that Gloas leaves unchanged.
@@ -243,10 +251,10 @@ The release has genesis cases only at Phase 0 and only for the minimal preset.
 The test release publishes four archives.
 Their SHA-256 digests are:
 
-- `comptests.tar.gz`: `de67ab9c215db0321357b2a598279ce95af0cabed1238901604b4cbc48c47212`, 326,555,031 bytes.
+- `comptests.tar.gz`: `b2762b9e3845acbd1c326a4416baebc2088804a74965b7c0567217fc86afde44`, 326,533,920 bytes.
 - `general.tar.gz`: `3bb36a4b261a117ef69367dce45b5f143125e5491b98317d8ce45ca364026f02`, 3,350 bytes.
-- `mainnet.tar.gz`: `d817dc00335284c2d9406580b7dccc435be6dc9a9ffc4180c947d8af48e874d5`, 1,224,004,596 bytes.
-- `minimal.tar.gz`: `01380ac3d34a3aa8e89f19ba29111582c2fbd0a89ea5cc0457a5fba011ebd69a`, 699,725,334 bytes.
+- `mainnet.tar.gz`: `9f7d06e355232316b1192119d6684d5a46952b7ce1aa1ec5962ab3c80ae87fac`, 1,227,338,863 bytes.
+- `minimal.tar.gz`: `c97e9ff9b58561b79011a2847f2f6702fac9a7fc690219903861e09f488c178e`, 657,923,590 bytes.
 
 The directory `builder_api/` holds the examples of the Builder API, from `ethereum/builder-specs` at commit `fdd16ac22577b012460588fef7c9e3e5f816c320`.
 They are SSZ examples and their JSON forms in `examples/<fork>/`, copied byte for byte under their fork.

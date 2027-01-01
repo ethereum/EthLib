@@ -9842,6 +9842,18 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean and the Python bindings, from Gloas, gossip ignores a column sidecar or a partial one at or before the finalized slot, as consensus-specs v1.7.5 specifies ([#7837](https://github.com/ethereum/EthLib/pull/7837)).
+  `validateGloasDataColumnSidecar` (`Consensus/Gossip/Sidecar.lean`) checks the slot of the sidecar after the clock and before the block lookup, against the first slot of the finalized epoch of the store.
+  `validateGloasPartialDataColumnSidecar` (same file) checks the slot of the group after the counts and before the block lookup.
+  `validateGloasDataColumnSidecar_eq`, `validateGloasDataColumnSidecar_eq_accept`, `validateGloasPartialDataColumnSidecar_eq` and `validateGloasPartialDataColumnSidecar_eq_accept` (`Consensus/Proofs/Gossip/Sidecar.lean`) take the hypothesis `finalized`, which names that slot, and add the check to the chain and to the conditions of acceptance.
+  `validateGloasPartialDataColumnSidecar_eq_ignore` (same file) takes `finalized` and adds the ignore of a group at or before that slot, and `validateGloasPartialDataColumnSidecar_of_failed` also takes `finalized` and `recent`, a group after that slot.
+  `validateGloasPartialDataColumnSidecar_eq_accept_iff_of_getBlobsV4Columns` (`Engine/Proofs/GetBlobs/Columns.lean`) takes `finalized` and `recent`, a block after that slot.
+  Migration: pass a proof of `computeStartSlotAtEpoch preset store.finalizedCheckpoint.epoch = .ok finalizedSlot`.
+  It comes after the clock hypothesis for a full sidecar, and first in the partial `_eq`, `_eq_accept` and `_eq_ignore`.
+  It comes after `counts` in `_of_failed` and after `held` in the Engine lemma, each followed by `recent`.
+  The Python suite moves its consensus vectors to v1.7.5, vendors the gossip cases that v1.7.5 adds, and vendors the Heze cases of ssz_static, the upgrade and large amounts.
+  Its archive run covers the Heze cases of epoch processing, sanity, finality, random, transition and rewards.
+
 - In Lean, a full parent payload runs its PQ registration requests after its builder exit requests ([#7829](https://github.com/ethereum/EthLib/pull/7829)).
   `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) name the two lists of registrations after the builder exits, and add the conjunct that `processParentPqRegistrations` writes only them.
   The final state also sets those two lists.
