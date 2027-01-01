@@ -10,9 +10,8 @@ Not yet released.
 ### Proof additions
 
 - In Lean, give the fixed SSZ width of a blob sidecar and the chunk lengths it admits ([#7787](https://github.com/ethereum/EthLib/pull/7787)).
-  `blobSidecarSize` and `blobSidecar_fixedSize` (new, `Consensus/Proofs/DataAvailability/Blob.lean`) give the fixed width of a sidecar, field by field: `131,928` bytes on mainnet (`blobSidecarSize_mainnet`).
+  `blobSidecarSize` and `BlobSidecar.desc_fixedSize` (new, `Consensus/Proofs/DataAvailability/Blob.lean`) give the fixed width of a sidecar, field by field: `131,928` bytes for both presets (`blobSidecarSize_eq`).
   `responseBounds_blobSidecars` (new, `Consensus/Proofs/ReqResp/ResponseBounds.lean`) gives the exact length bounds of a blob sidecar chunk, by range and by root: that width, held to `MAX_PAYLOAD_SIZE`.
-  `responseBounds_blobSidecars_mainnet` (new) shows that on mainnet both bounds are `131,928` bytes.
 
 - In Lean, characterize when QUIC packet numbers decode under reordering ([#7785](https://github.com/ethereum/EthLib/pull/7785)).
   `decodePacketNumber_encodePacketNumberList_eq_ok_iff` (new, `Networking/Proofs/Quic/Packet.lean`) gives the exact window of RFC 9000 Appendix A.3 in which the low bytes of a packet number decode back to it, with EthLib's `2^62` checks (§12.3).

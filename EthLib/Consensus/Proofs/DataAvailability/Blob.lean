@@ -24,7 +24,7 @@ For both presets, a block gives sidecars exactly when it has enough commitments 
 
 The limit of a request is the exact product of the most blocks and the most blobs of a block.
 
-Every sidecar has one fixed SSZ width: 131,928 bytes on mainnet.
+Every sidecar has one fixed SSZ width: 131,928 bytes for both presets.
 -/
 
 @[expose] public section
@@ -770,30 +770,39 @@ theorem verifyBlobSidecarInclusionProof_body
 
 end Inclusion
 
-/-- The fixed SSZ byte width of a blob sidecar, field by field as in EIP-4844. -/
+/-- The fixed SSZ byte width of a blob sidecar, field by field.
+
+The Deneb networking specification lists the fields, §Containers, BlobSidecar. -/
 def blobSidecarSize (preset : Preset) : Nat :=
   -- The index is a 64-bit integer.
   8 +
-  -- The blob holds `FIELD_ELEMENTS_PER_BLOB` field elements of 32 bytes.
+  -- The blob holds 4096 field elements of 32 bytes, the KZG constants of EIP-4844.
   Cryptography.Kzg.Constants.BYTES_PER_BLOB +
-  -- The commitment and the proof are 48-byte compressed G1 points.
-  48 + 48 +
-  -- The signed header is a 112-byte header and a 96-byte signature.
-  (112 + 96) +
+  -- The commitment and the proof are compressed G1 points, as in EIP-4844.
+  Cryptography.Kzg.Constants.BYTES_PER_COMMITMENT + Cryptography.Kzg.Constants.BYTES_PER_PROOF +
+  -- The Phase 0 header takes two 64-bit integers and three 32-byte roots.
+  (2 * 8 + 3 * 32) +
+  -- The proposer signs the header with a compressed G2 point.
+  Cryptography.Bls.Constants.BYTES_PER_SIGNATURE +
   -- The branch holds one 32-byte root per level of its depth.
   32 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat
 
 /-- Every blob sidecar has one fixed SSZ byte width. -/
-theorem blobSidecar_fixedSize (preset : Preset) :
+theorem BlobSidecar.desc_fixedSize (preset : Preset) :
     (SszType.desc (BlobSidecar preset)).fixedSize = some (blobSidecarSize preset) := by
   simp [blobSidecarSize, SszType.desc, Desc.fixedSize, SszFields.descs, Desc.fieldsFixedSize,
     Desc.uint64,
     EthLib.Cryptography.Kzg.Constants.BYTES_PER_BLOB,
     EthLib.Cryptography.Kzg.Constants.BYTES_PER_FIELD_ELEMENT,
-    EthLib.Cryptography.Kzg.Constants.FIELD_ELEMENTS_PER_BLOB]
+    EthLib.Cryptography.Kzg.Constants.FIELD_ELEMENTS_PER_BLOB,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_COMMITMENT,
+    EthLib.Cryptography.Kzg.Constants.BYTES_PER_PROOF,
+    EthLib.Cryptography.Bls.Constants.BYTES_PER_SIGNATURE]
   omega
 
-/-- On mainnet, every blob sidecar is 131,928 bytes. -/
-theorem blobSidecarSize_mainnet : blobSidecarSize Preset.mainnet = 131928 := rfl
+/-- For both presets, every blob sidecar is 131,928 bytes. -/
+theorem blobSidecarSize_eq (named : preset = .mainnet ∨ preset = .minimal) :
+    blobSidecarSize preset = 131928 := by
+  rcases named with rfl | rfl <;> rfl
 
 end EthLib.Consensus
