@@ -13534,6 +13534,10 @@ A filter with more than four topic positions is rejected with `-32602`, a choice
 Such a filter would take no log of the EVM, which writes at most four topics.
 The check runs after the bounds and the block hash are read, so their errors come first.
 
+`ChainView.getLogs_eq_of_common_hash` (`Execution/Proofs/Rpc/FilterHash.lean`) compares two independently pruned valid views with one chain configuration and one shared canonical block hash.
+It assumes finite Keccak-256 non-collision checks on equal-hash canonical pairs.
+Then both views return the same ordered logs for any numeric range above both lowest blocks through that checkpoint.
+
 `filterOfJson_eq_ok_iff` (`Execution/Proofs/Rpc/Filter.lean`) states, through the reader of each member, which JSON objects read as a filter, and the filter that each gives.
 An object reads exactly when its addresses and its topics read, it has at most four topic positions, and its blocks read.
 With `blockHash`, neither bound is present, and the hash is `0x` and 64 lowercase hex digits (`hash32_eq_ok_iff`).

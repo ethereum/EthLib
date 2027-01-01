@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that one shared canonical block hash fixes `eth_getLogs` across independently pruned valid RPC views.
+  `ChainView.getLogs_eq_of_common_hash` (new, `Execution/Proofs/Rpc/FilterHash.lean`) takes two valid views with one chain configuration, one shared canonical hash and finite Keccak-256 non-collision checks.
+  Both views return the same ordered logs for every numeric range above both lowest blocks through that checkpoint.
+
 - In Lean, bound the EIP-8037 execution and state gas of a block by its typed receipts ([#7801](https://github.com/ethereum/EthLib/pull/7801)).
   `blockGas_bounds_of_follows` (new, `Execution/Proofs/Rpc/ReceiptGasBounds.lean`) takes a block from Glamsterdam on that follows its chain.
   The status, type and paid gas of its receipts bound its execution gas on both sides and its state gas from above.
