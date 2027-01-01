@@ -17,6 +17,8 @@ import EthLib.Consensus.Proofs.Transition.StateTransition
 It covers the Eth1 vote of a proposer before Heze, the pending deposits and the new state root.
 
 It also covers the on-chain and sync aggregates, the execution requests and the custody requirement.
+
+From Heze, the requests of a full parent from Gloas keep their Gloas root in the Heze form.
 -/
 
 @[expose] public section
@@ -1249,6 +1251,98 @@ theorem getExecutionRequests_eq_ok_iff {list : List ByteArray}
         simpa using notKept
       refine ⟨.empty, ?_, requestSlot_bytes_of_count_eq_zero member zero⟩
       rw [untouched type (firsts ▸ mem), requestSlot_empty]
+
+/-- The requests of a Gloas parent in the Heze form give back the same Gloas requests. -/
+theorem toGloas_parentRequestsFromGloas (requests : ExecutionRequests preset .glamsterdam)
+    (heze : .heze ≤ fork) :
+    (parentRequestsFromGloas requests heze).toGloas (Nat.le_trans (by decide) heze) = requests := by
+  -- Gloas has no PQ registration, so only the five lists of Gloas remain to compare.
+  cases requests
+  simp only [ExecutionRequests.toGloas, parentRequestsFromGloas, ForkList.castPastSwitch]
+  congr <;> funext gloasHeze <;> exact absurd gloasHeze (by decide)
+
+/-- Requests without a PQ registration are the Heze form of their Gloas form. -/
+theorem parentRequestsFromGloas_toGloas (requests : ExecutionRequests preset fork)
+    -- The fork is Heze or later.
+    (heze : .heze ≤ fork)
+    -- The requests hold no PQ registration request.
+    (noPq : requests.pqCount = 0) :
+    -- Converting their Gloas form back gives the same requests.
+    parentRequestsFromGloas (requests.toGloas (Nat.le_trans (by decide) heze)) heze = requests := by
+  obtain ⟨deposits, withdrawals, consolidations, builderDeposits, builderExits, validatorPq,
+    builderPq⟩ := requests
+  simp only [ExecutionRequests.pqCount, heze, ↓reduceDIte, Nat.add_eq_zero_iff] at noPq
+  simp only [ExecutionRequests.toGloas, parentRequestsFromGloas, ForkList.castPastSwitch]
+  -- Both PQ lists are empty, so each is the empty list of the conversion.
+  have validatorEmpty := Array.eq_empty_of_size_eq_zero noPq.1
+  have builderEmpty := Array.eq_empty_of_size_eq_zero noPq.2
+  congr 1 <;> funext later
+  · show _ = validatorPq heze
+    generalize validatorPq heze = list at validatorEmpty ⊢
+    cases list
+    subst validatorEmpty
+    rfl
+  · show _ = builderPq heze
+    generalize builderPq heze = list at builderEmpty ⊢
+    cases list
+    subst builderEmpty
+    rfl
+
+/-- The requests of a Gloas parent in the Heze form hold no PQ registration request. -/
+theorem pqCount_parentRequestsFromGloas (requests : ExecutionRequests preset .glamsterdam)
+    (heze : .heze ≤ fork) : (parentRequestsFromGloas requests heze).pqCount = 0 := by
+  unfold ExecutionRequests.pqCount
+  split <;> rfl
+
+/-- At Heze, on a parent bid from before the fork, the converted requests have the Gloas root.
+
+So the check of the parent bid compares the root of the Gloas requests. -/
+theorem parentRequestsRoot_parentRequestsFromGloas {config : Config}
+    {parentBid : ExecutionPayloadBid preset fork}
+    -- The requests of the full parent, in the Gloas form.
+    (requests : ExecutionRequests preset .glamsterdam)
+    -- The fork is Heze or later.
+    (heze : .heze ≤ fork)
+    -- The parent bid is for a slot before the Heze fork epoch.
+    (preFork : computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH) :
+    -- The root of the converted requests is the root of the Gloas requests.
+    parentRequestsRoot config parentBid (parentRequestsFromGloas requests heze) =
+      liftSsz (SszType.hashTreeRoot requests) := by
+  simp only [parentRequestsRoot, heze, preFork, and_self, ↓reduceDIte,
+    pqCount_parentRequestsFromGloas, toGloas_parentRequestsFromGloas, ensure, ↓reduceIte, bind,
+    Except.bind]
+
+/-- At Heze, a block on a full Gloas parent that carries the converted requests applies them.
+
+This holds when the parent bid is from before the fork and commits to the Gloas requests. -/
+theorem processParentExecutionPayload_parentRequestsFromGloas {config : Config}
+    {checks : SignatureChecks} {state : BeaconState preset fork}
+    -- The fork is Gloas or later, so the block builds on a parent bid.
+    {gloas : .glamsterdam ≤ fork}
+    {body : BeaconBlockBody preset fork}
+    -- The requests of the full parent, in the Gloas form.
+    (requests : ExecutionRequests preset .glamsterdam)
+    -- The fork is Heze or later.
+    (heze : .heze ≤ fork)
+    -- The bid of the block builds on the block hash of the parent bid, so the parent is full.
+    (full : (body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (state.latestExecutionPayloadBid gloas).blockHash)
+    -- The parent bid is for a slot before the Heze fork epoch.
+    (preFork : computeEpochAtSlot preset (state.latestExecutionPayloadBid gloas).slot <
+      config.HEZE_FORK_EPOCH)
+    -- The block carries the converted requests for its parent.
+    (carried : body.parentExecutionRequests gloas = parentRequestsFromGloas requests heze)
+    -- The parent bid commits to the root of the Gloas requests.
+    (committed : SszType.hashTreeRoot requests =
+      .ok (state.latestExecutionPayloadBid gloas).executionRequestsRoot) :
+    -- The step on the parent payload applies the converted requests.
+    processParentExecutionPayload config checks state gloas body =
+      applyParentExecutionPayload config checks state gloas
+        (parentRequestsFromGloas requests heze) := by
+  unfold processParentExecutionPayload
+  simp only [full, ne_eq, not_true_eq_false, ↓reduceIte, carried,
+    parentRequestsRoot_parentRequestsFromGloas requests heze preFork, committed, liftSsz,
+    Except.mapError, ensure, bind, Except.bind]
 
 /-! ## Custody -/
 

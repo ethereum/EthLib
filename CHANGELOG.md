@@ -9372,6 +9372,13 @@ Not yet released.
 
 ### Additions
 
+- In Lean, the Heze form of the requests of a full Gloas parent ([#7831](https://github.com/ethereum/EthLib/pull/7831)).
+  `parentRequestsFromGloas` (new, `Consensus/HonestProposer.lean`) copies the five Gloas lists and leaves both PQ registration lists empty, as a block on a full parent from before the Heze fork carries them.
+  `parentRequestsRoot_parentRequestsFromGloas` (new, `Consensus/Proofs/HonestProposer.lean`) shows that, from Heze and on a parent bid before the Heze fork epoch, the result has the root of the Gloas requests.
+  `pqCount_parentRequestsFromGloas` (new, same file) shows that the result holds no PQ registration request.
+  `processParentExecutionPayload_parentRequestsFromGloas` (new, same file) shows that a block carrying the result then applies it, when the parent bid commits to the Gloas requests.
+  `parentRequestsFromGloas_toGloas` and `toGloas_parentRequestsFromGloas` (new, same file) show that the conversion and `ExecutionRequests.toGloas` undo each other on requests without a PQ registration.
+
 - In Lean, process the post-quantum (PQ) registration requests of Heze, as the Heze beacon chain specification of consensus-specs v1.7.5 states them ([#7829](https://github.com/ethereum/EthLib/pull/7829)).
   `processValidatorPqRegistrationRequest` and `processBuilderPqRegistrationRequest` (new, `Consensus/Transition/PqRegistrations.lean`) write one registration or change nothing; a position that does not fit an index is an error.
   `processParentPqRegistrations` (new, `Consensus/Transition/ParentPayload.lean`) runs the validator requests, then the builder requests, and `processParentRequests` calls it after the builder exit requests.
