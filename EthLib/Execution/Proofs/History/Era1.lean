@@ -482,4 +482,68 @@ theorem decodeEra1_others {bytes : ByteArray} {era1 : Era1} (h : decodeEra1 byte
   obtain ⟨_, _, _, -, -, -, -, -, -, -, -, hothers⟩ := decodeEra1_facts h
   exact hothers record hr
 
+/-! ### The body and the receipts against the header -/
+
+/-- The body and the receipts of one block pass exactly when each passes its check. -/
+private theorem checkEra1BodyReceipts_eq_ok_iff {forkOf : Nat → Base.Fork} {i : Nat}
+    {block : Era1Block} :
+    -- The check of the block passes exactly when:
+    checkEra1BodyReceipts forkOf i block = .ok () ↔
+      -- Some header at some fork:
+      ∃ header : (fork : Base.Fork) × Blocks.Header fork,
+        -- The header reads at the fork that `forkOf` gives to its number.
+        (Rlp.decode block.header >>= Blocks.Header.ofItemAtNumber forkOf) = .ok header ∧
+        -- The body is one RLP item, and passes the check of a body against the header.
+        (∃ body, Rlp.decode block.body = .ok body ∧
+          Network.checkBody header.2 { item := body, bytes := block.body } = .ok ()) ∧
+        -- The receipts are an RLP list whose consensus forms have the header's receipts root.
+        ∃ receipts, (Rlp.decode block.receipts >>= Rlp.Item.toItems) = .ok receipts ∧
+          Network.receiptsMatch .eth68 header.1 header.2.receiptRoot receipts = true := by
+  unfold checkEra1BodyReceipts
+  cases hh : (Rlp.decode block.header >>= Blocks.Header.ofItemAtNumber forkOf) with
+  | error e => simp [Except.mapError, bind, Except.bind]
+  | ok header =>
+    obtain ⟨fork, header⟩ := header
+    cases hb : Rlp.decode block.body with
+    | error e => simp [Except.mapError, bind, Except.bind]
+    | ok body =>
+      cases hc : Network.checkBody header { item := body, bytes := block.body } with
+      | error e => simp [Except.mapError, bind, Except.bind, hc]
+      | ok u =>
+        cases hr : (Rlp.decode block.receipts >>= Rlp.Item.toItems) with
+        | error e => simp [Except.mapError, bind, Except.bind, hc]
+        | ok receipts =>
+          cases hm : Network.receiptsMatch .eth68 fork header.receiptRoot receipts <;>
+            simp [Except.mapError, bind, Except.bind, hc, hm, pure, Except.pure]
+
+/-- A file passes exactly when each block's body and receipts pass their checks against its header.
+
+The body check covers the transactions root, the ommers hash and the rules of a body in eth.md.
+
+The receipts check covers the receipts root. -/
+theorem checkEra1BodiesReceipts_eq_ok_iff {forkOf : Nat → Base.Fork} {era1 : Era1} :
+    -- The check of the file passes exactly when:
+    checkEra1BodiesReceipts forkOf era1 = .ok () ↔
+      -- For every block of the file, some header at some fork:
+      ∀ block ∈ era1.blocks,
+        ∃ header : (fork : Base.Fork) × Blocks.Header fork,
+          -- The header reads at the fork that `forkOf` gives to its number.
+          (Rlp.decode block.header >>= Blocks.Header.ofItemAtNumber forkOf) = .ok header ∧
+          -- The body is one RLP item, and passes the check of a body against the header.
+          (∃ body, Rlp.decode block.body = .ok body ∧
+            Network.checkBody header.2 { item := body, bytes := block.body } = .ok ()) ∧
+          -- The receipts are an RLP list whose consensus forms have the header's receipts root.
+          ∃ receipts, (Rlp.decode block.receipts >>= Rlp.Item.toItems) = .ok receipts ∧
+            Network.receiptsMatch .eth68 header.1 header.2.receiptRoot receipts = true := by
+  unfold checkEra1BodiesReceipts
+  rw [Base.forM_ok_iff]
+  -- The index names the block only in an error, so each pair passes as its block does.
+  constructor
+  · intro h block hb
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hb
+    exact checkEra1BodyReceipts_eq_ok_iff.mp
+      (h (era1.blocks[i], i) (List.mem_zipIdx_iff_getElem?.mpr (by simp)))
+  · rintro h ⟨block, i⟩ hx
+    exact checkEra1BodyReceipts_eq_ok_iff.mpr (h block (List.fst_mem_of_mem_zipIdx hx))
+
 end EthLib.Execution.History
