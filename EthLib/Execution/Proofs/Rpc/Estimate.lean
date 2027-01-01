@@ -3,6 +3,7 @@ module
 public import EthLib.Execution.Rpc.Account
 public import EthLib.Execution.Rpc.Estimate
 import EthLib.Execution.Proofs.Rpc.Call
+import EthLib.Execution.Proofs.Transactions.Validity
 
 /-!
 # Proofs: `eth_estimateGas` and `eth_createAccessList`
@@ -385,6 +386,268 @@ theorem createAccessList_ne_ok_of_nonce_eq_max {r : BlockRecord} {a : AccessList
 -/
 theorem createAccessList_type (type : Option UInt8) :
     v.createAccessList { tx with type } p c = v.createAccessList tx p c := rfl
+
+/-! ## The gas check of `eth_createAccessList` -/
+
+section AccessListBudget
+
+open EthLib.Base
+open EthLib.Serialization.JsonRpc
+open EthLib.Execution.Evm
+open EthLib.Execution.Transactions
+
+variable {al : List Access}
+
+/-- The least gas limit of a transaction once its access list is replaced by `accessList`.
+
+Every other term of the intrinsic gas and of the floor of EIP-7623 is that of the transaction. -/
+@[expose] def replacementMinimumGas (fork : Fork) (sender : Address) (t : Transaction)
+    (accessList : List Access) : Nat :=
+  -- The intrinsic gas, with the two access list terms of the new list.
+  let intrinsic := baseCost fork sender t + dataCost fork t.data +
+    (if t.to.isNone then createCost fork t.data.size else 0) +
+    accessListCost fork accessList + accessListDataCost fork accessList +
+    authorizationCost fork * t.authorizations.length
+  -- The floor of EIP-7623, with the data price of the new list.
+  let floor := baseCost fork sender t + txDataTokenFloor fork * floorTokens fork t.data +
+    accessListDataCost fork accessList
+  if fork ≥ .pectra then max intrinsic floor else intrinsic
+
+/-- With the list of the transaction itself, it is the least gas limit of the transaction. -/
+theorem replacementMinimumGas_accesses (fork : Fork) (sender : Address) (t : Transaction) :
+    replacementMinimumGas fork sender t t.accesses = minimumGas fork sender t := by
+  simp only [replacementMinimumGas, minimumGas, intrinsicGas_eq, calldataFloor]
+
+-- The transaction of the same request with the list `al`: a legacy request becomes type 1.
+private inductive Replaces (al : List Access) : Transaction → Transaction → Prop where
+  | legacy (t : LegacyTransaction) (id : UInt64) :
+    Replaces al (.legacy t) (.accessList
+      { chainId := id, nonce := t.nonce, gasPrice := t.gasPrice, gas := t.gas, to := t.to,
+        value := t.value, data := t.data, accessList := al, yParity := 0, r := 0, s := 0 })
+  | priced (t : AccessListTransaction) :
+    Replaces al (.accessList t) (.accessList { t with accessList := al })
+  | market (t : FeeMarketTransaction) :
+    Replaces al (.feeMarket t) (.feeMarket { t with accessList := al })
+  | blob (t : BlobTransaction) :
+    Replaces al (.blob t) (.blob { t with accessList := al })
+  | code (t : SetCodeTransaction) :
+    Replaces al (.setCode t) (.setCode { t with accessList := al })
+
+private theorem kind_with_accessList (tx : GenericTransaction) (al : List Access) :
+    -- The request ignores its explicit transaction type.
+    let before := {tx with type := none}.kind
+    -- A new list gives the second call a type of at least 1.
+    let after := {tx with type := none, accessList := some al}.kind
+    -- A legacy request gains a list and every other type stays the same.
+    (before = some .legacy ∧ after = some .accessList) ∨
+    (before = some .accessList ∧ after = some .accessList) ∨
+    (before = some .feeMarket ∧ after = some .feeMarket) ∨
+    (before = some .blob ∧ after = some .blob) ∨
+    (before = some .setCode ∧ after = some .setCode) := by
+  simp only [GenericTransaction.kind, GenericTransaction.inferredKind]
+  repeat' split
+  all_goals simp_all
+
+-- Each original transaction has a replacement.
+private def Pairs (a : List Access) (x y : Except RpcError Transaction) : Prop :=
+  ∀ t, x = .ok t → ∃ u, y = .ok u ∧ Replaces a t u
+
+-- Each shared check passes the same value on to the rest of the two conversions.
+private theorem Pairs.step {α : Type} {x y : Except RpcError α}
+    {f g : α → Except RpcError Transaction}
+    (same : ∀ w, x = .ok w → y = .ok w)
+    (rest : ∀ w, x = .ok w → Pairs al (f w) (g w)) :
+    Pairs al (x >>= f) (y >>= g) := by
+  intro t ok
+  obtain ⟨w, read, next⟩ := bind_ok_iff.mp ok
+  obtain ⟨u, out, rel⟩ := rest w read t next
+  exact ⟨u, bind_ok_iff.mpr ⟨w, same w read, out⟩, rel⟩
+
+private theorem toTransaction_with_accessList {id : UInt64} {nonce gas fee : Nat}
+    {t : Transaction}
+    (made : {tx with type := none}.toTransaction id nonce gas fee = .ok t) (al : List Access) :
+    t.gas.toNat = gas ∧
+      ∃ u,
+        {tx with type := none, accessList := some al}.toTransaction id nonce gas fee = .ok u ∧
+          Replaces al t u := by
+  refine ⟨gas_of_toTransaction_eq_ok made, ?_⟩
+  suffices h : Pairs al ({tx with type := none}.toTransaction id nonce gas fee)
+      ({tx with type := none, accessList := some al}.toTransaction id nonce gas fee) from
+    h t made
+  clear made t
+  rcases kind_with_accessList tx al with ⟨before, after⟩ | ⟨before, after⟩ |
+    ⟨before, after⟩ | ⟨before, after⟩ | ⟨before, after⟩
+  all_goals
+    unfold GenericTransaction.toTransaction
+    simp only [before, after, reduceCtorEq, ↓reduceIte]
+    cases tx.chainId <;> simp only
+  all_goals
+    repeat' (
+      apply Pairs.step
+      · intro w read
+        first | exact read | cases w; rfl
+      intro w read)
+    first
+    | change Pairs al (.ok _) (.ok _)
+    | cases tx.to <;> simp only
+  all_goals
+    repeat' (
+      apply Pairs.step
+      · exact fun _ read => read
+      intro w read)
+    intro t done
+    cases done
+  all_goals
+    refine ⟨_, rfl, ?_⟩
+    constructor
+
+private theorem Replaces.testsPriorityCap {t u : Transaction} (h : Replaces al t u) :
+    (decide (u.type ≠ .legacy) && decide (u.type ≠ .accessList)) =
+      (decide (t.type ≠ .legacy) && decide (t.type ≠ .accessList)) := by
+  cases h <;> rfl
+
+private theorem Replaces.active {fork : Fork} {t u : Transaction} (h : Replaces al t u)
+    (start : Fork.berlin ≤ fork) (old : t.type.since ≤ fork) : u.type.since ≤ fork := by
+  cases h <;> first | exact old | exact start
+
+private theorem Replaces.cap {t u : Transaction} (h : Replaces al t u) :
+    u.maxFeePerGas = t.maxFeePerGas := by
+  cases h <;> rfl
+
+private theorem Replaces.value {t u : Transaction} (h : Replaces al t u) :
+    u.value = t.value := by
+  cases h <;> rfl
+
+private theorem Replaces.destination {t u : Transaction} (h : Replaces al t u)
+    (sender : Address) (nonce : Nat) :
+    messageTarget sender nonce u = messageTarget sender nonce t := by
+  cases h <;> rfl
+
+private theorem Replaces.buy {fork : Fork} {t u : Transaction} (h : Replaces al t u)
+    (env : BlockEnvironment fork) (state : EthLib.Execution.State.TransactionState)
+    (sender : Address) : buyGas env state sender u = buyGas env state sender t := by
+  cases h <;> rfl
+
+private theorem Replaces.minimumGas_eq {t u : Transaction} (h : Replaces al t u)
+    (fork : Fork) (sender : Address) :
+    minimumGas fork sender u = replacementMinimumGas fork sender t al := by
+  cases h <;> simp only [minimumGas, intrinsicGas_eq, calldataFloor, replacementMinimumGas] <;> rfl
+
+private theorem bind_eq_ok_elim {α : Type} {x : Except RpcError α}
+    {f : α → Except RpcError CallSetup} {s : CallSetup} {p : Prop}
+    (ok : x >>= f = .ok s) (next : ∀ a, x = .ok a → f a = .ok s → p) : p := by
+  obtain ⟨a, pass, rest⟩ := bind_ok_iff.mp ok
+  exact next a pass rest
+
+private theorem ite_eq_ok_cases {p : Prop} [Decidable p] {yes no : Except RpcError CallSetup}
+    {s : CallSetup} (done : (if p then yes else no) = .ok s) :
+    (p ∧ yes = .ok s) ∨ (¬p ∧ no = .ok s) := by
+  by_cases h : p <;> simp_all
+
+private theorem prepareCallIn_with_accessList {ce : CallEnvironment}
+    {state : EthLib.Execution.State.State} {c : CallChoices} {s : CallSetup}
+    -- The request has already prepared successfully.
+    (first : prepareCallIn tx ce state c = .ok s)
+    -- The fork supports access lists.
+    (berlin : Fork.berlin ≤ s.fork) (al : List Access) :
+    -- Prepare the request with the list `al` on the same state.
+    let retry := prepareCallIn {tx with accessList := some al} ce state c
+    -- Of all the checks, only the required gas can change.
+    if replacementMinimumGas s.fork s.sender s.transaction al ≤ s.transaction.gas.toNat then
+      ∃ setup, retry = .ok setup
+    else retry = .error intrinsicGasTooLow.toRpcError := by
+  unfold prepareCallIn at first
+  repeat' (refine bind_eq_ok_elim first ?_; clear first; intro w pass first)
+  -- The two calls name the same fees and check the same priority cap.
+  split at first
+  all_goals rcases ite_eq_ok_cases first with ⟨branch, first⟩ | ⟨branch, first⟩
+  all_goals
+    repeat' (refine bind_eq_ok_elim first ?_; clear first; intro w pass first)
+  all_goals simp only [pure, Except.pure, Except.ok.injEq] at first
+  all_goals
+    subst s
+    simp only [GenericTransaction.namesFee] at *
+    obtain ⟨gas, u, made, rel⟩ := toTransaction_with_accessList (tx := tx) (by assumption) al
+    rw [← rel.minimumGas_eq]
+    unfold prepareCallIn
+    simp only [GenericTransaction.namesFee, bind, Except.bind, gas]
+    rw (config := {transparency := .default}) [made]
+    simp_all only [↓reduceIte, Bool.false_eq_true, rel.testsPriorityCap, rel.cap, rel.value,
+      rel.destination, rel.buy]
+    have active := rel.active berlin (ensure_ok_iff.mp (by assumption))
+    have check : ensure (u.type.since ≤ ce.fork)
+        (callRuleError "a field is not active at the fork of the block") = .ok () :=
+      ensure_ok_iff.mpr active
+    rw (config := {transparency := .default}) [check]
+    split
+    · cases recipient : u.to <;>
+        simp [ensure, transactionStart, transactionMessage, recipient, bind, Except.bind,
+          pure, Except.pure, Except.mapError]
+    · rfl
+
+variable {v : ChainView} {p : BlockParam} {c : CallChoices} {s : CallSetup} {o : CallOutput}
+
+/-- From Berlin, a prepared call with its access list replaced prepares iff it fits the gas limit.
+
+Otherwise the preparation fails with code 800. -/
+theorem prepareCall_with_accessList
+    -- The original call prepares to `s`.
+    (first : v.prepareCall tx p c = .ok s)
+    -- Access lists are active at the fork of the call.
+    (berlin : Fork.berlin ≤ s.fork)
+    -- Any replacement access list.
+    (a : List Access) :
+    -- The second preparation with the replacement list.
+    let next := v.prepareCall { tx with accessList := some a } p c
+    -- Preparation succeeds when the replacement fits the original gas limit, else gives code 800.
+    if replacementMinimumGas s.fork s.sender s.transaction a ≤ s.transaction.gas.toNat then
+      ∃ setup, next = .ok setup
+    else next = .error intrinsicGasTooLow.toRpcError := by
+  obtain ⟨r, resolved, first⟩ := ofBlock_eq_ok.mp first
+  have retry := prepareCallIn_with_accessList first berlin a
+  unfold prepareCall ofBlock
+  simpa only [resolved, bind, Except.bind] using retry
+
+private theorem abortError_code_ne (reason : EvmError) : (abortError reason).code ≠ 800 := by
+  cases reason <;> first | exact (show (-32603 : Int) ≠ 800 by decide)
+                         | exact (show (4444 : Int) ≠ 800 by decide)
+
+/-- When the requested call runs, `eth_createAccessList` gives code 800 iff its list does not fit.
+
+The fork of the call must also be Berlin or later. -/
+theorem createAccessList_intrinsicGasTooLow_iff
+    -- The original call runs, possibly with an error in its output.
+    (first : v.runCall tx p c = .ok (s, o)) :
+    -- Code 800 is returned exactly when the fork has access lists,
+    (∃ e, v.createAccessList tx p c = .error e ∧ e.code = 800) ↔ Fork.berlin ≤ s.fork ∧
+      -- and the call with the collected list needs more gas than the call limit.
+      s.transaction.gas.toNat <
+        replacementMinimumGas s.fork s.sender s.transaction (accessedList s o) := by
+  by_cases berlin : Fork.berlin ≤ s.fork
+  case neg =>
+    rw [createAccessList_before_berlin first (Nat.lt_of_not_le berlin)]
+    simp [berlin, callRuleError, invalidInput, ErrorCode.toRpcError]
+  simp only [berlin, true_and]
+  have second := prepareCall_with_accessList (runCall_eq_ok.mp first).1 berlin (accessedList s o)
+  unfold createAccessList
+  rw [first]
+  simp only [berlin, ensure, ↓reduceIte, bind, Except.bind, pure, Except.pure]
+  by_cases room : replacementMinimumGas s.fork s.sender s.transaction (accessedList s o) ≤
+      s.transaction.gas.toNat
+  · rw [ite_eq_left room] at second
+    obtain ⟨setup, ready⟩ := second
+    cases ran : setup.run with
+    | error e =>
+      simp [runCall, ready, ran, bind, Except.bind, Except.mapError, Nat.not_lt.mpr room,
+        abortError_code_ne]
+    | ok output =>
+      simp [runCall, ready, ran, bind, Except.bind, Except.mapError, Nat.not_lt.mpr room,
+        pure, Except.pure]
+  · rw [ite_eq_right room] at second
+    simp [runCall, second, bind, Except.bind, Nat.lt_of_not_le room]
+    rfl
+
+end AccessListBudget
 
 end ChainView
 
