@@ -190,10 +190,11 @@ private theorem entry?_cons_self {changes : AccountChanges} {rest : BlockAccessL
   refine ⟨by simp [BlockAccessList.entry?], List.find?_eq_none.mpr fun other member same => ?_⟩
   exact (List.nodup_cons.mp addresses).1 (List.mem_map.mpr ⟨other, member, by simpa using same⟩)
 
-/-- After a list with distinct addresses, each address it names holds its updated account.
+/-- After a list with distinct addresses, each address it names holds its account after its entry.
 
-It holds no account when that account is left empty, and an address absent from the list keeps
-its optional account. -/
+It holds no account when its entry leaves the account empty.
+
+An address absent from the list keeps its optional account. -/
 theorem getAccountOptional_applyAccessList {state : State} {bal : BlockAccessList}
     -- The list names each address at most once.
     (addresses : (bal.map (·.address)).Nodup) (address : Address) :
@@ -202,10 +203,11 @@ theorem getAccountOptional_applyAccessList {state : State} {bal : BlockAccessLis
       match bal.entry? address with
       -- An address absent from the list keeps its optional account.
       | none => state.getAccountOptional address
-      -- An address named by the list takes its updated account, or `none` when left empty.
       | some changes =>
+        -- At an address named by the list, there is none when the changes leave the account empty.
         if changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT) =
           EMPTY_ACCOUNT then none
+        -- Else it is the account after the changes, from the empty account when there was none.
         else
           some (changes.accountAfter ((state.getAccountOptional address).getD EMPTY_ACCOUNT)) := by
   unfold applyAccessList
