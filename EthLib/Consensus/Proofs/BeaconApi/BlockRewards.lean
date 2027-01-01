@@ -5,7 +5,9 @@ public import EthLib.Consensus.Proofs.BeaconApi.Rewards
 /-!
 # Proofs: the slashing parts of block rewards as sums of credits
 
-The slashing parts of the block rewards sum the whistleblower credits of the validators they slash.
+The slashing parts of the block rewards sum the credits of the validators they slash.
+
+The credit of a validator is the whistleblower reward that slashing it would still pay.
 
 Both sums run over sets of distinct validators, and the attester set leaves out the proposer set.
 -/
@@ -34,6 +36,21 @@ private theorem whistleblowerReward_toOption {validator : Validator}
       (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT) := by
   simp [whistleblowerReward, Uint64.divChecked, nonzero, liftArith, Except.mapError,
     Except.toOption]
+
+/-- The credit of a validator in the registry is its reward if the state can slash it, else 0. -/
+theorem whistleblowerCredit_of_getValidator {index : ValidatorIndex} {validator : Validator}
+    -- The registry holds the record `validator` at `index`.
+    (found : getValidator state index = .ok validator)
+    -- The reward quotient of the fork is not zero, as in the mainnet and minimal presets.
+    (nonzero : (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT ≠ 0) :
+    -- A slashable validator has its whole reward as credit, and any other validator none.
+    whistleblowerCredit state index =
+      if isSlashableValidator validator (getCurrentEpoch state) then
+        (validator.effectiveBalance / (parameters preset fork).WHISTLEBLOWER_REWARD_QUOTIENT).toNat
+      else 0 := by
+  simp only [whistleblowerCredit, whistleblowerReward_toOption nonzero]
+  by_cases slashable : isSlashableValidator validator (getCurrentEpoch state) <;>
+    simp [found, slashable, Except.toOption, Option.filter_some]
 
 /-- The named validators have no credit left, and every other credit is unchanged. -/
 private def CreditsSpent (state after : BeaconState preset fork) (seen : Finset ValidatorIndex) :
@@ -228,7 +245,7 @@ theorem blockRewards_slashings_eq_sum {engine : ExecutionEngine preset fork}
       rewards.proposerSlashings.toNat =
         ∑ index ∈ (block.body.proposerSlashings.data.toList.map
           (·.signedHeader1.message.proposerIndex)).toFinset, whistleblowerCredit start index ∧
-      -- The attester slashing part sums the credits of their indices outside that set.
+      -- The attester slashing part sums the credits of the validators they name, outside that set.
       rewards.attesterSlashings.toNat =
         ∑ index ∈ (block.body.attesterSlashings.data.toList.flatMap slashingIndices).toFinset \
           (block.body.proposerSlashings.data.toList.map

@@ -15270,7 +15270,7 @@ An earlier slashing of the block marks its validator slashed (`slashValidator_sl
 `slashingIndices_nodup` shows that an attester slashing names each validator once.
 `blockRewards_slashings` shows that the two slashing parts are these sums over the slashings of the block, and `blockRewards_proposerSlashings_of_single` gives the part of a block with one proposer slashing.
 `blockRewards_slashings_eq_sum` (`Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives both parts in closed form, with the credits read in the state before the operations.
-The credit of a validator, `whistleblowerCredit`, is its whistleblower reward if that state can slash it, and zero otherwise.
+The credit of a validator, `whistleblowerCredit`, is its whistleblower reward if that state can slash it, and zero otherwise, as `whistleblowerCredit_of_getValidator` shows.
 The proposer part sums the credits of the validators that the proposer slashings slash.
 The attester part sums them over the validators that the attester slashings name in both attestations and no proposer slashing slashes.
 So no slashed validator counts twice, even when several slashings of the block name it.
