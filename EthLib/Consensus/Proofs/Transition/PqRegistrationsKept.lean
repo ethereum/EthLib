@@ -3,6 +3,7 @@ module
 public import EthLib.Consensus.Proofs.Frames
 public import EthLib.Consensus.Proofs.Transition.Invariants
 public import EthLib.Consensus.Proofs.Transition.PqRegistrations
+import EthLib.Consensus.Proofs.Transition.BlockStep
 import EthLib.Consensus.Proofs.Transition.RegistryWrites
 
 /-!
@@ -10,7 +11,7 @@ import EthLib.Consensus.Proofs.Transition.RegistryWrites
 
 From Heze, only the PQ registration requests of a parent payload write the two lists.
 
-So each slot and each block only overwrites or appends registrations, and keeps them unique.
+So each slot and block keeps the owner of each registration, and adds new ones only at the end.
 
 The Heze beacon chain specification notes that an exit keeps them, §Containers and §Operations.
 -/
@@ -26,12 +27,12 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
 
 /-- The laws that carry a relation through each slot and each block.
 
-Each step that keeps both lists of PQ registrations must relate its states.
+Any two states with the same two lists of PQ registrations are related, and the relation chains.
 
-So must the PQ registration requests of a parent payload, the only step that writes them. -/
+So are the states across the PQ registration requests of a parent payload. -/
 structure PqRegistrationLaws (R : BeaconState preset fork → BeaconState preset fork → Prop) :
     Prop where
-  -- Each step that keeps both lists relates its states.
+  -- Any two states with the same two lists are related.
   same : ∀ {state after : BeaconState preset fork},
     after.validatorPqRegistrations = state.validatorPqRegistrations →
     after.builderPqRegistrations = state.builderPqRegistrations → R state after
@@ -48,6 +49,7 @@ variable {R : BeaconState preset fork → BeaconState preset fork → Prop}
 
 include laws
 
+/-- Each state is related to itself. -/
 theorem refl (state : BeaconState preset fork) : R state state :=
   laws.same rfl rfl
 
@@ -62,6 +64,7 @@ theorem of_eq
 theorem of_writes (step : WritesRegistry state after) : R state after :=
   step.keeps fun _ _ => laws.of_eq
 
+/-- A fold relates its states when each of its steps does. -/
 theorem foldlM {α ε : Type} {step : BeaconState preset fork → α → Except ε _}
     (keeps : ∀ s x t, step s x = .ok t → R s t) {items : List α}
     (computed : items.foldlM step state = .ok after) : R state after :=
@@ -154,45 +157,33 @@ private theorem processAttestation {attestation : Attestation preset fork} {pare
     rw [← rest]
     exact laws.of_eq
 
-private theorem processOperations {body : BeaconBlockBody preset fork} {parentSlot : Slot}
-    (computed : Consensus.processOperations config checks state body parentSlot = .ok after) :
-    R state after := by
-  obtain ⟨_, _, _, proposersOk, slashingsOk, attestedOk, rest⟩ :=
-    processOperations_folds_of R laws.refl laws.trans
-      (fun ok => laws.of_writes (writesRegistry_processDeposit ok))
-      (fun exited => laws.of_writes
-        (writesRegistry_initiateValidatorExit (processVoluntaryExit_initiates exited)))
-      (fun ok => by
-        obtain ⟨run, rfl⟩ := processBlsToExecutionChange_ok ok
-        exact laws.of_writes (writesRegistry_setValidator run.nextOk))
-      (fun ok => laws.of_writes (writesRegistry_processExecutionRequests ok)) computed
-  -- Each validator that an attester slashing slashes writes only the registry fields.
-  have slashOne : ∀ {step next : BeaconState preset fork × Bool} {index : ValidatorIndex},
-      slashIfSlashable config step index = .ok next → R step.1 next.1 := by
-    rintro ⟨_, slashedAny⟩ _ _ ok
-    obtain ⟨run, rfl⟩ := slashIfSlashable_steps ok
-    exact run.result_of slashedAny (laws.refl _) fun _ _ slashed =>
-      laws.of_writes (writesRegistry_slashValidator slashed)
-  exact laws.trans (laws.foldlM (fun _ _ _ ok => laws.of_writes
-      (writesRegistry_slashValidator (slashValidator_of_processProposerSlashing ok)))
-      proposersOk) <|
-    laws.trans (laws.foldlM (fun _ _ _ ok =>
-      foldlM_ok_invariant (fun step => R _ step.1)
-        (fun _ _ _ before ok => laws.trans before (slashOne ok))
-        (show R _ (_, false).1 from laws.refl _)
-        (foldlM_slashIfSlashable_of_processAttesterSlashing ok)) slashingsOk) <|
-    laws.trans (laws.foldlM (fun _ _ _ ok => laws.processAttestation ok) attestedOk) rest
+/-- Each block operation relates its states. -/
+private theorem operationLaws : BlockOperationLaws config checks R where
+  refl := laws.refl
+  trans := laws.trans
+  proposerSlashing ok :=
+    laws.of_writes (writesRegistry_slashValidator (slashValidator_of_processProposerSlashing ok))
+  attesterSlashing := fun {start} {_} {_} ok => by
+    -- Each validator that the slashing slashes writes only the registry fields.
+    refine foldlM_ok_invariant (fun step => R start step.1) (fun step _ _ before slashed => ?_)
+      (laws.refl start) (foldlM_slashIfSlashable_of_processAttesterSlashing ok)
+    obtain ⟨_, slashedAny⟩ := step
+    obtain ⟨run, rfl⟩ := slashIfSlashable_steps slashed
+    exact laws.trans before (run.result_of slashedAny (laws.refl _) fun _ _ slashed =>
+      laws.of_writes (writesRegistry_slashValidator slashed))
+  attestation ok := laws.processAttestation ok
+  deposit ok := laws.of_writes (writesRegistry_processDeposit ok)
+  initiateValidatorExit ok := laws.of_writes (writesRegistry_initiateValidatorExit ok)
+  setValidatorAt _ set _ _ := laws.of_writes (writesRegistry_setValidatorAt set)
+  executionRequests ok := laws.of_writes (writesRegistry_processExecutionRequests ok)
 
 /-- A block relates its states. -/
 theorem processBlock {engine : ExecutionEngine preset fork} {block : BeaconBlock preset fork}
     (computed : Consensus.processBlock config checks engine state block = .ok after) :
-    R state after := by
-  obtain ⟨run, rfl⟩ := processBlock_ok computed
-  exact laws.trans (laws.operationsInput (.of_run run.input)) <|
-    laws.trans (laws.processOperations run.operatedOk) <|
-    run.syncedStep_of R laws.refl fun _ synced => by
-      obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
-      exact laws.of_eq
+    R state after :=
+  laws.operationLaws.processBlock laws.operationsInput (fun synced => by
+    obtain ⟨_, rfl⟩ := processSyncAggregate_eq synced
+    exact laws.of_eq) computed
 
 /-! ## The steps of an epoch -/
 
@@ -361,9 +352,9 @@ theorem pqRegistrationsKeptLaws : PqRegistrationLaws (@PqRegistrationsKept prese
   trans one two heze := ⟨(one heze).1.trans (two heze).1, (one heze).2.trans (two heze).2⟩
   requests := pqRegistrationsKept_processParentPqRegistrations
 
-/-- From Heze, the transition of a block only overwrites or appends PQ registrations.
+/-- From Heze, the transition of a block keeps the owner of each PQ registration at its position.
 
-Exits and consolidation requests remove none of them. -/
+New registrations join the end, and exits and consolidation requests remove none. -/
 theorem pqRegistrationsKept_stateTransition {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     -- The transition of the signed block takes `state` to `after`.
@@ -388,7 +379,7 @@ theorem pqRegistrationsUniqueLaws : PqRegistrationLaws (preset := preset) (fork 
 
 /-- From Heze, the transition of a block keeps the registrations unique.
 
-With the prefix above, a request never appends a second registration for an owner. -/
+Each owner has at most one registration, and the keys stay unique. -/
 theorem pqRegistrationsUnique_stateTransition {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     -- The fork is Heze or later.
