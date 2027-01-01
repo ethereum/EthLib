@@ -168,8 +168,8 @@ theorem prepareFirstFrame_slots {Meter : Type} [GasMeter Meter] {chainId : Nat}
 
 /-! ## The net state gas of the message -/
 
-/-- From Glamsterdam, the message of a transaction uses a net state gas of at least zero. -/
-theorem processMessageCall_stateGasUsed_nonneg
+/-- From Glamsterdam, a message pays for the fresh slots of accounts with nonce or code. -/
+theorem processMessageCall_nonceOrCodeFreshSlots_le
     -- The fork is Glamsterdam or later.
     (hfork : .glamsterdam ≤ fork)
     -- Take the chain, the message, its states, the authorizations, the paid writes and the output.
@@ -183,15 +183,17 @@ theorem processMessageCall_stateGasUsed_nonneg
     -- The message call gives `output`.
     (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
       .ok output) :
-    -- The net state gas used is at least zero.
-    0 ≤ output.stateGasUsed := by
+    -- Each fresh slot at an account with a nonce or code costs the state gas of a new slot.
+    ((GasCosts.STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots output.state).card : Nat) : Int) ≤
+      output.stateGasUsed := by
   rw [processMessageCall_unfold] at h
   split at h
-  · -- A halt before the first frame uses no state gas.
+  · -- A halt before the first frame keeps the state and uses no state gas.
     split at h
     · cases h
     · cases h
-      simp [CallOutput.ofHalt]
+      change ((GasCosts.STORAGE_SET_STATE_GAS * (nonceOrCodeFreshSlots state).card : Nat) : Int) ≤ 0
+      simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, hfresh]
   rename_i first hfirst
   -- The meter of the first frame holds at most its starting reservoir, so its floor is not below 0.
   obtain ⟨hres, hbase⟩ := meter_prepareFirstFrame (Q := Floored) (fun _ hr hb => ⟨hr, hb⟩)
@@ -213,19 +215,18 @@ theorem processMessageCall_stateGasUsed_nonneg
   have hzero : (nonceOrCodeFreshSlots first.state).card = 0 := by
     rw [hfresh, Finset.subset_empty] at hslots
     simp [nonceOrCodeFreshSlots, nonceOrCodeSlots, hslots]
-  -- A frame that pays for its slots from that meter then uses a net state gas of at least 0.
+  -- A frame that pays for its slots from that meter then uses at least that much net state gas.
   have finish : ∀ (evm : Evm fork StateGasMeter) (refund : Nat) touched,
       MessagePays first.message first.state first.substate first.meter evm →
-      0 ≤ (CallOutput.ofFrame evm refund touched).stateGasUsed := by
+      ((GasCosts.STORAGE_SET_STATE_GAS *
+          (nonceOrCodeFreshSlots (CallOutput.ofFrame evm refund touched).state).card : Nat) : Int) ≤
+        (CallOutput.ofFrame evm refund touched).stateGasUsed := by
     intro evm refund touched hpays
     obtain ⟨-, -, hpays⟩ := hpays
-    have hs : (CallOutput.ofFrame evm refund touched).stateGasUsed =
-        StateGasMeter.stateGasUsed evm.gas := stateGasUsed_ofFrame evm refund touched
-    rw [hs]
-    rw [hzero] at hpays
-    have hcount : (0 : Int) ≤ GasCosts.STORAGE_SET_STATE_GAS *
-        (((nonceOrCodeFreshSlots evm.state).card : Int) - ((0 : Nat) : Int)) :=
-      Int.mul_nonneg (Int.natCast_nonneg _) (by omega)
+    rw [state_ofFrame, stateGasUsed_ofFrame]
+    rw [hzero, Int.natCast_zero, Int.sub_zero] at hpays
+    rw [Int.natCast_mul]
+    change _ ≤ StateGasMeter.stateGasUsed evm.gas
     omega
   -- Its run pays state gas for each slot that it makes fresh.
   split at h
@@ -241,6 +242,26 @@ theorem processMessageCall_stateGasUsed_nonneg
     refine finish _ _ _ (processMessage_messagePays hfork (fun hsz => ?_) hrun)
     rw [hcur, ← recipient target htgt]
     exact hcall target htgt hsz
+
+/-- From Glamsterdam, the message of a transaction uses a net state gas of at least zero. -/
+theorem processMessageCall_stateGasUsed_nonneg
+    -- The fork is Glamsterdam or later.
+    (hfork : .glamsterdam ≤ fork)
+    -- Take the chain, the message, its states, the authorizations, the paid writes and the output.
+    {chainId : Nat} {message : Message fork}
+    {state : TransactionState} {substate : Substate} {auths : List Authorization}
+    {paid : Std.ExtTreeSet Address} {output : CallOutput}
+    -- The state has no fresh slot, as a transaction with no storage write has.
+    (hfresh : state.freshSlots = ∅)
+    -- A call runs at its recipient, as the message of a transaction does.
+    (recipient : ∀ target, message.target = some target → target = message.currentTarget)
+    -- The message call gives `output`.
+    (h : processMessageCall (Meter := StateGasMeter) chainId message state substate auths paid =
+      .ok output) :
+    -- The net state gas used is at least zero.
+    0 ≤ output.stateGasUsed :=
+  (Int.natCast_nonneg _).trans
+    (processMessageCall_nonceOrCodeFreshSlots_le hfork hfresh recipient h)
 
 /-- Buying gas adds no fresh slot, since it raises a nonce and takes a fee. -/
 theorem freshSlots_buyGas {env : BlockEnvironment fork} {state state' : TransactionState}
