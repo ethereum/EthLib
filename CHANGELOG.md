@@ -10,7 +10,7 @@ Not yet released.
 ### Proof additions
 
 - In Lean, show that the status handshake decides finalized-chain agreement across independent anchors ([#7826](https://github.com/ethereum/EthLib/pull/7826)).
-  `Proofs.ReqResp.Handshake.statusVerdict_keep_both_iff_or_collision` (new, `Consensus/Proofs/ReqResp/HandshakeAgreement.lean`) takes two stores reached from independent anchors.
+  `Proofs.ReqResp.Handshake.statusVerdict_keep_both_iff_or_collision` (new, `Consensus/Proofs/ReqResp/HandshakeAgreement.lean`) takes two stores reached from independent anchors, each block at or before the first slot of its anchor state's epoch.
   Either the two nodes keep each other exactly when their fork digests match and, outside genesis, their finalized chains agree on every slot from the later anchor through the first slot of the earlier finalized epoch.
   Or a search names a root where the two stores hold different blocks.
   `Store.Reachable.getAncestor_ok` (new, `Consensus/Proofs/ForkChoice/BlockStates.lean`) shows that in a reachable store a walk from a known block to the anchor slot or later succeeds; it replaces a private lemma with the same statement in `Consensus/Proofs/ForkChoice/HeadAgreement.lean`.

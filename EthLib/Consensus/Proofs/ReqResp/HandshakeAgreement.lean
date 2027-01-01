@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Preset
 
 Take two fork choice stores reached from their own anchors on the same fork.
 
-They keep each other iff their fork digests and finalized chains agree.
+Under conditions on the anchors, they keep each other iff fork digests and finalized chains agree.
 
 This can fail only if the two stores hold different blocks under one root.
 -/
@@ -76,10 +76,9 @@ private theorem missing_below_anchor
     -- The store lacks the parent of the anchor.
     (missing : store.blocks[anchor.parentRoot]? = none)
     -- The target slot is before the anchor block.
-    {slot : Slot} (below : ¬ anchor.slot ≤ slot)
+    {slot : Slot} (below : ¬ anchor.slot ≤ slot) {node : ForkChoiceNode}
     -- The store holds the block of the starting node.
-    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
-    (held : store.blocks[node.root]? = some block) :
+    {block : BeaconBlock preset fork} (held : store.blocks[node.root]? = some block) :
     -- The walk fails at the parent of the anchor.
     store.getAncestor node slot = .error (.unknownBlock anchor.parentRoot) := by
   suffices ∀ n : Nat, ∀ (start : ForkChoiceNode) (value : BeaconBlock preset fork),
@@ -106,8 +105,7 @@ private theorem missing_below_anchor
 variable {other : Store preset fork} {otherState : BeaconState preset fork}
   {otherAnchor : BeaconBlock preset fork}
 
-/-- One node keeps its peer iff digests match and both chains agree up to the peer's epoch start.
--/
+/-- One node keeps its peer iff digests match and both chains agree to the peer's epoch start. -/
 private theorem keep_iff_agree
     -- The handlers build the local store from its anchor.
     (reachable : Store.Reachable config state anchor store)
@@ -223,11 +221,11 @@ private theorem keep_iff_agree
     exact ⟨_, statusVerdict_of_unknownBlock digestEq read older,
       iff_of_true rfl fun _ lo _ hi => (above (UInt64.le_trans lo hi)).elim⟩
 
-/-- Two nodes keep each other iff their fork digests and finalized chains agree.
+/-- Two nodes keep each other iff fork digests match and finalized chains agree above both anchors.
 
-This can fail only if their stores hold different blocks under one root.
+Under the anchor conditions, this can fail only if the stores differ at one root.
 
-Each node checks the peer against the fork digest it sends itself. -/
+Each node uses the fork digest it sends as its local digest. -/
 theorem statusVerdict_keep_both_iff_or_collision {ownWire peerWire : Fork} (own : Status ownWire)
     (peer : Status peerWire)
     -- The first node reached its store from its anchor.
