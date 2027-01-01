@@ -13,6 +13,7 @@ Not yet released.
   `Run.mem_blsValidatorIndices_last_iff` (new, `Consensus/Proofs/Transition/WithdrawalCredentials.lean`) shows that the validators with these credentials at the end of a run are those at its start that no accepted BLS-to-execution change names.
   `Run.card_blsValidatorIndices_add_changes` (new, same file) shows that their number falls by exactly one for each accepted change.
   Both start from a Heze state on the fork schedule (`OnForkSchedule`) whose queue holds no such deposit (`PreHezeBlsDepositsDrained`, new, same file).
+  `blsValidatorIndices` and `Step.blsChangeIndices` (new, same file) give the validators with `0x00` credentials and the indices that the changes of a block name.
 
 - In Lean, characterize which RPC block lookups change after an `INVALID` forkchoice update ([#7810](https://github.com/ethereum/EthLib/pull/7810)).
   `Node.forkchoiceUpdatedCustodyStep_invalid_canonical` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) shows that canonical block records stay unchanged in order, including receipts and logs, whatever the latest valid hash.
