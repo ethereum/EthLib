@@ -196,6 +196,42 @@ def test_digest_of_the_last_scheduled_fork() -> None:
     assert decoded == ("heze", ResponseChunk(0, digest, bytes(low)))
 
 
+# Each block and envelope protocol adds Heze to its table, with the change of its smallest chunk.
+# EIP-8015 drops the eth1 vote (72 bytes) and the deposit offset (4 bytes) from the block body.
+# The requests of Heze add two empty lists, with two 4-byte offsets, in a block and an envelope.
+@pytest.mark.parametrize(
+    ("protocol", "change"),
+    [
+        (_id("beacon_blocks_by_range", 2), -76 + 8),
+        (_id("beacon_blocks_by_root", 2), -76 + 8),
+        (_id("beacon_blocks_by_head", 1), -76 + 8),
+        (_id("execution_payload_envelopes_by_range", 1), 8),
+        (_id("execution_payload_envelopes_by_root", 1), 8),
+    ],
+)
+def test_chunk_across_the_heze_boundary(protocol: str, change: int) -> None:
+    gloas_low, _ = consensus.reqresp_response_bounds("glamsterdam", protocol)
+    heze_low, _ = consensus.reqresp_response_bounds("heze", protocol)
+    assert heze_low == gloas_low + change
+    config = {"GLOAS_FORK_EPOCH": 500000, "HEZE_FORK_EPOCH": 600000}
+    digests = {
+        "glamsterdam": consensus.compute_fork_digest("mainnet", ROOT, 500000, config),
+        "heze": consensus.compute_fork_digest("mainnet", ROOT, 600000, config),
+    }
+    # In a Heze exchange, the smallest chunk of each fork decodes at the fork of its digest.
+    for fork, low in (("glamsterdam", gloas_low), ("heze", heze_low)):
+        data = _success(digests[fork], bytes(low))
+        decoded = consensus.reqresp_decode_chunk("heze", protocol, ROOT, data, config=config)
+        assert decoded == (fork, ResponseChunk(0, digests[fork], bytes(low)))
+    # The smaller chunk is too short under the digest of the fork with the larger one.
+    small, large = sorted((gloas_low, heze_low))
+    larger_fork = "heze" if change > 0 else "glamsterdam"
+    data = _success(digests[larger_fork], bytes(small))
+    with raises(ConsensusError, f"declared length {small} is below {large}") as info:
+        consensus.reqresp_decode_chunk("heze", protocol, ROOT, data, config=config)
+    assert info.value.code == 9
+
+
 def test_unknown_digest() -> None:
     # A digest that no epoch of the chain has names no fork.
     digest = bytes(4)

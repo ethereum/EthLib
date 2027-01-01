@@ -78,7 +78,7 @@ def test_phase0_long_preamble() -> None:
 
 
 @pytest.mark.parametrize(
-    "fork", ["bellatrix", "shapella", "dencun", "pectra", "fusaka", "glamsterdam"]
+    "fork", ["bellatrix", "shapella", "dencun", "pectra", "fusaka", "glamsterdam", "heze"]
 )
 def test_later_forks_keep_altair(fork: str) -> None:
     assert gossip.message_id(fork, TOPIC, COMPRESSED, max_payload_size=MAX) == _id(

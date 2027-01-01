@@ -16,9 +16,9 @@ from ethlib.networking import snappy
 from json_values import as_bool, as_int, as_list, as_object, as_str
 from raising import raises
 
-from .containers import FORKS
 from .rejections import DECODE_ERROR
 from .test_data_column import replacements
+from .test_fork import NAMES as FORKS
 
 FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "gossip"
 
@@ -50,8 +50,9 @@ SPECIFIED = (
     "electra",
     "fulu",
     "gloas",
+    "heze",
 )
-# The topics whose cases stop before Gloas, with their last fork.
+# The topics whose cases stop before the last fork of `SPECIFIED`, with their last fork.
 # Blob sidecars travel only at Deneb and Electra.
 LAST = {"blob_sidecar": "electra"}
 
@@ -80,7 +81,7 @@ def runs(fork: str, handler: str) -> bool:
         and topic in TOPICS
         and SPECIFIED.index(TOPICS[topic])
         <= SPECIFIED.index(fork)
-        <= SPECIFIED.index(LAST.get(topic, "gloas"))
+        <= SPECIFIED.index(LAST.get(topic, "heze"))
     )
 
 
