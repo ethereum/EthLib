@@ -6,6 +6,7 @@ public import Lean.Data.Json
 public import EthLib.Serialization.Ssz.Codec.Json
 import EthLib.Serialization.Proofs.Ssz.Codec.JsonHex
 public import EthLib.Serialization.Exports.Ssz
+import EthLib.Base.Proofs.MapM
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import all EthLib.Serialization.Exports.Ssz
 -- The two reader proofs unfold the conversion of an error into the result of an export.
@@ -522,100 +523,50 @@ theorem readValue_valueOf (what : String) (fuel : Nat) (value : PyValue) :
   -- Both sides turn an error into code 0 and the same message, so each case is definitional.
   cases jsonValueOf fuel value.toJson <;> rfl
 
-
-private theorem exceptBind_ok {ε α β : Type} (x : α) (f : α → Except ε β) :
-    (Except.ok x : Except ε α) >>= f = f x := rfl
-
-private theorem exceptBind_error {ε α β : Type} (x : ε) (f : α → Except ε β) :
-    (Except.error x : Except ε α) >>= f = Except.error x := rfl
-
-private def valueOfStep (rec : PyValue → Except String Value) (document : PyValue) :
-    Except String Value := do
-  let (key, body) ← tagged document
-  match key, body with
-  | "bool", body => return .bool (← boolOf body)
-  | "uint", body => return .uint (← natOf body)
-  | "bytes", .bytes data => return .bytes data
-  | "bytes", body => do
-    match ofHex (← strOf body) with
-    | .ok data => return .bytes data
-    | .error _ => throw "bytes must be 0x and hex digits"
-  | "bits", body => return .bits (← (← itemsOf body).mapM boolOf)
-  | "seq", body => return .seq (← (← itemsOf body).toList.mapM rec)
-  | "union", body => do
-    let (selector, data) ← pair body
-    return .union (← natOf selector) (← rec data)
-  | _, _ => throw s!"unknown SSZ value {key}"
-
-private theorem mapM_valueOf_mono {r₁ r₂ : PyValue → Except String Value}
-    (hr : ∀ (v : PyValue) (x : Value), r₁ v = .ok x → r₂ v = .ok x) :
-    (l : List PyValue) → (r : List Value) → l.mapM r₁ = .ok r → l.mapM r₂ = .ok r
-  | [], r, h => by simpa using h
-  | a :: rest, r, h => by
-    rw [List.mapM_cons] at h ⊢
-    cases hv : r₁ a with
-    | error e => rw [hv] at h; simp only [exceptBind_error] at h; cases h
-    | ok y =>
-      rw [hv] at h
-      rw [hr a y hv]
-      simp only [exceptBind_ok] at h ⊢
-      cases hl : rest.mapM r₁ with
-      | error e => rw [hl] at h; simp only [exceptBind_error] at h; cases h
-      | ok ys =>
-        rw [hl] at h
-        rw [mapM_valueOf_mono hr rest ys hl]
-        simp only [exceptBind_ok] at h ⊢
-        exact h
-
-private theorem valueOfStep_mono {r₁ r₂ : PyValue → Except String Value}
-    (hr : ∀ (v : PyValue) (x : Value), r₁ v = .ok x → r₂ v = .ok x)
-    (v : PyValue) (x : Value) (h : valueOfStep r₁ v = .ok x) : valueOfStep r₂ v = .ok x := by
-  unfold valueOfStep at h ⊢
-  cases ht : tagged v with
-  | error e => rw [ht] at h; simp only [exceptBind_error] at h; cases h
-  | ok kb =>
-    obtain ⟨key, body⟩ := kb
-    rw [ht] at h
-    simp only [exceptBind_ok] at h ⊢
-    split at h <;> try (exact h)
-    · cases hi : itemsOf body with
-      | error e => rw [hi] at h; simp only [exceptBind_error] at h; cases h
-      | ok arr =>
-        rw [hi] at h
-        simp only [exceptBind_ok] at h ⊢
-        cases hm : arr.toList.mapM r₁ with
-        | error e => rw [hm] at h; simp only [exceptBind_error] at h; cases h
-        | ok ys =>
-          rw [hm] at h
-          rw [mapM_valueOf_mono hr arr.toList ys hm]
-          simp only [exceptBind_ok] at h ⊢
-          exact h
-    · cases hp : pair body with
-      | error e => rw [hp] at h; simp only [exceptBind_error] at h; cases h
-      | ok p =>
-        rw [hp] at h
-        simp only [exceptBind_ok] at h ⊢
-        cases hn : natOf p.fst with
-        | error e => rw [hn] at h; simp only [exceptBind_error] at h; cases h
-        | ok n =>
-          rw [hn] at h
-          simp only [exceptBind_ok] at h ⊢
-          cases hv : r₁ p.snd with
-          | error e => rw [hv] at h; simp only [exceptBind_error] at h; cases h
-          | ok y =>
-            rw [hv] at h
-            rw [hr p.snd y hv]
-            simp only [exceptBind_ok] at h ⊢
-            exact h
-
-/-- Reading a value with a larger nesting budget returns the same value. -/
+/-- A value read within a nesting budget reads the same within any larger budget. -/
 theorem valueOf_mono {fuel fuel' : Nat} (value : PyValue) (result : Value)
     (le : fuel ≤ fuel') (ok : valueOf fuel value = .ok result) :
     valueOf fuel' value = .ok result := by
   induction fuel generalizing value result fuel' with
   | zero => cases ok
-  | succ k ih =>
-    obtain ⟨m, rfl⟩ : ∃ m, fuel' = m + 1 := ⟨fuel' - 1, by omega⟩
-    exact valueOfStep_mono (fun w y hw => ih w y (by omega) hw) value result ok
+  | succ fuel ih =>
+    obtain ⟨fuel', rfl⟩ : ∃ rest, fuel' = rest + 1 := ⟨fuel' - 1, by omega⟩
+    -- Each nested read succeeds as before, one element at a time in a sequence.
+    have nested (inner : PyValue) (read : Value) (hread : valueOf fuel inner = .ok read) :
+        valueOf fuel' inner = .ok read := ih inner read (by omega) hread
+    have elements (items : List PyValue) (reads : List Value)
+        (hreads : items.mapM (valueOf fuel) = .ok reads) :
+        items.mapM (valueOf fuel') = .ok reads :=
+      let ⟨length, each⟩ := EthLib.Base.mapM_eq_ok_iff.mp hreads
+      EthLib.Base.mapM_eq_ok_iff.mpr ⟨length, fun i hi => nested _ _ (each i hi)⟩
+    rw [valueOf] at ok ⊢
+    cases htagged : tagged value with
+    | error e => rw [htagged] at ok; cases ok
+    | ok entry =>
+      obtain ⟨key, body⟩ := entry
+      rw [htagged] at ok
+      simp only [bind, Except.bind] at ok ⊢
+      split at ok <;> try exact ok
+      · cases hitems : itemsOf body with
+        | error e => rw [hitems] at ok; cases ok
+        | ok items =>
+          rw [hitems] at ok
+          simp only at ok ⊢
+          cases hreads : items.toList.mapM (valueOf fuel) with
+          | error e => rw [hreads] at ok; cases ok
+          | ok reads => rw [hreads] at ok; rw [elements _ _ hreads]; exact ok
+      · cases hpair : pair body with
+        | error e => rw [hpair] at ok; cases ok
+        | ok entry =>
+          rw [hpair] at ok
+          simp only at ok ⊢
+          cases hselector : natOf entry.1 with
+          | error e => rw [hselector] at ok; cases ok
+          | ok selector =>
+            rw [hselector] at ok
+            simp only at ok ⊢
+            cases hread : valueOf fuel entry.2 with
+            | error e => rw [hread] at ok; cases ok
+            | ok read => rw [hread] at ok; rw [nested _ _ hread]; exact ok
 
 end EthLib.Serialization.Ssz.Exports.Proofs
