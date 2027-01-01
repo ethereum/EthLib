@@ -359,7 +359,9 @@ theorem systemContracts_beforeTransactions :
 theorem requestContracts_of_lt_pectra (h : fork < .pectra) : requestContracts fork = [] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
 
-/-- From Pectra, a block reads withdrawals, then consolidations, then from Glamsterdam builders. -/
+/-- From Pectra, a block reads withdrawals, then consolidations, then from Glamsterdam builders.
+
+From Heze, the two registration contracts of EIP-8483 follow. -/
 theorem requestContracts_of_pectra
     -- The fork is Pectra or later.
     (h : .pectra ≤ fork) :
@@ -372,7 +374,14 @@ theorem requestContracts_of_pectra
           -- From Glamsterdam, the builder deposit contract and then the builder exit one follow.
           if .glamsterdam ≤ fork then
             [{ requestType := .builderDeposit, address := BUILDER_DEPOSIT_CONTRACT_ADDRESS },
-              { requestType := .builderExit, address := BUILDER_EXIT_CONTRACT_ADDRESS }]
+              { requestType := .builderExit, address := BUILDER_EXIT_CONTRACT_ADDRESS }] ++
+              -- From Heze, the validator registration contract and then the builder one follow.
+              if .heze ≤ fork then
+                [{ requestType := .validatorPqRegistration,
+                    address := VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS },
+                  { requestType := .builderPqRegistration,
+                    address := BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS }]
+              else []
           -- Before Glamsterdam, no other contract follows.
           else [] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
@@ -492,11 +501,27 @@ theorem requestContracts_types_of_lt_glamsterdam (hpectra : .pectra ≤ fork)
       [RequestType.withdrawal, RequestType.consolidation] := by
   cases fork <;> first | rfl | exact absurd h (by decide) | exact absurd hpectra (by decide)
 
-/-- From Glamsterdam, a block reads the request types with bytes 1 to 4, in ascending order. -/
-theorem requestContracts_types_of_glamsterdam (h : .glamsterdam ≤ fork) :
+/-- At Glamsterdam, a block reads the request types with bytes 1 to 4, in ascending order. -/
+theorem requestContracts_types_of_glamsterdam (h : .glamsterdam ≤ fork) (hHeze : fork < .heze) :
     (requestContracts fork).map (·.requestType) =
       [RequestType.withdrawal, .consolidation, .builderDeposit, .builderExit] := by
+  cases fork <;> first | rfl | exact absurd h (by decide) | exact absurd hHeze (by decide)
+
+/-- From Heze, a block reads the request types with bytes 1 to 6, in ascending order. -/
+theorem requestContracts_types_of_heze (h : .heze ≤ fork) :
+    (requestContracts fork).map (·.requestType) =
+      [RequestType.withdrawal, .consolidation, .builderDeposit, .builderExit,
+        .validatorPqRegistration, .builderPqRegistration] := by
   cases fork <;> first | rfl | exact absurd h (by decide)
+
+/-- A Heze block calls the system contracts of a Glamsterdam block, then the two of EIP-8483.
+
+So Heze adds the two registration contracts and changes no earlier system call. -/
+theorem systemContracts_heze :
+    systemContracts .heze =
+      systemContracts .glamsterdam ++
+        [VALIDATOR_PQ_REGISTRATION_CONTRACT, BUILDER_PQ_REGISTRATION_CONTRACT] :=
+  rfl
 
 /-- The requests of a block, after its transactions and withdrawals. -/
 theorem blockRequests_eq_ok {depositContract : Address} {body : BodyState} {logs : List Log}

@@ -8,7 +8,37 @@ Base.Json.maxExponent	-	100000
 Base.Json.maxFractionZeros	-	20
 Base.WEI_PER_ETHER	-	1000000000000000000
 Execution.Blocks.BOMB_PERIOD	-	100000
+Execution.Blocks.BlockAccessList.BAL_SYSTEM_ITEMS	-	12000
 Execution.Blocks.BlockAccessList.ITEM_COST	-	2000
+Execution.Blocks.BlockAccessList.balSystemItems ·	frontier	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	homestead	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	daoFork	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	tangerineWhistle	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	spuriousDragon	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	byzantium	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	constantinople	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	petersburg	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	istanbul	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	muirGlacier	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	phase0	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	berlin	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	london	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	altair	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	arrowGlacier	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	grayGlacier	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	bellatrix	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	paris	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	shapella	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	dencun	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	pectra	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	fusaka	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	bpo1	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	bpo2	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	bpo3	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	bpo4	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	bpo5	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	glamsterdam	0
+Execution.Blocks.BlockAccessList.balSystemItems ·	heze	12000
 Execution.Blocks.DAO_EXTRA_DATA_BLOCKS	-	10
 Execution.Blocks.DEPOSIT_EVENT_LENGTH	-	576
 Execution.Blocks.DIFFICULTY_BOUND_DIVISOR	-	2048

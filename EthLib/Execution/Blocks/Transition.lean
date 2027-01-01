@@ -320,7 +320,7 @@ structure BlockOutput (fork : Fork) extends BodyOutput fork where
 
 /-- The hash of the block access list of a body at `fork`, or none before Glamsterdam.
 
-With `enforceItemCap`, the list must fit the gas limit `gasLimit` of the block, as EIP-7928 asks.
+With `enforceItemCap`, the list must fit the item limit of the fork and the gas limit `gasLimit`.
 
 Without it, as in a simulation without validation, the list is not checked.
 
@@ -331,8 +331,8 @@ def accessListHashOf (fork : Fork) (body : BodyState) (gasLimit : Nat)
   if fork ≥ .glamsterdam then
     -- The block access list, from the reads and writes of the body.
     let bal := body.accessListBuilder.build
-    -- The list must fit the gas limit of the block, unless the simulation lifts the cap.
-    if enforceItemCap then (BlockAccessList.check bal gasLimit).mapError .blockAccessList
+    -- EIP-7928 and EIP-8483: the list fits the item limit, unless the simulation lifts the cap.
+    if enforceItemCap then (BlockAccessList.check fork bal gasLimit).mapError .blockAccessList
     -- The hash of the list.
     --
     -- The body gives the hash, which the header check reads.

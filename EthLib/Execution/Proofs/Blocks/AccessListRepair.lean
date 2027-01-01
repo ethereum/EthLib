@@ -305,7 +305,7 @@ private theorem ChainRunTo.rebuiltBy {chain last : BlockChain}
       rcases BlockAccessList.hash_binding hbal hhash with
         rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
       · have empties := emptyAccountsHoldNoStorage_stateTransition paris noStorage transition
-        have checked := (acceptsToken_build output.body.accessListBuilder
+        have checked := (acceptsToken_build .glamsterdam output.body.accessListBuilder
           (BlockAccessList.itemCount output.body.accessListBuilder.build *
             BlockAccessList.ITEM_COST)).mpr
           (Nat.le_of_eq (Nat.mul_div_cancel _ (by decide)).symm)
@@ -316,7 +316,7 @@ private theorem ChainRunTo.rebuiltBy {chain last : BlockChain}
         · refine .inl (.cons
             { addresses := BlockAccessList.nodup_addresses_of_check checked
               slots := fun changes member => BlockAccessList.nodup_slots_of_checkAccount
-                (((BlockAccessList.check_eq_ok_iff _ _).mp checked).1 changes member)
+                (((BlockAccessList.check_eq_ok_iff _ _ _).mp checked).1 changes member)
               rebuilt
               positive := fun address base zero writes => ?_
               plain := fun address nonce code => ?_

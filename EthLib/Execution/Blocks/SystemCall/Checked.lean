@@ -7,13 +7,14 @@ public import EthLib.Execution.Blocks.SystemCall.Observer
 
 The system calls that must succeed: a block is invalid when the contract is empty or the call fails.
 
-Sources: [EIP-7002][eip-7002], [EIP-7251][eip-7251] and [EIP-8282][eip-8282].
+Sources: [EIP-7002][eip-7002], [EIP-7251][eip-7251], [EIP-8282][eip-8282] and [EIP-8483][eip-8483].
 
-EIP-8282 is in Last Call.
+EIP-8282 is in Last Call, and EIP-8483 is in Draft.
 
 [eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
 [eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#system-call
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#system-call
 -/
 
 @[expose] public section
@@ -36,11 +37,11 @@ def checkedSystemCallWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadEx
   -- The code of the contract, in the block state so far.
   let code ← obs.abort (liftExcept
     (((TransactionState.ofBlock preState).getAccountCode target).mapError EvmError.state))
-  -- EIP-7002, EIP-7251, EIP-8282: a block whose request contract has no code is invalid.
+  -- EIP-7002, EIP-7251, EIP-8282, EIP-8483: a block whose request contract has no code is invalid.
   if code.size = 0 then throw (.systemContractEmpty target)
   let callOutput ←
     obs.abort (systemCallWith obs.observeSystemCall blockEnv preState target calldata)
-  -- EIP-7002, EIP-7251, EIP-8282: a call that fails makes the block invalid.
+  -- EIP-7002, EIP-7251, EIP-8282, EIP-8483: a call that fails makes the block invalid.
   match callOutput.error with
   | some error => throw (.systemCallFailed target error)
   | none => return callOutput

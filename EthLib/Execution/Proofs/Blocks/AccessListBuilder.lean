@@ -162,9 +162,9 @@ theorem checkAddresses_build (b : AccessListBuilder) : checkAddresses b.build = 
 
 /-- Every built list passes the order and uniqueness checks.
 
-So it passes all the checks of a list alone exactly when its size fits the gas limit. -/
-theorem acceptsToken_build (b : AccessListBuilder) (gasLimit : Nat) :
-    check b.build gasLimit = .ok () ↔ itemCount b.build ≤ gasLimit / ITEM_COST := by
+So it passes all the checks of a list alone exactly when its size fits the fork's item limit. -/
+theorem acceptsToken_build (fork : Fork) (b : AccessListBuilder) (gasLimit : Nat) :
+    check fork b.build gasLimit = .ok () ↔ itemCount b.build ≤ itemLimit fork gasLimit := by
   rw [check_eq_ok_iff, ← checkAddresses_eq_ok_iff]
   refine ⟨fun h => h.2.2, fun h => ⟨fun a ha => ?_, checkAddresses_build b, h⟩⟩
   obtain ⟨⟨address, r⟩, -, rfl⟩ := List.mem_map.mp (List.mem_mergeSort.mp ha)

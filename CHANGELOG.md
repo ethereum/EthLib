@@ -9848,6 +9848,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the `heze` branch gives Heze its execution-layer rules: those of Amsterdam, plus EIP-8483 ([#7852](https://github.com/ethereum/EthLib/pull/7852)).
+  - `VALIDATOR_PQ_REGISTRATION_CONTRACT` and `BUILDER_PQ_REGISTRATION_CONTRACT` (new, `Execution/Blocks/SystemCall/Contracts.lean`) join `SYSTEM_CONTRACTS` from Heze, after the builder exit contract, so a Heze block reads requests of types 0x05 and 0x06.
+  - `Base.RequestType` has two new cases, `validatorPqRegistration` (0x05) and `builderPqRegistration` (0x06); the consensus constants of the two types read these bytes.
+  - `PqRegistrationDeployment.lean` (new, `Execution/Blocks/SystemCall/`) holds the three addresses and runtime codes of EIP-8483, which are not final; the specification reads them from there alone.
+  - `BlockAccessList.check` takes the fork first, and allows `itemLimit fork gasLimit` items (new).
+    That is `balSystemItems fork` (new) more than the gas limit pays for: `BAL_SYSTEM_ITEMS` (new, 12,000) from Heze, and 0 before.
+    `check_eq_ok_iff`, `nodup_addresses_of_check` and `acceptsToken_build` take the fork too, and `itemLimit_of_lt_heze` and `itemLimit_of_heze` (new, `Execution/Proofs/Blocks/BlockAccessList.lean`) give the limit on each side of Heze.
+  - `ChainConfig.File.forkNames` reads the Heze time from `bogotaTime`, the key of heze-devnet-0; `HEZE_CONFIG_NAME` (new) holds that name.
+  - `requestContracts_types_of_glamsterdam` takes `fork < .heze`, and `requestContracts_of_pectra` adds the two registration contracts from Heze; `requestContracts_types_of_heze` and `systemContracts_heze` are new (`Execution/Proofs/Blocks/SystemCall.lean`).
+  - `PqRegistration.validator_reverts_of_value_ne_zero`, `validator_inhibits_of_system_input` and their siblings are new (`Execution/Proofs/Blocks/SystemCall/PqRegistrationDispatch.lean`).
+    They run the code of the two registration contracts on its early paths, and `PqRegistration.INHIBITOR` is the EIP-8483 name of the inhibitor word.
+    `validator_pushes_verifier_address` and `builder_pushes_verifier_address` (same file) show that each code pushes the verifier address of the deployment file.
+  - `LeanXmssVerifier.reverts_of_malformed` (new, `Execution/Proofs/Blocks/SystemCall/LeanXmssVerifierInput.lean`) shows that the verifier reverts on any input that `LeanXmssVerifier.Malformed` (new) describes.
+  - `NatCode.toBE_toArray_eq_ofNat` (new, `Execution/Proofs/Evm/Logic/NatCode.lean`) reads a code written with `ByteOrder.toBE` as the code of that number.
+  Migration: pass the fork to `BlockAccessList.check` and its lemmas, and add the two request types to exhaustive matches.
+  Where the Glamsterdam request types are used, add `fork < .heze`.
+
 - In Lean, `applyPendingDeposit_blsValidator` (`Consensus/Proofs/Transition/Operations.lean`) needs its slot condition only for a deposit with BLS credentials ([#7845](https://github.com/ethereum/EthLib/pull/7845)).
   Its hypothesis `postFork` now takes a proof that the deposit has these credentials.
   A switch to compounding credentials can queue a deposit with slot 0, which fails the old condition unless the fork epoch is 0.

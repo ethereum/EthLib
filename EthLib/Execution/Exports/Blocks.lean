@@ -294,11 +294,13 @@ instance : ExportError BlockAccessList.Error where
   code := BlockAccessList.Error.code
   message := reprStr
 
-/-- Check a block access list in RLP form alone, in a block with a gas limit. -/
+/-- Check a block access list in RLP form alone, against the Glamsterdam limit for a gas limit. -/
 @[export eth_block_access_list_check]
 def blockAccessListCheckExport (bal : ByteArray) (gasLimit : UInt64) : Result UInt8 := do
   let bal : BlockAccessList ← toResult "block access list rejected" (Codec.decode bal)
-  toResult "block access list invalid" ((BlockAccessList.check bal gasLimit.toNat).map fun () => 1)
+  -- The size limit of Glamsterdam, without the system items that EIP-8483 adds from Heze.
+  toResult "block access list invalid"
+    ((BlockAccessList.check .glamsterdam bal gasLimit.toNat).map fun () => 1)
 
 /-- One transaction of a block: its type, its outcome, the gas it used and its logs.
 

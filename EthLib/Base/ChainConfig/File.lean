@@ -22,6 +22,18 @@ namespace EthLib.Base.ChainConfig.File
 
 open Lean (Json ToJson toJson)
 
+/-- The name that a configuration file gives Heze, `bogota`, so its time key is `bogotaTime`.
+
+The [heze-devnet-0][devnet] network activates the execution side of Heze at `bogotaTime`.
+
+No EIP names it, and the name is still in discussion ([genesis-generator#374][gen]).
+
+So this definition alone holds it, for the time key and the blob schedule key alike.
+
+[devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
+[gen]: https://github.com/ethpandaops/ethereum-genesis-generator/issues/374 -/
+def HEZE_CONFIG_NAME : String := "bogota"
+
 /-- Each fork that activates by time, with the name that a configuration file gives it. -/
 def forkNames : List (Fork × String) := [
   -- EIP-6953: Shanghai, the execution side of Shapella.
@@ -41,8 +53,10 @@ def forkNames : List (Fork × String) := [
   (.bpo1, "bpo1"), (.bpo2, "bpo2"), (.bpo3, "bpo3"), (.bpo4, "bpo4"), (.bpo5, "bpo5"),
   -- Hoodi genesis file: Amsterdam, since no EIP names the execution side of Glamsterdam.
   -- https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json#L23
-  (.glamsterdam, "amsterdam")
-  -- Heze has no entry: no source names the genesis-file key of its activation time.
+  (.glamsterdam, "amsterdam"),
+  -- The heze-devnet-0 network: Bogota, a name that is not settled yet.
+  -- https://notes.ethereum.org/@ethpandaops/heze-devnet-0
+  (.heze, HEZE_CONFIG_NAME)
 ]
 
 /-- Why a configuration file cannot be read. -/

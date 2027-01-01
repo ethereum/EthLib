@@ -406,7 +406,9 @@ The Heze beacon chain specification sets it, §Constants, Execution-layer trigge
 [EIP-8483][eip-8483] gives the same value, marked provisional.
 
 [eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#validators -/
-def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x05]
+def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x05.
+  #v[Base.RequestType.validatorPqRegistration.toByte]
 
 /-- From Heze: the type of a builder PQ registration request.
 
@@ -415,6 +417,8 @@ The Heze beacon chain specification sets it, §Constants, Execution-layer trigge
 [EIP-8483][eip-8483] gives the same value, marked provisional.
 
 [eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#builders -/
-def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x06]
+def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 :=
+  -- The byte 0x06.
+  #v[Base.RequestType.builderPqRegistration.toByte]
 
 end EthLib.Consensus

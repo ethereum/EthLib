@@ -462,7 +462,8 @@ theorem ApplyBodyRun.queueCalls
   obtain ⟨depositData, read, parsed, calls, result⟩ :=
     (blockRequests_eq_ok run.requestedOk).2 (by decide)
   -- Break the successful fold at the actual input to each call.
-  rw [requestContracts_of_pectra (by decide), ite_eq_left (by decide)] at calls
+  rw [requestContracts_of_pectra (by decide), ite_eq_left (by decide), ite_eq_right (by decide),
+    List.append_nil] at calls
   simp only [List.foldlM_cons] at calls
   obtain ⟨one, hw, calls⟩ := bind_ok_iff.mp calls
   obtain ⟨two, hc, calls⟩ := bind_ok_iff.mp calls
