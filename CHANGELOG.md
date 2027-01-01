@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a fresh libp2p QUIC TLS client accepts the Finished of a server that answers with its whole flight.
+  `serverFinished_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) has the hypotheses of `serverFlight_accepted_of_start`, and that the client's certificate fits the length field of Certificate.
+  These facts fix the client's Certificate, and so the digest that the client signs.
+  If a nonce of RFC 6979 gives a signature of it, the client accepts Finished and sends exactly Certificate, CertificateVerify and Finished.
+  The theorem gives the encoding of each message, and the client completes with the peer ID that it expected.
+  If no nonce does, the client's step fails with the nonce error.
+  `clientFlight_accepted_of_start` now derives that step from it, as "Changes that break callers" says.
+  `sendCertificateVerify_cases`, `sendFinished_ok` and `serverBoundary_ok` (new, `Networking/Proofs/Quic/Tls/ServerFlight.lean`) state when an endpoint of either role signs, sends Finished and derives its final secrets.
+  `certificateMessage_encodes` (now public, moved to the same file) bounds the certificate that the Certificate message can hold.
+
 - In Lean, characterize when a block reads a held block at or before the dependent slot as its shuffling dependent root ([#7794](https://github.com/ethereum/EthLib/pull/7794)).
   `Store.getShufflingDependentRoot_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) characterizes when a block reads a held block at or before the dependent slot as its dependent root.
   That holds exactly when it descends from that block and from no held block after that block and at or before the dependent slot.
@@ -9723,6 +9733,19 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) no longer assumes that the client accepts the server's Finished.
+  It drops the hypothesis `finAccepted` and the implicit argument `clientFinal`.
+  The hypothesis `clientCertificate_fit` (new) takes the place of `finAccepted`, and bounds the client's certificate.
+  `clientOutput_small` now holds for every result of the client's step on Finished.
+  The conclusion has a new first case, in which that step fails with the nonce error.
+  The other case first gives the step, as a new witness and conjunct.
+  Migration: pass the bound on the certificate for `finAccepted`, and `fun _ accepted => …` for `clientOutput_small`.
+  Your own step excludes the first case, and matches the new witness by `Except.ok.inj`.
+
+- In Lean, `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) also gives that the client saves a CertificateRequest that offers the server's signature schemes.
+  The new conjunct comes last.
+  Migration: a caller that destructures the whole conclusion adds one pattern at the end.
 
 - In Lean, the floor of the operations of a block also covers a validator that they slash, and a floor below the effective balance ([#7758](https://github.com/ethereum/EthLib/pull/7758)).
   `processOperations_floor` (`Consensus/Proofs/Transition/BlockCredits.lean`) holds at every fork, so it no longer takes the Electra bound.

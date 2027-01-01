@@ -167,32 +167,6 @@ private theorem certificateRequest_encodes {schemes : List CodePoint} (nonempty 
     (bind_ok_iff.mpr ⟨[0], rfl, bind_ok_iff.mpr ⟨block, hblock, rfl⟩⟩) (by simp at length ⊢; omega)
   exact ⟨extensions, data, made, hdata⟩
 
-/-- Certificate encodes when its body has room for its one certificate.
-
-Its body has the uint24 length of a handshake message, RFC 9846 §4, and the fields of §4.5.1.
-
-The other 9 bytes are the empty context, 1, two lengths, 3 each, and the empty extensions, 2. -/
-private theorem certificateMessage_encodes {config : Config} {certificate : ByteArray}
-    (chain : config.certificates = [certificate]) (nonempty : 1 ≤ certificate.size)
-    (fit : 9 + certificate.size ≤ 2 ^ 24 - 1) :
-    ∃ data, encode 32 (certificateMessage config) = .ok data := by
-  -- The entry is a three-byte length, the certificate and an empty extension block.
-  obtain ⟨entries, hentries, length⟩ := encodePrefixedEntries_ok (width := 3) (minimum := 0)
-    (maximum := 2 ^ 24 - 1) (encoder := encodeCertificateEntry)
-    (size := fun entry => 5 + entry.data.size)
-    (values := [{ data := certificate, extensions := [] }])
-    (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq]
-      refine ⟨_, bind_ok_iff.mpr ⟨_, (encodeBlob_eq_ok_iff ..).mpr ⟨by simpa using nonempty,
-        by simp; omega, by simp; omega, rfl⟩, bind_ok_iff.mpr ⟨[0, 0], rfl, rfl⟩⟩, ?_⟩
-      simp
-      omega)
-    (by simp) (by simp; omega) (by simp; omega)
-  obtain ⟨data, hdata, _⟩ := encode_ok (hashLength := 32) (message := certificateMessage config)
-    (bind_ok_iff.mpr ⟨[0], rfl, bind_ok_iff.mpr ⟨entries, by simpa [chain] using hentries, rfl⟩⟩)
-    (by simp at length ⊢; omega)
-  exact ⟨data, hdata⟩
-
 /-! ## The server's answer -/
 
 /-- A fresh server answers an honest ClientHello with its whole flight when signing finds a nonce.
@@ -347,56 +321,27 @@ theorem clientHello_accepted_of_start
     simp only [negotiate, hsecrets, mapError_ok_bind, heeExtensions, hrequestExtensions, offered,
       emit_eq_ok_of_encode hee rfl, emit_eq_ok_of_encode hcr rfl, emit_eq_ok_of_encode hcert rfl,
       ok_bind, pure_eq_ok]
-  -- Both policies select 0x0403, and the signing key is in range, so only the nonce can fail.
-  have selected := select_signatureSchemes_eq_ok_of_validateConfig serverValid clientValid
-  have signs := signCertificateVerify_eq_of_readScalar
-    (certificateVerifyInput true certified.transcript.hash) hkey
+  -- So only the nonce can fail.
+  have sends := sendCertificateVerify_cases serverValid clientValid hkey true certified
+  simp only [Transcript.hash, transcript] at sends
   refine ⟨_, helloExtensions, eeExtensions, requestExtensions, serverHello, ee, cr, cert, key, _,
     own, hhelloExtensions, hserverHello, heeExtensions, hee, hrequestExtensions, hcr, hcert,
     ((readScalar_eq_ok_iff ..).mp hkey).1, rfl, fun r s signed => ?_, fun unsigned => ?_⟩
-  · simp only [Transcript.hash, transcript, signed] at signs
-    -- CertificateVerify encodes, since a DER signature has at most 72 bytes.
-    have small := Serialization.Proofs.Der.size_encodeEcdsaSignature_le
-      (Nat.lt_trans r.isLt (by decide)) (Nat.lt_trans s.isLt (by decide))
-    obtain ⟨cv, hcv, _⟩ := encode_ok (hashLength := 32) (message := .certificateVerify 0x0403
-      (Serialization.Der.encodeEcdsaSignature r.val s.val)) (bind_ok_iff.mpr ⟨_,
-        (encodeBlob_eq_ok_iff ..).mpr ⟨Nat.zero_le _, by simp; omega, by simp; omega, rfl⟩, rfl⟩)
-      (by simp; omega)
-    obtain ⟨afterCv, cvSent⟩ : ∃ after, sendCertificateVerify serverConfig true
-        clientConfig.policy.signatureSchemes certified =
-          .ok (after, { level := .handshake, data := cv }) :=
-      ⟨_, bind_ok_iff.mpr ⟨_, selected, bind_ok_iff.mpr ⟨_, mapError_ok_iff.mpr
-        (by simpa only [Transcript.hash, transcript] using signs), emit_eq_ok_of_encode hcv rfl⟩⟩⟩
-    have cvState := sendCertificateVerify_eq cvSent
-    -- Finished encodes, since its HMAC exists and has 32 bytes.
-    obtain ⟨verifyData, hverifyData⟩ := finishedVerifyData_ok initial.secrets.serverHandshake
-      (sent.data ++ serverHello ++ ee ++ cr ++ cert ++ cv)
-    obtain ⟨fin, hfin, _⟩ := encode_ok (hashLength := 32)
-      (message := .finished (bytesOfVector verifyData)) (bind_ok_iff.mpr
-        ⟨(), ensure_ok_iff.mpr (size_bytesOfVector verifyData), rfl⟩) (by simp)
-    obtain ⟨afterFin, finSent⟩ : ∃ after, sendFinished true afterCv =
-        .ok (after, { level := .handshake, data := fin }) :=
-      ⟨_, bind_ok_iff.mpr ⟨initial, (saved_eq_ok_iff ..).mpr (by rw [cvState, saved]),
-        bind_ok_iff.mpr ⟨verifyData, mapError_ok_iff.mpr
-          (by simpa only [cvState, transcript, ↓reduceIte] using hverifyData),
-          emit_eq_ok_of_encode hfin rfl⟩⟩⟩
-    have finState := sendFinished_eq finSent
-    -- The final key schedule keeps the handshake traffic secret that Finished used.
-    obtain ⟨finalSecrets, hfinal⟩ := keySchedule_ok (bytesOfVector initial.sharedSecret)
-      initial.helloTranscript afterFin.transcript.bytes
-    have bounded : serverBoundary afterFin = .ok { afterFin with negotiated := some { initial with
-        serverTranscript := afterFin.transcript.bytes, secrets := finalSecrets } } :=
-      bind_ok_iff.mpr ⟨initial, (saved_eq_ok_iff ..).mpr (by rw [finState, cvState, saved]),
-        bind_ok_iff.mpr ⟨finalSecrets, mapError_ok_iff.mpr hfinal, rfl⟩⟩
+  · obtain ⟨cv, hcv, cvSent⟩ := sends.1 r s signed
+    obtain ⟨verifyData, fin, hverifyData, hfin, finSent⟩ := sendFinished_ok (state := { certified
+      with transcript := { bytes := sent.data ++ serverHello ++ ee ++ cr ++ cert ++ cv
+                           retried := certified.transcript.retried } }) saved true
+    obtain ⟨finalSecrets, hfinal, bounded⟩ := serverBoundary_ok (state := { certified with
+      transcript := { bytes := sent.data ++ serverHello ++ ee ++ cr ++ cert ++ cv ++ fin
+                      retried := certified.transcript.retried } }) saved
     refine ⟨_, cv, fin, ({ initial with
-        serverTranscript := afterFin.transcript.bytes, secrets := finalSecrets } : Negotiated),
-      verifyData, by
+        serverTranscript := sent.data ++ serverHello ++ ee ++ cr ++ cert ++ cv ++ fin
+        secrets := finalSecrets } : Negotiated), verifyData, by
       simp only [answered, cvSent, finSent, bounded, ok_bind]
       rfl, rfl, hcv, rfl, initialSuite, initialGroup, ?_, hfin⟩
+    -- The final key schedule keeps the handshake traffic secret that Finished used.
     rw [← (keySchedule_handshake_fields_eq schedule hfinal).2.2.2]
     exact hverifyData
-  · simp only [Transcript.hash, transcript, unsigned] at signs
-    simp [answered, sendCertificateVerify, selected, Transcript.hash, transcript, signs, ok_bind,
-      error_bind, Except.mapError]
+  · rw [answered, sends.2 unsigned, error_bind]
 
 end EthLib.Networking.Proofs.Quic.Tls.ClientHello

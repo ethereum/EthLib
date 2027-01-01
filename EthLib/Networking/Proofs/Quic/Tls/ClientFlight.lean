@@ -4,9 +4,11 @@ public import EthLib.Networking.Proofs.Quic.Tls.ServerFlight
 import EthLib.Networking.Proofs.Quic.Tls
 
 /-!
-# Proof: a server accepts the client's TLS flight
+# Proof: a client sends its TLS flight and the server accepts it
 
-A server with an authenticated client chain accepts the client's final flight of three messages.
+A client answers the server's Finished with three messages when signing finds a nonce (RFC 6979).
+
+A server with an authenticated client chain accepts those messages in turn.
 
 Each completion reports the other side's peer ID, which for the client is the expected one.
 
@@ -21,6 +23,8 @@ namespace EthLib.Networking.Proofs.Quic.Tls.ClientFlight
 
 open EthLib
 open EthLib.Base
+open EthLib.Cryptography
+open EthLib.Cryptography.Hash
 open EthLib.Networking
 open EthLib.Networking.Quic
 open EthLib.Networking.Quic.Tls
@@ -99,15 +103,25 @@ private theorem clientCertificateVerify_negotiated {config : Config} {expected :
     exact ⟨rfl, rfl, rfl⟩
   | _ => simp [throw] at hrest
 
-/-- A client step on the server's Finished sends its final flight and completes. -/
+/-- A sent Finished takes 36 bytes, a header of 4 and an HMAC of 32, RFC 9846 §§4 and 4.5.3. -/
+private theorem size_sendFinished {server : Bool} {state after : State} {output : FlightMessage}
+    (sent : sendFinished server state = .ok (after, output)) : output.data.size = 36 := by
+  simp only [sendFinished, emit, bind_ok_iff, liftWireError, mapError_ok_iff, pure, Except.pure,
+    Except.ok.injEq, Prod.mk.injEq] at sent
+  obtain ⟨_, _, verifyData, _, _, encoded, _, _, _, rfl⟩ := sent
+  obtain ⟨_, same, size⟩ := encode_ok (hashLength := 32)
+    (message := .finished (bytesOfVector verifyData)) (bind_ok_iff.mpr
+      ⟨(), ensure_ok_iff.mpr (size_bytesOfVector verifyData), rfl⟩) (by simp)
+  cases Except.ok.inj (encoded.symm.trans same)
+  simpa using size
+
+/-- A client step that completes sends the client's final flight. -/
 private theorem clientFinished_flight {config : Config} {expected : ByteArray} {state : State}
-    {input : FlightMessage} {value : ByteArray} {step : Step}
-    -- The client waits for the server's Finished.
-    (phase : state.phase = .serverFinished)
-    -- The input reads as a Finished with `value`.
-    (read : readMessage .handshake input = .ok (.finished value))
+    {input : FlightMessage} {step : Step} {result : Completion}
     -- The client accepts the input with `step`.
-    (accepted : clientStep config expected state input = .ok step) :
+    (accepted : clientStep config expected state input = .ok step)
+    -- The client completes with `result`.
+    (completed : step.completion = some result) :
     -- The client holds `negotiated` and the CertificateRequest `request`.
     ∃ negotiated secrets request offered certificateState certificateVerifyState finishedState
       certificate certificateVerify finished,
@@ -132,11 +146,9 @@ private theorem clientFinished_flight {config : Config} {expected : ByteArray} {
       -- The client's output is those three messages.
       step.output = [certificate, certificateVerify, finished] ∧
       -- The client completes with the transcript through server Finished and those secrets.
-      ∃ result, step.completion = some result ∧
-        result.negotiated = { negotiated with
-          serverTranscript := state.transcript.bytes ++ input.data, secrets := secrets } ∧
-        -- It reports the peer chain that the client saved.
-        result.peerChain = state.peerChain := by
+      result.negotiated = { negotiated with
+        serverTranscript := state.transcript.bytes ++ input.data, secrets := secrets } := by
+  obtain ⟨phase, value, read, -⟩ := clientStep_completion_finished accepted completed
   have final : clientFinished config expected state value input = .ok step := by
     simpa only [clientStep, phase, read, bind, Except.bind] using accepted
   simp only [clientFinished, bind_ok_iff] at final
@@ -150,18 +162,161 @@ private theorem clientFinished_flight {config : Config} {expected : ByteArray} {
   have finishedNegotiated : finishedState.negotiated = some { negotiated with
       serverTranscript := state.transcript.bytes ++ input.data, secrets := secrets } := by
     rw [sendFinished_eq sent, sendCertificateVerify_eq verified, emitted]
-  have finishedPeerChain : finishedState.peerChain = state.peerChain := by
-    rw [sendFinished_eq sent, sendCertificateVerify_eq verified, emitted]
   -- Completion recomputes the key schedule on the same inputs, so it finds the same secrets.
   simp only [complete, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at done
   obtain ⟨_, savedNegotiated, _, finalSchedule, _, _, rfl⟩ := done
   rw [saved_eq_ok_iff, finishedNegotiated, Option.some.injEq] at savedNegotiated
   subst savedNegotiated
   cases Except.ok.inj ((mapError_ok_iff.mp finalSchedule).symm.trans hsecrets)
+  cases Option.some.inj completed
   exact ⟨negotiated, secrets, request, offered, certificateState, certificateVerifyState,
     finishedState, certificate, certificateVerify, finished, hsaved,
-    (saved_eq_ok_iff _ _).mp hrequest, hsecrets, hoffered, certified, verified, sent, rfl,
-    _, rfl, rfl, finishedPeerChain⟩
+    (saved_eq_ok_iff _ _).mp hrequest, hsecrets, hoffered, certified, verified, sent, rfl, rfl⟩
+
+/-- A fresh client accepts the server's Finished with its own flight when signing finds a nonce.
+
+Signing tries a bounded number of nonces.
+
+Under these hypotheses, nothing else in the client's step can fail. -/
+theorem serverFinished_accepted_of_start
+    {clientConfig serverConfig : Config} {expected : ByteArray}
+    {clientStarted serverAnswer : Step} {serverState : State}
+    {clientHello serverHello ee cr cert cv fin : FlightMessage}
+    {peer : Libp2p.Tls.AuthenticatedPeer}
+    -- The client starts with the result `clientStarted`.
+    (clientStarted_ok : clientStart clientConfig = .ok clientStarted)
+    -- Its flight begins with `clientHello`.
+    (clientSent : clientStarted.output.head? = some clientHello)
+    -- The server starts with the state `serverState`.
+    (serverStarted : serverStart serverConfig = .ok serverState)
+    -- The server accepts `clientHello` with the result `serverAnswer`.
+    (serverAccepted : serverStep serverConfig serverState clientHello = .ok serverAnswer)
+    -- The server sends exactly ServerHello through Finished.
+    (serverOutput : serverAnswer.output = [serverHello, ee, cr, cert, cv, fin])
+    -- Every emitted message fits the receiver's input bound.
+    (serverOutput_small : ∀ message ∈ serverAnswer.output, message.data.size ≤ maxMessageSize)
+    -- The client's certificate policy authenticates the server chain as `peer`.
+    (authenticated :
+      authenticate clientConfig (some expected) serverConfig.certificates = .ok peer)
+    -- Certificate (RFC 9846 §§4, 4.5.1) has room for the client's certificate and 9 other bytes.
+    (clientCertificate_fit : ∀ certificate ∈ clientConfig.certificates,
+      9 + certificate.size ≤ 2 ^ 24 - 1) :
+    -- The client's configuration fixes its Certificate, and so the digest that it signs.
+    ∃ (clientAnswer afterEe afterCr afterCert afterCv : Step) (clientCert : ByteArray)
+      (key : Secp256r1.Fn) (digest : Vector UInt8 32),
+      -- The client accepts ServerHello in the state that its start left.
+      clientStep clientConfig expected clientStarted.state serverHello = .ok clientAnswer ∧
+      -- The client accepts EncryptedExtensions after ServerHello.
+      clientStep clientConfig expected clientAnswer.state ee = .ok afterEe ∧
+      -- The client accepts CertificateRequest after EncryptedExtensions.
+      clientStep clientConfig expected afterEe.state cr = .ok afterCr ∧
+      -- The client accepts Certificate after CertificateRequest.
+      clientStep clientConfig expected afterCr.state cert = .ok afterCert ∧
+      -- The client accepts CertificateVerify after Certificate.
+      clientStep clientConfig expected afterCert.state cv = .ok afterCv ∧
+      -- The transcript is ClientHello through CertificateVerify, in order.
+      afterCv.state.transcript.bytes =
+        clientHello.data ++ serverHello.data ++ ee.data ++ cr.data ++ cert.data ++ cv.data ∧
+      -- `clientCert` encodes Certificate with the client's chain.
+      encode 32 (certificateMessage clientConfig) = .ok clientCert ∧
+      -- `key` is the client's signing key, read as a big-endian integer.
+      key.val = ByteOrder.ofBE clientConfig.signingKey.toList ∧
+      -- `digest` is the SHA-256 hash of the content that the client signs (RFC 9846 §4.5.2).
+      digest = Sha256.hash32 (certificateVerifyInput false
+        (Sha256.hash32 (afterCv.state.transcript.bytes ++ fin.data ++ clientCert))) ∧
+      -- If a nonce of RFC 6979 gives the signature `(r, s)`, the client accepts Finished.
+      (∀ r s, Secp256r1.Ecdsa.sign key digest = some (r, s) →
+        ∃ (clientFinal : Step) (clientCv clientFin : ByteArray) (result : Completion)
+          (verifyData : Vector UInt8 32),
+          clientStep clientConfig expected afterCv.state fin = .ok clientFinal ∧
+          -- It answers with exactly three messages, from Certificate to Finished.
+          clientFinal.output =
+            [{ level := .handshake, data := clientCert }, { level := .handshake, data := clientCv },
+              { level := .handshake, data := clientFin }] ∧
+          -- `clientCv` encodes CertificateVerify with scheme 0x0403 and the DER of `(r, s)`.
+          encode 32 (.certificateVerify 0x0403
+            (Serialization.Der.encodeEcdsaSignature r.val s.val)) = .ok clientCv ∧
+          -- The client completes with the peer ID that it expected and the server's chain.
+          clientFinal.completion = some result ∧ result.peerId = expected ∧
+            result.peerChain = serverConfig.certificates ∧
+          -- Its client handshake traffic secret gives `verifyData` on the transcript so far.
+          finishedVerifyData result.negotiated.secrets.clientHandshake
+            (afterCv.state.transcript.bytes ++ fin.data ++ clientCert ++ clientCv) =
+              .ok verifyData ∧
+          -- `clientFin` encodes Finished with it.
+          encode 32 (.finished (bytesOfVector verifyData)) = .ok clientFin) ∧
+      -- If no nonce gives a signature, the client's step fails with the nonce error.
+      (Secp256r1.Ecdsa.sign key digest = none →
+        clientStep clientConfig expected afterCv.state fin = .error (.crypto .nonce)) := by
+  obtain ⟨clientAnswer, afterEe, afterCr, afterCert, afterCv, value, clientAccepted, eeAccepted,
+    crAccepted, certAccepted, cvAccepted, phase, peerChain, transcript, read, checked, request,
+    requestSaved, offered⟩ := serverFlight_accepted_of_start clientStarted_ok clientSent
+      serverStarted serverAccepted serverOutput serverOutput_small authenticated
+  simp only [clientStart, bind_ok_iff] at clientStarted_ok
+  obtain ⟨_, clientValid, _⟩ := clientStarted_ok
+  simp only [serverStart, bind_ok_iff] at serverStarted
+  obtain ⟨_, serverValid, _⟩ := serverStarted
+  -- The client's Certificate encodes, and its signing key is in range.
+  obtain ⟨certificate, key, chain, nonempty, hkey⟩ := validateConfig_credentials clientValid
+  obtain ⟨clientCert, hclientCert⟩ := certificateMessage_encodes chain nonempty
+    (clientCertificate_fit certificate (by simp [chain]))
+  -- The client checked Finished, so it holds negotiated parameters.
+  obtain ⟨negotiated, _, saved, _⟩ := (checkFinished_eq_ok_iff ..).mp checked
+  obtain ⟨secrets, derived, bounded⟩ := serverBoundary_ok (state := { afterCv.state with
+    transcript := { bytes := afterCv.state.transcript.bytes ++ fin.data
+                    retried := afterCv.state.transcript.retried } }) saved
+  -- So the client reaches its signature in a state `certified`, after its Certificate.
+  obtain ⟨certified, certifiedTranscript, certifiedSaved, certifiedChain, answered⟩ :
+      ∃ certified : State,
+        certified.transcript.bytes = afterCv.state.transcript.bytes ++ fin.data ++ clientCert ∧
+        certified.negotiated = some { negotiated with
+          serverTranscript := afterCv.state.transcript.bytes ++ fin.data, secrets } ∧
+        certified.peerChain = serverConfig.certificates ∧
+        clientStep clientConfig expected afterCv.state fin = (do
+          let (state, cv) ← sendCertificateVerify clientConfig false
+            serverConfig.policy.signatureSchemes certified
+          let (state, finished) ← sendFinished false state
+          complete clientConfig (some expected) state
+            [{ level := .handshake, data := clientCert }, cv, finished]) := by
+    refine ⟨{ afterCv.state with
+      transcript := { bytes := afterCv.state.transcript.bytes ++ fin.data ++ clientCert
+                      retried := afterCv.state.transcript.retried }
+      negotiated := some _ }, rfl, rfl, peerChain, ?_⟩
+    have answer : clientStep clientConfig expected afterCv.state fin =
+        clientFinished clientConfig expected afterCv.state value fin := by
+      simp only [clientStep, phase, read, ok_bind]
+    rw [answer, clientFinished, checked, ok_bind, appendReceived_of_read read rfl, ok_bind, bounded,
+      ok_bind, (saved_eq_ok_iff ..).mpr requestSaved, ok_bind, offered, ok_bind,
+      emit_eq_ok_of_encode hclientCert rfl, ok_bind]
+  have sends := sendCertificateVerify_cases clientValid serverValid hkey false certified
+  simp only [Transcript.hash, certifiedTranscript] at sends
+  refine ⟨clientAnswer, afterEe, afterCr, afterCert, afterCv, clientCert, key, _, clientAccepted,
+    eeAccepted, crAccepted, certAccepted, cvAccepted, transcript, hclientCert,
+    ((readScalar_eq_ok_iff ..).mp hkey).1, rfl, fun r s signed => ?_, fun unsigned => ?_⟩
+  · obtain ⟨clientCv, hclientCv, cvSent⟩ := sends.1 r s signed
+    obtain ⟨verifyData, clientFin, hverifyData, hclientFin, finSent⟩ := sendFinished_ok
+      (state := { certified with transcript :=
+        { bytes := afterCv.state.transcript.bytes ++ fin.data ++ clientCert ++ clientCv
+          retried := certified.transcript.retried } }) certifiedSaved false
+    -- Completion authenticates the same chain and derives the same secrets again.
+    obtain ⟨clientFinal, finAccepted, output, completion⟩ : ∃ clientFinal : Step,
+        clientStep clientConfig expected afterCv.state fin = .ok clientFinal ∧
+        clientFinal.output = [{ level := .handshake, data := clientCert },
+          { level := .handshake, data := clientCv }, { level := .handshake, data := clientFin }] ∧
+        clientFinal.completion = some {
+          peerId := peer.peerId
+          peerChain := serverConfig.certificates
+          negotiated := { negotiated with
+            serverTranscript := afterCv.state.transcript.bytes ++ fin.data, secrets } } :=
+      ⟨_, by
+        simp only [answered, cvSent, finSent, ok_bind]
+        rw [complete, (saved_eq_ok_iff ..).mpr certifiedSaved, ok_bind, derived, mapError_ok_bind,
+          certifiedChain, authenticated, ok_bind]
+        rfl, rfl, rfl⟩
+    obtain ⟨_, _, _, peerId⟩ := clientStep_peerId _ _ _ _ _ _ finAccepted completion
+    exact ⟨clientFinal, clientCv, clientFin, _, verifyData, finAccepted, output, hclientCv,
+      completion, peerId, rfl, hverifyData, hclientFin⟩
+  · rw [answered, sends.2 unsigned, error_bind]
 
 /-- A server accepts the Certificate emitted by a client with an authenticated chain. -/
 theorem serverCertificate_emitted {clientConfig serverConfig : Config}
@@ -348,14 +503,16 @@ theorem serverFinished_emitted {serverConfig : Config}
   · simp [next, nextState, received]
   · exact ⟨result, rfl, rfl, rfl, rfl⟩
 
-/-- A server accepts the final flight of a client that accepted the server's flight.
+/-- A server accepts the final flight of a client that accepts the server's flight.
+
+The only other case is that the client's step on Finished fails with the nonce error.
 
 Both sides then complete with the same key schedule over the handshake's transcripts.
 
 The client reports the peer ID that it expected, and the server the client's peer ID. -/
 theorem clientFlight_accepted_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray}
-    {clientStarted serverAnswer clientFinal : Step}
+    {clientStarted serverAnswer : Step}
     {afterEe afterCr afterCert afterCv : Step} {serverState : State}
     {clientHello serverHello ee cr cert cv fin : FlightMessage}
     {clientPeer : Libp2p.Tls.AuthenticatedPeer}
@@ -382,17 +539,22 @@ theorem clientFlight_accepted_of_start
     -- The client accepts CertificateVerify after Certificate.
     (cvAccepted :
       clientStep clientConfig expected afterCert.state cv = .ok afterCv)
-    -- The client accepts Finished after CertificateVerify, and sends its flight in `clientFinal`.
-    (finAccepted :
-      clientStep clientConfig expected afterCv.state fin = .ok clientFinal)
-    -- Every emitted client message fits the receiver's input bound.
-    (clientOutput_small : ∀ message ∈ clientFinal.output,
-      message.data.size ≤ maxMessageSize)
+    -- Certificate (RFC 9846 §§4, 4.5.1) has room for the client's certificate and 9 other bytes.
+    (clientCertificate_fit : ∀ certificate ∈ clientConfig.certificates,
+      9 + certificate.size ≤ 2 ^ 24 - 1)
+    -- Every message of the client's answer to Finished fits the receiver's input bound.
+    (clientOutput_small : ∀ clientFinal,
+      clientStep clientConfig expected afterCv.state fin = .ok clientFinal →
+        ∀ message ∈ clientFinal.output, message.data.size ≤ maxMessageSize)
     -- The server authenticates the client's configured chain as `clientPeer`.
     (serverAuthenticated :
       authenticate serverConfig none clientConfig.certificates = .ok clientPeer) :
-    -- The client's flight is three messages, which the server accepts in turn.
-    ∃ clientCert clientCv clientFin s1 s2 s3,
+    -- Either the client's step on Finished fails with the nonce error,
+    clientStep clientConfig expected afterCv.state fin = .error (.crypto .nonce) ∨
+    -- or the client's flight is three messages, which the server accepts in turn.
+    ∃ clientFinal clientCert clientCv clientFin s1 s2 s3,
+      -- The client accepts Finished after CertificateVerify.
+      clientStep clientConfig expected afterCv.state fin = .ok clientFinal ∧
       -- The client's output is exactly those three messages.
       clientFinal.output = [clientCert, clientCv, clientFin] ∧
       -- The server accepts the client's first message.
@@ -481,7 +643,7 @@ theorem clientFlight_accepted_of_start
   obtain ⟨clientAnswer, clientAccepted⟩ := serverHello_accepted_of_start (expected := expected)
     clientStarted_ok clientSent serverStarted serverAccepted serverOutput
   have eeAccepted := eeAccepted clientAnswer clientAccepted
-  -- The client reads each server message, so each fits the input bound.
+  -- The client reads the first five server messages, so each fits the input bound.
   have serverOutput_small : ∀ message ∈ serverAnswer.output,
       message.data.size ≤ maxMessageSize := by
     rw [serverOutput]
@@ -489,7 +651,7 @@ theorem clientFlight_accepted_of_start
     rintro message (rfl | rfl | rfl | rfl | rfl | rfl)
     exacts [clientStep_size_le clientAccepted, clientStep_size_le eeAccepted,
       clientStep_size_le crAccepted, clientStep_size_le certAccepted,
-      clientStep_size_le cvAccepted, clientStep_size_le finAccepted]
+      clientStep_size_le cvAccepted, (size_sendFinished hfinishedEmission).trans_le (by decide)]
   -- The client's steps on ServerHello through CertificateVerify keep its negotiated values.
   have clientPhase : clientState.phase = .serverHello := by rw [clientStateEq]; rfl
   have clientRetry : clientState.retry = none := by rw [clientStateEq]; rfl
@@ -516,18 +678,24 @@ theorem clientFlight_accepted_of_start
     obtain ⟨certPhase, certNegotiated, certRequest, serverPeer, clientAuthenticated⟩ :=
       clientCertificate_negotiated crFields.1 certRead certAccepted
     have cvFields := clientCertificateVerify_negotiated certPhase cvAccepted
-    -- The server's flight passes the client's checks, so the client's transcript matches.
-    obtain ⟨clientAnswer', afterEe', afterCr', afterCert', afterCv', _, clientAccepted',
-      eeAccepted', crAccepted', certAccepted', cvAccepted', cvPhase, cvPeerChain,
-      clientTranscript, finRead, _⟩ :=
-      serverFlight_accepted_of_start clientStarted_ok clientSent serverStarted serverAccepted
-        serverOutput serverOutput_small
+    -- The client then accepts the server's Finished, unless no nonce gives its signature.
+    obtain ⟨clientAnswer', afterEe', afterCr', afterCert', afterCv', _, key, digest,
+      clientAccepted', eeAccepted', crAccepted', certAccepted', cvAccepted', clientTranscript, _,
+      _, _, signed, unsigned⟩ := serverFinished_accepted_of_start clientStarted_ok clientSent
+        serverStarted serverAccepted serverOutput serverOutput_small
         (by simpa [certificateMessage, Function.comp_def] using clientAuthenticated)
+        clientCertificate_fit
     cases Except.ok.inj (clientAccepted'.symm.trans clientAccepted)
     cases Except.ok.inj (eeAccepted'.symm.trans eeAccepted)
     cases Except.ok.inj (crAccepted'.symm.trans crAccepted)
     cases Except.ok.inj (certAccepted'.symm.trans certAccepted)
     cases Except.ok.inj (cvAccepted'.symm.trans cvAccepted)
+    cases signature : Secp256r1.Ecdsa.sign key digest with
+    | none => exact .inl (unsigned signature)
+    | some pair =>
+    obtain ⟨clientFinal, _, _, clientResult, _, finAccepted, _, _, clientCompletion, peerExpected,
+      clientResultPeerChain, _⟩ := signed pair.1 pair.2 signature
+    have clientOutput_small := clientOutput_small clientFinal finAccepted
     -- The two sides agree on the ECDHE secret and the hello transcript.
     have noRetry : ¬ (∃ retry, readMessage .initial serverHello = .ok (.serverHello retry) ∧
         retry.random = retryRandom ∧ clientAnswer.state.negotiated = none ∧
@@ -545,9 +713,8 @@ theorem clientFlight_accepted_of_start
     obtain ⟨clientNegotiated, clientSecrets, clientRequest, offered, clientCertificateState,
       clientCertificateVerifyState, clientFinishedState, clientCert, clientCv, clientFin,
       clientSaved, clientRequestSaved, clientSchedule, offeredRead, clientCertEmission,
-      clientCvEmission, clientFinEmission, clientOutput, clientResult, clientCompletion,
-      clientResultNegotiated, clientResultPeerChain⟩ :=
-      clientFinished_flight cvPhase finRead finAccepted
+      clientCvEmission, clientFinEmission, clientOutput, clientResultNegotiated⟩ :=
+      clientFinished_flight finAccepted clientCompletion
     have clientNegotiatedEq : clientNegotiated = clientInitial := by
       apply Option.some.inj
       rw [← clientSaved, ← hclientInitial, cvFields.2.1, certNegotiated, crFields.2.1,
@@ -593,12 +760,10 @@ theorem clientFlight_accepted_of_start
     replace boundaryTranscript := boundaryTranscript.trans serverTranscript
     rw [finishedTranscript] at clientSchedule
     cases Except.ok.inj (clientSchedule.symm.trans serverSchedule)
-    obtain ⟨_, _, _, peerExpected⟩ :=
-      clientStep_peerId clientConfig expected _ _ _ _ finAccepted clientCompletion
-    refine ⟨clientCert, clientCv, clientFin, s1, s2, s3, clientOutput, serverCertAccepted,
-      serverCvAccepted, serverFinAccepted, ?_, s3Phase, result, s3Completion, resultPeerId,
-      resultPeerChain.trans (s2PeerChain.trans s1PeerChain), clientResult, clientCompletion,
-      peerExpected, clientResultPeerChain.trans cvPeerChain, ?_, ?_, ?_⟩
+    refine .inr ⟨clientFinal, clientCert, clientCv, clientFin, s1, s2, s3, finAccepted,
+      clientOutput, serverCertAccepted, serverCvAccepted, serverFinAccepted, ?_, s3Phase, result,
+      s3Completion, resultPeerId, resultPeerChain.trans (s2PeerChain.trans s1PeerChain),
+      clientResult, clientCompletion, peerExpected, clientResultPeerChain, ?_, ?_, ?_⟩
     · rw [s3Transcript, s2Transcript, s1Transcript, serverTranscript]
     · rw [clientResultNegotiated, resultNegotiated, finishedTranscript]
       cases clientNegotiated

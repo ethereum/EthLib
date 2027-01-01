@@ -1584,7 +1584,9 @@ It assumes fresh starts, a server that accepts the ClientHello, and that the ser
 It also assumes that each message fits the handshake message bound, 64 KiB by EthLib's choice, and that the client's policy authenticates the server's chain.
 It proves that the client accepts the ServerHello and the next four messages, and that the server's Finished passes the client's check.
 After the four messages, the client waits for Finished, holds the server's chain, and its transcript is ClientHello through CertificateVerify.
-It does not prove the client's full step on Finished, nor the client's own flight, and it models each side reading the other's bytes unchanged.
+The client also holds a CertificateRequest that offers the server's signature schemes.
+The theorem models each side reading the other's bytes unchanged.
+`serverFinished_accepted_of_start` (below) gives the client's full step on Finished.
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 The bound of 64 KiB on each of these messages remains a hypothesis here.
 
@@ -1595,12 +1597,40 @@ Its proof uses that the client's ECDHE, from its own key and the server's share,
 It does not cover a HelloRetryRequest round.
 `serverFlight_accepted_of_start` and `clientFlight_accepted_of_start` (below) derive that step from it.
 
-`clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) covers the client's flight, which comes after the server's Finished.
+`serverFinished_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) proves the client's full step on the server's Finished.
+The client answers with its three messages, Certificate through Finished, and completes.
+The theorem does not assume that this step succeeds, and its hypotheses are these:
+
+- Both endpoints start, so both configurations pass `validateConfig`.
+- The server accepts the ClientHello and sends exactly the six messages of its flight, so no HelloRetryRequest.
+  `clientHello_accepted_of_start` gives both facts from the configurations, when the server's signing finds a nonce.
+- Each of these six messages fits the handshake message bound of 64 KiB.
+- The client's policy authenticates the server's chain, with the peer ID that the client expects.
+  The client makes this check on the Certificate message, and again when it completes.
+- The client's certificate takes at most 16777206 bytes, which validation does not check.
+  One more byte would overflow the uint24 length of the Certificate message.
+  The encoder then rejects it, but no theorem states this failure.
+
+These hypotheses fix the client's Certificate, and so the digest that the client signs.
+If `Secp256r1.Ecdsa.sign` returns a signature of that digest, the client accepts Finished.
+Its output is then exactly the three messages, and the theorem gives their encodings.
+Its completion reports the peer ID that it expected and the server's chain.
+Its Finished uses the client handshake traffic secret of that completion.
+If `Secp256r1.Ecdsa.sign` returns none, the client's step fails with the nonce error, so no weaker condition on signing suffices.
+As for the server (above), signing tries at most 16 nonces, and no theorem excludes that all of them are unusable.
+The theorem models the client reading the server's bytes unchanged.
+
+`clientFlight_accepted_of_start` (same file) covers the client's flight, which comes after the server's Finished.
 It assumes fresh starts, and a server that accepts the ClientHello and answers with exactly the six messages of its flight.
-The client must also accept each of the five messages after ServerHello, the server's Finished included.
-The client's step on that Finished signs its CertificateVerify and completes, so the hypothesis includes that signing succeeds.
-It also assumes that each message of the client's flight fits the handshake message bound, and that the server's policy authenticates the client's chain as `clientPeer`.
-It proves that the server accepts the client's Certificate, CertificateVerify and Finished in turn, with a transcript of every handshake message in order.
+The client must also accept EncryptedExtensions, CertificateRequest, Certificate and CertificateVerify.
+`serverFlight_accepted_of_start` gives these four steps from the bound and the authentication.
+The client's certificate has the bound above, and each message that the client sends after the server's Finished fits 64 KiB.
+The server's policy authenticates the client's chain as `clientPeer`.
+The theorem does not assume that the client accepts Finished: its conclusion has two cases.
+In the first, the client's step on Finished fails with the nonce error.
+By `serverFinished_accepted_of_start`, this happens only when signing returns none.
+In the second, the client accepts Finished.
+The server then accepts the client's Certificate, CertificateVerify and Finished in turn, with a transcript of every handshake message in order.
 The server's completion reports the peer ID of `clientPeer` and the client's chain.
 The client's completion reports the peer ID that it expected and the server's chain.
 Both completions hold the same negotiated values: suite, group, ECDHE secret, both transcripts and the key schedule of RFC 9846 §7.1.
