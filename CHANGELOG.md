@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that RPC calls at a block hash keep their results across Engine API steps ([#7833](https://github.com/ethereum/EthLib/pull/7833)).
+  `Node.Reachable.ethCall_hash_eq` (new, `Engine/Proofs/Node/PinnedCalls.lean`) shows that a call at a valid block hash, without `requireCanonical` (EIP-1898), keeps its result in the view of any later reachable node.
+  It holds even when the block leaves the canonical chain.
+  The call runs in the default environment of the block header, and the later node must know no block under the parent hash of the anchor.
+  `Node.Reachable.estimateGas_hash_eq` and `Node.Reachable.createAccessList_hash_eq` (new, same file) prove the same for gas estimates and access lists.
+  `Node.lowest_parentHash_of_chainView` (new, `Engine/Proofs/Node/ValidView.lean`) shows that the lowest block of the view of a reachable node sits on the parent hash of the anchor.
+  `Node.history_pending_of_chainView` (now public, same file) gives the empty history and pending block of a view.
+  `ChainView.searchGas_congr` (now public, `Execution/Proofs/Rpc/Estimate.lean`) now also compares two views.
+
 - In Lean, prove that a node's lookups by block hash keep their answers in later views, and a transaction's lookups while its block stays canonical ([#7834](https://github.com/ethereum/EthLib/pull/7834)).
   `Node.Reachable.byHash_eq`, `Node.Reachable.blockReceipts_hash_eq` and `Node.Reachable.getLogs_hash_eq` (new, `Engine/Proofs/Node/ReceiptHistory.lean`) keep the block found by a hash, its receipts for a hash query without the canonical flag, and the logs pinned by its hash, even after a reorg takes the block off the canonical chain.
   `Node.Reachable.findTransaction_eq_of_canonical`, `Node.Reachable.transactionReceipt_eq_of_canonical` and `Node.Reachable.transactionByHash_eq_of_canonical` (new, same file) keep a transaction's lookup, receipt and object while its block stays canonical.

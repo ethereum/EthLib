@@ -33,6 +33,7 @@ public import EthLib.Engine.Proofs.Node.Grounded
 public import EthLib.Engine.Proofs.Node.InvalidForkchoiceView
 public import EthLib.Engine.Proofs.Node.InvalidPayloadUndo
 public import EthLib.Engine.Proofs.Node.LatestValid
+public import EthLib.Engine.Proofs.Node.PinnedCalls
 public import EthLib.Engine.Proofs.Node.Proposal
 public import EthLib.Engine.Proofs.Node.ProposalReplay
 public import EthLib.Engine.Proofs.Node.ReceiptHistory

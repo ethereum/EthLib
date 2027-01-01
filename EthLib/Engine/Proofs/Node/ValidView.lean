@@ -161,7 +161,7 @@ private theorem canonical_parent
     List.map_drop]
 
 /-- The view has no earlier history and no pending block. -/
-private theorem history_pending_of_chainView
+theorem history_pending_of_chainView
     (view : node.chainView networkId setup = some v) :
     v.history = [] ∧ v.pending = none := by
   obtain ⟨hc, hs⟩ := mapM_of_chainView view
@@ -327,6 +327,33 @@ theorem Reachable.ancestors_eq_take_canonical
   | succ n =>
     simp only [ancestors, hp, List.map_cons, List.take_succ_cons, List.cons.injEq, true_and]
     rw [ancestors_parentHash_eq_take hp walk n, ← List.map_reverse]
+
+/-- The lowest block of the view of a reachable node sits on the parent hash of the anchor.
+
+It assumes that the node knows no block under that parent hash. -/
+theorem lowest_parentHash_of_chainView
+    -- The node starts at the anchor with the supplied state.
+    (hStart : ofAnchor config transition anchor initial total = some start)
+    -- The steps reach the node from the starting node.
+    (hr : Reachable start node)
+    -- The node knows no block under the parent hash of the anchor.
+    (root : node.blocks[anchor.header.parentHash]? = none)
+    -- The node returns the view.
+    (view : node.chainView networkId setup = some v) :
+    -- The parent of the lowest block is the parent of the anchor.
+    v.lowest.block.header.parentHash = anchor.header.parentHash := by
+  have split : v.canonical = [] ++ v.lowest :: v.canonical.tail := by
+    rw [List.nil_append, ChainView.lowest, List.cons_head_tail]
+  obtain ⟨pow, hb⟩ := lookup_of_mem_chainView view
+    (List.mem_append_left _ (List.head_mem v.nonempty))
+  -- The walk stops after the lowest block, so the node does not know its parent.
+  have walk := hr.ancestors_eq_take_canonical hStart root view split 2
+  rcases (hr.validParents (validParents_of_ofAnchor hStart)).parent _ _ _ hb rfl with
+    ⟨s, hp⟩ | hp
+  · obtain ⟨c, hc, -⟩ := validPostState_eq_some_iff.mp hp
+    simp [ancestors, payloadTree_lookup, hb, hc, KnownBlock.toKnownPayload,
+      ChainView.lowest] at walk
+  · exact hp
 
 end Node
 
