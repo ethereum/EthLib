@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, bound the gas and the coinbase tip of an EIP-8141 frame transaction from a simulated prefix that sets a payer ([#7809](https://github.com/ethereum/EthLib/pull/7809)).
+  `applyFrameTransaction_gasUsed_tip_of_prefix` (new, `Execution/Proofs/Blocks/FramePrefixTip.lean`) takes a prefix that sets a payer and runs only protocol proofs and `VERIFY` frames on the default code.
+  Suppose a block applies the transaction, even at other base fees.
+  The gas it adds to the cumulative gas used then lies between a floor from the prefix and a ceiling that adds the remaining frame limits.
+  Settlement then adds to the coinbase at least the tip these bounds imply, and the payer refund when the coinbase is the payer.
+  `runFrames_receipts_length` (new, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) shows that frames run from an index leave one receipt per frame.
+  `runFrames_receipts_take_forall₂` (same file) shows that they keep each earlier receipt in any relation to a reference that refills and rollbacks preserve.
+
 - In Lean on the PQ branch, prove that an equivocator known to one honest node reaches every honest node after a network delay ([#7805](https://github.com/ethereum/EthLib/pull/7805)).
   `Models.Network.Execution.mem_equivocatingIndices_of_pq` (new, `Consensus/Proofs/ForkChoice/PqEquivocatorPropagation.lean`) shows it from PQ under partial synchrony, with an up-to-date receiver that holds each block the sender received and held with a slashing of that validator.
   For each slashing of that validator the sender's store would accept before, it assumes that both justified states keep the signing context of a common state that holds the signers, and that both registries hold the keys of their fork.
