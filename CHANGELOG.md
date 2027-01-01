@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, determine which accounts an accepted EIP-8141 frame transaction forces into the block access list ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
+  `FrameTargetRequired` and `applyBody_frameReceipt_namesAccounts` (new, `Execution/Proofs/Blocks/AccessListFrameReceipts.lean`) show that an accepted body names the sender, payer, coinbase, and every frame target except native protocol verifier proofs, skipped frames, and frames that fail before affording account access, even after atomic batch rollbacks.
 - In Lean on the PQ branch, show that accepting a bid that skips a full head's payload needs conflicting committee votes ([#7789](https://github.com/ethereum/EthLib/pull/7789)).
   `Models.Network.Execution.exists_conflicting_ptcVotes_of_validateExecutionPayloadBid_eq_accept` (new, `Consensus/Proofs/Gossip/BidPtcConflict.lean`) compares two stores from one anchor.
   The first finds the payload timely and its blob data available.
