@@ -28,11 +28,7 @@ Only the child gets the stipend, `G_callstipend` of Yellow Paper Appendix G, on 
 
 From Glamsterdam, see the [reservoir model][reservoir] and [SSTORE][sstore] of EIP-8037.
 
-A creation whose address collides fails as an init code that starts with an invalid opcode.
-
-That is [EIP-684][eip684].
-
-So its message, all but one 64th of the gas left after its price ([EIP-150][eip150]), burns.
+A creation that collides burns the gas of its message, by [EIP-684][eip684] and [EIP-150][eip150].
 
 [schema]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/schemas/opcode-tracer.yaml#L148-L172
 
@@ -301,9 +297,9 @@ theorem stepCost_selfdestruct
   omega
 
 
-/-- With the meter of Glamsterdam, a launch that collides burns the gas of the message.
+/-- With the meter of Glamsterdam, a paid creation that collides burns the gas of its message.
 
-It keeps the rest of the meter, as the address is alive and takes no state gas. -/
+It keeps the rest of the meter: an account with a nonce or code takes no state gas (EIP-8037). -/
 private theorem launchCreateUsing_collision_gas {evm : Evm fork StateGasMeter} {value : U256}
     -- The init code, the scheme of the address, the result, the address and the burned gas.
     {initCode : ByteArray} {scheme : CreateScheme} {result : StepResult fork StateGasMeter}
@@ -311,7 +307,7 @@ private theorem launchCreateUsing_collision_gas {evm : Evm fork StateGasMeter} {
     -- The launch succeeds and reports a collision at `address` that burns `burned` gas.
     (h : launchCreateUsing Prod.mk evm value initCode scheme =
       .ok (result, some (address, burned))) :
-    -- The burned gas is the gas of the message, all but one 64th of the gas left (EIP-150).
+    -- The burned gas is the gas that the creation passes on, from the gas left.
     burned = createMessageGas fork evm.gas.gasLeft ∧
       -- The frame goes on with the rest of the gas left and the rest of its meter.
       ∃ after, result = .next after ∧
@@ -354,7 +350,7 @@ private theorem launchCreateUsing_collision_gas {evm : Evm fork StateGasMeter} {
 
 /-- A step of CREATE or CREATE2 that collides pays its price, then burns the gas of the message.
 
-The meter of Glamsterdam keeps the rest of the gas left and the rest of its fields. -/
+The meter of Glamsterdam keeps its other fields, and the gas left loses the price and the burn. -/
 private theorem createStepWithCharges_collision_gas
     -- The kind of the step, the frame, the result, the address and the burned gas.
     {kind : CreateKind} {evm : Evm fork StateGasMeter} {result : StepResult fork StateGasMeter}
@@ -387,7 +383,7 @@ private theorem createStepWithCharges_collision_gas
   obtain ⟨⟨size, e3⟩, h3, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨⟨scheme, e4⟩, h4, h⟩ := Base.bind_ok_iff.mp h
   obtain ⟨paid, h5, h⟩ := Base.bind_ok_iff.mp h
-  -- The launch passed the static check and the limit of the init code.
+  -- The creation passed the limit of the init code and the static check.
   unfold genericCreateUsing at h
   split at h
   · cases h
@@ -407,9 +403,10 @@ private theorem createStepWithCharges_collision_gas
   obtain ⟨pays, rfl⟩ := StateGasMeter.charge_eq_ok_iff.mp hchargedGas
   exact ⟨value, offset, size, e3.stack.val, after, by rw [s1, s2, s3], rfl, pays, burn, gasAfter⟩
 
-/-- With the meter of Glamsterdam, a step of CREATE or CREATE2 that collides costs its price.
+/-- With the meter of Glamsterdam, a creation that collides and holds no error costs its price.
 
-The gas of the message, all but one 64th of the gas left after the price, burns apart. -/
+The gas of the message, all but one 64th of the gas left after the price, burns outside the cost.
+-/
 theorem stepCost_create_collision
     -- The fork is Glamsterdam or later.
     (glamsterdam : fork ≥ .glamsterdam)

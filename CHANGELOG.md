@@ -10,7 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, characterize the gas and the opcode trace cost of a CREATE or CREATE2 whose address collides, from Glamsterdam ([#7804](https://github.com/ethereum/EthLib/pull/7804)).
-  `stepCost_create_collision` (new, `Execution/Proofs/Rpc/TraceGas.lean`) splits the gas left into the price of the step, the burned gas of the message and one 64th of the gas left after the price.
+  `stepCost_create_collision` (new, `Execution/Proofs/Rpc/TraceGas.lean`) splits the gas left before the step into its price, the burned gas of the message and one 64th of the gas left after the price.
+  The step keeps the rest of the meter.
+  If the next frame holds no error, its logged cost is the price alone, without the burned gas.
   The step keeps the rest of the meter, and its logged cost is the price alone, without the burned gas.
 - In Lean, characterize the gas split and opcode trace cost of a Glamsterdam CREATE or CREATE2 address collision.
   `stepCost_create_collision` (new, `Execution/Proofs/Rpc/TraceGas.lean`) shows that a colliding creation step splits gas left into upfront price, burned message gas and the remaining one sixty-fourth.
