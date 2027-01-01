@@ -339,6 +339,110 @@ theorem Execution.exists_envelope_of_verified
       · exact absurd old held
       · exact absurd other.symm same
 
+/-- From Gloas, a stored payload message was stored at the start, or by an accepted envelope. -/
+theorem Execution.exists_envelope_of_payloads
+    -- The execution `e` runs the fork choice with the honest set `J`.
+    (e : Execution (forkChoice config checks sources signed sends) J)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork) {v : ν} {n : ℕ} {message : ExecutionPayloadEnvelope preset fork}
+    -- After `n` events, the store of `v` holds `message` at the block root that it names.
+    (stored : (((e.world n).state v).payloads gloas)[message.beaconBlockRoot]? = some message) :
+    -- The starting store of `v` held that message already.
+    ((e.start v).payloads gloas)[message.beaconBlockRoot]? = some message ∨
+      -- Or at an event `i` before `n`, an envelope and a store `after` are as below.
+      ∃ i, i < n ∧ ∃ envelope : SignedExecutionPayloadEnvelope preset fork, ∃ after,
+        -- The envelope was in the view of `v` after `i` events.
+        .envelope gloas envelope ∈ (e.world i).view v ∧
+        -- It carries `message`.
+        envelope.message = message ∧
+        -- The handler accepted it in the store of `v` after `i` events, giving `after`.
+        ((e.world i).state v).onExecutionPayloadEnvelope config checks sources gloas envelope =
+          .ok after := by
+  induction n with
+  | zero => exact .inl stored
+  | succ n ih =>
+    by_cases held : (((e.world n).state v).payloads gloas)[message.beaconBlockRoot]? =
+        some message
+    · rcases ih held with old | ⟨i, lt, rest⟩
+      · exact .inl old
+      · exact .inr ⟨i, Nat.lt_succ_of_lt lt, rest⟩
+    -- A step that keeps the payloads cannot store a new message.
+    have kept {s t : Store preset fork} (same : t.payloads gloas = s.payloads gloas)
+        (old : s = (e.world n).state v) (new : t = (e.world (n + 1)).state v) : False := by
+      subst s t
+      exact held (same ▸ stored)
+    rcases e.state_succ n v with same | ⟨_, moved⟩
+    · exact absurd (same ▸ stored) held
+    cases moved with
+    | tick _ _ h => exact (kept (Store.onTick_payloads h gloas) rfl rfl).elim
+    | block _ h => exact (kept (Store.onBlock_payloads h gloas) rfl rfl).elim
+    | blockAttestation _ _ _ _ h | attestation _ h =>
+      exact (kept (Store.onAttestation_payloads h gloas) rfl rfl).elim
+    | blockAttesterSlashing _ _ _ _ h | attesterSlashing _ h =>
+      exact (kept (Store.onAttesterSlashing_payloads h gloas) rfl rfl).elim
+    | payloadAttestation _ h =>
+      obtain ⟨_, _, same⟩ := Store.onPayloadAttestationMessage_onlyPtcVotes h
+      exact (kept (by rw [same]) rfl rfl).elim
+    | @envelope _ envelope mem h =>
+      -- The handler writes the envelope's message at its root, and nothing else.
+      obtain ⟨_, -, -, -, written⟩ := Store.onExecutionPayloadEnvelope_ok h
+      rw [written] at stored
+      simp only [getElem?_insert_root] at stored
+      split at stored
+      · exact .inr ⟨n, Nat.lt_succ_self n, envelope, _, mem, by simpa using stored, h⟩
+      · exact absurd stored held
+
+/-- From Gloas, a payload message stored at the root of a held block passed data and engine checks.
+
+Both checks run against the bid of that block, which must not be the anchor block.
+
+So a peer that stores a message supplies these two checks to the delivery of that message. -/
+theorem Execution.validatePayloadData_and_newPayload_of_payloads
+    -- The execution `e` runs the fork choice with the honest set `J`.
+    (e : Execution (forkChoice config checks sources signed sends) J)
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {anchor : Store preset fork}
+    -- The anchor's store is built from the anchor state and block.
+    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
+    -- The holder `v` starts from the anchor's store.
+    {v : ν} (start : e.start v = anchor)
+    {n : ℕ} {message : ExecutionPayloadEnvelope preset fork} {block : BeaconBlock preset fork}
+    -- After `n` events, the store of `v` holds `block` at the root that `message` names.
+    (known : ((e.world n).state v).blocks[message.beaconBlockRoot]? = some block)
+    -- That block is not the anchor block.
+    (other : block ≠ anchorBlock)
+    -- The store of `v` holds `message` at that root.
+    (stored : (((e.world n).state v).payloads gloas)[message.beaconBlockRoot]? = some message) :
+    -- The data of the payload is available against the bid of the block.
+    Store.validatePayloadData config sources message.beaconBlockRoot
+        (block.body.signedExecutionPayloadBid gloas).message = .ok () ∧
+      -- The execution engine accepts the payload with the commitments of that bid.
+      sources.engine.verifyAndNotifyNewPayload
+        (message.newPayloadRequest
+          (block.body.signedExecutionPayloadBid gloas).message.blobKzgCommitments.data
+          (block.body.signedExecutionPayloadBid gloas).message.blobKzgCommitments.size_le_limit)
+        = .ok true := by
+  have reached := e.reachable_of_start (start ▸ Store.Reachable.anchor anchored) n
+  obtain ⟨post, held, -⟩ := reached.blockStatesFromParents known
+  have bid := reached.blockState_latestBid known held other gloas
+  rcases e.exists_envelope_of_payloads gloas stored with
+    initial | ⟨i, before, envelope, _, -, message, handled⟩
+  · obtain ⟨_, -, -, -, fields⟩ := getForkchoiceStore_fields anchored
+    simp [start, (fields gloas).2.1] at initial
+  obtain ⟨state, found, data, verified, -⟩ := Store.onExecutionPayloadEnvelope_ok handled
+  rw [message] at found data
+  -- The earlier state of the block in the store of `v` is the one it holds now.
+  have same : state = post := e.blockStates_eq anchored start start
+    (fun _ _ _ earlier now => Option.some.inj ((e.blocks_of_le before.le earlier).symm.trans now))
+    found held
+  subst state
+  rw [bid] at data
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, _, engine⟩ :=
+    verifyExecutionPayloadEnvelope_ok_iff.mp verified
+  exact ⟨data, by simpa only [message, bid] using engine⟩
+
 /-- From Gloas, a payload verified by a node stays verified through its later events. -/
 theorem Execution.isPayloadVerified_of_le
     -- The execution `e` runs the fork choice with the honest set `J`.

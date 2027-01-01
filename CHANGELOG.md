@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show when an up-to-date peer stores a Gloas payload envelope from gossip ([#7813](https://github.com/ethereum/EthLib/pull/7813)).
+  `Store.Reachable.onExecutionPayloadEnvelope_of_accept` (new, `Consensus/Proofs/Gossip/EnvelopeDelivery.lean`) shows that a store imports an envelope that gossip accepted against the same block and state, when the payload data is available and the execution engine accepts the payload.
+  The block must not be the anchor block.
+  `Execution.payloads_getElem?_of_partiallySynchronous` (new, same file) takes an envelope in the view of an honest peer whose gossip checks accept it.
+  At least one delay after that and after stabilization, take an up-to-date honest peer that holds the envelope's block, other than the anchor block.
+  Under the data and engine checks, that peer stores the envelope's message, or a search names a root where the two stores hold different blocks.
+  `Execution.validatePayloadData_and_newPayload_of_payloads` (new, `Consensus/Proofs/ForkChoice/BlockAgreement.lean`) shows that a message stored at a block other than the anchor block passed both checks against the bid of that block.
+  So a peer that stores the message discharges the data and engine hypotheses of the delivery theorem.
+  `Execution.exists_envelope_of_payloads` (new, same file) traces a stored message to the starting store or to the accepted envelope that carried it.
+  `validateExecutionPayloadEnvelope_checks_of_accept` (new, `Consensus/Proofs/Gossip/Payload.lean`) lists the checks that an accepted envelope passes against its block and state.
+
 - In Lean, bound from below the ether that a run of blocks from London takes out of the supply, by its base fees ([#7811](https://github.com/ethereum/EthLib/pull/7811)).
   `ChainRunTo.baseFeeBurn_le` (new, `Execution/Proofs/Blocks/BaseFeeBurnBound.lean`) weighs each block's base fee by 5 times its gas limit, or 4 times from Glamsterdam.
   Along any run whose first block is from London, the left side adds 63 times the weighted base fees, 449 times the weighted base fee of the last block and 640 times the supply after.
