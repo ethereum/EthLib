@@ -6,6 +6,7 @@ public import Lean.Data.Json
 public import EthLib.Serialization.Ssz.Codec.Json
 import EthLib.Serialization.Proofs.Ssz.Codec.JsonHex
 public import EthLib.Serialization.Exports.Ssz
+import EthLib.Base.Proofs.MapM
 import EthLib.Base.Proofs.Toolchain.JsonBasic
 import all EthLib.Serialization.Exports.Ssz
 -- The two reader proofs unfold the conversion of an error into the result of an export.
@@ -521,5 +522,52 @@ theorem readValue_valueOf (what : String) (fuel : Nat) (value : PyValue) :
   simp only [readValue, jsonReadValue, valueOf_eq_json]
   -- Both sides turn an error into code 0 and the same message, so each case is definitional.
   cases jsonValueOf fuel value.toJson <;> rfl
+
+/-- A Python value read within a nesting budget gives the same SSZ value within any larger one. -/
+theorem valueOf_eq_ok_of_le {fuel fuel' : Nat} {value : PyValue} {result : Value}
+    (moreFuel : fuel ≤ fuel') (readOk : valueOf fuel value = .ok result) :
+    valueOf fuel' value = .ok result := by
+  induction fuel generalizing value result fuel' with
+  | zero => cases readOk
+  | succ fuel ih =>
+    obtain ⟨fuel', rfl⟩ : ∃ rest, fuel' = rest + 1 := ⟨fuel' - 1, by omega⟩
+    -- A nested read succeeds within the larger budget as before.
+    have nested (inner : PyValue) (read : Value) (hread : valueOf fuel inner = .ok read) :
+        valueOf fuel' inner = .ok read := ih (by omega) hread
+    -- So does each element of a sequence, one element at a time.
+    have elements (items : List PyValue) (reads : List Value)
+        (hreads : items.mapM (valueOf fuel) = .ok reads) :
+        items.mapM (valueOf fuel') = .ok reads :=
+      let ⟨length, each⟩ := EthLib.Base.mapM_eq_ok_iff.mp hreads
+      EthLib.Base.mapM_eq_ok_iff.mpr ⟨length, fun i hi => nested _ _ (each i hi)⟩
+    rw [valueOf] at readOk ⊢
+    cases htagged : tagged value with
+    | error e => rw [htagged] at readOk; cases readOk
+    | ok entry =>
+      obtain ⟨key, body⟩ := entry
+      rw [htagged] at readOk
+      simp only [bind, Except.bind] at readOk ⊢
+      split at readOk <;> try exact readOk
+      · cases hitems : itemsOf body with
+        | error e => rw [hitems] at readOk; cases readOk
+        | ok items =>
+          rw [hitems] at readOk
+          simp only at readOk ⊢
+          cases hreads : items.toList.mapM (valueOf fuel) with
+          | error e => rw [hreads] at readOk; cases readOk
+          | ok reads => rw [hreads] at readOk; rw [elements _ _ hreads]; exact readOk
+      · cases hpair : pair body with
+        | error e => rw [hpair] at readOk; cases readOk
+        | ok entry =>
+          rw [hpair] at readOk
+          simp only at readOk ⊢
+          cases hselector : natOf entry.1 with
+          | error e => rw [hselector] at readOk; cases readOk
+          | ok selector =>
+            rw [hselector] at readOk
+            simp only at readOk ⊢
+            cases hread : valueOf fuel entry.2 with
+            | error e => rw [hread] at readOk; cases readOk
+            | ok read => rw [hread] at readOk; rw [nested _ _ hread]; exact readOk
 
 end EthLib.Serialization.Ssz.Exports.Proofs
