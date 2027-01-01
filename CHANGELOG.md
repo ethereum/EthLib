@@ -11,6 +11,9 @@ Not yet released.
 
 - In Lean, characterize when the next EIP-1559 base fee after a full block stays below a bound ([#7783](https://github.com/ethereum/EthLib/pull/7783)).
   `calculateBaseFeePerGas_full_lt_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) takes a full parent with base fee `f`, gas limit `l` and a positive gas target `t`, and a bound `B` of at least 9.
+  It shows that the next base fee is below `B` exactly when `f (l + 7 t) < 8 B t`, which is `9 f < 8 B` for an even gas limit.
+  This is the explicit form, for a full parent, of the least base fee that reaches a bound.
+  It applies with `B = 2^64`.
   It shows that the next base fee is below `B` exactly when `8 f + f (l - t) / t < 8 B`.
   That is `9 f < 8 B` for an even gas limit, and `9 f + f / t < 8 B` for an odd one.
   With `B = 2^64`, it is the exact condition for the next base fee to stay below `2^64`.
