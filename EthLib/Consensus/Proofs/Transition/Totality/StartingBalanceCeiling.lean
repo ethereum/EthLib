@@ -9,7 +9,7 @@ One backward scan of the reward and penalty passes gives each validator a bound.
 
 Every pass adds its reward without a 64-bit overflow exactly when the starting balance is below it.
 
-From Altair, rewards and penalties succeed exactly when the deltas compute and balances fit.
+From Altair and past genesis, rewards succeed exactly when deltas compute and balances fit.
 -/
 
 @[expose] public section
@@ -77,16 +77,16 @@ private theorem balancesBelowCeiling_cons {state after : BeaconState preset fork
   rw [(sameSizes_applyAllDeltas applied).1]
   exact forall_congr' fun i => forall_congr' (moved i)
 
-/-- Passes of full size apply in turn exactly when each starting balance lies below its bound. -/
+/-- Passes with an entry per validator apply in turn exactly when starting balances lie below. -/
 theorem foldlM_applyAllDeltas_exists_ok_iff {state : BeaconState preset fork}
     (deltas : List RewardsAndPenalties)
     -- The state has one balance per validator.
     (matched : BalancesMatch state)
     -- The registry holds fewer than `2^64` validators.
     (small : state.validators.data.size < 2 ^ 64)
-    -- Each pass has one reward and one penalty per validator.
-    (sized : ∀ delta ∈ deltas, delta.rewards.size = state.validators.data.size ∧
-      delta.penalties.size = state.validators.data.size) :
+    -- Each pass has a reward and a penalty for each validator.
+    (sized : ∀ delta ∈ deltas, state.validators.data.size ≤ delta.rewards.size ∧
+      state.validators.data.size ≤ delta.penalties.size) :
     -- The passes apply in turn,
     (∃ after, deltas.foldlM applyAllDeltas state = .ok after) ↔
       -- exactly when each starting balance lies below its bound.
@@ -117,7 +117,7 @@ theorem foldlM_applyAllDeltas_exists_ok_iff {state : BeaconState preset fork}
       obtain ⟨rewardsSize, penaltiesSize⟩ := sized delta List.mem_cons_self
       -- Each balance plus the reward of the first pass fits, so the first pass applies.
       obtain ⟨middle, applied⟩ := applyAllDeltas_exists_ok (rewards := delta.rewards)
-        (penalties := delta.penalties) matched small rewardsSize.ge penaltiesSize.ge
+        (penalties := delta.penalties) matched small rewardsSize penaltiesSize
         fun i inside => by
           have first := ((lt_startingBalanceCeiling_cons i delta rest _).mp
             (below i (by rw [← matched]; exact inside))).1
@@ -125,7 +125,7 @@ theorem foldlM_applyAllDeltas_exists_ok_iff {state : BeaconState preset fork}
       obtain ⟨after, folded⟩ := (restOk middle applied).mpr below
       exact ⟨after, middle, applied, folded⟩
 
-/-- From Altair, rewards and penalties succeed exactly when the deltas compute and balances fit.
+/-- From Altair and past genesis, rewards succeed exactly when the deltas compute and balances fit.
 
 The balances are any of registry size, since the deltas never read them. -/
 theorem processRewardsAndPenalties_exists_ok_iff {config : Config}
@@ -164,6 +164,9 @@ theorem processRewardsAndPenalties_exists_ok_iff {config : Config}
           startingBalanceCeiling i (flagDeltas ++ [inactivityDeltas]) := by
     refine foldlM_applyAllDeltas_exists_ok_iff (state := replaced) _ matched small
       fun delta member => ?_
+    -- Each pass has exactly one reward and one penalty per validator.
+    suffices exact : delta.rewards.size = replaced.validators.data.size ∧
+        delta.penalties.size = replaced.validators.data.size from ⟨exact.1.ge, exact.2.ge⟩
     rcases List.mem_append.mp member with flag | inactive
     · obtain ⟨_, _, computed⟩ := mapM_ok_mem flagOk delta flag
       exact getFlagIndexDeltas_size computed
