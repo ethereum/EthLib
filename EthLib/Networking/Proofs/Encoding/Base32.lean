@@ -286,14 +286,14 @@ private theorem mem_digits {c : Char} {count n : Nat} (h : c ∈ digits count n)
     · exact ih h
 
 /-- Every character of an encoding is the character of a value below 32. -/
-private theorem mem_encodeList {c : Char} (bytes : List UInt8) (h : c ∈ encodeList bytes) :
+theorem exists_of_mem_encodeList {c : Char} {bytes : List UInt8} (h : c ∈ encodeList bytes) :
     ∃ v : Fin 32, encodeQuint v = c := by
   match bytes, h with
   | _ :: _ :: _ :: _ :: _ :: rest, h =>
     simp only [encodeList, List.mem_append] at h
     rcases h with h | h
     · exact mem_digits h
-    · exact mem_encodeList rest h
+    · exact exists_of_mem_encodeList h
   | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h =>
     simp only [encodeList, encodeGroup] at h
     exact mem_digits h
@@ -307,7 +307,7 @@ private theorem toUpper_encodeQuint :
 /-- Every character of an encoding is already uppercase, and raises back from lowercase. -/
 theorem toUpper_of_mem_encodeList {c : Char} {bytes : List UInt8} (h : c ∈ encodeList bytes) :
     c.toUpper = c ∧ c.toLower.toUpper = c := by
-  obtain ⟨v, rfl⟩ := mem_encodeList bytes h
+  obtain ⟨v, rfl⟩ := exists_of_mem_encodeList h
   exact toUpper_encodeQuint v
 
 /-! ## Length errors -/
