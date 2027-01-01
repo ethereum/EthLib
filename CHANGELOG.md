@@ -9387,6 +9387,10 @@ Not yet released.
 
 ### Additions
 
+- In Lean, the fork identifiers of Sepolia and Hoodi ([#7822](https://github.com/ethereum/EthLib/pull/7822)).
+  `ForkSchedule.sepolia` and `ForkSchedule.hoodi` (new, `Networking/Devp2p/ForkId.lean`) give the genesis hash and time, the forks from Frontier to Glamsterdam, and the merge fork block of each network.
+  In Python, `forkid.sepolia_fork_id` and `forkid.hoodi_fork_id` (new) give the fork hash and the next fork of a node of that network at a head.
+
 - In Lean, the discv4 distance between node keys and the closest 16 nodes that answer a FindNode ([#7819](https://github.com/ethereum/EthLib/pull/7819)).
   `keyDistance` (new, `Networking/Discv4/Exchange.lean`) is the XOR of the Keccak-256 hashes of two public keys (`keyHash`, new, same file), read as a number.
   `closestNodes` (new, same file) sorts a table by distance to the target and keeps the first 16 nodes.

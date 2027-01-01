@@ -305,6 +305,47 @@ def mainnet : ForkSchedule where
   config := ChainConfig.mainnet
   mergeForkBlock := none
 
+/--
+The fork schedule of Sepolia: its chain configuration from Frontier to Glamsterdam.
+
+The [README][readme] of its configuration repository gives the hash of its genesis block.
+
+The [genesis file][genesis] gives its timestamp `0x6159af19` and its key `mergeNetsplitBlock`.
+
+The fork IDs of [EIP-7607][eip-7607] count that block as the `FORK_NEXT_VALUE` of EIP-3675.
+
+[readme]: https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/README.md
+[genesis]: https://github.com/eth-clients/sepolia/blob/3963e1bb391a91ad70ccb2ea879d64b8ec284591/metadata/genesis.json
+[eip-7607]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7607.md#activation
+-/
+def sepolia : ForkSchedule where
+  genesisHash := ⟨#[0x25, 0xa5, 0xcc, 0x10, 0x6e, 0xea, 0x71, 0x38, 0xac, 0xab, 0x33, 0x23,
+    0x1d, 0x71, 0x60, 0xd6, 0x9c, 0xb7, 0x77, 0xee, 0x0c, 0x2c, 0x55, 0x3f, 0xcd, 0xdf, 0x51,
+    0x38, 0x99, 0x3e, 0x6d, 0xd9], rfl⟩
+  genesisTime := 1633267481
+  config := ChainConfig.sepolia
+  mergeForkBlock := some 1735371
+
+/--
+The fork schedule of Hoodi: its chain configuration from Frontier to Glamsterdam.
+
+The [README][readme] of its configuration repository gives the hash of its genesis block.
+
+The [genesis file][genesis] gives its timestamp `1742212800`.
+
+Its key `mergeNetsplitBlock` is 0, and block 0 is no fork, so Paris adds no fork block.
+
+[readme]: https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/README.md
+[genesis]: https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json
+-/
+def hoodi : ForkSchedule where
+  genesisHash := ⟨#[0xbb, 0xe3, 0x12, 0x86, 0x8b, 0x37, 0x6a, 0x30, 0x01, 0x69, 0x2a, 0x64,
+    0x6d, 0xd2, 0xd7, 0xd1, 0xe4, 0x40, 0x63, 0x80, 0xdf, 0xd8, 0x6b, 0x98, 0xaa, 0x8a, 0x34,
+    0xd1, 0x55, 0x7c, 0x97, 0x1b], rfl⟩
+  genesisTime := 1742212800
+  config := ChainConfig.hoodi
+  mergeForkBlock := none
+
 end ForkSchedule
 
 end EthLib.Networking.Devp2p

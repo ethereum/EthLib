@@ -1128,6 +1128,8 @@ static PyMethodDef methods[] = {
   {"fork_id_schedule", py_fork_id_schedule, METH_VARARGS, DOC_fork_id_schedule},
   {"fork_id_encode", py_fork_id_encode, METH_VARARGS, DOC_fork_id_encode},
   {"mainnet_fork_id", py_mainnet_fork_id, METH_VARARGS, DOC_mainnet_fork_id},
+  {"sepolia_fork_id", py_sepolia_fork_id, METH_VARARGS, DOC_sepolia_fork_id},
+  {"hoodi_fork_id", py_hoodi_fork_id, METH_VARARGS, DOC_hoodi_fork_id},
   {"fork_id_validate", py_fork_id_validate, METH_VARARGS, DOC_fork_id_validate},
   {"eth_message_decode", py_eth_message_decode, METH_VARARGS, DOC_eth_message_decode},
   {"eth_check_status", py_eth_check_status, METH_VARARGS, DOC_eth_check_status},

@@ -745,6 +745,8 @@ PyObject* py_fork_id                                      (PyObject* self, PyObj
 PyObject* py_fork_id_schedule                             (PyObject* self, PyObject* args);
 PyObject* py_fork_id_encode                               (PyObject* self, PyObject* args);
 PyObject* py_mainnet_fork_id                              (PyObject* self, PyObject* args);
+PyObject* py_sepolia_fork_id                              (PyObject* self, PyObject* args);
+PyObject* py_hoodi_fork_id                                (PyObject* self, PyObject* args);
 PyObject* py_fork_id_validate                             (PyObject* self, PyObject* args);
 PyObject* py_eth_message_decode                           (PyObject* self, PyObject* args);
 PyObject* py_eth_check_status                             (PyObject* self, PyObject* args);
