@@ -554,6 +554,179 @@ theorem processEffectiveBalanceUpdates_eq_of_increment_eq_zero
     rintro ⟨j, -, pair, entry, other⟩
     exact differs ⟨pair, Array.mem_of_getElem? entry, other⟩
 
+
+/-! ## Identifying surviving effective balances across a balance history -/
+
+private def hysteresisFit (cap balance x : Gwei) : Prop :=
+  x.toNat ≤ cap.toNat ∧
+    x.toNat % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 0 ∧
+    min balance.toNat cap.toNat ≤ x.toNat + Preset.mainnet.upwardBand ∧
+    x.toNat ≤ min balance.toNat cap.toNat + Preset.mainnet.downwardBand
+
+private def onIncrementGrid (cap x : Gwei) : Prop :=
+  x ≤ cap ∧ x % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 0
+
+private theorem hysteresisFit_of_updatedEffectiveBalance {cap balance x u : Gwei}
+    (capAligned : cap % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 0)
+    (onGrid : onIncrementGrid cap x)
+    (ok : updatedEffectiveBalance .mainnet cap balance x = .ok u) :
+    hysteresisFit cap balance u := by
+  have le := UInt64.le_iff_toNat_le.mp (updatedEffectiveBalance_le_largest onGrid.1 ok)
+  have aligned := updatedEffectiveBalance_aligned capAligned onGrid.2 ok
+  have modEq := congrArg UInt64.toNat aligned
+  rw [UInt64.toNat_mod] at modEq
+  have above := updatedEffectiveBalance_band Preset.incrementWithinUpwardBand_mainnet ok
+  rw [UInt64.le_iff_toNat_le] at above
+  have upVal : Preset.mainnet.upwardBand = 1250000000 := by decide
+  have downVal : Preset.mainnet.downwardBand = 250000000 := by decide
+  have incVal : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  refine ⟨le, modEq, by omega, ?_⟩
+  rcases updatedEffectiveBalance_split ok with ⟨rfl, _, kept⟩ | ⟨rfl, _⟩
+  · omega
+  · have low :
+        (min (balance - balance % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT) cap).toNat ≤
+          balance.toNat := by
+      have sub :
+          (balance - balance % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT).toNat ≤
+            balance.toNat := by
+        rw [toNat_rounded]
+        exact Nat.sub_le _ _
+      rw [UInt64.min_def]
+      split
+      · exact sub
+      · rename_i h
+        rw [UInt64.le_iff_toNat_le] at h
+        omega
+    omega
+
+private theorem onIncrementGrid_of_hysteresisFit {cap balance u : Gwei}
+    (fit : hysteresisFit cap balance u) : onIncrementGrid cap u := by
+  refine ⟨UInt64.le_iff_toNat_le.mpr fit.1, UInt64.toNat_inj.mp ?_⟩
+  rw [UInt64.toNat_mod]
+  exact fit.2.1
+
+private def adjacentIncrement (x y : Gwei) : Prop :=
+  x.toNat + Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = y.toNat ∨
+    y.toNat + Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = x.toNat
+
+private theorem adjacentIncrement_of_hysteresisFit {cap balance x y : Gwei}
+    (hx : hysteresisFit cap balance x) (hy : hysteresisFit cap balance y) (ne : x ≠ y) :
+    adjacentIncrement x y := by
+  obtain ⟨_, mx, lx, rx⟩ := hx
+  obtain ⟨_, my, ly, ry⟩ := hy
+  have diff : x.toNat ≠ y.toNat := fun h => ne (UInt64.toNat_inj.mp h)
+  have upVal : Preset.mainnet.upwardBand = 1250000000 := by decide
+  have downVal : Preset.mainnet.downwardBand = 250000000 := by decide
+  have incVal : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  unfold adjacentIncrement
+  simp only [upVal, downVal, incVal] at mx lx rx my ly ry ⊢
+  omega
+
+private theorem mod_two_increment_of_adjacent {x y u : Gwei}
+    (hxy : adjacentIncrement x y) (huy : adjacentIncrement u y) :
+    x.toNat % (2 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat) =
+      u.toNat % (2 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
+  have incVal : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  unfold adjacentIncrement at hxy huy
+  simp only [incVal] at hxy huy ⊢
+  omega
+
+private theorem hysteresisFit_and_residue_of_foldlM {cap prev x y u v : Gwei}
+    -- The effective balance cap is a multiple of one increment.
+    (capAligned : cap % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- Remaining balances in the history.
+    (xs : List Gwei)
+    -- Both starting values fit the previous capped hysteresis band.
+    (hx : hysteresisFit cap prev x) (hy : hysteresisFit cap prev y)
+    -- The first trajectory succeeds and ends at `u`.
+    (left : xs.foldlM (fun e b => updatedEffectiveBalance .mainnet cap b e) x = .ok u)
+    -- The second trajectory succeeds and ends at `v`.
+    (right : xs.foldlM (fun e b => updatedEffectiveBalance .mainnet cap b e) y = .ok v)
+    -- The two trajectories end at distinct values.
+    (ne : u ≠ v) :
+    -- The final value fits the last band and keeps the residue mod two increments.
+    hysteresisFit cap (xs.getLast?.getD prev) u ∧
+      x.toNat % (2 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat) =
+        u.toNat % (2 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
+  induction xs generalizing x y prev with
+  | nil =>
+    cases left
+    exact ⟨hx, rfl⟩
+  | cons b xs ih =>
+    have oldNe : x ≠ y := by
+      rintro rfl
+      rw [left] at right
+      exact ne (Except.ok.inj right)
+    rw [List.foldlM_cons, bind_ok_iff] at left right
+    obtain ⟨p, hp, later⟩ := left
+    obtain ⟨q, hq, other⟩ := right
+    have nextNe : p ≠ q := by
+      rintro rfl
+      rw [later] at other
+      exact ne (Except.ok.inj other)
+    have fp := hysteresisFit_of_updatedEffectiveBalance capAligned
+      (onIncrementGrid_of_hysteresisFit hx) hp
+    have fq := hysteresisFit_of_updatedEffectiveBalance capAligned
+      (onIncrementGrid_of_hysteresisFit hy) hq
+    obtain ⟨last, parity⟩ := ih fp fq later other
+    refine ⟨?_, Eq.trans ?_ parity⟩
+    · cases xs <;> exact last
+    · rcases updatedEffectiveBalance_cases hp with eq | reset
+      · rw [eq]
+      · rcases updatedEffectiveBalance_cases hq with eq | reset'
+        · subst q
+          exact mod_two_increment_of_adjacent
+            (adjacentIncrement_of_hysteresisFit hx hy oldNe)
+            (adjacentIncrement_of_hysteresisFit fp fq nextNe)
+        · exact False.elim (nextNe (reset.trans reset'.symm))
+
+/-- When two aligned effective balances stay distinct, the final value is fixed by its residue.
+
+It is the unique Gwei in the final capped band with the first updated residue mod two increments.
+-/
+theorem updatedEffectiveBalance_foldlM_eq_iff {cap first x y u v : Gwei} (xs : List Gwei)
+    -- The effective balance cap is a multiple of one increment.
+    (capAligned : cap % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The first initial effective balance is within the cap and aligned to one increment.
+    (firstGrid : x ≤ cap ∧ x % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- The second initial effective balance is within the cap and aligned to one increment.
+    (secondGrid : y ≤ cap ∧ y % Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT = 0)
+    -- Updating the first balance along the nonempty history ends at `u`.
+    (left : (first :: xs).foldlM (fun e b => updatedEffectiveBalance .mainnet cap b e) x = .ok u)
+    -- Updating the second balance along the same history ends at `v`.
+    (right : (first :: xs).foldlM (fun e b => updatedEffectiveBalance .mainnet cap b e) y = .ok v)
+    -- The two trajectories have not coalesced by the end of the history.
+    (ne : u ≠ v) (z : Gwei) :
+    -- `z` equals `u` iff it sits in the final capped hysteresis band with the first residue.
+    z = u ↔
+      z.toNat ≤ cap.toNat ∧
+        min (xs.getLast?.getD first).toNat cap.toNat ≤
+          z.toNat + Preset.mainnet.upwardBand ∧
+        z.toNat ≤
+          min (xs.getLast?.getD first).toNat cap.toNat + Preset.mainnet.downwardBand ∧
+        ∃ w, updatedEffectiveBalance .mainnet cap first x = .ok w ∧
+          w.toNat % (2 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat) =
+            z.toNat % (2 * Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat) := by
+  rw [List.foldlM_cons, bind_ok_iff] at left right
+  obtain ⟨p, hp, later⟩ := left
+  obtain ⟨q, hq, other⟩ := right
+  have fp := hysteresisFit_of_updatedEffectiveBalance capAligned firstGrid hp
+  have fq := hysteresisFit_of_updatedEffectiveBalance capAligned secondGrid hq
+  obtain ⟨⟨top, _, low, high⟩, res⟩ :=
+    hysteresisFit_and_residue_of_foldlM capAligned xs fp fq later other ne
+  have upVal : Preset.mainnet.upwardBand = 1250000000 := by decide
+  have downVal : Preset.mainnet.downwardBand = 250000000 := by decide
+  have incVal : Preset.mainnet.EFFECTIVE_BALANCE_INCREMENT.toNat = 1000000000 := by decide
+  constructor
+  · rintro rfl
+    exact ⟨top, low, high, p, hp, res⟩
+  · rintro ⟨_, l, h, t, ht, m⟩
+    rw [hp] at ht
+    cases ht
+    apply UInt64.toNat_inj.mp
+    simp only [upVal, downVal, incVal] at low high res l h m
+    omega
+
 /-! ## Registry updates and slashings -/
 
 /-- Joining the activation queue changes at most the activation eligibility epoch. -/
