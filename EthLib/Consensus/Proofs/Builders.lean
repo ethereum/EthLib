@@ -224,7 +224,9 @@ theorem canBuilderCoverBid_eq_ok_true_iff {state : BeaconState preset fork}
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ fits, sum]
     omega
 
-/-- A builder in the registry covers a bid exactly when its balance holds bid, debt and deposit. -/
+/-- A builder in the registry covers a bid exactly when its balance holds the bid and its debt.
+
+It must also hold the minimum deposit. -/
 theorem canBuilderCoverBid_eq_ok_true_iff_of_getBuilder {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {builder : Builder}
     (found : getBuilder state gloas index = .ok builder) (bid : Gwei) :
