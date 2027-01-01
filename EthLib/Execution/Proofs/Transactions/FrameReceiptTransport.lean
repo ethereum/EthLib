@@ -15,8 +15,6 @@ It must hold for each skipped frame, and for each executed frame that is no fail
 
 The refills of state gas and the rollback of an atomic batch must keep the relation.
 
-Frames run from an index likewise keep each earlier receipt related to a reference of its own.
-
 Sources: [receipts][receipts], [atomic batches][batch] and [refills][refills] in EIP-8141.
 
 [receipts]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#receipt-encoding
@@ -286,10 +284,14 @@ theorem runFrames_receipts_take_forall₂ {R : FrameReceipt → α → Prop} {ga
       R { receipt with gasUsed := { receipt.gasUsed with state := receipt.gasUsed.state - n } }
         ref)
     -- The frames of the transaction, and the index of the first frame that runs.
-    {all : List Frame} {index : Nat} (within : index ≤ all.length)
+    {all : List Frame} {index : Nat}
+    -- The index is at most the number of frames.
+    (within : index ≤ all.length)
     {run final : FrameRun} {refs : List α}
-    -- Each receipt before that index relates to its reference.
-    (related : List.Forall₂ R run.receipts refs) (counted : refs.length = index)
+    -- Each earlier receipt relates to its reference.
+    (related : List.Forall₂ R run.receipts refs)
+    -- There is one reference per earlier frame.
+    (counted : refs.length = index)
     -- The frames from that index on run to the final run.
     (h : runFrames fork blockEnv env gasPrice precompiles (all.drop index) index
       { run, batch := none, skip := false } = .ok final) :

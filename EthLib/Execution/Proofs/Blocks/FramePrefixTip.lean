@@ -10,13 +10,11 @@ import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
 
 /-!
-# Proofs: gas and coinbase tip bounds from a replayed validation prefix
+# Proofs: gas and coinbase tip bounds from a simulated validation prefix
 
-A block builder may simulate a prefix of a frame transaction before the rest of its frames.
+A simulated prefix of a frame transaction runs only protocol proofs and default `VERIFY` code.
 
-The prefix runs only protocol proofs and `VERIFY` frames on the default code, and sets a payer.
-
-If a block then applies the transaction, the gas it adds lies between two bounds of the prefix.
+If it sets a payer and a block applies the transaction, it bounds the gas that the transaction adds.
 
 Settlement then credits the coinbase at least the tip those bounds imply.
 
@@ -33,9 +31,9 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions
 open EthLib.Execution.State EthLib.Execution.Transactions
 
-/-- A simulated validation prefix that sets a payer bounds the gas and the tip of the transaction.
+/-- A simulated validation prefix that sets a payer bounds the gas, and the tip from below.
 
-The actual block can differ from the simulation in base fees, gas counters and precompile maps. -/
+The block shares the verifiers, the coinbase and the initial state with the simulation. -/
 theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
     {sim env : BlockEnvironment fork} {used : BlockGas} {before after : BodyOutput fork}
     {tx : FrameTransaction} {i : Nat} {o : BodyOverrides} {q : FrameIncluded fork}
@@ -46,7 +44,7 @@ theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
     (hver : sim.verifiers = env.verifiers) (hcb : sim.coinbase = env.coinbase)
     -- The simulated frames form a prefix of the transaction frames.
     (frames : tx.frames = pre ++ rest)
-    -- Both precompile maps select native validation or protocol proofs on the prefix.
+    -- Each prefix frame is a protocol proof, or a `VERIFY` frame on the default code.
     (shape : ∀ f ∈ pre, NativeValidationFrame fork (q.env tx) pc o.precompiles q.state f)
     -- The simulation runs only the prefix frames.
     (prefixRun : runFrames fork sim (q.env tx) q.fees.gasPrice pc pre 0
@@ -58,9 +56,9 @@ theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
     -- The prefix execution gas, with the intrinsic gas.
     let v := q.validation.intrinsic
     let e := v.execution + (r.receipts.map (·.gasUsed.execution)).sum
-    -- The floor: the calldata floor, or the prefix gas less the largest refund, by EIP-3529.
+    -- The floor: the calldata floor, or four fifths of the prefix gas, as EIP-3529 caps refunds.
     let lo := max v.calldataFloor (e - e / 5)
-    -- The ceiling: the prefix gas and the limits of the remaining frames.
+    -- The ceiling: the prefix gas and state gas, with the limits of the remaining frames.
     let hi := max v.calldataFloor (e + (rest.map (·.limits.execution.toNat)).sum) +
       (r.receipts.map (·.gasUsed.state)).sum + (rest.map (·.limits.state.toNat)).sum
     -- The tip that the floor and the ceiling imply at the actual fees.
@@ -118,7 +116,7 @@ theorem applyFrameTransaction_gasUsed_tip_of_prefix {fork : Fork}
   -- The prefix leaves one receipt per frame.
   have counted := (runFrames_receipts_take_forall₂ (R := fun _ (_ : Unit) => True)
     (fun _ _ _ => trivial) (fun _ _ _ _ => trivial) (Nat.zero_le _) .nil rfl prefixRun).1
-  -- The remaining frames keep the execution gas of each prefix receipt, and lower its state gas.
+  -- Later frames keep the execution gas of each prefix receipt, and never raise its state gas.
   have tail : runFrames fork env { q.env tx with maxCost := a.fees.maxCost } a.fees.gasPrice
       o.precompiles (tx.frames.drop pre.length) pre.length
       { run := mid, batch := none, skip := false } = .ok fin := by
