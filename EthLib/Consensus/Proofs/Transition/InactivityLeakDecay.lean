@@ -212,7 +212,7 @@ private theorem balance_le_min_add_gap_of_update {b z next e updated old new : G
 --
 -- The Bellatrix beacon chain specification sets `q` to `2^24`, §Presets, Rewards and penalties.
 --
--- With that mainnet value, at `t = n` the factor here is at most theirs, whatever the bias.
+-- So from Bellatrix on mainnet, at `t = n` the factor here is at most theirs, whatever the bias.
 /-- From Altair, a leak shrinks the active offline stake by a factor, up to an allowance. -/
 theorem stake_le_exp_of_leakRun
     -- The run stays at one fork from Altair on.

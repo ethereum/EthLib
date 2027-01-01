@@ -7799,7 +7799,8 @@ Each visited state ends an epoch, the next slot succeeds, and from Gloas the reg
 Each offline validator was activated by the previous epoch at the start and misses the timely target in every epoch.
 Between epoch transitions it takes only steps that credit nothing to it.
 From Electra, no pending deposit carries its key and no pending consolidation targets it.
-The preset needs a positive score bias, penalty quotient and increment, and more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
+The configuration needs a positive score bias.
+The preset needs a positive penalty quotient and increment, and more than `MIN_SEED_LOOKAHEAD + 2` epochs of RANDAO mixes.
 From Electra, it also needs the activation balance at most the compounding cap.
 It derives eligibility in each epoch from the activity at the end, rather than assuming it.
 
