@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that two light clients sharing updates converge after two and three period advances.
+  `lightClientStore_converge_of_shared_updates` (new, `Consensus/Proofs/LightClient/Convergence.lean`) starts from arbitrary bootstraps and earlier histories.
+  Once both accept the same updates across two period advances, even at different local slots, every continuation accepted by the first transfers to the second.
+  The two stores agree on all fields except the optimistic header, and a third period advance makes the whole stores equal.
 - In Lean, show that one forkchoice update settles a whole branch of deferred payloads ([#7807](https://github.com/ethereum/EthLib/pull/7807)).
   `Node.forkchoiceUpdatedCustodyStep_settled_of_branch` and `Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` (new, `Engine/Proofs/Node/DeferredBranch.lean`) take a reachable node whose requested head reaches a valid base along accepted blocks.
   Under code availability, supply room and word bounds, every block on the branch ends valid or invalid, and any response is not syncing.

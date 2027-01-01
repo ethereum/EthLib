@@ -11111,6 +11111,12 @@ The theorems cover processed updates within one fork only.
 A forced update (`processLightClientStoreForceUpdate`) can learn a committee with fewer than two thirds, so it is outside them.
 The replay keeps neither the optimistic header, nor the best update, nor the counts of signers.
 
+`Consensus/Proofs/LightClient/Convergence.lean` compares two light clients that start from arbitrary bootstraps and earlier histories.
+`lightClientStore_converge_of_shared_updates` takes two clients that process the same sequence of updates, possibly at different local delivery slots.
+Once those updates advance at least two sync committee periods past both starting periods, any continuation accepted by the first client is accepted by the second at the same slots.
+The two resulting stores agree on every field except the optimistic header, and a third period advance makes the entire stores equal.
+Forced updates (`processLightClientStoreForceUpdate`) and fork upgrades are outside this theorem.
+
 `Consensus/Proofs/LightClient/Accountable.lean` compares two updates that each move the finalized header of their store.
 `processLightClientUpdate_finalizedHeader_ne_iff` shows that an update moves the finalized header exactly when two thirds of the committee signed it and its finalized header is newer.
 `processLightClientUpdate_overlap` shows that two such updates have bits set in both for at least a third of the seats of the committee.
