@@ -1,20 +1,23 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListComplete
-public import EthLib.Execution.Proofs.Transactions.FrameNoninterference
-public import EthLib.Execution.Proofs.Transactions.FrameValidity
+import EthLib.Execution.Proofs.Transactions.FrameNoninterference
 import EthLib.Execution.Proofs.Evm.Gas.Prices
 import EthLib.Execution.Proofs.Transactions.FrameReceiptTransport
-import Mathlib.Data.List.Forall2
 
 /-!
 # `Execution.Proofs.Blocks.AccessListFrameReceipts`
 
 An accepted EIP-8141 frame transaction names its sender, payer, and coinbase in the access list.
 
-Each frame target is named too unless it is a native verifier proof, skipped, or unaffordable.
+Each frame target is named too, unless its receipt or its protocol verifier exempts it.
 
 This holds across atomic batch rollbacks.
+
+Sources: [protocol verifiers][verifiers] and the [frame entry access charge][behavior] in EIP-8141.
+
+[verifiers]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#protocol-verifiers
+[behavior]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -27,24 +30,30 @@ open EthLib.Execution.FrameTransactions
 open EthLib.Execution.State
 open EthLib.Execution.Transactions
 
-/-- A frame target is named in the block access list unless exempt. -/
-def FrameTargetRequired (fork : Fork) (tx : FrameTransaction) (bal : BlockAccessList)
-    (f : Frame) (r : FrameReceipt) : Prop :=
-  let a := tx.resolveTarget f
-  let budget := f.limits.execution.toNat
-  bal.NamesAccount a ∨ (f.mode = .proof ∧ isProtocolVerifier fork a = true) ∨
-    ((f.mode = .default ∨ f.mode = .sender) ∧
-      (r = skippedReceipt ∨ (r = failedReceipt budget ∧
-        budget < accountAccessCost fork (AccessKind.of a (precompileAddresses fork)))))
+/-- The target of a frame is named in the block access list, or one of three exemptions holds.
+
+The exemptions read only the frame, its receipt and the fork, so a verifier can check them. -/
+def FrameTargetNamedOrExempt (fork : Fork) (tx : FrameTransaction) (bal : BlockAccessList)
+    (receipt : FrameReceipt) (frame : Frame) : Prop :=
+  let target := tx.resolveTarget frame
+  let budget := frame.limits.execution.toNat
+  bal.NamesAccount target ∨
+    -- EIP-8141, Protocol Verifiers: native evaluation in a proof frame reads no state.
+    (frame.mode = .proof ∧ isProtocolVerifier fork target = true) ∨
+    -- A frame of a failed atomic batch never runs.
+    receipt = skippedReceipt ∨
+    -- EIP-8141, Behavior: a frame that cannot pay the access charge halts before the read.
+    --
+    -- The receipt does not show which addresses were warm, so this takes the largest charge.
+    --
+    -- A frame that halts later with its whole budget used is exempt too, even after the read.
+    (receipt = failedReceipt budget ∧
+      budget < accountAccessCost fork (AccessKind.of target (precompileAddresses fork)))
 
 variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv}
   {price : Nat} {pre : Address → Option Address} {i : Nat} {f : Frame} {run : FrameRun}
   {out : FrameOutcome} {bal : BlockAccessList} {tx : FrameTransaction}
   {used : BlockGas} {state : TransactionState} {inc : FrameIncluded fork}
-
-private theorem ordinaryMode {m : FrameMode} (hp : m ≠ .proof) (hv : m ≠ .verify) :
-    m = .default ∨ m = .sender := by
-  cases m <;> simp_all
 
 private theorem accessBound (env : BlockEnvironment fork) (run : FrameRun) (a : Address) :
     accountAccessCost fork (AccessKind.of a (frameWarm fork env run)) ≤
@@ -78,9 +87,8 @@ private theorem claimRead
 private theorem frameRequired
     (h : executeFrame fork blockEnv env price pre i f run = .ok out)
     (hp : ¬(f.mode = .proof ∧ out.receipt.status = .failure))
-    (hv : ¬(f.mode = .verify ∧ out.receipt.status = .failure))
     (reads : ∀ a ∈ out.run.state.accountReads, bal.NamesAccount a) :
-    FrameTargetRequired fork env.tx bal f out.receipt := by
+    FrameTargetNamedOrExempt fork env.tx bal out.receipt f := by
   unfold executeFrame at h
   dsimp only at h
   rcases frameResult_cases h with ⟨hm, h⟩ | ⟨hm, h⟩
@@ -93,8 +101,7 @@ private theorem frameRequired
     · exact .inl (reads _ (claimRead hc hn))
   rcases frameResult_cases h with ⟨low, h⟩ | ⟨paid, h⟩
   · cases h
-    exact .inr (.inr ⟨ordinaryMode hm (fun he => hv ⟨he, rfl⟩), .inr
-      ⟨rfl, Nat.lt_of_lt_of_le low (accessBound blockEnv run _)⟩⟩)
+    exact .inr (.inr (.inr ⟨rfl, Nat.lt_of_lt_of_le low (accessBound blockEnv run _)⟩))
   -- The warm set depends on the journal, not on the reads of the transaction.
   have hr : executeFrame fork blockEnv env price pre i f
       { run with state := run.state.recordAccountRead (env.tx.resolveTarget f) } = .ok out := by
@@ -106,163 +113,15 @@ private theorem frameRequired
   exact .inl (reads _ ((FrameSteps.executeFrame_readsLe hr).accountReads _
     ((TransactionState.mem_accountReads_recordAccountRead _ _ _).mpr (.inl rfl))))
 
-private theorem FrameTargetRequired.adjust {r : FrameReceipt}
-    (h : FrameTargetRequired fork tx bal f r)
+-- A refill or an unrolled batch keeps a skipped or failed receipt as it was.
+private theorem FrameTargetNamedOrExempt.adjust {r : FrameReceipt}
+    (h : FrameTargetNamedOrExempt fork tx bal r f)
     (g : FrameReceipt → FrameReceipt) (hs : g skippedReceipt = skippedReceipt)
     (hf : ∀ n, g (failedReceipt n) = failedReceipt n) :
-    FrameTargetRequired fork tx bal f (g r) := by
-  refine h.imp_right (Or.imp_right ?_)
-  rintro ⟨hm, rfl | ⟨rfl, low⟩⟩
-  · exact ⟨hm, .inl hs⟩
-  · exact ⟨hm, .inr ⟨hf _, low⟩⟩
-
-private theorem refundRequired {fs : List Frame} {rs : List FrameReceipt}
-    (h : List.Forall₂ (FrameTargetRequired fork tx bal) fs rs)
-    (refunds : Std.ExtTreeMap Nat Nat) :
-    List.Forall₂ (FrameTargetRequired fork tx bal) fs (applyRefunds rs refunds) := by
-  delta applyRefunds
-  rw [List.forall₂_iff_get] at h ⊢
-  refine ⟨by simp [h.1], fun j hj hr => ?_⟩
-  have pair := h.2 j hj (by simpa using hr)
-  simp only [List.get_eq_getElem, List.getElem_mapIdx]
-  exact pair.adjust (fun r =>
-    { r with gasUsed := { r.gasUsed with state := r.gasUsed.state - refunds.getD j 0 } })
-    (by delta skippedReceipt; simp) (by delta failedReceipt; simp)
-
-private theorem rollbackRequired {p : FrameCheckpoint}
-    -- The receipts before rollback satisfy the requirement.
-    (h : List.Forall₂ (FrameTargetRequired fork tx bal)
-      (tx.frames.take i) run.receipts)
-    -- The checkpoint prefix satisfies the requirement.
-    (hp : List.Forall₂ (FrameTargetRequired fork tx bal)
-      (tx.frames.take p.first) p.run.receipts)
-    -- The checkpoint lies at or before the current frame index.
-    (le : p.first ≤ i) :
-    -- The receipts after rollback still satisfy the requirement.
-    List.Forall₂ (FrameTargetRequired fork tx bal)
-      (tx.frames.take i) (run.rollback p).receipts := by
-  have split := List.take_append_drop p.first (tx.frames.take i)
-  rw [List.take_take, Nat.min_eq_left le] at split
-  rw [← split]
-  exact List.rel_append hp (List.forall₂_map_right_iff.mpr
-    ((List.forall₂_drop p.first h).imp fun _ _ hr => hr.adjust FrameReceipt.unrolled rfl
-      (fun _ => rfl)))
-
-private def CanSkip (tx : FrameTransaction) (i : Nat) : Prop :=
-  ∀ f, tx.frames[i]? = some f → f.mode = .default ∨ f.mode = .sender
-
-private theorem canSkipNext {v : FrameValidation} (valid : validateFrameTransaction fork tx = .ok v)
-    (get : tx.frames[i]? = some f) (batch : f.flags.atomicBatch = true) : CanSkip tx (i + 1) := by
-  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp get
-  obtain ⟨hj, -, hv⟩ := (validateFrameTransaction_batchesAndApprovals valid i hi).1 batch
-  intro next hn
-  obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp hn
-  refine ordinaryMode (fun hp => ?_) hv
-  obtain ⟨earlier, flags⟩ := validateFrameTransaction_proofFrames valid
-  have prev := earlier (i + 1) i hj (Nat.lt_succ_self _) hp
-  rw [(flags _ (List.getElem_mem hi) prev).2.2.1] at batch
-  cases batch
-
-private def Aligned (fork : Fork) (tx : FrameTransaction) (bal : BlockAccessList)
-    (i : Nat) (loop : FrameLoop) : Prop :=
-  List.Forall₂ (FrameTargetRequired fork tx bal) (tx.frames.take i) loop.run.receipts ∧
-    (∀ p, loop.batch = some p → p.first ≤ i ∧
-      List.Forall₂ (FrameTargetRequired fork tx bal)
-        (tx.frames.take p.first) p.run.receipts) ∧
-    (loop.skip = true → CanSkip tx i)
-
-private theorem runRequired {v : FrameValidation} {fs : List Frame} {loop : FrameLoop}
-    (valid : validateFrameTransaction fork env.tx = .ok v)
-    (reads : ∀ a ∈ run.state.accountReads, bal.NamesAccount a)
-    (h : runFrames fork blockEnv env price pre fs i loop = .ok run)
-    (hd : env.tx.frames.drop i = fs) (inv : Aligned fork env.tx bal i loop) :
-    List.Forall₂ (FrameTargetRequired fork env.tx bal) env.tx.frames run.receipts := by
-  induction fs generalizing i loop with
-  | nil =>
-    cases h
-    rw [← List.take_of_length_le (List.drop_eq_nil_iff.mp hd)]
-    exact inv.1
-  | cons f rest ih =>
-    have get : env.tx.frames[i]? = some f := by rw [← List.head?_drop, hd]; rfl
-    have tail : env.tx.frames.drop (i + 1) = rest := by rw [← List.tail_drop, hd]; rfl
-    have take : env.tx.frames.take (i + 1) = env.tx.frames.take i ++ [f] := by
-      rw [List.take_add_one, get]; rfl
-    have next := canSkipNext valid get
-    rw [runFrames] at h
-    generalize opening : (if f.flags.atomicBatch = true ∧ loop.batch.isNone = true then
-      { loop with batch := some ⟨i, loop.run⟩ } else loop) = active at h
-    obtain ⟨aligned, points, skip⟩ : Aligned fork env.tx bal i active := by
-      rw [← opening]
-      split
-      · refine ⟨inv.1, fun p hp => ?_, inv.2.2⟩
-        cases hp
-        exact ⟨Nat.le_refl _, inv.1⟩
-      · exact inv
-    have keep : ∀ p, active.batch = some p → p.first ≤ i + 1 ∧
-        List.Forall₂ (FrameTargetRequired fork env.tx bal)
-          (env.tx.frames.take p.first) p.run.receipts :=
-      fun p hp => ⟨Nat.le_succ_of_le (points p hp).1, (points p hp).2⟩
-    by_cases hs : active.skip = true
-    · rw [ite_eq_left hs] at h
-      have pair : FrameTargetRequired fork env.tx bal f skippedReceipt :=
-        .inr (.inr ⟨skip hs _ get, .inl rfl⟩)
-      have added := List.rel_append aligned (List.Forall₂.cons pair .nil)
-      simp only [← take] at added
-      refine ih h tail ?_
-      split
-      · rename_i hb
-        exact ⟨added, keep, fun _ => next hb⟩
-      · exact ⟨added, (fun _ hp => nomatch hp), fun hs => nomatch hs⟩
-    rw [ite_eq_right hs] at h
-    extract_lets r0 src run0 ends jp at h
-    split at h
-    · cases h
-    obtain ⟨out, hout, h⟩ := bind_ok_iff.mp h
-    have step := mapError_ok_iff.mp hout
-    extract_lets receipt r1 st1 journal1 r2 l1 l2 jp2 jp3 at h
-    split at h
-    · cases h
-    rename_i hp
-    change (if _ then _ else _) = _ at h
-    split at h
-    · cases h
-    rename_i hv
-    -- Even a rollback retains the reads made by the frame that failed.
-    have pair := frameRequired step hp hv (bal := bal) (by
-      intro a ha
-      refine reads a ((runFrames_readsLe rest (i + 1) l2 run h).accountReads a ?_)
-      dsimp only [l2, l1]
-      rcases Option.eq_none_or_eq_some active.batch with he | ⟨p, he⟩
-      · simp only [he]; exact ha
-      · simp only [he]; repeat' split
-        all_goals exact ha)
-    have prior : List.Forall₂ (FrameTargetRequired fork env.tx bal)
-        (env.tx.frames.take i) out.run.receipts := by
-      rw [executeFrame_run_receipts step]; exact aligned
-    have done : List.Forall₂ (FrameTargetRequired fork env.tx bal) (env.tx.frames.take (i + 1))
-        r2.receipts := by
-      rw [take]
-      exact List.rel_append (refundRequired prior _) (.cons pair .nil)
-    refine ih (loop := l2) h tail ?_
-    dsimp only [l2, l1]
-    have noSkip : active.skip = true → CanSkip env.tx (i + 1) := fun he => (hs he).elim
-    rcases Option.eq_none_or_eq_some active.batch with he | ⟨p, he⟩
-    · simp only [he]
-      exact ⟨done, (fun _ h => nomatch h), noSkip⟩
-    · have back := rollbackRequired (run := r2) done (keep p he).2 (keep p he).1
-      simp only [he]
-      split
-      · split
-        · exact ⟨back, (fun _ h => nomatch h), noSkip⟩
-        · rename_i more
-          refine ⟨back, fun q hq => ?_, fun _ => next (by simpa [ends, he] using more)⟩
-          cases hq
-          exact keep p he
-      · split
-        · exact ⟨done, (fun _ h => nomatch h), noSkip⟩
-        · refine ⟨done, fun q hq => ?_, noSkip⟩
-          cases hq
-          exact keep p he
+    FrameTargetNamedOrExempt fork tx bal (g r) f := by
+  refine h.imp_right (Or.imp_right (Or.imp (fun hr => ?_) fun ⟨hr, low⟩ => ⟨?_, low⟩))
+  · rw [hr, hs]
+  · rw [hr, hf]
 
 private theorem transactionRequired {res : FrameTxOutput} {base blob : Nat}
     (hc : checkFrameInclusion blockEnv.chainId blockEnv used state tx = .ok inc)
@@ -270,11 +129,17 @@ private theorem transactionRequired {res : FrameTxOutput} {base blob : Nat}
       base blob inc.state pre = .ok res)
     (reads : ∀ a ∈ res.state.accountReads, bal.NamesAccount a) :
     (∀ a ∈ [tx.sender, res.payer, blockEnv.coinbase], bal.NamesAccount a) ∧
-      List.Forall₂ (FrameTargetRequired fork tx bal) tx.frames res.receipts := by
-  have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok hc).1
+      List.Forall₂ (FrameTargetNamedOrExempt fork tx bal) res.receipts tx.frames := by
   have sender := (readsLe_processFrameTransaction h).accountReads _ (reads_checkFrameInclusion hc)
+  refine ⟨?_, processFrameTransaction_receipts_forall₂ (fun _ _ => .inr (.inr (.inl rfl)))
+    (fun _ _ hr => hr.adjust FrameReceipt.unrolled rfl fun _ => rfl)
+    (fun _ _ n hr => hr.adjust
+      (fun r => { r with gasUsed := { r.gasUsed with state := r.gasUsed.state - n } })
+      (by delta skippedReceipt; simp) (by delta failedReceipt; simp))
+    (fun _ _ _ _ _ hf hp _ hr => frameRequired hf hp fun a ha => reads a (hr.accountReads a ha))
+    h⟩
   unfold processFrameTransaction at h
-  obtain ⟨run, hr, h⟩ := bind_ok_iff.mp h
+  obtain ⟨run, -, h⟩ := bind_ok_iff.mp h
   cases hpayer : run.st.payer with
   | none =>
     simp [hpayer] at h
@@ -285,31 +150,30 @@ private theorem transactionRequired {res : FrameTxOutput} {base blob : Nat}
     cases h
     have named := reads _ sender
     change ∀ a ∈ tipped.accountReads, bal.NamesAccount a at reads
+    -- The payer gets its refund and the coinbase its tip, and each credit reads its target.
     simp only [(TransactionState.reads_createEther (mapError_ok_iff.mp ht)).1,
       (TransactionState.reads_createEther (mapError_ok_iff.mp hp)).1,
       Std.ExtTreeSet.mem_insert, Std.compare_eq_iff_eq] at reads
-    refine ⟨?_, runRequired (env := inc.env tx) valid (fun a ha => reads a (.inr (.inr ha)))
-      hr rfl ⟨.nil, (fun _ h => nomatch h), fun h => nomatch h⟩⟩
     simp only [List.forall_mem_cons]
     exact ⟨named, reads _ (.inr (.inl rfl)), reads _ (.inl rfl), fun _ h => nomatch h⟩
 
-/-- A frame transaction receipt determines accounts that its block access list names. -/
-theorem applyBody_frameReceipt_namesAccounts {fork : Fork} {config : ChainConfig}
+/-- The receipt of a frame transaction gives accounts that the block access list names. -/
+theorem applyBody_namesAccount_frame {fork : Fork} {config : ChainConfig}
     {env : BlockEnvironment fork} {block : Block fork Transaction} {start : BlockState}
     {out : BlockOutput fork}
     -- The full body executes successfully.
     (h : applyBody config env block start = .ok out)
     -- The transaction at index `i` is a frame transaction.
     {i : Nat} {tx : FrameTransaction} (htx : block.transactions[i]? = some (.frame tx)) :
-    -- Its receipt identifies the payer and the settled frames, even after atomic rollback.
+    -- Its receipt gives the payer and the settled frames, even after an atomic rollback.
     let bal := out.body.accessListBuilder.build
     ∃ (since : Fork.hegota ≤ fork) (gas : Nat) (payer : Address) (rs : List FrameReceipt),
-      -- The receipt at index `i` is a frame receipt for the Hegota fork or later.
+      -- The receipt at index `i` is a frame receipt, from Hegotá.
       out.receipts[i]? = some (.frame, .frame since gas payer rs) ∧
       -- The sender, payer and coinbase are named in the block access list.
       (∀ a ∈ [tx.sender, payer, env.coinbase], bal.NamesAccount a) ∧
-      -- Each frame target is named unless it is a native proof, skipped, or unaffordable.
-      List.Forall₂ (FrameTargetRequired fork tx bal) tx.frames rs := by
+      -- Each frame target is named, or the receipt of its frame exempts it.
+      List.Forall₂ (FrameTargetNamedOrExempt fork tx bal) rs tx.frames := by
   obtain ⟨run, rfl⟩ := applyBody_steps h
   obtain ⟨hi, get⟩ := List.getElem?_eq_some_iff.mp htx
   obtain ⟨before, after, hb, step, ext, rest, eq⟩ := (applyTransactions_steps
@@ -334,6 +198,5 @@ theorem applyBody_frameReceipt_namesAccounts {fork : Fork} {config : ChainConfig
     rw [applyTransactions_receipts_length hb, List.length_take, Nat.min_eq_left (Nat.le_of_lt hi)]
   change run.txs.receipts[i]? = _
   simp [← eq, recs, List.append_assoc, len]
-
 
 end EthLib.Execution.Blocks

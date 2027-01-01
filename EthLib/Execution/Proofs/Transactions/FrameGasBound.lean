@@ -181,7 +181,7 @@ theorem processFrameTransaction_stateGas_le_sum
     processFrameTransaction_receipts_forall₂ (fun _ _ => ⟨Nat.zero_le _, Nat.zero_le _⟩)
       (fun _ _ hr => ⟨hr.1, Nat.zero_le _⟩)
       (fun _ _ _ hr => ⟨hr.1, Nat.le_trans (Nat.sub_le _ _) hr.2⟩)
-      (fun _ _ _ _ _ h => ⟨(executeFrame_receipt h).1, hframe _ _ _ _ h⟩) h
+      (fun _ _ _ _ _ h _ _ _ => ⟨(executeFrame_receipt h).1, hframe _ _ _ _ h⟩) h
   exact hcap.sum_le
 
 /-- The state gas of the receipts of a frame transaction is at most its state gas limits. -/
@@ -289,7 +289,7 @@ theorem processFrameTransaction_receipts_le_limits
   processFrameTransaction_receipts_forall₂ (fun _ _ => ⟨Nat.zero_le _, Nat.zero_le _⟩)
     (fun _ _ hr => ⟨hr.1, Nat.zero_le _⟩)
     (fun _ _ _ hr => ⟨hr.1, Nat.le_trans (Nat.sub_le _ _) hr.2⟩)
-    (fun _ _ _ _ _ h => executeFrame_receipt h) h
+    (fun _ _ _ _ _ h _ _ _ => executeFrame_receipt h) h
 
 /-- The settled execution gas is the intrinsic gas and that of the receipts, held to the floor.
 
