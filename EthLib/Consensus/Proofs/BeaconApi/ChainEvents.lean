@@ -67,6 +67,14 @@ theorem isHeldAncestor_eq_false_iff {store : Store preset fork} {node : ForkChoi
   rw [Std.TreeMap.contains_eq_isSome_getElem?]
   rcases held : store.blocks[root]? with _ | block <;> simp [pure, Except.pure]
 
+/-- On a block that the store holds, the check is the ancestor check of the store. -/
+private theorem isHeldAncestor_of_held {store : Store preset fork} {node : ForkChoiceNode}
+    {root : Root} {block : BeaconBlock preset fork} (held : store.blocks[root]? = some block) :
+    isHeldAncestor store node root = store.isAncestor node { root } := by
+  unfold isHeldAncestor
+  rw [Std.TreeMap.contains_eq_isSome_getElem?, held]
+  rfl
+
 /-- Both heads of a move of the store, when each of three kinds of event comes, and some fields. -/
 private theorem chainEvents_spec {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
@@ -83,8 +91,9 @@ private theorem chainEvents_spec {config : Config}
       -- A reorganization comes exactly when the head changes off the old head block.
       ((∃ event, .chainReorg event ∈ events) ↔
         headChanged old new = true ∧ isHeldAncestor after new old.root = .ok false) ∧
-      -- It names the new head block and its optimistic flag.
-      (∀ event, .chainReorg event ∈ events → event.newHeadBlock = new.root ∧
+      -- It names the old and the new head blocks, and the optimistic flag of the new head.
+      (∀ event, .chainReorg event ∈ events → event.oldHeadBlock = old.root ∧
+        event.newHeadBlock = new.root ∧
         event.executionOptimistic = isNodeExecutionOptimistic config optimistic new) ∧
       -- A finalized event comes exactly when the finalized checkpoint changes.
       ((∃ event, .finalizedCheckpoint event ∈ events) ↔
@@ -315,8 +324,8 @@ theorem chainEvents_reorg_optimistic {config : Config} {genesisRoot : Root}
     {event : ChainReorgEvent} (listed : .chainReorg event ∈ events) :
     ∃ head, after.getHead config = .ok head ∧ event.newHeadBlock = head.root ∧
       event.executionOptimistic = isNodeExecutionOptimistic config optimistic head := by
-  obtain ⟨-, new, -, -, got, -, -, -, -, reorg, -⟩ := chainEvents_spec made
-  exact ⟨new, got, reorg event listed⟩
+  obtain ⟨_, new, -, -, got, -, -, -, -, reorg, -⟩ := chainEvents_spec made
+  exact ⟨new, got, (reorg event listed).2⟩
 
 /-- A common-ancestor walk from a descendant of a held block stops between their two slots. -/
 private theorem commonAncestorSlot_bounds_of_getAncestor {before after : Store preset fork}
@@ -963,284 +972,279 @@ theorem chainEvents_ptc_duties_at_fork {config : Config} {checks : SignatureChec
     (by dsimp only; rw [inEpoch, firstEpoch]; omega) fits headFits windowFits dutyOk headOk
   exact ⟨assigned, dutyOk, committeesAgree ▸ headOk⟩
 
-
 section AncestorCacheRollback
 
 open EthLib.Consensus.Models EthLib.Consensus.Models.Network
 
-variable {preset : Preset} {fork : Fork} {config : Config}
-  {s t : Store preset fork} {old new : ForkChoiceNode} {q : Slot}
+variable {config : Config} {before after : Store preset fork} {old new : ForkChoiceNode}
+  {querySlot : Slot}
 
-/-- The block root returned by walking to a slot, ignoring payload status. -/
-private def ancestorRoot (s : Store preset fork) (x : ForkChoiceNode) (k : Slot) :=
-  (·.root) <$> s.getAncestor x k
+/-- The block root that the walk from a node to a slot reaches, whatever its payload status. -/
+private def ancestorRoot (store : Store preset fork) (node : ForkChoiceNode) (slot : Slot) :=
+  (·.root) <$> store.getAncestor node slot
 
-/-- Two fork-choice nodes with the same root walk to the same ancestor root at any slot. -/
-private theorem ancestorRoot_of_root_eq {x y : ForkChoiceNode} (same : x.root = y.root)
-    (k : Slot) :
-    ancestorRoot s x k = ancestorRoot s y k := by
+/-- Two nodes with the same root walk to the same ancestor root at any slot. -/
+private theorem ancestorRoot_of_root_eq {node other : ForkChoiceNode}
+    (same : node.root = other.root) (slot : Slot) :
+    ancestorRoot after node slot = ancestorRoot after other slot := by
   unfold ancestorRoot
-  rw [Store.getAncestor_root x .pending, Store.getAncestor_root y .pending, same]
+  rw [Store.getAncestor_root node .pending, Store.getAncestor_root other .pending, same]
 
 /-- A descendant agrees with its ancestor on every ancestor root at or below the ancestor's slot. -/
-private theorem ancestorRoot_eq_of_isAncestor {x y : ForkChoiceNode}
-    {b c : BeaconBlock preset fork}
-    (hx : s.blocks[x.root]? = some b) (hy : s.blocks[y.root]? = some c)
-    (desc : s.isAncestor y { root := x.root } = .ok true) :
-    b.slot ≤ c.slot ∧ ∀ k, k ≤ b.slot → ancestorRoot s x k = ancestorRoot s y k := by
-  obtain ⟨d, hd, le⟩ := Store.slot_le_of_isAncestor
-    (ancestor := { root := x.root }) hx desc
-  have dc := Option.some.inj (hd.symm.trans hy)
-  subst d
-  obtain ⟨z, walk, eq⟩ := Store.getAncestor_of_isAncestor hx desc
-  refine ⟨le, fun k hk => ?_⟩
-  rw [ancestorRoot_of_root_eq (s := s) (y := z) eq.symm k]
+private theorem ancestorRoot_eq_of_isAncestor {ancestor node : ForkChoiceNode}
+    {ancestorBlock nodeBlock : BeaconBlock preset fork}
+    (ancestorHeld : after.blocks[ancestor.root]? = some ancestorBlock)
+    (nodeHeld : after.blocks[node.root]? = some nodeBlock)
+    (descends : after.isAncestor node { root := ancestor.root } = .ok true) :
+    ancestorBlock.slot ≤ nodeBlock.slot ∧ ∀ slot, slot ≤ ancestorBlock.slot →
+      ancestorRoot after ancestor slot = ancestorRoot after node slot := by
+  obtain ⟨found, foundHeld, le⟩ := Store.slot_le_of_isAncestor
+    (ancestor := { root := ancestor.root }) ancestorHeld descends
+  cases Option.some.inj (foundHeld.symm.trans nodeHeld)
+  obtain ⟨reached, walk, root⟩ := Store.getAncestor_of_isAncestor ancestorHeld descends
+  refine ⟨le, fun slot below => ?_⟩
+  rw [ancestorRoot_of_root_eq (other := reached) root.symm slot]
   unfold ancestorRoot
-  rw [Store.getAncestor_trans hk walk]
+  rw [Store.getAncestor_trans below walk]
 
-/-- For a held block root, the held-ancestor check reduces to the store ancestor check. -/
-private theorem isHeldAncestor_of_mem {x : ForkChoiceNode} {r : Root}
-    {b : BeaconBlock preset fork} (h : t.blocks[r]? = some b) :
-    isHeldAncestor t x r = t.isAncestor x { root := r } := by
-  unfold isHeldAncestor
-  rw [Std.TreeMap.contains_eq_isSome_getElem?, h]
-  rfl
-
-/-- Unfold one positive-fuel step of the common-ancestor slot search. -/
-private theorem commonAncestorSlot_succ (s t : Store preset fork) (x : ForkChoiceNode)
-    (n : ℕ) (r : Root) :
-    commonAncestorSlot s t x (n + 1) r = (do
-      let block ← s.block r
-      if ← isHeldAncestor t x r then return block.slot
-      else commonAncestorSlot s t x n block.parentRoot) := by
-  rfl
-
-/-- A succeeding common-ancestor search starts from a block held in the earlier store. -/
-private theorem mem_blocks_of_commonAncestorSlot {d : Slot} {r : Root} {fuel : ℕ}
-    (h : commonAncestorSlot s t new fuel r = .ok d) :
-    ∃ b, s.blocks[r]? = some b := by
-  cases hb : s.block r with
-  | ok b => exact ⟨b, Store.block_ok_iff.mp hb⟩
-  | error err =>
+/-- A common-ancestor walk that succeeds starts from a block of the earlier store. -/
+private theorem held_of_commonAncestorSlot {slot : Slot} {root : Root} {fuel : ℕ}
+    (walk : commonAncestorSlot before after new fuel root = .ok slot) :
+    ∃ block, before.blocks[root]? = some block := by
+  cases read : before.block root with
+  | ok block => exact ⟨block, Store.block_ok_iff.mp read⟩
+  | error _ =>
     cases fuel with
     | zero =>
-      change (do return (← s.block r).slot) = Except.ok d at h
-      simp only [hb, bind, Except.bind, reduceCtorEq] at h
-    | succ n =>
-      rw [commonAncestorSlot_succ] at h
-      simp only [hb, bind, Except.bind, reduceCtorEq] at h
+      change (do return (← before.block root).slot) = Except.ok slot at walk
+      simp only [read, bind, Except.bind, reduceCtorEq] at walk
+    | succ fuel =>
+      rw [commonAncestorSlot.eq_2] at walk
+      simp only [read, bind, Except.bind, reduceCtorEq] at walk
 
-/-- The common-ancestor slot bounds both heads and preserves ancestor roots up to that slot. -/
+/-- The common-ancestor slot is at or below both heads, which agree on ancestor roots up to it. -/
 private theorem commonAncestorSlot_agrees
     -- Parent blocks in the later store have strictly smaller slots.
-    (lower : t.ParentsBelow) {b c : BeaconBlock preset fork}
+    (lower : after.ParentsBelow)
     -- Every block held before is still held after.
-    (sub : ∀ {r : Root} {blk : BeaconBlock preset fork}, s.blocks[r]? = some blk →
-      t.blocks[r]? = some blk)
-    -- The new head block is held in the later store.
-    (hy : t.blocks[new.root]? = some c) {fuel : ℕ} {d : Slot}
-    -- The old head block is held in the earlier store.
-    (hx : s.blocks[old.root]? = some b)
-    -- The search has enough fuel to reach slot zero.
-    (enough : b.slot.toNat < fuel)
-    -- The common-ancestor search succeeds at slot `d`.
-    (h : commonAncestorSlot s t new fuel old.root = .ok d) :
-    -- The common slot is at or below both heads, and both heads agree on ancestor roots up to it.
-    d ≤ b.slot ∧ d ≤ c.slot ∧ ∀ k, k ≤ d → ancestorRoot t old k = ancestorRoot t new k := by
-  induction fuel generalizing old b with
+    (kept : ∀ {root : Root} {block : BeaconBlock preset fork}, before.blocks[root]? = some block →
+      after.blocks[root]? = some block)
+    {oldBlock newBlock : BeaconBlock preset fork}
+    -- The later store holds the new head block.
+    (newHeld : after.blocks[new.root]? = some newBlock) {fuel : ℕ} {slot : Slot}
+    -- The earlier store holds the old head block.
+    (oldHeld : before.blocks[old.root]? = some oldBlock)
+    -- The walk has enough fuel to reach slot zero.
+    (enough : oldBlock.slot.toNat < fuel)
+    -- The common-ancestor walk succeeds with `slot`.
+    (walk : commonAncestorSlot before after new fuel old.root = .ok slot) :
+    -- The slot is at or below both head blocks.
+    slot ≤ oldBlock.slot ∧ slot ≤ newBlock.slot ∧
+      -- Both heads agree on every ancestor root up to that slot.
+      ∀ below, below ≤ slot → ancestorRoot after old below = ancestorRoot after new below := by
+  induction fuel generalizing old oldBlock with
   | zero => omega
   | succ fuel ih =>
-    rw [commonAncestorSlot_succ] at h
-    simp only [Store.block_ok_iff.mpr hx, isHeldAncestor_of_mem (sub hx), bind, Except.bind] at h
-    cases test : t.isAncestor new { root := old.root } with
-    | error err => simp only [test, reduceCtorEq] at h
+    rw [commonAncestorSlot.eq_2] at walk
+    simp only [Store.block_ok_iff.mpr oldHeld, isHeldAncestor_of_held (kept oldHeld), bind,
+      Except.bind] at walk
+    cases test : after.isAncestor new { root := old.root } with
+    | error _ => simp only [test, reduceCtorEq] at walk
     | ok flag =>
       cases flag with
       | true =>
-        simp only [test, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-        subst d
-        exact ⟨UInt64.le_refl _, ancestorRoot_eq_of_isAncestor (sub hx) hy test⟩
+        simp only [test, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at walk
+        subst slot
+        exact ⟨UInt64.le_refl _, ancestorRoot_eq_of_isAncestor (kept oldHeld) newHeld test⟩
       | false =>
-        simp only [test, Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨p, hp⟩ := mem_blocks_of_commonAncestorSlot h
-        have lt := lower _ _ _ (sub hx) (sub hp)
-        have small : p.slot.toNat < b.slot.toNat := lt
-        let parent : ForkChoiceNode :=
-          { root := b.parentRoot, payloadStatus := Store.parentPayloadStatus b p }
-        obtain ⟨dp, dc, agree⟩ := ih (old := parent) hp (by omega) h
-        have below := UInt64.lt_of_le_of_lt dp lt
-        refine ⟨UInt64.le_of_lt below, dc, fun k hk => ?_⟩
-        have above : ¬ b.slot ≤ k := fun le =>
-          (Nat.not_le_of_gt below) (UInt64.le_trans le hk)
+        simp only [test, Bool.false_eq_true, ↓reduceIte] at walk
+        obtain ⟨parent, parentHeld⟩ := held_of_commonAncestorSlot walk
+        have parentLower := lower _ _ _ (kept oldHeld) (kept parentHeld)
+        have smaller : parent.slot.toNat < oldBlock.slot.toNat := parentLower
+        let parentNode : ForkChoiceNode :=
+          { root := oldBlock.parentRoot,
+            payloadStatus := Store.parentPayloadStatus oldBlock parent }
+        obtain ⟨atParent, atNew, agree⟩ :=
+          ih (old := parentNode) parentHeld (by omega) walk
+        have belowOld := UInt64.lt_of_le_of_lt atParent parentLower
+        refine ⟨UInt64.le_of_lt belowOld, atNew, fun below le => ?_⟩
+        have above : ¬ oldBlock.slot ≤ below := fun atMost =>
+          (Nat.not_le_of_gt belowOld) (UInt64.le_trans atMost le)
         unfold ancestorRoot
-        rw [Store.getAncestor_step (sub hx) above (sub hp) lt]
-        exact agree k hk
+        rw [Store.getAncestor_step (kept oldHeld) above (kept parentHeld) parentLower]
+        exact agree below le
 
-/-- Across one transition, an ancestor root survives or a reorganization event cuts below it. -/
-private theorem ancestorRoot_or_reorg_step {b c : BeaconBlock preset fork}
-    {opt : OptimisticStore preset fork} {g : Root} {es : List ChainEvent}
+/-- Across one move of the store, an ancestor root survives or a reorganization cuts below it. -/
+private theorem ancestorRoot_or_reorg_step {oldBlock newBlock : BeaconBlock preset fork}
+    {genesisRoot : Root} {events : List ChainEvent}
     -- Parent blocks in the later store have strictly smaller slots.
-    (lower : t.ParentsBelow)
+    (lower : after.ParentsBelow)
     -- Every block held before is still held after.
-    (sub : ∀ {r : Root} {blk : BeaconBlock preset fork}, s.blocks[r]? = some blk →
-      t.blocks[r]? = some blk)
-    -- The earlier store computes its fork-choice head.
-    (first : s.getHead config = .ok old)
-    -- The later store computes its fork-choice head.
-    (last : t.getHead config = .ok new)
-    -- The old head block is held in the earlier store.
-    (hb : s.blocks[old.root]? = some b)
-    -- The old head block is still held in the later store.
-    (kept : t.blocks[old.root]? = some b)
-    -- The new head block is held in the later store.
-    (hc : t.blocks[new.root]? = some c)
-    -- The chain events for this transition succeed.
-    (made : chainEvents config opt g s t = .ok es)
-    -- The queried slot is at or below the old head's slot.
-    (through : q ≤ b.slot) :
-    -- Either the queried ancestor root survives, or a reorg event cuts below the queried slot.
-    (q ≤ c.slot ∧ ancestorRoot t old q = ancestorRoot t new q) ∨
-    ∃ ev, .chainReorg ev ∈ es ∧ ev.oldHeadBlock = old.root ∧ ev.newHeadBlock = new.root ∧
-      ev.depth ≤ b.slot ∧ b.slot - ev.depth < q := by
+    (kept : ∀ {root : Root} {block : BeaconBlock preset fork}, before.blocks[root]? = some block →
+      after.blocks[root]? = some block)
+    -- The earlier store has the head `old`.
+    (oldHead : before.getHead config = .ok old)
+    -- The later store has the head `new`.
+    (newHead : after.getHead config = .ok new)
+    -- The earlier store holds the old head block.
+    (oldHeld : before.blocks[old.root]? = some oldBlock)
+    -- The later store holds the new head block.
+    (newHeld : after.blocks[new.root]? = some newBlock)
+    -- The events of the move come with no error.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- The queried slot is at or below the old head block.
+    (through : querySlot ≤ oldBlock.slot) :
+    -- Either both heads reach the same root at the queried slot.
+    (querySlot ≤ newBlock.slot ∧
+        ancestorRoot after old querySlot = ancestorRoot after new querySlot) ∨
+      -- Or a reorganization from the old to the new head cuts below the queried slot.
+      ∃ event, .chainReorg event ∈ events ∧ event.oldHeadBlock = old.root ∧
+        event.newHeadBlock = new.root ∧ event.depth ≤ oldBlock.slot ∧
+        oldBlock.slot - event.depth < querySlot := by
   by_cases same : old.root = new.root
-  · rw [same] at kept
-    have bc := Option.some.inj (kept.symm.trans hc)
-    subst c
-    exact .inl ⟨through, ancestorRoot_of_root_eq same q⟩
-  have changed : headChanged old new = true := by
-    unfold headChanged
-    simp only [bne_iff_ne.mpr same, Bool.true_or]
-  unfold chainEvents at made
-  simp only [first, last, Store.block_ok_iff.mpr hb, changed, ↓reduceIte,
-    isHeldAncestor_of_mem kept, Except.mapError, bind, Except.bind, pure, Except.pure] at made
-  cases he : headEvent config t opt g b.slot new with
-  | error err => simp only [he, reduceCtorEq] at made
-  | ok event =>
-    simp only [he] at made
-    cases test : t.isAncestor new { root := old.root } with
-    | error err => simp only [test, reduceCtorEq] at made
-    | ok flag =>
-      cases flag with
-      | true =>
-        obtain ⟨le, agree⟩ := ancestorRoot_eq_of_isAncestor (x := old) kept hc test
-        exact .inl ⟨UInt64.le_trans through le, agree q through⟩
-      | false =>
-        simp only [test, Bool.false_eq_true, ↓reduceIte, Store.block_ok_iff.mpr hc] at made
-        cases walk : commonAncestorSlot s t { root := new.root }
-            (b.slot.toNat + 1) old.root with
-        | error err => simp only [walk, reduceCtorEq] at made
-        | ok d =>
-          obtain ⟨db, dc, agree⟩ := commonAncestorSlot_agrees (new := { root := new.root })
-            (old := old) lower sub hc hb (Nat.lt_succ_self _) walk
-          by_cases safe : q ≤ d
-          · exact .inl ⟨UInt64.le_trans safe dc, (agree q safe).trans
-              (ancestorRoot_of_root_eq (x := { root := new.root }) (y := new) rfl q)⟩
-          have subNat := UInt64.toNat_sub_of_le _ _ db
-          have bounded : b.slot - d ≤ b.slot := by
-            change (b.slot - d).toNat ≤ b.slot.toNat
-            omega
-          have cuts : b.slot - (b.slot - d) < q := by
-            change (b.slot - (b.slot - d)).toNat < q.toNat
-            change ¬ q.toNat ≤ d.toNat at safe
-            rw [UInt64.toNat_sub_of_le _ _ bounded]
-            omega
-          right
-          by_cases fin : s.finalizedCheckpoint ≠ t.finalizedCheckpoint
-          · cases hf : t.block t.finalizedCheckpoint.root with
-            | error err => simp only [walk, ite_eq_left fin, hf, reduceCtorEq] at made
-            | ok blk =>
-              simp only [walk, ite_eq_left fin, hf, Except.ok.injEq] at made
-              subst es
-              exact ⟨_, List.Mem.tail _ (List.Mem.head _), rfl, rfl, bounded, cuts⟩
-          · simp only [walk, fin, ↓reduceIte, Except.ok.injEq] at made
-            subst es
-            exact ⟨_, List.Mem.tail _ (List.Mem.head _), rfl, rfl, bounded, cuts⟩
+  · have oldKept := kept oldHeld
+    rw [same, newHeld, Option.some.injEq] at oldKept
+    subst newBlock
+    exact .inl ⟨through, ancestorRoot_of_root_eq same querySlot⟩
+  have changed : headChanged old new = true := by simp [headChanged, same]
+  cases test : after.isAncestor new { root := old.root } with
+  | error _ =>
+    -- A failing ancestor check makes the events fail.
+    unfold chainEvents at made
+    simp only [oldHead, newHead, Store.block_ok_iff.mpr oldHeld, changed, ↓reduceIte,
+      isHeldAncestor_of_held (kept oldHeld), test, Except.mapError, bind, Except.bind] at made
+    cases event : headEvent config after optimistic genesisRoot oldBlock.slot new <;>
+      simp only [event, reduceCtorEq] at made
+  | ok flag =>
+    cases flag with
+    | true =>
+      obtain ⟨le, agree⟩ := ancestorRoot_eq_of_isAncestor (kept oldHeld) newHeld test
+      exact .inl ⟨UInt64.le_trans through le, agree querySlot through⟩
+    | false =>
+      obtain ⟨event, listed⟩ :=
+        (chainEvents_reorg_iff made oldHead newHead).mpr ⟨changed, .inr test⟩
+      obtain ⟨slot, walk, depth⟩ := chainEvents_reorg_depth_eq made oldHead newHead oldHeld listed
+      obtain ⟨_, _, -, got, got', -, -, -, -, names, -⟩ := chainEvents_spec made
+      cases oldHead.symm.trans got
+      cases newHead.symm.trans got'
+      obtain ⟨oldName, newName, -⟩ := names event listed
+      obtain ⟨atOld, atNew, agree⟩ := commonAncestorSlot_agrees (new := { root := new.root })
+        lower kept newHeld oldHeld (Nat.lt_succ_self _) walk
+      by_cases safe : querySlot ≤ slot
+      · exact .inl ⟨UInt64.le_trans safe atNew, (agree querySlot safe).trans
+          (ancestorRoot_of_root_eq (node := { root := new.root }) (other := new) rfl querySlot)⟩
+      have distance := UInt64.toNat_sub_of_le _ _ atOld
+      have bounded : oldBlock.slot - slot ≤ oldBlock.slot := by
+        change (oldBlock.slot - slot).toNat ≤ oldBlock.slot.toNat
+        omega
+      refine .inr ⟨event, listed, oldName, newName, depth ▸ bounded, ?_⟩
+      rw [depth]
+      change (oldBlock.slot - (oldBlock.slot - slot)).toNat < querySlot.toNat
+      change ¬ querySlot.toNat ≤ slot.toNat at safe
+      rw [UInt64.toNat_sub_of_le _ _ bounded]
+      omega
 
-/-- Across a trace, a cached ancestor root survives or a reorg event cuts below its slot. -/
+/-- Along an execution, a root read at a slot below the head survives on the later head.
+
+Otherwise, at some move where the head still reached it, the events hold a reorganization.
+
+Its common ancestor, the old head slot minus its depth, is then below the queried slot. -/
 theorem chainEvents_ancestor_or_reorg {ν κ : Type*} [DecidableEq ν] {checks : SignatureChecks}
     {sources : BlockSources preset fork} {signed : Message preset fork → Set (ν × κ)}
     {sends : ν → ℕ → Set (Message preset fork) → Store preset fork → Message preset fork → Prop}
     {J : Set ν}
     -- An execution of the fork-choice protocol.
     (e : Execution (forkChoice config checks sources signed sends) J)
-    {u : ν} {a : BeaconState preset fork} {b : BeaconBlock preset fork}
-    -- The observed validator starts from a store reachable from an anchor state and block.
-    (start : Store.Reachable config a b (e.start u))
+    {u : ν} {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    -- The observed node starts from a store reachable from an anchor state and block.
+    (start : Store.Reachable config anchorState anchorBlock (e.start u))
     -- The anchor block is at or before the anchor state's slot.
-    (anchor : b.slot ≤ a.slot)
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- Sampled observation times form a non-decreasing sequence.
     (time : ℕ → ℕ) (ordered : Monotone time)
-    -- The heads, head blocks, optimistic stores, genesis root, and emitted event batches.
-    (heads : ℕ → ForkChoiceNode) (tips : ℕ → BeaconBlock preset fork)
-    (opt : ℕ → OptimisticStore preset fork) (genesis : Root) (batch : ℕ → List ChainEvent)
-    {i n : ℕ}
-    -- The observation window runs from index `i` to index `n`.
-    (range : i ≤ n)
-    -- The anchor's parent remains outside the node's block map at the end of the window.
-    (boundary : ((e.world (time n)).state u).blocks[b.parentRoot]? = none)
-    -- At every step in the window, the node computes its head.
-    (got : ∀ j, i ≤ j → j ≤ n →
+    -- The heads, head blocks, optimistic stores, genesis root and event batches at each index.
+    (heads : ℕ → ForkChoiceNode) (headBlocks : ℕ → BeaconBlock preset fork)
+    (optimistic : ℕ → OptimisticStore preset fork) (genesisRoot : Root)
+    (batch : ℕ → List ChainEvent)
+    {first last : ℕ}
+    -- The observation window runs from index `first` to index `last`.
+    (range : first ≤ last)
+    -- The anchor's parent is still outside the node's block map at the end of the window.
+    (unknown : ((e.world (time last)).state u).blocks[anchorBlock.parentRoot]? = none)
+    -- At every index in the window, the node computes its head.
+    (got : ∀ j, first ≤ j → j ≤ last →
       ((e.world (time j)).state u).getHead config = .ok (heads j))
-    -- At every step in the window, the node holds its head block.
-    (held : ∀ j, i ≤ j → j ≤ n →
-      ((e.world (time j)).state u).blocks[(heads j).root]? = some (tips j))
-    -- Between consecutive steps, the node emits its chain events.
-    (stream : ∀ j, i ≤ j → j < n →
-      chainEvents config (opt j) genesis ((e.world (time j)).state u)
+    -- At every index in the window, the node holds its head block.
+    (held : ∀ j, first ≤ j → j ≤ last →
+      ((e.world (time j)).state u).blocks[(heads j).root]? = some (headBlocks j))
+    -- Between consecutive indices, the node emits its chain events.
+    (stream : ∀ j, first ≤ j → j < last →
+      chainEvents config (optimistic j) genesisRoot ((e.world (time j)).state u)
         ((e.world (time (j + 1))).state u) = .ok (batch j))
-    -- The queried slot is at or below the initial head's slot.
-    (through : q ≤ (tips i).slot)
+    -- The queried slot is at or below the first head block.
+    (through : querySlot ≤ (headBlocks first).slot)
     {cached : ForkChoiceNode}
-    -- The initial ancestor lookup at slot `q` succeeds.
-    (read : ((e.world (time i)).state u).getAncestor (heads i) q = .ok cached) :
-    -- Either the later head keeps the ancestor root, or a reorg event cuts strictly below `q`.
-    (∃ answer, ((e.world (time n)).state u).getAncestor (heads n) q = .ok answer ∧
-      answer.root = cached.root ∧ q ≤ (tips n).slot) ∨
-    ∃ j, i ≤ j ∧ j < n ∧ ∃ ev, .chainReorg ev ∈ batch j ∧
-      ev.oldHeadBlock = (heads j).root ∧ ev.newHeadBlock = (heads (j + 1)).root ∧
-      ev.depth ≤ (tips j).slot ∧ (tips j).slot - ev.depth < q := by
-  have progress : ∀ k, i ≤ k → k ≤ n →
-      (∃ answer, ((e.world (time k)).state u).getAncestor (heads k) q = .ok answer ∧
-        answer.root = cached.root ∧ q ≤ (tips k).slot) ∨
-      ∃ j, i ≤ j ∧ j < k ∧ ∃ ev, .chainReorg ev ∈ batch j ∧
-        ev.oldHeadBlock = (heads j).root ∧ ev.newHeadBlock = (heads (j + 1)).root ∧
-        ev.depth ≤ (tips j).slot ∧ (tips j).slot - ev.depth < q := by
-    intro k ik
-    induction k, ik using Nat.le_induction with
+    -- The first ancestor lookup at the queried slot succeeds.
+    (read : ((e.world (time first)).state u).getAncestor (heads first) querySlot = .ok cached) :
+    -- Either the last head still reaches the cached root at the queried slot.
+    (∃ answer, ((e.world (time last)).state u).getAncestor (heads last) querySlot = .ok answer ∧
+        answer.root = cached.root ∧ querySlot ≤ (headBlocks last).slot) ∨
+      -- Or at some move of the window, the head before it still reaches the cached root.
+      ∃ j, first ≤ j ∧ j < last ∧
+        (∃ answer, ((e.world (time j)).state u).getAncestor (heads j) querySlot = .ok answer ∧
+          answer.root = cached.root) ∧
+        -- And the events of that move hold a reorganization that cuts below the queried slot.
+        ∃ event, .chainReorg event ∈ batch j ∧ event.oldHeadBlock = (heads j).root ∧
+          event.newHeadBlock = (heads (j + 1)).root ∧ event.depth ≤ (headBlocks j).slot ∧
+          (headBlocks j).slot - event.depth < querySlot := by
+  -- The claim for every index of the window, by induction from `first`.
+  have progress : ∀ k, first ≤ k → k ≤ last →
+      (∃ answer, ((e.world (time k)).state u).getAncestor (heads k) querySlot = .ok answer ∧
+        answer.root = cached.root ∧ querySlot ≤ (headBlocks k).slot) ∨
+      ∃ j, first ≤ j ∧ j < k ∧
+        (∃ answer, ((e.world (time j)).state u).getAncestor (heads j) querySlot = .ok answer ∧
+          answer.root = cached.root) ∧
+        ∃ event, .chainReorg event ∈ batch j ∧ event.oldHeadBlock = (heads j).root ∧
+          event.newHeadBlock = (heads (j + 1)).root ∧ event.depth ≤ (headBlocks j).slot ∧
+          (headBlocks j).slot - event.depth < querySlot := by
+    intro k firstLe
+    induction k, firstLe using Nat.le_induction with
     | base => exact fun _ => .inl ⟨cached, read, rfl, through⟩
-    | succ j ij ih =>
+    | succ j firstLe ih =>
       intro upper
-      have jn := Nat.le_of_succ_le upper
-      rcases ih jn with ⟨answer, walk, same, bound⟩ | ⟨l, il, lj, witness⟩
+      have atMost := Nat.le_of_succ_le upper
+      rcases ih atMost with ⟨answer, walk, same, bound⟩ | ⟨l, firstLeL, lt, witness⟩
       · have next := ordered (Nat.le_succ j)
         have reach := e.reachable_of_start start (time (j + 1))
-        have missing : ((e.world (time (j + 1))).state u).blocks[b.parentRoot]? = none := by
-          cases h : ((e.world (time (j + 1))).state u).blocks[b.parentRoot]? with
+        -- The anchor's parent stays unknown, as blocks are kept until the end of the window.
+        have missing :
+            ((e.world (time (j + 1))).state u).blocks[anchorBlock.parentRoot]? = none := by
+          cases found : ((e.world (time (j + 1))).state u).blocks[anchorBlock.parentRoot]? with
           | none => rfl
-          | some p =>
-            have endHeld := e.blocks_of_le (ordered upper) h
-            rw [boundary] at endHeld
+          | some _ =>
+            have atEnd := e.blocks_of_le (ordered upper) found
+            rw [unknown] at atEnd
             contradiction
-        have after := reach.parentsBelow anchor missing
-        have hb := held j ij jn
-        have later := Nat.le_succ_of_le ij
-        rcases ancestorRoot_or_reorg_step after (fun h => e.blocks_of_le next h)
-            (got j ij jn) (got _ later upper) hb (e.blocks_of_le next hb)
-            (held _ later upper) (stream j ij upper) bound with
-          ⟨le, eq⟩ | cut
+        have lower := reach.parentsBelow anchorSlot missing
+        have firstLeNext := Nat.le_succ_of_le firstLe
+        rcases ancestorRoot_or_reorg_step lower (fun found => e.blocks_of_le next found)
+            (got j firstLe atMost) (got _ firstLeNext upper) (held j firstLe atMost)
+            (held _ firstLeNext upper) (stream j firstLe upper) bound with
+          ⟨le, agree⟩ | cut
         · have saved := Store.getAncestor_of_blocks
-            (after := (e.world (time (j + 1))).state u) (fun h => e.blocks_of_le next h) walk
+            (after := (e.world (time (j + 1))).state u) (fun found => e.blocks_of_le next found)
+            walk
           left
-          unfold ancestorRoot at eq
-          rw [saved] at eq
-          cases now : ((e.world (time (j + 1))).state u).getAncestor (heads (j + 1)) q with
-          | error err => simp only [now, Functor.map, Except.map, reduceCtorEq] at eq
-          | ok z =>
-            simp only [now, Functor.map, Except.map, Except.ok.injEq] at eq
-            exact ⟨z, rfl, eq.symm.trans same, le⟩
-        · exact .inr ⟨j, ij, Nat.lt_succ_self _, cut⟩
-      · exact .inr ⟨l, il, Nat.lt_succ_of_lt lj, witness⟩
-  exact progress n range (Nat.le_refl _)
+          unfold ancestorRoot at agree
+          rw [saved] at agree
+          cases now : ((e.world (time (j + 1))).state u).getAncestor (heads (j + 1)) querySlot with
+          | error _ => simp only [now, Functor.map, Except.map, reduceCtorEq] at agree
+          | ok reached =>
+            simp only [now, Functor.map, Except.map, Except.ok.injEq] at agree
+            exact ⟨reached, rfl, agree.symm.trans same, le⟩
+        · exact .inr ⟨j, firstLe, Nat.lt_succ_self _, ⟨answer, walk, same⟩, cut⟩
+      · exact .inr ⟨l, firstLeL, Nat.lt_succ_of_lt lt, witness⟩
+  exact progress last range (Nat.le_refl _)
 
 end AncestorCacheRollback
 
