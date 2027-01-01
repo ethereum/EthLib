@@ -76,16 +76,22 @@ theorem StepBy.running {a b : Evm fork Meter} (h : StepBy fork bound runChild a 
   | child running => exact running
   | childHalt running => exact running
 
+/-- A step under a runner lowers the measure of the frame. -/
+theorem StepBy.measure_lt [LawfulGasMeter Meter] {a b : Evm fork Meter}
+    (h : StepBy fork bound runChild a b) : Evm.measure b < Evm.measure a := by
+  cases h with
+  | step hs =>
+    cases hs with
+    | next running sent => exact step_decreases fork running sent
+    | halt running _ _ => rw [measure_exceptionalHalt, Evm.measure, running]; simp
+  | @child _ _ _ _ child running sent _ _ resumed =>
+    exact (step_decreases fork running sent).2 child.val _ child.property resumed
+  | childHalt running _ _ _ _ _ => rw [measure_exceptionalHalt, Evm.measure, running]; simp
+
 /-- A step under a runner holds at most the gas of the frame it starts from. -/
 theorem StepBy.gasHeld_le [LawfulGasMeter Meter] {a b : Evm fork Meter}
-    (h : StepBy fork bound runChild a b) : GasMeter.gasHeld b.gas ≤ GasMeter.gasHeld a.gas := by
-  cases h with
-  | step hs => exact hs.gasHeld_le
-  | child running sent lt ran resumed =>
-    rename_i child
-    exact gasHeld_le_of_measure_lt
-      ((step_decreases fork running sent).2 child.1 _ child.2 resumed)
-  | childHalt => rw [gasHeld_exceptionalHalt]; omega
+    (h : StepBy fork bound runChild a b) : GasMeter.gasHeld b.gas ≤ GasMeter.gasHeld a.gas :=
+  gasHeld_le_of_measure_lt h.measure_lt
 
 /-- A step that sends no message is not a step that sends one. -/
 theorem Step.not_child {a b caller : Evm fork Meter} {message : Message fork}
@@ -510,6 +516,201 @@ theorem runFrame [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop}
     exact .inl ⟨after, rfl, hq⟩
   · rw [runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq hreach within]
     exact .inr (runFrame_of_abortsBy meets.aborts aborted _)
+
+/-! ## A runner chosen at each step -/
+
+/-- A caller that resumes from a child had room on its stack, and the measure bounds the result. -/
+private theorem resume_measure_le [LawfulGasMeter Meter]
+    {x a c y : Evm fork Meter} {m : Message fork}
+    {k : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (sent : step fork x = .ok (.child a m k)) (ok : k c = .ok y) :
+    a.stack.val.length ≠ STACK_LIMIT ∧
+    Evm.measure y ≤ 2 * (GasMeter.gasHeld a.gas + GasMeter.gasHeld c.gas) + a.running.toNat := by
+  rcases step_eq_child_resume sent with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
+  · have ⟨_, r⟩ := resumeCall_gasHeld ok
+    refine ⟨?_, by unfold Evm.measure; rw [r]; omega⟩
+    obtain ⟨_, p, _⟩ := Base.bind_ok_iff.mp ok
+    obtain ⟨_, q, _⟩ := Base.bind_ok_iff.mp p
+    intro full
+    cases he : c.error <;> simp [he, refillStateGas, Stack.push, incorporateChild_eq, full] at q
+  · have ⟨_, r⟩ := resumeCreate_gasHeld ok
+    refine ⟨?_, by unfold Evm.measure; rw [r]; omega⟩
+    obtain ⟨_, p, _⟩ := Base.bind_ok_iff.mp ok
+    obtain ⟨_, q, _⟩ := Base.bind_ok_iff.mp p
+    intro full
+    cases he : c.error <;> simp [he, refillStateGas, Stack.push, incorporateChild_eq, full] at q
+
+/-- A caller with room on its stack resumes from every child without error, with this measure. -/
+private theorem resume_clean_measure [LawfulGasMeter Meter]
+    {x a : Evm fork Meter} {m : Message fork}
+    {k : Evm fork Meter → Except EvmError (Evm fork Meter)}
+    (sent : step fork x = .ok (.child a m k)) (room : a.stack.val.length ≠ STACK_LIMIT)
+    (c : Evm fork Meter) (clean : c.error = none) :
+    ∃ y, k c = .ok y ∧
+      Evm.measure y = 2 * (GasMeter.gasHeld a.gas + GasMeter.gasHeld c.gas) + a.running.toNat := by
+  have fits : (incorporateChild fork a c).stack.val.length ≠ STACK_LIMIT := by
+    rw [incorporateChild_eq]; exact room
+  rcases step_eq_child_resume sent with ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+  · simp only [resumeCall, resumeCreate, clean, Option.isNone, ↓reduceIte, pushWord, Stack.push,
+      fits, ↓reduceDIte, Except.bind, Bind.bind, Pure.pure, Except.pure]
+    exact ⟨_, rfl, by
+      change Evm.measure (incorporateChild fork a c) = _
+      rw [Evm.measure, gasHeld_incorporateChild, running_incorporateChild]⟩
+
+/-- The two runners agree on each message that a running frame of measure at most `n` sends. -/
+private def RunnerAgreeBelow (n : Nat) (r s : MessageRunner fork Meter bound) : Prop :=
+  ∀ {x a : Evm fork Meter} {m k}, x.running = true → Evm.measure x ≤ n →
+    step fork x = .ok (.child a m k) → ∀ lt, r a m lt = s a m lt
+
+/-- A step under `r` is a step under a meeting runner that agrees with `s` up to its measure. -/
+private theorem splice_runner [LawfulGasMeter Meter]
+    {r s : MessageRunner fork Meter bound} {x y : Evm fork Meter}
+    (hr : Meets callee r) (hs : Meets callee s) (h : StepBy fork bound r x y) :
+    ∃ t : MessageRunner fork Meter bound,
+      Meets callee t ∧ StepBy fork bound t x y ∧ RunnerAgreeBelow (Evm.measure y) s t := by
+  classical
+  cases h with
+  | step h => exact ⟨s, hs, .step h, fun _ _ _ _ => rfl⟩
+  | childHalt live sent lt ran err h =>
+    refine ⟨r, hr, .childHalt live sent lt ran err h, ?_⟩
+    intro z a m k active le
+    rw [measure_exceptionalHalt, Evm.measure, active] at le
+    simp at le
+  | @child a y m k child live sent lt ran ok =>
+    -- The runner `r` on the message of this step, and `s` on every other message.
+    let t : MessageRunner fork Meter bound := fun u v p =>
+      if u = a ∧ v = m then r u v p else s u v p
+    refine ⟨t, ?_, .child live sent lt (by simpa [t] using ran) ok, ?_⟩
+    · constructor
+      · intro u v p c e
+        unfold t at e
+        split at e
+        · exact hr.ok u v p c e
+        · exact hs.ok u v p c e
+      · intro u v p c e
+        unfold t at e
+        split at e
+        · exact hr.aborts u v p c e
+        · exact hs.aborts u v p c e
+    · intro z u v f active le request p
+      unfold t
+      split
+      · rename_i eq
+        obtain ⟨rfl, rfl⟩ := eq
+        -- A frame that sends this message again resumes above `y`, so its measure exceeds `y`'s.
+        obtain ⟨room, bnd⟩ := resume_measure_le sent ok
+        obtain ⟨w, hw, size⟩ :=
+          resume_clean_measure request room { child.val with error := none } rfl
+        have drop :=
+          (step_decreases fork active request).2
+            { child.val with error := none } w child.property hw
+        rw [size] at drop
+        exact False.elim ((Nat.not_lt_of_ge (Nat.le_trans le bnd)) drop)
+      · rfl
+
+/-- A step under `r` is a step under `s` when both agree on the messages of its frame. -/
+private theorem stepBy_of_agreeBelow {r s : MessageRunner fork Meter bound} {x y : Evm fork Meter}
+    (h : StepBy fork bound r x y) (eq : RunnerAgreeBelow (Evm.measure x) r s) :
+    StepBy fork bound s x y := by
+  cases h with
+  | step ht => exact .step ht
+  | child live sent lt ran ok =>
+    exact .child live sent lt ((eq live (Nat.le_refl _) sent lt).symm.trans ran) ok
+  | childHalt live sent lt ran err h =>
+    exact .childHalt live sent lt ((eq live (Nat.le_refl _) sent lt).symm.trans ran) err h
+
+/-- A path under `r` is a path under `s` when both agree below its first frame. -/
+private theorem reaches_of_agreeBelow [LawfulGasMeter Meter]
+    {r s : MessageRunner fork Meter bound} {x z : Evm fork Meter}
+    (path : Reaches (StepBy fork bound r) x z) (eq : RunnerAgreeBelow (Evm.measure x) r s) :
+    Reaches (StepBy fork bound s) x z ∧ RunnerAgreeBelow (Evm.measure z) r s := by
+  induction path with
+  | refl => exact ⟨.refl _, eq⟩
+  | step h _ ih =>
+    have ⟨rest, last⟩ :=
+      ih (fun live le => eq live (Nat.le_trans le (Nat.le_of_lt h.measure_lt)))
+    exact ⟨.step (stepBy_of_agreeBelow h eq) rest, last⟩
+
+/-- A path with a runner at each step is a path under one runner that agrees with `s` at its end. -/
+private theorem reaches_one_runner [LawfulGasMeter Meter] {x z : Evm fork Meter}
+    (path : Reaches (fun u v => ∃ r : MessageRunner fork Meter bound, Meets callee r ∧
+      StepBy fork bound r u v) x z)
+    {s : MessageRunner fork Meter bound} (hs : Meets callee s) :
+    ∃ t : MessageRunner fork Meter bound, Meets callee t ∧ Reaches (StepBy fork bound t) x z ∧
+      RunnerAgreeBelow (Evm.measure z) s t := by
+  induction path with
+  | refl => exact ⟨s, hs, .refl _, fun _ _ _ _ => rfl⟩
+  | step h _ ih =>
+    obtain ⟨r, hr, edge⟩ := h
+    obtain ⟨u, hu, tail, last⟩ := ih
+    obtain ⟨t, ht, first, eq⟩ := splice_runner hr hu edge
+    obtain ⟨rest, finalEq⟩ := reaches_of_agreeBelow tail eq
+    exact ⟨t, ht, .step first rest, fun live le sent lt =>
+      (last live le sent lt).trans (finalEq live le sent lt)⟩
+
+/-- Under one runner, every frame reaches a frame that takes no step. -/
+private theorem exists_terminal_reaches [LawfulGasMeter Meter]
+    {r : MessageRunner fork Meter bound} (x : Evm fork Meter) :
+    ∃ z, Reaches (StepBy fork bound r) x z ∧ ∀ y, ¬ StepBy fork bound r z y := by
+  classical
+  by_cases h : ∃ y, StepBy fork bound r x y
+  · obtain ⟨y, edge⟩ := h
+    have drop := edge.measure_lt
+    obtain ⟨z, tail, stop⟩ := exists_terminal_reaches (r := r) y
+    exact ⟨z, .step edge tail, stop⟩
+  · exact ⟨x, .refl _, fun y edge => h ⟨y, edge⟩⟩
+termination_by Evm.measure x
+decreasing_by exact drop
+
+/-- A specification under an assumption holds exactly when each step can use its own runner. -/
+theorem iff_independent_runners [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop} :
+    -- The specification holds under each runner that meets the assumption.
+    SpecUnder fork callee P Q ↔
+      -- Take any bound on the gas of messages, and frames `x` and `z`.
+      ∀ (bound : Nat) (x z : Evm fork Meter),
+        -- The frame `x` is in the precondition.
+        P x →
+        -- The gas of `x` is within the bound.
+        GasMeter.gasHeld x.gas ≤ bound →
+        -- `x` reaches `z`, with a runner that meets the assumption chosen at each step.
+        Reaches (fun u v => ∃ r : MessageRunner fork Meter bound,
+          Meets callee r ∧ StepBy fork bound r u v) x z →
+        -- The runner `s` meets the assumption.
+        ∀ s : MessageRunner fork Meter bound, Meets callee s →
+          -- `z` takes no step under `s`.
+          (∀ y, ¬ StepBy fork bound s z y) →
+          -- Then `z` is a stopped frame of the postcondition.
+          (z.running = false ∧ Q z) ∨
+          -- Or `z` sends a message that `s` fails to run.
+          AbortsBy fork bound s z := by
+  constructor
+  · intro spec bound x z start within path s hs stop
+    obtain ⟨t, ht, trace, agree⟩ := reaches_one_runner path hs
+    obtain ⟨w, run, res⟩ := spec bound t ht x start within
+    -- Under `t`, the frame `w` of the specification takes no step, so it is the end `z`.
+    have final : ∀ y, ¬ StepBy fork bound t w y := by
+      intro y h
+      rcases res with ⟨halt, _⟩ | abort
+      · simp [h.running] at halt
+      · exact abort.not_stepBy h
+    have same : z = w := by
+      cases Reaches.of_final (S := StepBy fork bound t) (fun h => h) StepBy.deterministic trace
+          run final with
+      | refl => rfl
+      | step h _ =>
+        exact (stop _ (stepBy_of_agreeBelow h fun live le sent lt =>
+          (agree live le sent lt).symm)).elim
+    subst w
+    rcases res with done | ⟨live, a, m, k, sent, lt, e, err⟩
+    · exact .inl done
+    · exact .inr ⟨live, a, m, k, sent, lt, e, (agree live (Nat.le_refl _) sent lt).trans err⟩
+  · intro endsWell bound r hr x start within
+    obtain ⟨z, path, stop⟩ := exists_terminal_reaches (r := r) x
+    refine ⟨z, path, endsWell bound x z start within ?_ r hr stop⟩
+    clear stop start within
+    induction path with
+    | refl => exact .refl _
+    | step edge _ ih => exact .step ⟨r, hr, edge⟩ ih
 
 end SpecUnder
 
