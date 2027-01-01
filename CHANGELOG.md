@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize how Gloas epoch builder payment settlement lowers pending debt and opens newly affordable bids.
+  `missedPaymentsOwed` and `processBuilderPendingPayments_pendingBuilderTotal` (new, `Consensus/Proofs/Transition/BuilderDebtEpoch.lean`) show each builder's pending total drops by its missed first-epoch payments.
+  `canBuilderCoverBid_isOk_of_processBuilderPendingPayments` and `canBuilderCoverBid_true_of_processBuilderPendingPayments` (new, same file) preserve error-free checks and covered bids.
+  `canBuilderCoverBid_newly_covered_iff_of_processBuilderPendingPayments` (new, same file) shows a registered builder's bid becomes newly covered exactly when canceled debt covers its shortfall.
 - In Lean, prove that the SSZ export value reader is monotone in its nesting budget ([#7843](https://github.com/ethereum/EthLib/pull/7843)).
   `Ssz.Exports.Proofs.valueOf_eq_ok_of_le` (new, `Serialization/Proofs/Exports/Ssz.lean`) shows that a Python value read within one nesting budget gives the same SSZ value within every larger budget.
 

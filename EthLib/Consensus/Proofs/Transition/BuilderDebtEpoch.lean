@@ -3,6 +3,8 @@ module
 public import EthLib.Consensus.Proofs.Builders
 public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.Proofs.Transition.BuilderDebt
+import EthLib.Base.Proofs.Except
+import EthLib.Base.Proofs.Uint64
 
 /-!
 # Proofs: the epoch step of the builder payments keeps the builder debt invariant
@@ -312,5 +314,221 @@ theorem BuilderDebtCovered.processBuilderPendingPayments (positive : preset.Paym
     have := congrArg UInt64.toNat wraps
     rw [successor] at this
     simp at this
+
+
+/-! ## Debt freed and bids newly covered by epoch settlement -/
+
+/-- Total pending payments for `index` in `payments` that fall below `quorum`. -/
+def missedPaymentsOwed (payments : List BuilderPendingPayment) (quorum : Gwei)
+    (index : BuilderIndex) : Nat :=
+  owedBy index ((payments.filter (fun p => p.weight < quorum)).map (·.withdrawal))
+
+private theorem owedBy_filter_split (payments : List BuilderPendingPayment) (quorum : Gwei)
+    (index : BuilderIndex) :
+    owedBy index ((payments.filter (fun p => quorum ≤ p.weight)).map (·.withdrawal)) +
+      missedPaymentsOwed payments quorum index = owedBy index (payments.map (·.withdrawal)) := by
+  unfold missedPaymentsOwed
+  induction payments with
+  | nil => simp [owedBy]
+  | cons p payments ih =>
+    by_cases paid : quorum ≤ p.weight
+    · have kept : ¬ p.weight < quorum := Nat.not_lt.mpr paid
+      simp only [List.filter_cons, decide_eq_true_eq, paid, kept, ↓reduceIte, List.map_cons,
+        owedBy, List.sum_cons] at ih ⊢
+      omega
+    · have dropped : p.weight < quorum := Nat.lt_of_not_ge paid
+      simp only [List.filter_cons, decide_eq_true_eq, paid, dropped, ↓reduceIte, List.map_cons,
+        owedBy, List.sum_cons] at ih ⊢
+      omega
+
+private def bidCoverageDecision (minimum debt balance bid : Nat) : Except AccessorError Bool :=
+  if 2 ^ 64 ≤ debt then .error (.balanceOverflow debt)
+  else if 2 ^ 64 ≤ minimum + debt then .error (.arith .overflow)
+  else .ok (Nat.ble (minimum + debt + bid) balance)
+
+private theorem canBuilderCoverBid_eq_decision {gloas : .glamsterdam ≤ fork}
+    {index : BuilderIndex} {builder : Builder}
+    (found : getBuilder state gloas index = .ok builder) (bid : Gwei) :
+    canBuilderCoverBid state gloas index bid =
+      bidCoverageDecision preset.MIN_DEPOSIT_AMOUNT.toNat (pendingBuilderTotal state gloas index)
+        builder.balance.toNat bid.toNat := by
+  let debt := pendingBuilderTotal state gloas index
+  cases amount : Uint64.ofNat? debt with
+  | none =>
+    have failure : getPendingBalanceToWithdrawForBuilder state gloas index =
+        .error (.balanceOverflow debt) := by
+      unfold getPendingBalanceToWithdrawForBuilder
+      dsimp only [debt] at amount ⊢
+      rw [amount]
+      rfl
+    have over := Uint64.ofNat?_eq_none_iff.mp amount
+    change _ = bidCoverageDecision _ debt _ _
+    rw [bidCoverageDecision, ite_eq_left over]
+    simp only [canBuilderCoverBid, found, failure, bind, Except.bind]
+  | some amount64 =>
+    have size := Uint64.ofNat?_eq_some_iff.mp amount
+    have fits : debt < 2 ^ 64 := size.symm ▸ amount64.toNat_lt
+    have read : getPendingBalanceToWithdrawForBuilder state gloas index = .ok amount64 :=
+      getPendingBalanceToWithdrawForBuilder_ok_iff.mpr ⟨fits, size.symm⟩
+    change _ = bidCoverageDecision _ debt _ _
+    rw [bidCoverageDecision, ite_eq_right (by omega), size]
+    simp only [canBuilderCoverBid, found, read, bind, Except.bind]
+    by_cases ok : preset.MIN_DEPOSIT_AMOUNT.toNat + amount64.toNat < 2 ^ 64
+    · rw [liftArith, Uint64.addChecked_of_lt ok, ite_eq_right (by omega)]
+      simp only [Except.mapError, pure, Except.pure]
+      have plus : (preset.MIN_DEPOSIT_AMOUNT + amount64).toNat =
+          preset.MIN_DEPOSIT_AMOUNT.toNat + amount64.toNat :=
+        (Uint64.addChecked_ok_iff.mp (Uint64.addChecked_of_lt ok)).2
+      by_cases low : builder.balance < preset.MIN_DEPOSIT_AMOUNT + amount64
+      · have below := UInt64.lt_iff_toNat_lt.mp low
+        rw [ite_eq_left low]
+        congr 1
+        apply Bool.eq_iff_iff.mpr
+        simp only [Nat.ble_eq, Bool.false_eq_true, false_iff]
+        omega
+      · rw [ite_eq_right low]
+        congr 1
+        apply Bool.eq_iff_iff.mpr
+        rw [decide_eq_true_eq, Nat.ble_eq]
+        have enough := UInt64.not_lt.mp low
+        have room := UInt64.le_iff_toNat_le.mp enough
+        rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ enough, plus]
+        omega
+    · simp only [liftArith, Uint64.addChecked, ok, ↓reduceIte, Except.mapError,
+        ite_eq_left (Nat.le_of_not_gt ok)]
+
+private theorem canBuilderCoverBid_ok_true_iff {gloas : .glamsterdam ≤ fork}
+    {index : BuilderIndex} {builder : Builder}
+    (found : getBuilder state gloas index = .ok builder) (bid : Gwei) :
+    canBuilderCoverBid state gloas index bid = .ok true ↔
+      preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index + bid.toNat ≤
+        builder.balance.toNat := by
+  have bound := builder.balance.toNat_lt
+  rw [canBuilderCoverBid_eq_decision found, bidCoverageDecision]
+  split
+  · simp only [reduceCtorEq, false_iff]
+    omega
+  · split
+    · simp only [reduceCtorEq, false_iff]
+      omega
+    · simp
+
+private theorem getBuilder_of_processBuilderPendingPayments {gloas : .glamsterdam ≤ fork}
+    (settled : processBuilderPendingPayments state gloas = .ok after) (index : BuilderIndex) :
+    getBuilder after gloas index = getBuilder state gloas index := by
+  rw [processBuilderPendingPayments_eq settled]
+  rfl
+
+private theorem bidCoverageDecision_isOk_of_le {minimum old new balance bid : Nat}
+    (freed : new ≤ old) (ok : (bidCoverageDecision minimum old balance bid).isOk) :
+    (bidCoverageDecision minimum new balance bid).isOk := by
+  by_cases fit : minimum + old < 2 ^ 64
+  · rw [bidCoverageDecision, ite_eq_right (by omega), ite_eq_right (by omega)]
+    rfl
+  · rw [bidCoverageDecision] at ok
+    by_cases over : 2 ^ 64 ≤ old
+    · rw [ite_eq_left over] at ok
+      contradiction
+    · rw [ite_eq_right over, ite_eq_left (Nat.le_of_not_gt fit)] at ok
+      contradiction
+
+/-- Epoch settlement lowers each builder's pending total by its missed first-epoch payments. -/
+theorem processBuilderPendingPayments_pendingBuilderTotal {gloas : .glamsterdam ≤ fork}
+    -- The builder payment step advances `state` to `after`.
+    (settled : processBuilderPendingPayments state gloas = .ok after) :
+    -- The threshold is the quorum computed before settlement.
+    ∃ quorum, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      -- Each builder's debt drops by exactly its missed payments in the first epoch.
+      ∀ index, pendingBuilderTotal after gloas index +
+        missedPaymentsOwed ((state.builderPendingPayments gloas).elements.toList.take
+          preset.SLOTS_PER_EPOCH.toNat) quorum index = pendingBuilderTotal state gloas index := by
+  obtain ⟨quorum, read, releases, shift⟩ := processBuilderPendingPayments_spec settled
+  refine ⟨quorum, read, fun index => ?_⟩
+  let payments := (state.builderPendingPayments gloas).elements.toList
+  let n := preset.SLOTS_PER_EPOCH.toNat
+  have split := owedBy_filter_split (payments.take n) quorum index
+  have whole := congrArg (fun ps : List BuilderPendingPayment =>
+    owedBy index (ps.map (·.withdrawal))) (List.take_append_drop n payments)
+  rw [List.map_append, owedBy_append] at whole
+  rw [pendingBuilderTotal, pendingBuilderTotal, releases, owedBy_append, shift,
+    owedBy_shiftPayments, releasedPayments]
+  dsimp only [payments, n] at split whole
+  omega
+
+/-- Epoch settlement preserves error-free bid coverage checks for every builder and bid. -/
+theorem canBuilderCoverBid_isOk_of_processBuilderPendingPayments {gloas : .glamsterdam ≤ fork}
+    -- The builder payment step advances `state` to `after`.
+    (settled : processBuilderPendingPayments state gloas = .ok after)
+    (index : BuilderIndex) (bid : Gwei)
+    -- The bid coverage check succeeded before settlement.
+    (ok : (canBuilderCoverBid state gloas index bid).isOk) :
+    -- The bid coverage check still succeeds after settlement.
+    (canBuilderCoverBid after gloas index bid).isOk := by
+  obtain ⟨_, _, debt⟩ := processBuilderPendingPayments_pendingBuilderTotal settled
+  have exactDebt := debt index
+  have lookup := getBuilder_of_processBuilderPendingPayments settled index
+  cases found : getBuilder state gloas index with
+  | error e =>
+    have before : canBuilderCoverBid state gloas index bid = .error e := by
+      simp only [canBuilderCoverBid, found, bind, Except.bind]
+    simp [before, Except.isOk, Except.toBool] at ok
+  | ok builder =>
+    have afterFound := lookup.trans found
+    rw [canBuilderCoverBid_eq_decision found bid] at ok
+    rw [canBuilderCoverBid_eq_decision afterFound bid]
+    exact bidCoverageDecision_isOk_of_le (by omega) ok
+
+/-- Epoch settlement keeps every covered builder bid covered. -/
+theorem canBuilderCoverBid_true_of_processBuilderPendingPayments {gloas : .glamsterdam ≤ fork}
+    -- The builder payment step advances `state` to `after`.
+    (settled : processBuilderPendingPayments state gloas = .ok after)
+    (index : BuilderIndex) (bid : Gwei)
+    -- The builder could already cover the bid before settlement.
+    (covered : canBuilderCoverBid state gloas index bid = .ok true) :
+    -- The builder can still cover the bid after settlement.
+    canBuilderCoverBid after gloas index bid = .ok true := by
+  obtain ⟨_, _, debt⟩ := processBuilderPendingPayments_pendingBuilderTotal settled
+  have exactDebt := debt index
+  have lookup := getBuilder_of_processBuilderPendingPayments settled index
+  cases found : getBuilder state gloas index with
+  | error e =>
+    have before : canBuilderCoverBid state gloas index bid = .error e := by
+      simp only [canBuilderCoverBid, found, bind, Except.bind]
+    simp [before] at covered
+  | ok builder =>
+    have afterFound := lookup.trans found
+    have room := (canBuilderCoverBid_ok_true_iff found bid).mp covered
+    apply (canBuilderCoverBid_ok_true_iff afterFound bid).mpr
+    omega
+
+/-- A registered builder's bid becomes covered at settlement iff canceled debt covers its shortfall. -/
+theorem canBuilderCoverBid_newly_covered_iff_of_processBuilderPendingPayments
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork}
+    -- The builder payment step advances `state` to `after`.
+    (settled : processBuilderPendingPayments state gloas = .ok after)
+    {index : BuilderIndex} {builder : Builder}
+    -- The builder is registered before settlement.
+    (found : getBuilder state gloas index = .ok builder) :
+    -- The threshold is the quorum computed before settlement.
+    ∃ quorum, getBuilderPaymentQuorumThreshold state = .ok quorum ∧
+      -- A bid becomes newly covered iff its prior shortfall is at most the canceled debt.
+      ∀ bid,
+        (canBuilderCoverBid after gloas index bid = .ok true ∧
+          canBuilderCoverBid state gloas index bid ≠ .ok true) ↔
+        let required :=
+          preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index + bid.toNat
+        let canceled := missedPaymentsOwed
+          ((state.builderPendingPayments gloas).elements.toList.take
+            preset.SLOTS_PER_EPOCH.toNat) quorum index
+        builder.balance.toNat < required ∧ required ≤ builder.balance.toNat + canceled := by
+  obtain ⟨quorum, read, debt⟩ := processBuilderPendingPayments_pendingBuilderTotal settled
+  refine ⟨quorum, read, fun bid => ?_⟩
+  have exactDebt := debt index
+  have afterFound := (getBuilder_of_processBuilderPendingPayments settled index).trans found
+  rw [canBuilderCoverBid_ok_true_iff afterFound bid, ne_eq,
+    canBuilderCoverBid_ok_true_iff found bid]
+  dsimp only
+  omega
 
 end EthLib.Consensus
