@@ -12,12 +12,12 @@ From Spurious Dragon, [EIP-161][eip161] deletes the empty touched accounts after
 
 So before Paris, a block that passes its transition adds no empty account.
 
-The DAO Fork block is left out: its transfer of [EIP-779][eip779] can leave empty accounts.
+The DAO Fork block is left out: its transfer of [EIP-779][eip779] may leave accounts empty.
 
-From Paris, the same holds of every block by [EIP-7523][eip7523].
+From Paris, the same holds of every block, and [EIP-7523][eip7523] allows no empty account.
 
 [eip161]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-161.md#specification
-[eip779]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-779.md
+[eip779]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-779.md#specification
 [eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification
 -/
 
@@ -107,7 +107,7 @@ private def EmptyTouchedCreate (message : Message fork) (state : TransactionStat
   (ended.state.getAccountOptional message.currentTarget = some EMPTY_ACCOUNT →
     state.getAccountOptional message.currentTarget = some EMPTY_ACCOUNT)
 
-/-- Each write of a step, other than SELFDESTRUCT and the end of a child, keeps `EmptyTouched`. -/
+/-- Each write of a step but SELFDESTRUCT and a child's end touches any new empty account. -/
 private theorem frameStepRules_emptyTouched :
     FrameStepRules fork (EmptyTouched (fork := fork) (Meter := Meter)) where
   trans hab hbc := ⟨hbc.1.trans hab.1, fun y hy => hbc.2.1 y (hab.2.1 y hy),
@@ -138,7 +138,7 @@ private theorem frameStepRules_emptyTouched :
     TransactionState.blockState_incrementNonce hinc,
     fun x hx => (only_modifyState hinc x hx).elim .inl (fun h => .inr (.inr h))⟩
 
-/-- The end of SELFDESTRUCT keeps `EmptyTouched`: an empty beneficiary is touched. -/
+/-- The end of SELFDESTRUCT touches its beneficiary if that is left empty. -/
 private theorem emptyTouched_finishSelfdestruct (hsd : .spuriousDragon ≤ fork)
     (hp : fork < .paris)
     {evm after : Evm fork Meter} {beneficiary : Address} {refund : Nat}
@@ -185,11 +185,10 @@ private theorem mem_incorporateChild_of_ok (hsd : .spuriousDragon ≤ fork) (hp 
   · exact .inl hx
   · exact .inr ⟨he, rfl⟩
 
-/-- A caller that takes in a child ending its message as above is related to itself before.
-
-A message that sends value is sent by the account of the caller frame. -/
+/-- A caller that takes in a child meeting the call invariant touches every new empty account. -/
 private theorem emptyTouched_incorporateChild (hsd : .spuriousDragon ≤ fork) (hp : fork < .paris)
     {caller child : Evm fork Meter} {message : Message fork}
+    -- A message that sends value is sent by the account of the caller frame.
     (hcaller : message.shouldTransferValue = true → message.caller = caller.message.currentTarget)
     (hm : EmptyTouchedCall message caller.state caller.substate.child
       (GasMeter.start message.gas message.reservoir) child) :
@@ -277,15 +276,21 @@ private theorem emptyTouchedCall_rollbackOnError (hp : fork < .paris) {message :
       · exact .inr (.inl ht)
       · exact .inr (.inr (.inl htar))
 
-/-- A creation from Spurious Dragon satisfies `EmptyTouchedCreate` after its deposit. -/
-private theorem emptyTouchedCreate_depositCode (hsd : .spuriousDragon ≤ fork)
-    {message : Message fork}
-    {state prepared : TransactionState} {substate : Substate} {meter : Meter}
-    {evm after : Evm fork Meter}
+/-- From Spurious Dragon, a creation leaves its target empty only if it was empty before. -/
+private theorem emptyTouchedCreate_depositCode
+    -- The fork is Spurious Dragon or later.
+    (hsd : .spuriousDragon ≤ fork)
+    {message : Message fork} {state prepared : TransactionState} {substate : Substate}
+    {meter : Meter} {evm after : Evm fork Meter}
+    -- The nonce of the new address is below the greatest nonce.
     (hg : (state.getAccount message.currentTarget).nonce ≠ MAX_NONCE)
+    -- The creation prepares the new address, giving `prepared`.
     (hprep : prepareCreation fork state message.currentTarget = .ok prepared)
+    -- The init code runs from `prepared` to `evm` under the call invariant.
     (hm : EmptyTouchedCall message prepared substate meter evm)
+    -- The deposit of the code gives `after`.
     (hd : depositCode fork state evm = .ok after) :
+    -- The creation meets the creation invariant from `state`.
     EmptyTouchedCreate message state substate meter after := by
   obtain ⟨htgt, hn, hb, -, he⟩ := hm
   have hbs : evm.state.blockState = state.blockState := hb.trans (blockState_prepareCreation hprep)
@@ -334,7 +339,7 @@ private theorem emptyTouchedCreate_depositCode (hsd : .spuriousDragon ≤ fork)
       rw [htgt] at hc
       exact absurd hx (ne_empty_of_nonce (by rw [hc]; exact Nat.le_trans hone (hn _)))
 
-/-- A relation of a caller and a child by kind gives `EmptyTouchedCall` of the child. -/
+/-- A child related to its caller by the kind of its message meets the call invariant. -/
 private theorem emptyTouchedCall_of_byKind {caller child : Evm fork Meter} {message : Message fork}
     (hc : ChildRelByKind EmptyTouchedCall EmptyTouchedCreate caller message child) :
     ChildRel EmptyTouchedCall caller message child := by
@@ -344,18 +349,18 @@ private theorem emptyTouchedCall_of_byKind {caller child : Evm fork Meter} {mess
   | some _ => exact id
   | none => exact fun h => h.1
 
-/-- Every call satisfies `EmptyTouchedCall` and every creation satisfies `EmptyTouchedCreate`. -/
+/-- Before Paris, each new empty account after a message is touched, the target or the payer. -/
 private theorem processMessage_emptyTouched [LawfulGasMeter Meter]
     -- The fork is Spurious Dragon or later.
     (hsd : .spuriousDragon ≤ fork)
-    -- The fork is before Paris, and `n` is the message gas bound.
+    -- The fork is before Paris, and `n` is the gas of the message.
     (hp : fork < .paris) (n : Nat) :
-    -- Every call message satisfies `EmptyTouchedCall`.
+    -- Every call meets the call invariant.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processMessage fork message state substate meter held = .ok ended →
         EmptyTouchedCall message state substate meter ended.val) ∧
-    -- Every creation message satisfies `EmptyTouchedCreate`.
+    -- Every creation meets the creation invariant.
     (∀ (message : Message fork) (state : TransactionState) (substate : Substate) (meter : Meter)
       (held : GasMeter.gasHeld meter ≤ message.gas), message.gas = n →
       ∀ ended, processCreateMessage fork message state substate meter held = .ok ended →
@@ -404,7 +409,7 @@ section Meter
 
 variable {Meter : Type} [GasMeter Meter]
 
-/-- Before Pectra, a message lowers no nonce and leaves each new empty account touched. -/
+/-- Before Paris, an authorization-free message lowers no nonce and touches new empty accounts. -/
 private theorem emptyTouched_processMessageCall [LawfulGasMeter Meter]
     -- The fork is Spurious Dragon or later.
     (hsd : .spuriousDragon ≤ fork)
@@ -514,12 +519,17 @@ private theorem emptyTouched_processMessageCall [LawfulGasMeter Meter]
 
 /-- A transaction run between Spurious Dragon and Paris adds no empty account. -/
 private theorem runTransaction_addsNoEmptyAccount [LawfulGasMeter Meter]
+    -- The fork is Spurious Dragon or later, and before Paris.
     (hsd : .spuriousDragon ≤ fork) (hp : fork < .paris) {env : BlockEnvironment fork}
     {block : BlockState} {included : Included} {tx : Transaction}
     {precompiles : Address → Option Address} {lifted : LiftedRules} {out : TransactionOutput}
+    -- The nonce of the sender is below the greatest nonce.
     (guard : ((TransactionState.ofBlock block).getAccount included.sender).nonce ≠ MAX_NONCE)
+    -- The transaction holds no authorization.
     (hauths : tx.authorizations = [])
+    -- The transaction runs on `block` and gives `out`.
     (h : runTransaction Meter env block included tx precompiles lifted = .ok out) :
+    -- Each empty account after it was already empty in the block state.
     AddsNoEmptyAccount (TransactionState.ofBlock block) out.state := by
   rw [runTransaction_unfold] at h
   obtain ⟨target, htarget, h⟩ := bind_ok_iff.mp h
@@ -642,18 +652,27 @@ private theorem addsNoEmptyAccount_joinCall {body body' : BodyState} {tx : Trans
   exact .of_getAccountOptional (getAccountOptional_ofBlock_incorporateTxIntoBlock _)
 
 /-- A non-DAO block body from Spurious Dragon to before Paris adds no empty account. -/
-private theorem addsNoEmptyAccount_applyBody (hsd : .spuriousDragon ≤ fork) (hp : fork < .paris)
+private theorem addsNoEmptyAccount_applyBody
+    -- The fork is Spurious Dragon or later, and before Paris.
+    (hsd : .spuriousDragon ≤ fork) (hp : fork < .paris)
     {config : ChainConfig} {env : BlockEnvironment fork} {block : Block fork Transaction}
     {start : BlockState} {output : BlockOutput fork}
-    (hdao : daoForkBlock config ≠ some block.header.number) (hn : block.ommers.length ≤ 2)
+    -- The block is not the DAO Fork block of the chain.
+    (hdao : daoForkBlock config ≠ some block.header.number)
+    -- The block holds at most two ommers.
+    (hn : block.ommers.length ≤ 2)
+    -- Each ommer is at most six blocks older than the block.
     (hage : ∀ ommer ∈ block.ommers, block.header.number - ommer.2.number ≤ 6)
+    -- The body runs from `start` and gives `output`.
     (h : applyBody config env block start = .ok output) :
+    -- Each empty account after the body was already empty in `start`.
     AddsNoEmptyAccount (TransactionState.ofBlock start)
       (TransactionState.ofBlock output.block) := by
   have before : ∀ {f : Fork}, .paris ≤ f → ¬f ≤ fork :=
     fun hf hle => Nat.not_le_of_lt hp (Nat.le_trans hf hle)
-  -- The framework of body invariants asks every creation of ether to keep the property.
-  -- Before Paris, a creation of 0 wei can leave an empty account, so the steps are walked here.
+  -- Before Paris, a creation of 0 wei can leave an empty account.
+  --
+  -- The framework of body invariants asks every creation to keep the property, so it does not fit.
   obtain ⟨run, rfl⟩ := applyBody_steps h
   -- The DAO transfer runs only at the DAO Fork block.
   have hT : run.transferred = start := by

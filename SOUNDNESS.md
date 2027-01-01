@@ -16884,7 +16884,7 @@ From Paris, EthLib keeps an empty account that a call of no value touches, as ex
 The touch rule of [EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification) deletes it, and implementations apply that rule, so a state test with such an account before the block gets other states from them.
 From Paris, a block that passes its transition adds no empty account to the state before it (`emptyAccount_of_stateTransition`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
 So a chain whose state holds none never reaches one by blocks from Paris (`BlockChain.Reaches.noEmptyAccount`, same file).
-From Spurious Dragon, a block adds none either, unless it is the DAO Fork block of a chain before Paris (`emptyAccount_of_stateTransition_of_spuriousDragon`, `Execution/Proofs/Blocks/NoEmptyAccountBeforeParis.lean`).
+From Spurious Dragon, a block adds none either, unless it is a block before Paris at the DAO Fork block number of the chain (`emptyAccount_of_stateTransition_of_spuriousDragon`, `Execution/Proofs/Blocks/NoEmptyAccountBeforeParis.lean`).
 Before Paris, this follows from the deletion of empty touched accounts of EIP-161.
 Empty accounts made before Spurious Dragon stay until a touch deletes them, so this does not prove the assumption below.
 EIP-7523 requires that the state before the Merge block holds none, and that a chain merged at genesis has none in its genesis.
