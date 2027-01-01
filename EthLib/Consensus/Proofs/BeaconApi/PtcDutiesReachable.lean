@@ -10,7 +10,7 @@ import EthLib.Consensus.Proofs.Transition.RootLinks
 /-!
 # Proofs: PTC duties fetched ahead along a chain
 
-Before PQ, a PTC duty that a state gives for an epoch, each later state on its chain gives too.
+Before PQ, a PTC duty for an epoch persists along a chain, up to one epoch past it.
 
 From PQ, a validator keeps its slot if it is among the first `PTC_SIZE_PQ` members of its committee.
 
@@ -288,7 +288,7 @@ private theorem ptcDuty_of_parts {fork : Fork} {state : BeaconState preset fork}
   simp only [bind, Except.bind, foundOk, Except.mapError]
   cases found <;> rfl
 
-/-- Before PQ: a PTC duty that a state gives, a later state on the chain gives too. -/
+/-- Before PQ: a PTC duty that a state gives, a later state at most an epoch past it gives too. -/
 theorem ptcDuty_of_chainSteps_early {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
@@ -336,7 +336,7 @@ theorem ptcDuty_of_chainSteps_early {x y : ForkedBeaconState preset}
     rw [ite_eq_right notY, ite_eq_right notX, sameKey]
   rw [pubkey]
 
-/-- Before PQ: the PTC duties that a state gives, a later state on the chain gives too. -/
+/-- Before PQ: the PTC duties a state gives, a later state at most an epoch past them gives too. -/
 theorem ptcDuties_of_chainSteps_early {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
@@ -386,8 +386,51 @@ theorem ptcDuties_of_chainSteps_early {x y : ForkedBeaconState preset}
   · rw [ite_eq_right window] at computed
     cases computed
 
+/-- The registry only grows along chain steps, so a requested validator is still there. -/
+private theorem requestedValidator_of_chainSteps {x y : ForkedBeaconState preset}
+    (steps : Relation.ReflTransGen (ChainStep config checks) x y) {index : ValidatorIndex}
+    {validator : Validator}
+    (validatorOk : BeaconApi.requestedValidator x.state index = .ok validator) :
+    ∃ current, BeaconApi.requestedValidator y.state index = .ok current ∧
+      getValidator y.state index = .ok current := by
+  obtain ⟨inside, -⟩ :=
+    Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp (mapError_ok_iff.mp validatorOk))
+  have insideY : index.toNat < y.state.validators.data.size :=
+    Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps steps)
+  have read := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem insideY)
+  exact ⟨_, mapError_ok_iff.mpr read, read⟩
+
+/-- At every fork, a validator with no PTC duty keeps none along chain steps. -/
+theorem ptcDuty_none_of_chainSteps {x y : ForkedBeaconState preset}
+    -- Chain steps reach `y` from `x`.
+    (steps : Relation.ReflTransGen (ChainStep config checks) x y)
+    -- `x` is at Gloas or later.
+    (gloas : .glamsterdam ≤ x.fork) {gloasY : .glamsterdam ≤ y.fork}
+    {epoch : Epoch}
+    -- `y` has not passed `epoch` by more than one epoch.
+    (recent : (getCurrentEpoch y.state).toNat ≤ epoch.toNat + 1)
+    -- The lookahead epoch fits in 64 bits.
+    (fits : (getCurrentEpoch y.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
+    -- The lookahead slot window fits in 64 bits.
+    (windowFits :
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    {index : ValidatorIndex}
+    -- `x` gives the validator no PTC duty.
+    (computed : BeaconApi.ptcDuty config x.state gloas epoch index = .ok none) :
+    -- `y` gives it none either.
+    BeaconApi.ptcDuty config y.state gloasY epoch index = .ok none := by
+  obtain ⟨validator, found, validatorOk, foundOk, same⟩ := ptcDuty_ok_cases computed
+  cases found with
+  | some slot => cases same
+  | none =>
+    obtain ⟨slots, sorted, -, search, assignedY, cut⟩ :=
+      assignment_frame steps gloas (gloasY := gloasY) recent fits windowFits foundOk
+    obtain ⟨current, currentOk, -⟩ := requestedValidator_of_chainSteps steps validatorOk
+    rw [ptcDuty_of_parts currentOk (assignedY.trans ((findPtcSlot_cut sorted cut).1 search))]
+    rfl
+
 /-- From PQ, a PTC duty stays if among the first `PTC_SIZE_PQ` members, else moves later or ends. -/
-theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
+theorem ptcDuty_some_of_chainSteps_pq {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
     -- `x` is at Gloas or later.
@@ -400,25 +443,25 @@ theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
     (fits : (getCurrentEpoch y.state).toNat + preset.MIN_SEED_LOOKAHEAD.toNat < 2 ^ 64)
     -- The lookahead slot window fits in 64 bits.
     (windowFits :
-      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64) :
-    -- A validator with no PTC duty at `x` has none at `y`.
-    (∀ index, BeaconApi.ptcDuty config x.state gloas epoch index = .ok none →
-      BeaconApi.ptcDuty config y.state gloasY epoch index = .ok none) ∧
-    -- A validator with a duty at `x` keeps its slot if among the first `PTC_SIZE_PQ` members.
-    ∀ index duty, BeaconApi.ptcDuty config x.state gloas epoch index = .ok (some duty) →
-      ∃ validator committee, getValidator y.state index = .ok validator ∧
-        getPtc config x.state gloas duty.slot = .ok committee ∧
-        (index ∈ committee.toList.take preset.PTC_SIZE_PQ.toNat →
-          BeaconApi.ptcDuty config y.state gloasY epoch index =
-            .ok (some { pubkey := .xmss validator.xmssPubkey, validatorIndex := index,
-                        slot := duty.slot })) ∧
-        -- Otherwise it has no duty, or a later slot of the same epoch.
-        (index ∉ committee.toList.take preset.PTC_SIZE_PQ.toNat →
-          BeaconApi.ptcDuty config y.state gloasY epoch index = .ok none ∨
-            ∃ later, duty.slot < later ∧ computeEpochAtSlot preset later = epoch ∧
-              BeaconApi.ptcDuty config y.state gloasY epoch index =
-                .ok (some { pubkey := .xmss validator.xmssPubkey, validatorIndex := index,
-                            slot := later })) := by
+      (preset.MIN_SEED_LOOKAHEAD.toNat + 2) * preset.SLOTS_PER_EPOCH.toNat < 2 ^ 64)
+    {index : ValidatorIndex} {duty : BeaconApi.PtcDuty}
+    -- `x` gives the validator a PTC duty.
+    (computed : BeaconApi.ptcDuty config x.state gloas epoch index = .ok (some duty)) :
+    -- The validator at `y` and the committee of the duty slot at `x`.
+    ∃ validator committee, getValidator y.state index = .ok validator ∧
+      getPtc config x.state gloas duty.slot = .ok committee ∧
+      -- Among the first `PTC_SIZE_PQ` members, the validator keeps its slot, with its leanXMSS key.
+      (index ∈ committee.toList.take preset.PTC_SIZE_PQ.toNat →
+        BeaconApi.ptcDuty config y.state gloasY epoch index =
+          .ok (some { pubkey := .xmss validator.xmssPubkey, validatorIndex := index,
+                      slot := duty.slot })) ∧
+      -- Otherwise it has no duty, or a later slot of the same epoch.
+      (index ∉ committee.toList.take preset.PTC_SIZE_PQ.toNat →
+        BeaconApi.ptcDuty config y.state gloasY epoch index = .ok none ∨
+          ∃ later, duty.slot < later ∧ computeEpochAtSlot preset later = epoch ∧
+            BeaconApi.ptcDuty config y.state gloasY epoch index =
+              .ok (some { pubkey := .xmss validator.xmssPubkey, validatorIndex := index,
+                          slot := later })) := by
   have size : (ptcSize preset y.fork).toNat = preset.PTC_SIZE_PQ.toNat := by
     unfold ptcSize
     rw [ite_eq_left pq]
@@ -426,68 +469,41 @@ theorem ptcDuty_of_chainSteps_pq {x y : ForkedBeaconState preset}
       BeaconApi.dutyPubkey y.fork validator = .xmss validator.xmssPubkey := fun validator => by
     unfold BeaconApi.dutyPubkey
     rw [ite_eq_left pq]
-  -- The registry only grows, so the requested validator is still there.
-  have registered : ∀ {index : ValidatorIndex} {validator : Validator},
-      BeaconApi.requestedValidator x.state index = .ok validator →
-      ∃ current, BeaconApi.requestedValidator y.state index = .ok current ∧
-        getValidator y.state index = .ok current := by
-    intro index validator validatorOk
-    obtain ⟨inside, -⟩ :=
-      Array.getElem?_eq_some_iff.mp (getValidator_eq_ok_iff.mp (mapError_ok_iff.mp validatorOk))
-    have insideY : index.toNat < y.state.validators.data.size :=
-      Nat.lt_of_lt_of_le inside (registryGrows_of_chainSteps steps)
-    have read := getValidator_eq_ok_iff.mpr (Array.getElem?_eq_getElem insideY)
-    exact ⟨_, mapError_ok_iff.mpr read, read⟩
-  constructor
-  · intro index computed
-    obtain ⟨validator, found, validatorOk, foundOk, same⟩ := ptcDuty_ok_cases computed
-    cases found with
-    | some slot => cases same
-    | none =>
-      obtain ⟨slots, sorted, -, search, assignedY, cut⟩ :=
-        assignment_frame steps gloas (gloasY := gloasY) recent fits windowFits foundOk
-      obtain ⟨current, currentOk, -⟩ := registered validatorOk
-      have foundY : getPtcAssignment config y.state gloasY epoch index = .ok none := by
-        rw [assignedY]
-        exact (findPtcSlot_cut sorted cut).1 search
-      rw [ptcDuty_of_parts currentOk foundY]
+  obtain ⟨validator, found, validatorOk, foundOk, same⟩ := ptcDuty_ok_cases computed
+  cases found with
+  | none => cases same
+  | some slot =>
+    cases same
+    obtain ⟨slots, sorted, inEpoch, search, assignedY, cut⟩ :=
+      assignment_frame steps gloas (gloasY := gloasY) recent fits windowFits foundOk
+    obtain ⟨current, currentOk, currentRead⟩ := requestedValidator_of_chainSteps steps validatorOk
+    obtain ⟨cx, cxOk, kept, lost⟩ := (findPtcSlot_cut sorted cut).2 slot search
+    refine ⟨current, cx, currentRead, cxOk, fun seated => ?_, fun gone => ?_⟩
+    · rw [size] at kept
+      rw [ptcDuty_of_parts currentOk (assignedY.trans (kept seated)), key]
       rfl
-  · intro index duty computed
-    obtain ⟨validator, found, validatorOk, foundOk, same⟩ := ptcDuty_ok_cases computed
-    cases found with
-    | none => cases same
-    | some slot =>
-      cases same
-      obtain ⟨slots, sorted, inEpoch, search, assignedY, cut⟩ :=
-        assignment_frame steps gloas (gloasY := gloasY) recent fits windowFits foundOk
-      obtain ⟨current, currentOk, currentRead⟩ := registered validatorOk
-      obtain ⟨cx, cxOk, kept, lost⟩ := (findPtcSlot_cut sorted cut).2 slot search
-      refine ⟨current, cx, currentRead, cxOk, fun seated => ?_, fun gone => ?_⟩
-      · rw [size] at kept
-        rw [ptcDuty_of_parts currentOk (assignedY.trans (kept seated)), key]
+    · rw [size] at lost
+      rcases lost gone with none | ⟨later, lt, mem, ok⟩
+      · left
+        rw [ptcDuty_of_parts currentOk (assignedY.trans none)]
         rfl
-      · rw [size] at lost
-        rcases lost gone with none | ⟨later, lt, mem, ok⟩
-        · left
-          rw [ptcDuty_of_parts currentOk (assignedY.trans none)]
-          rfl
-        · right
-          refine ⟨later, lt, inEpoch later mem, ?_⟩
-          rw [ptcDuty_of_parts currentOk (assignedY.trans ok), key]
-          rfl
+      · right
+        refine ⟨later, lt, inEpoch later mem, ?_⟩
+        rw [ptcDuty_of_parts currentOk (assignedY.trans ok), key]
+        rfl
 
-/-- Before PQ, a PTC duties response persists along chain steps. -/
+/-- Before PQ, a PTC duties response persists along chain steps, up to an epoch past it. -/
 theorem dutiesResponse_ptc_of_chainSteps_early {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
     -- `x` is at Gloas or later.
     (gloas : .glamsterdam ≤ x.fork)
-    -- `y` is at Gloas or later.
-    {gloasY : .glamsterdam ≤ y.fork}
     -- `y` has not reached PQ.
     (early : y.fork < .pq)
     -- The historical-vector window covers the seed lookahead.
     (mixes : preset.MIN_SEED_LOOKAHEAD.toNat + 2 < preset.EPOCHS_PER_HISTORICAL_VECTOR.toNat)
+    -- The block-root ring spans at least three epochs, so it still holds the dependent root.
+    (ring : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat)
     {epoch : Epoch}
     -- `y` has not passed `epoch` by more than one epoch.
     (recent : (getCurrentEpoch y.state).toNat ≤ epoch.toNat + 1)
@@ -499,9 +515,7 @@ theorem dutiesResponse_ptc_of_chainSteps_early {x y : ForkedBeaconState preset}
     {indices : List ValidatorIndex} {genesisRoot : Root} {response}
     -- `x` serves the PTC duties response.
     (computed :
-      BeaconApi.dutiesResponse config x.state .ptc epoch indices genesisRoot = .ok response)
-    -- The block-root ring spans at least three epochs, so it still holds the dependent root.
-    (ring : 3 * preset.SLOTS_PER_EPOCH.toNat ≤ preset.SLOTS_PER_HISTORICAL_ROOT.toNat) :
+      BeaconApi.dutiesResponse config x.state .ptc epoch indices genesisRoot = .ok response) :
     -- `y` serves the same PTC duties response.
     BeaconApi.dutiesResponse config y.state .ptc epoch indices genesisRoot = .ok response := by
   -- For a lag of at most one, the block-root ring of `y` still holds the dependent-root slot.
@@ -523,6 +537,7 @@ theorem dutiesResponse_ptc_of_chainSteps_early {x y : ForkedBeaconState preset}
       rw [← Nat.add_mul]
       exact Nat.mul_le_mul_right _ (by omega)
     omega
+  have gloasY : .glamsterdam ≤ y.fork := Nat.le_trans gloas (fork_le_of_chainSteps steps)
   unfold BeaconApi.dutiesResponse at computed ⊢
   simp only [gloas, gloasY, ↓reduceDIte] at computed ⊢
   obtain ⟨duties, dutiesOk, rest⟩ := bind_ok_iff.mp computed
