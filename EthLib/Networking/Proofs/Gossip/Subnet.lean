@@ -160,6 +160,79 @@ theorem computeSubscribedSubnets_exists
       rw [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
       omega)
 
+/-! ## Subscription periods -/
+
+/-- Two epochs in one subscription period of a node give the node one shuffled prefix.
+
+The offset of a node is its ID modulo the epochs per subscription.
+
+The period is the epoch plus the node's offset, divided by the epochs per subscription.
+
+With zero epochs per subscription, both sides are the same error at every epoch. -/
+theorem computeShuffledPrefix_eq_of_period_eq {first second : UInt64}
+    -- The first epoch plus the node's offset is below `2^64`.
+    (firstFits : first.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat < 2 ^ 64)
+    -- The second epoch plus the node's offset is below `2^64`.
+    (secondFits :
+      second.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat < 2 ^ 64)
+    -- The two epochs plus the offset have one quotient by the epochs per subscription.
+    (samePeriod :
+      (first.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat) /
+          config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat =
+        (second.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat) /
+          config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat) :
+    -- The shuffled prefix is the same at both epochs, or the same error.
+    computeShuffledPrefix config shuffle nodeId first =
+      computeShuffledPrefix config shuffle nodeId second := by
+  by_cases epochs : config.EPOCHS_PER_SUBNET_SUBSCRIPTION = 0
+  · simp [computeShuffledPrefix, epochs, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+  have offsetToNat :
+      (UInt64.ofNat (nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat)).toNat =
+        nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat := by
+    have below := Nat.mod_lt nodeId.toNat
+      (Nat.pos_of_ne_zero fun zero => epochs (UInt64.toNat_inj.mp (by simpa using zero)))
+    have := config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat_lt
+    rw [UInt64.toNat_ofNat']
+    exact Nat.mod_eq_of_lt (by omega)
+  have period :
+      (first + UInt64.ofNat (nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat)) /
+          config.EPOCHS_PER_SUBNET_SUBSCRIPTION =
+        (second + UInt64.ofNat (nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat)) /
+          config.EPOCHS_PER_SUBNET_SUBSCRIPTION := by
+    apply UInt64.toNat_inj.mp
+    rw [UInt64.toNat_div, UInt64.toNat_div,
+      Base.Uint64.toNat_add_of_lt (by rw [offsetToNat]; exact firstFits),
+      Base.Uint64.toNat_add_of_lt (by rw [offsetToNat]; exact secondFits), offsetToNat]
+    exact samePeriod
+  have firstSum := Base.Uint64.addChecked_of_lt (a := first) (by rw [offsetToNat]; exact firstFits)
+  have secondSum :=
+    Base.Uint64.addChecked_of_lt (a := second) (by rw [offsetToNat]; exact secondFits)
+  simp only [computeShuffledPrefix, Nat.toUInt64, epochs, ↓reduceIte, bind, Except.bind, firstSum,
+    secondSum, Except.mapError, period]
+
+/-- Two epochs in one subscription period of a node give the node the same subnets.
+
+The offset of a node is its ID modulo the epochs per subscription.
+
+Without overflow, subnets change only at an epoch that the offset moves to a period start. -/
+theorem computeSubscribedSubnets_eq_of_period_eq {first second : UInt64}
+    -- The first epoch plus the node's offset is below `2^64`.
+    (firstFits : first.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat < 2 ^ 64)
+    -- The second epoch plus the node's offset is below `2^64`.
+    (secondFits :
+      second.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat < 2 ^ 64)
+    -- The two epochs plus the offset have one quotient by the epochs per subscription.
+    (samePeriod :
+      (first.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat) /
+          config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat =
+        (second.toNat + nodeId.toNat % config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat) /
+          config.EPOCHS_PER_SUBNET_SUBSCRIPTION.toNat) :
+    -- The subnets are the same at both epochs, or the same error.
+    computeSubscribedSubnets config shuffle nodeId first =
+      computeSubscribedSubnets config shuffle nodeId second := by
+  simp only [computeSubscribedSubnets, computeSubscribedSubnet,
+    computeShuffledPrefix_eq_of_period_eq firstFits secondFits samePeriod]
+
 /-! ## Distinct subnets -/
 
 /-- The choice returns a subnet exactly when the shuffled prefix plus the index fits in 64 bits.
