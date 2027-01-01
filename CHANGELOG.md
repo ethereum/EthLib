@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize the shuffling dependent root of a block at or before the dependent slot ([#7794](https://github.com/ethereum/EthLib/pull/7794)).
+- In Lean, characterize when a block reads a held block at or before the dependent slot as its shuffling dependent root ([#7794](https://github.com/ethereum/EthLib/pull/7794)).
   `Store.getShufflingDependentRoot_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) characterizes when a block reads a held block at or before the dependent slot as its dependent root.
   That holds exactly when it descends from that block and from no held block after that block and at or before the dependent slot.
   `Store.getAncestor_root_eq_iff_of_le` (new, `Consensus/Proofs/ForkChoice/Store.lean`) states this for the walk to any slot.
