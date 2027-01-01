@@ -16225,7 +16225,11 @@ That assumption fails whenever the exit queue holds the exit of an unslashed val
 `noExitAtBoundary_iff_of_upgradeToPq` (`Proofs/Transition/Totality/SignersUpgradePq.lean`) covers a `Run` that stays in the epoch of the upgrade to PQ, past genesis.
 There `NoExitAtBoundary` holds exactly when each unslashed validator active in the epoch before is active in the epoch of the upgrade, by the state before it, and holds a PQ registration.
 `not_signersWithinActive_of_upgradeToPq` (same file) gives a sufficient condition for `SignersWithinActive` to fail there once the roots of the slot are cached: the signers without a registration outweigh the active validators that did not sign.
-No theorem shows `NoExitAtBoundary` along a `Run` before Fulu, along an honest `Run` that reaches PQ past the epoch of its upgrade, or along a `Run` whose blocks are not honest blocks of the liveness model, such as blocks with exits, slashings or requests of the execution layer.
+Past the epoch of the upgrade, `exitEpoch_origin_of_upgradeToPq` (same file) traces any boundary exit along a `Run` from the upgrade.
+It comes either from a registered pre-upgrade validator with that exit or from a step more than `MAX_SEED_LOOKAHEAD` epochs earlier.
+Within `MAX_SEED_LOOKAHEAD` epochs past the upgrade, `noExitAtBoundary_iff_of_upgradeToPq_within` (same file) reduces `NoExitAtBoundary` to the registered pre-upgrade validators.
+`noExitAtBoundary_of_upgradeToPq` and `signersAtEnds_of_upgradeToPq` (same file) give `NoExitAtBoundary` at the last state and `Run.SignersAtEnds` along any `Run` from the upgrade when no registered pre-upgrade exit or early step schedules one by the last epoch.
+No theorem shows `NoExitAtBoundary` along a `Run` before Fulu or along an honest `Run` that starts before PQ and crosses the upgrade.
 `ChainHolds.of_run` also takes the facts of the chain at the first state, the conditions of the chain (`ChainConditions`), a chain that ends by the last epoch of the conditions, a step that covers the limits, a positive inclusion delay, a positive withdrawal delay, an increment at most the activation balance, and the last slot of the `Run` within the epochs of the chain.
 The count of blocks needs one more hypothesis: if the first state is after its latest block header, one more block than those counted so far fits the slots since the first epoch of the chain.
 It holds when no block is counted, since the facts of a chain put the first state at or after the first slot of the chain.
