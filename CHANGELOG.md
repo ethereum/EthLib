@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the epoch step of the builder payments lowers what each builder owes by exactly its missed payments, so a bid that a builder covers stays covered ([#7842](https://github.com/ethereum/EthLib/pull/7842)).
+  `processBuilderPendingPayments_pendingBuilderTotal` (new, `Consensus/Proofs/Transition/BuilderDebtEpoch.lean`) shows that the debt drops by the payments of the previous epoch below the quorum, which `missedPaymentsOwed` (new, same file) sums.
+  `canBuilderCoverBid_true_of_processBuilderPendingPayments` (new, same file) keeps every covered bid covered.
+  `canBuilderCoverBid_processBuilderPendingPayments_eq_ok_true_iff` (new, same file) shows that after the step a builder covers a bid exactly when its balance and its missed payments hold the bid, its old debt and the minimum deposit.
+  `owedBy_filter_add_owedBy_filter_not` (new, `Consensus/Proofs/Builders.lean`) splits what a builder owes between the payments that pass a filter and those that fail it.
 - In Lean, characterize how Gloas epoch builder payment settlement lowers pending debt and opens newly affordable bids.
   `missedPaymentsOwed` and `processBuilderPendingPayments_pendingBuilderTotal` (new, `Consensus/Proofs/Transition/BuilderDebtEpoch.lean`) show each builder's pending total drops by its missed first-epoch payments.
   `canBuilderCoverBid_isOk_of_processBuilderPendingPayments` and `canBuilderCoverBid_true_of_processBuilderPendingPayments` (new, same file) preserve error-free checks and covered bids.

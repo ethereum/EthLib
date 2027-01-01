@@ -541,6 +541,17 @@ theorem owedBy_filter_le {index : BuilderIndex} {keep : BuilderPendingPayment �
   | cons first rest step =>
     cases kept : keep first <;> simp [owedBy, kept] at step ⊢ <;> omega
 
+/-- What a builder owes splits between the payments that pass a filter and those that fail it. -/
+theorem owedBy_filter_add_owedBy_filter_not {index : BuilderIndex}
+    {keep : BuilderPendingPayment → Bool} (payments : List BuilderPendingPayment) :
+    owedBy index ((payments.filter keep).map (·.withdrawal)) +
+        owedBy index ((payments.filter (!keep ·)).map (·.withdrawal)) =
+      owedBy index (payments.map (·.withdrawal)) := by
+  induction payments with
+  | nil => simp [owedBy]
+  | cons first rest step =>
+    cases kept : keep first <;> simp [owedBy, kept] at step ⊢ <;> omega
+
 /-- What a builder owes in the payments that pass a filter, plus one that fails it, is bounded.
 
 The bound is what it owes in all of them. -/
