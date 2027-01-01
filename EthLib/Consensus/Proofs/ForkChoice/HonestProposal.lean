@@ -164,14 +164,14 @@ theorem getShufflingDependentRoot_eq_of_isAncestor {root common : Root} {epoch :
     cases store.getAncestor ⟨common, .pending⟩ dependentSlot <;>
     simp_all [Functor.map, Except.map]
 
-/-- Walking down to a slot stops at a block when no ancestor lies in the gap above it. -/
+/-- The walk to a slot stops at a block with no ancestor after it and at or before the slot. -/
 private theorem getAncestor_root_of_no_gap {dependentSlot : Slot} {root common : Root}
     {block : BeaconBlock preset fork}
     -- The common block is in the store at or before the dependent slot.
     (found : store.blocks[common]? = some block) (atMost : block.slot ≤ dependentSlot)
     -- The start root descends from the common block.
     (descends : store.isAncestor { root } { root := common } = .ok true)
-    -- No ancestor of the start root sits strictly between the common block and the dependent slot.
+    -- No ancestor of the start root is after the common block and at or before the dependent slot.
     (noGap : ∀ other otherBlock, store.blocks[other]? = some otherBlock →
       block.slot < otherBlock.slot → otherBlock.slot ≤ dependentSlot →
       store.isAncestor { root } { root := other } ≠ .ok true) :
@@ -201,9 +201,8 @@ private theorem getAncestor_root_of_no_gap {dependentSlot : Slot} {root common :
     rw [getAncestor_step nodeFound nodeAbove parentFound lower]
     exact ih ancestorRoot gapParent
 
-/-- A block reads a held block at or before the dependent slot as its dependent root in one case.
-
-It descends from that block and has no ancestor strictly between it and the dependent slot. -/
+/-- A block reads a held block at or before the dependent slot as its dependent root exactly when
+it descends from that block and from no held block after it and at or before the dependent slot. -/
 theorem getShufflingDependentRoot_eq_ok_iff {root common : Root} {epoch : Epoch}
     {block : BeaconBlock preset fork} {dependentSlot : Slot}
     -- The dependent slot of the epoch fits in 64 bits.
@@ -214,7 +213,7 @@ theorem getShufflingDependentRoot_eq_ok_iff {root common : Root} {epoch : Epoch}
     store.getShufflingDependentRoot root epoch = .ok common ↔
       -- exactly when it descends from `common`
       store.isAncestor { root } { root := common } = .ok true ∧
-      -- and descends from no held block strictly between `common` and the dependent slot.
+      -- and descends from no held block after `common` and at or before the dependent slot.
       ∀ other otherBlock, store.blocks[other]? = some otherBlock →
         block.slot < otherBlock.slot → otherBlock.slot ≤ dependentSlot →
         store.isAncestor { root } { root := other } ≠ .ok true := by
@@ -249,35 +248,25 @@ theorem getShufflingDependentRoot_eq_ok_iff {root common : Root} {epoch : Epoch}
     simp only [slotOk, Except.mapError, bind, Except.bind, pure, Except.pure, walk, rootEq]
 
 /-- A child after the dependent slot reads its parent when the parent is at or before that slot. -/
-theorem getShufflingDependentRoot_of_parent_le {child parent : Root} {epoch : Epoch}
+theorem getShufflingDependentRoot_of_parent_le {child : Root} {epoch : Epoch}
     {childBlock parentBlock : BeaconBlock preset fork} {dependentSlot : Slot}
     -- The dependent slot of the epoch fits in 64 bits.
     (slotOk : computeShufflingDependentSlot preset epoch = .ok dependentSlot)
     -- The child block is held in the store.
     (childFound : store.blocks[child]? = some childBlock)
     -- Its parent block is held in the store.
-    (parentFound : store.blocks[parent]? = some parentBlock)
-    -- The child points to that parent.
-    (parentEq : childBlock.parentRoot = parent)
+    (parentFound : store.blocks[childBlock.parentRoot]? = some parentBlock)
     -- The parent is at or before the dependent slot, and the child is strictly after it.
     (parentLe : parentBlock.slot ≤ dependentSlot) (childAfter : dependentSlot < childBlock.slot) :
     -- The child reads its parent as its dependent root.
-    store.getShufflingDependentRoot child epoch = .ok parent := by
-  have lower : parentBlock.slot < childBlock.slot := UInt64.lt_of_le_of_lt parentLe childAfter
-  have step : store.getAncestor { root := child } dependentSlot =
-      store.getAncestor
-        { root := parent, payloadStatus := parentPayloadStatus childBlock parentBlock }
-        dependentSlot := by
-    have walk := getAncestor_step (store := store) (node := { root := child }) childFound
-      (UInt64.not_le.mpr childAfter) (parentEq ▸ parentFound) lower
-    rwa [parentEq] at walk
-  have stop : store.getAncestor
-      { root := parent, payloadStatus := parentPayloadStatus childBlock parentBlock }
-      dependentSlot =
-      .ok { root := parent, payloadStatus := parentPayloadStatus childBlock parentBlock } :=
-    getAncestor_of_le parentFound parentLe
+    store.getShufflingDependentRoot child epoch = .ok childBlock.parentRoot := by
   unfold getShufflingDependentRoot
-  simp only [slotOk, Except.mapError, bind, Except.bind, pure, Except.pure, step, stop]
+  -- The walk steps from the child to its parent, and stops there.
+  simp only [slotOk, Except.mapError, bind, Except.bind, pure, Except.pure,
+    getAncestor_step (node := { root := child }) childFound (UInt64.not_le.mpr childAfter)
+      parentFound (UInt64.lt_of_le_of_lt parentLe childAfter),
+    getAncestor_of_le (node := { root := _, payloadStatus := parentPayloadStatus childBlock _ })
+      parentFound parentLe]
 
 /-- A new timely block takes the boost when no block holds it and the head suits it. -/
 theorem addBlock_proposerBoostRoot {checks : SignatureChecks} {sources : BlockSources preset fork}

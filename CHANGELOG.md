@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize when a block has a given shuffling dependent root at or before the dependent slot.
+- In Lean, characterize when a block has a given shuffling dependent root at or before the dependent slot ([#7794](https://github.com/ethereum/EthLib/pull/7794)).
   `Store.getShufflingDependentRoot_eq_ok_iff` (new, `Consensus/Proofs/ForkChoice/HonestProposal.lean`) characterizes when a block reads a held block at or before the dependent slot as its dependent root.
-  That holds exactly when it descends from that block and has no ancestor in the gap above it.
+  That holds exactly when it descends from that block and from no held block after it and at or before the dependent slot.
   `Store.getShufflingDependentRoot_of_parent_le` (new, same file) shows that a child after the dependent slot whose parent is at or before it reads its parent as its dependent root.
 
 - In Lean, extend the no-empty-account invariant back to Spurious Dragon ([#7793](https://github.com/ethereum/EthLib/pull/7793)).
