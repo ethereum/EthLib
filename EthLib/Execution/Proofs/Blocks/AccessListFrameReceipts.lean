@@ -137,7 +137,7 @@ private theorem transactionRequired {res : FrameTxOutput} {base blob : Nat}
     (fun _ _ n hr => hr.adjust
       (fun r => { r with gasUsed := { r.gasUsed with state := r.gasUsed.state - n } })
       (by delta skippedReceipt; simp) (by delta failedReceipt; simp))
-    (fun _ _ _ _ _ hf hp _ hr => frameRequired hf hp fun a ha => reads a (hr.accountReads a ha))
+    (fun _ _ _ _ _ hf hp hr => frameRequired hf hp fun a ha => reads a (hr.accountReads a ha))
     h⟩
   unfold processFrameTransaction at h
   obtain ⟨run, -, h⟩ := bind_ok_iff.mp h

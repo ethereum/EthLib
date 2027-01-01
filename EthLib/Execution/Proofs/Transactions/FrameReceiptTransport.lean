@@ -13,7 +13,9 @@ A relation between a receipt and its frame then holds for each settled receipt, 
 
 It must hold for each skipped frame, and for each executed frame that leaves the transaction valid.
 
-The refills of state gas and the rollback of an atomic batch must keep it.
+Such a frame keeps its reads to the end of the transaction, which the proof may use.
+
+The refills of state gas and the rollback of an atomic batch must keep the relation.
 
 Sources: [receipts][receipts], [atomic batches][batch] and [refills][refills] in EIP-8141.
 
@@ -186,9 +188,8 @@ private theorem runFrames_forall₂ {gasPrice : Nat}
     -- Each executed frame relates to its receipt.
     (executed : ∀ index frame run outcome, all[index]? = some frame →
       executeFrame fork blockEnv env gasPrice precompiles index frame run = .ok outcome →
-        -- A proof or `VERIFY` frame that fails would make the transaction invalid.
+        -- A proof frame that fails would make the transaction invalid.
         ¬(frame.mode = .proof ∧ outcome.receipt.status = .failure) →
-        ¬(frame.mode = .verify ∧ outcome.receipt.status = .failure) →
         -- The final run keeps the reads of the frame.
         outcome.run.state.ReadsLe final.state →
         P outcome.receipt frame) :
@@ -249,14 +250,13 @@ private theorem runFrames_forall₂ {gasPrice : Nat}
     change (if _ then _ else _) = _ at h
     split at h
     · cases h
-    rename_i hverify
     -- A rollback keeps the state of the frame, so the final run keeps its reads.
     have hreads : outcome.run.state.ReadsLe final.state := by
       refine TransactionState.ReadsLe.trans ?_ (runFrames_readsLe rest (index + 1) l2 final h)
       dsimp only [l2, l1]
       repeat' split
       all_goals exact ⟨fun _ h => h, fun _ _ h => h⟩
-    have hframe := executed _ _ _ _ hget hframeOk hproof hverify hreads
+    have hframe := executed _ _ _ _ hget hframeOk hproof hreads
     -- The refills keep the receipts so far, and the receipt of the frame relates to it.
     have hr2 : List.Forall₂ P r2.receipts (all.take (index + 1)) := by
       rw [htake]
@@ -281,9 +281,8 @@ theorem processFrameTransaction_receipts_forall₂ {validation : FrameValidation
     -- Each executed frame of the transaction relates to its receipt.
     (executed : ∀ index frame run outcome, env.tx.frames[index]? = some frame →
       executeFrame fork blockEnv env fees.gasPrice precompiles index frame run = .ok outcome →
-        -- A proof or `VERIFY` frame that fails would make the transaction invalid.
+        -- A proof frame that fails would make the transaction invalid.
         ¬(frame.mode = .proof ∧ outcome.receipt.status = .failure) →
-        ¬(frame.mode = .verify ∧ outcome.receipt.status = .failure) →
         -- The output state keeps the reads of the frame.
         outcome.run.state.ReadsLe out.state →
         P outcome.receipt frame)
@@ -307,8 +306,8 @@ theorem processFrameTransaction_receipts_forall₂ {validation : FrameValidation
     have credits := (readsLe_modifyState (mapError_ok_iff.mp hpaid)).trans
       (readsLe_modifyState (mapError_ok_iff.mp htipped))
     exact runFrames_forall₂ env.tx.frames run skipped unrolled refunded
-      (fun _ _ _ _ hget hframe hproof hverify hreads =>
-        executed _ _ _ _ hget hframe hproof hverify (hreads.trans credits))
+      (fun _ _ _ _ hget hframe hproof hreads =>
+        executed _ _ _ _ hget hframe hproof (hreads.trans credits))
       _ 0 _ hrun rfl ⟨.nil, fun _ hp => nomatch hp⟩
 
 end EthLib.Execution.Transactions

@@ -8839,9 +8839,9 @@ Not yet released.
 ### Changes that break callers
 
 - In Lean on the PQ branch, the relation that each settled frame receipt keeps with its frame needs less of each executed frame ([#7788](https://github.com/ethereum/EthLib/pull/7788)).
-  `processFrameTransaction_receipts_forall₂` (changed, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) gives its hypothesis on an executed frame three more facts.
-  The frame is no failed proof or `VERIFY` frame, and the output state keeps the reads of the frame.
-  A caller adds three ignored arguments to that hypothesis.
+  `processFrameTransaction_receipts_forall₂` (changed, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) gives its hypothesis on an executed frame two more facts.
+  The frame is no failed proof frame, and the output state keeps the reads of the frame.
+  A caller adds two ignored arguments to that hypothesis.
 
 - In Lean on the PQ branch, the nonce-order theorems of a block and of a chain also cover EIP-8141 frame transactions ([#7751](https://github.com/ethereum/EthLib/pull/7751)).
   `applyTransactions_nonce_gt`, `applyTransactions_sender_nonceAbove`, `applyTransactions_nonce_lt`, `applyBody_nonce_gt`, `applyBody_sender_nonceAbove`, `applyBody_nonce_lt`, `ChainRun.nonce_lt` and `ChainRun.eq_of_nonce_eq` (changed, `Execution/Proofs/Blocks/Replay.lean`) take a `SendsAtNonce` hypothesis for each transaction in place of a recovered sender, and conclude about the nonces it names.
