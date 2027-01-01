@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Proofs.Fork
 public import EthLib.Execution.Evm.Instructions.EnvironmentData
+public import EthLib.Execution.Proofs.Evm.Environment
 public import EthLib.Execution.Proofs.Evm.Step
 public import EthLib.Execution.Proofs.Fees.BlobBaseFee
 import EthLib.Base.Proofs.ByteOrder
@@ -21,7 +22,7 @@ None of them changes the message, the state, the substate or memory of the frame
 
 namespace EthLib.Execution.Evm
 
-open EthLib.Base (Fork Hash32 U256)
+open EthLib.Base (Fork U256)
 open EthLib.Execution.Fees.BlobBaseFee
   (blobBaseFeeOverflowExcess blobSchedule getBaseFeePerBlobGas
     getBaseFeePerBlobGas_blobSchedule_lt_iff)
@@ -57,22 +58,12 @@ theorem readNumber_of_lt {cost : Nat} {value : Evm fork Meter → Nat} {evm : Ev
     readNumber cost value evm = readFrame cost (fun _ => BitVec.ofNat 256 (value evm)) evm := by
   simp only [readNumber, h, ↓reduceIte]
 
-/-- A hash is unknown exactly when its block is in the window and the list has no entry for it.
-
-That entry is the one that BLOCKHASH reads, which gives 0 when it is missing. -/
-theorem hashKnown_eq_false_iff {hashes : List Hash32} {current n : Nat} :
-    hashKnown hashes current n = false ↔
-      (n < current ∧ current ≤ n + 256) ∧ hashes.reverse[current - n - 1]? = none := by
-  unfold hashKnown
-  by_cases h1 : n < current <;> by_cases h2 : current ≤ n + 256 <;>
-    simp [h1, h2]
-
 /-- BLOCKHASH on a block number: pay, then put the hash of that block in its place. -/
 theorem blockhashStep_cons {evm : Evm fork Meter} {number : U256} {rest : List U256}
     (h : evm.stack.val = number :: rest) :
     blockhashStep evm = (GasMeter.charge evm.gas OPCODE_BLOCKHASH).map fun gas =>
       { evm with
-        stack := ⟨blockHash evm.message.blockEnv.blockHashes evm.message.blockEnv.number
+        stack := ⟨ancestorHash evm.message.blockEnv.blockHashes evm.message.blockEnv.number
             number.toNat :: rest, length_cons_le (dropped := [number]) h (by simp)⟩,
         gas, pc := evm.pc + 1 } := by
   have hstack : evm.stack = ⟨number :: rest, h ▸ evm.stack.property⟩ := Subtype.ext h
@@ -100,28 +91,6 @@ theorem blobhashStep_cons (hfork : .dencun ≤ fork) {evm : Evm fork Meter} {ind
   simp only [blobhashStep, popWord, chargeGas, pushWord, advance, hstack, Stack.pop, Stack.push]
   rcases hc : GasMeter.charge evm.gas OPCODE_BLOBHASH with _ | _ <;>
     simp [hc, bind, Except.bind, pure, Except.pure, Except.map, room]
-
-/-- A block out of the 256 blocks before the current one has hash 0. -/
-theorem blockHash_of_not_mem {hashes : List Hash32} {current n : Nat}
-    (h : ¬(n < current ∧ current ≤ n + 256)) : blockHash hashes current n = 0 := by
-  simp [blockHash, h]
-
-/-- The block before the current one has the last hash of the list, the parent's. -/
-theorem blockHash_parent {hashes : List Hash32} {current : Nat} (pos : 0 < current)
-    (nonempty : hashes ≠ []) :
-    blockHash hashes current (current - 1) = U256.fromBeBytes (hashes.getLast nonempty) := by
-  have hlen : 0 < hashes.reverse.length := by simpa using List.length_pos_iff.mpr nonempty
-  simp only [blockHash, show current - 1 < current ∧ current ≤ current - 1 + 256 by omega,
-    and_self, ite_true, show current - (current - 1) - 1 = 0 by omega,
-    List.getElem?_eq_getElem hlen, List.getElem_zero, List.head_reverse]
-
-/-- A list too short to reach block `n` gives 0, never the hash of another block. -/
-theorem blockHash_of_length_lt {hashes : List Hash32} {current n : Nat}
-    (h : hashes.length < current - n) : blockHash hashes current n = 0 := by
-  unfold blockHash
-  split
-  · rw [List.getElem?_eq_none (by simp; omega)]
-  · rfl
 
 /-- A blob index past the end of the list has hash 0. -/
 theorem blobHash_of_le {hashes : List Cryptography.Kzg.VersionedHash} {index : U256}

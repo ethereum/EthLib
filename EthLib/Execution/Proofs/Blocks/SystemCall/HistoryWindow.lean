@@ -20,7 +20,7 @@ The module compares the parent hashes stored under [EIP-2935, Block processing][
 namespace EthLib.Execution.Blocks.HistoryStorage
 
 open EthLib.Base (Fork Hash32 U256)
-open EthLib.Execution.Evm (blockHash)
+open EthLib.Execution.Evm (ancestorHash)
 open EthLib.Execution.State (State BlockState)
 open EthLib.Execution.Transactions (Transaction)
 open EthLib.Execution.Blocks.SystemContract (storageOf)
@@ -116,7 +116,7 @@ theorem storage_of_reaches
     -- For a number written on the run, the slot holds a hash.
     (parent.header.number ≤ q → ∃ hash : Hash32, read (slot q) = U256.fromBeBytes hash ∧
       -- Within 256 blocks, BLOCKHASH gives the same word.
-      (block.header.number ≤ q + 256 → blockHash hashes block.header.number q =
+      (block.header.number ≤ q + 256 → ancestorHash hashes block.header.number q =
         U256.fromBeBytes hash) ∧
       -- The block numbered `q + 1` supplied the hash.
       ParentHashOn allowed start chain block q hash) ∧
@@ -133,7 +133,8 @@ theorem storage_of_reaches
       · -- The current parent is the last recent block.
         intro short
         rw [number] at hlt short ⊢
-        obtain ⟨_, -, answer, -, atNumber⟩ := blockHash_ancestor ok first hashesOk hlt short
+        obtain ⟨_, -, answer, -, atNumber⟩ :=
+          ancestorHash_of_historyOk ok first hashesOk hlt short
         have mem := List.mem_of_mem_getLast? first
         rw [Except.ok.inj ((atNumber parent mem eq.symm).symm.trans hash)] at answer
         exact answer
@@ -161,7 +162,8 @@ theorem storage_of_reaches
         · rw [before (by omega), wrote, show b.header.number - 1 = q by omega, ite_eq_left rfl]
         · intro short
           rw [current] at hlt short ⊢
-          obtain ⟨hash, -, answer, which, -⟩ := blockHash_ancestor kept endAt hashesOk hlt short
+          obtain ⟨hash, -, answer, which, -⟩ :=
+            ancestorHash_of_historyOk kept endAt hashesOk hlt short
           rcases which with ⟨_, -⟩ | ⟨a, mem, height, hhash⟩
           · omega
           -- The recent block numbered `q + 1` can only be that first block.
