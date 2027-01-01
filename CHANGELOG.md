@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that two light clients accepting the same updates converge ([#7806](https://github.com/ethereum/EthLib/pull/7806)).
+  `lightClientStore_eq_except_optimisticHeader_of_shared_updates` (new, `Consensus/Proofs/LightClient/Convergence.lean`) starts from any two stores with the same configuration, signature checks and genesis validators root, and the updates may arrive at different slots.
+  The finalized header of the first client must end at least two sync committee periods past the later finalized period where the shared updates start.
+  The stores then differ at most in the optimistic header, and the second accepts every continuation that the first accepts at the same slots.
+  `lightClientStore_eq_of_shared_updates` (new, same file) starts both clients from bootstraps and histories that may contain forced updates.
+  Once the optimistic header of the first client is at least three such periods past, the two stores are equal.
+
 - In Lean, show that one forkchoice update settles a whole branch of deferred payloads ([#7807](https://github.com/ethereum/EthLib/pull/7807)).
   `Node.forkchoiceUpdatedCustodyStep_settled_of_branch` and `Node.forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch` (new, `Engine/Proofs/Node/DeferredBranch.lean`) take a reachable node whose requested head reaches a valid base along accepted blocks.
   Under code availability, supply room and word bounds, every block on the branch ends valid or invalid, and any response is not syncing.

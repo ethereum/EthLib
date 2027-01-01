@@ -318,6 +318,7 @@ public import EthLib.Consensus.Proofs.LightClient.Accountable
 public import EthLib.Consensus.Proofs.LightClient.Authenticate
 public import EthLib.Consensus.Proofs.LightClient.BestUpdates
 public import EthLib.Consensus.Proofs.LightClient.Containers
+public import EthLib.Consensus.Proofs.LightClient.Convergence
 public import EthLib.Consensus.Proofs.LightClient.Execution
 public import EthLib.Consensus.Proofs.LightClient.FinalityRandomOracle
 public import EthLib.Consensus.Proofs.LightClient.ExecutionRandomOracle
