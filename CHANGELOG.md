@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound the fall of a fast-confirmation margin across accepted batches of attester slashings ([#7786](https://github.com/ethereum/EthLib/pull/7786)).
+  `Store.isOneConfirmed_of_onAttesterSlashing_foldlM` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/MarginEquivocation.lean`) shows that, for a fixed head, clock and balance source, the margin falls by at most the rise of the equivocation above the Byzantine share of the window of the adversary, plus half that rise over the empty slots before the block, rounded up.
+  It assumes that the rule returns a verdict after the batch.
+  The same file adds `equivocationExcess` and `confirmationWindowStart`, with `Store.getAdversarialWeight_eq_confirmationWindowStart` tying that window to the rule.
+  `Store.computeSafetyThreshold_lower_bound` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Indicators.lean`) bounds twice the threshold and the discount by the terms of the threshold.
 - In Lean, bound fast-confirmation margin loss across accepted batches of attester slashings ([#7786](https://github.com/ethereum/EthLib/pull/7786)).
   `Store.isOneConfirmed_of_onAttesterSlashing_foldlM` and `confirmationWindowStart` (new, `Consensus/Proofs/ForkChoice/FastConfirmation/Committees.lean`) show that only equivocation increases beyond each committee's Byzantine threshold can reduce the confirmation margin.
 - In Lean, count the BIP-39 last words accepted after English words one short of an allowed length ([#7781](https://github.com/ethereum/EthLib/pull/7781)).
