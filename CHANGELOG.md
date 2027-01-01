@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that each PQ migration activity loss costs a distinct extra EIP-8483 queue record ([#7836](https://github.com/ethereum/EthLib/pull/7836)).
+  `validatorPqRegistration_migration_loss_injection` (new, `Engine/Proofs/PqRegistrationMigrationLoss.lean`) bounds activity losses among validators with authorized offers whose rows reach the PQ fork.
+  Each loss charges a distinct extra record outside the cohort in FIFO conflict order, either an earlier key steal or a later harmful overwrite.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.
