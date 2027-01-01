@@ -1208,9 +1208,10 @@ private def TerminalQuorum.ofTest {a : ForkedBeaconState preset}
   counted := test.counted
   passes := test.passes
 
-private theorem call_epochs {g a : ForkedBeaconState preset} (run : Run config checks g a)
-    (genesis : Genesis config checks g)
-    (call : QuorumCall run) : call.source.epoch < call.target.epoch := by
+/-- On a run from genesis, the source epoch of a quorum call is below its target epoch. -/
+theorem QuorumCall.source_epoch_lt_target {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} (genesis : Genesis config checks g) (call : QuorumCall run) :
+    call.source.epoch < call.target.epoch := by
   obtain ⟨pre, _, _, frame, _⟩ := call.toEpochCall.selected_prefix
   obtain ⟨holds, _, separated⟩ := run_justified_separated pre genesis
   rw [call.targetEpoch]
@@ -1297,15 +1298,15 @@ private theorem history_target_bound {g a : ForkedBeaconState preset}
         · subst call
           have joined := consecutive 0 first second rfl rfl
           have secondBound := tailBound second (by simp)
-          have forward := UInt64.lt_iff_toNat_lt.mp (call_epochs run genesis second)
+          have forward := UInt64.lt_iff_toNat_lt.mp (second.source_epoch_lt_target genesis)
           rw [joined]
           omega
         · exact tailBound call member
   exact bound history.calls history.finish history.consecutive call member
 
-/-- The last call of a history targets its checkpoint. -/
-private theorem history_last {g a : ForkedBeaconState preset} {run : Run config checks g a}
-    {c : Checkpoint} (history : JustificationHistory run c) :
+/-- A justification history of a checkpoint gives a quorum call of the run that targets it. -/
+theorem JustificationHistory.exists_call_target {g a : ForkedBeaconState preset}
+    {run : Run config checks g a} {c : Checkpoint} (history : JustificationHistory run c) :
     ∃ call : QuorumCall run, call.target = c :=
   ⟨_, history.finish _ (List.getLast?_eq_some_getLast history.nonempty)⟩
 
@@ -1416,7 +1417,7 @@ theorem view_justified_fields {g a : ForkedBeaconState preset} (run : Run config
     rcases justified_fields run genesis j field with initial | history
     · exact .inl initial
     · obtain ⟨history⟩ := history
-      obtain ⟨call, target⟩ := history_last history
+      obtain ⟨call, target⟩ := history.exists_call_target
       exact .inr ⟨.inl call, target⟩
   cases view with
   | realized => exact old field
@@ -1474,7 +1475,7 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
     rcases sourceHistory with initial | history
     · exact .inl (source.symm.trans initial)
     obtain ⟨history⟩ := history
-    obtain ⟨incoming, target⟩ := history_last history
+    obtain ⟨incoming, target⟩ := history.exists_call_target
     exact .inr ⟨outgoing, source, gap, ⟨.inl incoming, target.trans source⟩, middle⟩
   -- A finalized field of the last state comes from a finalization rule of an epoch call.
   have old {view : TerminalView config a} {f : Checkpoint} (same : f =
@@ -1496,7 +1497,7 @@ theorem view_finalized_quorums {g a : ForkedBeaconState preset} (run : Run confi
       (quorum_source_history run genesis outgoing) fun two => ?_
     obtain ⟨m, date, history⟩ := middle two
     obtain ⟨history⟩ := history
-    obtain ⟨incoming, target⟩ := history_last history
+    obtain ⟨incoming, target⟩ := history.exists_call_target
     refine ⟨.inl incoming, ?_⟩
     change incoming.target.epoch.toNat = _
     rw [target, date]
