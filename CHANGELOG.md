@@ -9,11 +9,10 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize reachable discv5 routing table occupancies and when a bucket asks to revalidate.
-  `Table.reachable_bucket_lengths_iff` (new, `Networking/Proofs/Discv5/TableCapacity.lean`) characterizes the occupancy profiles reachable from any reachable table.
-  They are exactly those between the current sizes and `min K_BUCKET_SIZE (2^i)`.
-  `Table.exists_insert_eq_full_iff` (same file) shows that bucket `i` asks to revalidate exactly when it holds `K_BUCKET_SIZE` entries and `5 ≤ i`.
-  In particular, buckets 0 through 4 never ask to revalidate.
+- In Lean, bound the discv5 bucket sizes and show when a bucket asks to revalidate ([#7808](https://github.com/ethereum/EthLib/pull/7808)).
+  `Bucket.length_le_two_pow` (new, `Networking/Proofs/Discv5/TableCapacity.lean`) bounds bucket `i` by `2^i` entries, when its IDs are distinct and all at bucket index `i`.
+  `Table.exists_insert_eq_full_iff` (same file) shows, under the same two conditions, that bucket `i` asks to revalidate on some insertion exactly when it holds `K_BUCKET_SIZE` entries and `5 ≤ i`.
+  So buckets 0 to 4 never ask to revalidate.
 
 - In Lean, bound the stake of offline validators after `n` inactivity leak epochs ([#7802](https://github.com/ethereum/EthLib/pull/7802)).
   `stake_le_exp_of_leakRun` (new, `Consensus/Proofs/Transition/InactivityLeakDecay.lean`) counts the offline validators still active at the end, from Altair.
