@@ -522,4 +522,100 @@ theorem readValue_valueOf (what : String) (fuel : Nat) (value : PyValue) :
   -- Both sides turn an error into code 0 and the same message, so each case is definitional.
   cases jsonValueOf fuel value.toJson <;> rfl
 
+
+private theorem exceptBind_ok {ε α β : Type} (x : α) (f : α → Except ε β) :
+    (Except.ok x : Except ε α) >>= f = f x := rfl
+
+private theorem exceptBind_error {ε α β : Type} (x : ε) (f : α → Except ε β) :
+    (Except.error x : Except ε α) >>= f = Except.error x := rfl
+
+private def valueOfStep (rec : PyValue → Except String Value) (document : PyValue) :
+    Except String Value := do
+  let (key, body) ← tagged document
+  match key, body with
+  | "bool", body => return .bool (← boolOf body)
+  | "uint", body => return .uint (← natOf body)
+  | "bytes", .bytes data => return .bytes data
+  | "bytes", body => do
+    match ofHex (← strOf body) with
+    | .ok data => return .bytes data
+    | .error _ => throw "bytes must be 0x and hex digits"
+  | "bits", body => return .bits (← (← itemsOf body).mapM boolOf)
+  | "seq", body => return .seq (← (← itemsOf body).toList.mapM rec)
+  | "union", body => do
+    let (selector, data) ← pair body
+    return .union (← natOf selector) (← rec data)
+  | _, _ => throw s!"unknown SSZ value {key}"
+
+private theorem mapM_valueOf_mono {r₁ r₂ : PyValue → Except String Value}
+    (hr : ∀ (v : PyValue) (x : Value), r₁ v = .ok x → r₂ v = .ok x) :
+    (l : List PyValue) → (r : List Value) → l.mapM r₁ = .ok r → l.mapM r₂ = .ok r
+  | [], r, h => by simpa using h
+  | a :: rest, r, h => by
+    rw [List.mapM_cons] at h ⊢
+    cases hv : r₁ a with
+    | error e => rw [hv] at h; simp only [exceptBind_error] at h; cases h
+    | ok y =>
+      rw [hv] at h
+      rw [hr a y hv]
+      simp only [exceptBind_ok] at h ⊢
+      cases hl : rest.mapM r₁ with
+      | error e => rw [hl] at h; simp only [exceptBind_error] at h; cases h
+      | ok ys =>
+        rw [hl] at h
+        rw [mapM_valueOf_mono hr rest ys hl]
+        simp only [exceptBind_ok] at h ⊢
+        exact h
+
+private theorem valueOfStep_mono {r₁ r₂ : PyValue → Except String Value}
+    (hr : ∀ (v : PyValue) (x : Value), r₁ v = .ok x → r₂ v = .ok x)
+    (v : PyValue) (x : Value) (h : valueOfStep r₁ v = .ok x) : valueOfStep r₂ v = .ok x := by
+  unfold valueOfStep at h ⊢
+  cases ht : tagged v with
+  | error e => rw [ht] at h; simp only [exceptBind_error] at h; cases h
+  | ok kb =>
+    obtain ⟨key, body⟩ := kb
+    rw [ht] at h
+    simp only [exceptBind_ok] at h ⊢
+    split at h <;> try (exact h)
+    · cases hi : itemsOf body with
+      | error e => rw [hi] at h; simp only [exceptBind_error] at h; cases h
+      | ok arr =>
+        rw [hi] at h
+        simp only [exceptBind_ok] at h ⊢
+        cases hm : arr.toList.mapM r₁ with
+        | error e => rw [hm] at h; simp only [exceptBind_error] at h; cases h
+        | ok ys =>
+          rw [hm] at h
+          rw [mapM_valueOf_mono hr arr.toList ys hm]
+          simp only [exceptBind_ok] at h ⊢
+          exact h
+    · cases hp : pair body with
+      | error e => rw [hp] at h; simp only [exceptBind_error] at h; cases h
+      | ok p =>
+        rw [hp] at h
+        simp only [exceptBind_ok] at h ⊢
+        cases hn : natOf p.fst with
+        | error e => rw [hn] at h; simp only [exceptBind_error] at h; cases h
+        | ok n =>
+          rw [hn] at h
+          simp only [exceptBind_ok] at h ⊢
+          cases hv : r₁ p.snd with
+          | error e => rw [hv] at h; simp only [exceptBind_error] at h; cases h
+          | ok y =>
+            rw [hv] at h
+            rw [hr p.snd y hv]
+            simp only [exceptBind_ok] at h ⊢
+            exact h
+
+/-- Reading a value with a larger nesting budget returns the same value. -/
+theorem valueOf_mono {fuel fuel' : Nat} (value : PyValue) (result : Value)
+    (le : fuel ≤ fuel') (ok : valueOf fuel value = .ok result) :
+    valueOf fuel' value = .ok result := by
+  induction fuel generalizing value result fuel' with
+  | zero => cases ok
+  | succ k ih =>
+    obtain ⟨m, rfl⟩ : ∃ m, fuel' = m + 1 := ⟨fuel' - 1, by omega⟩
+    exact valueOfStep_mono (fun w y hw => ih w y (by omega) hw) value result ok
+
 end EthLib.Serialization.Ssz.Exports.Proofs

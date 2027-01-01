@@ -9,6 +9,8 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the SSZ export value reader is monotone in its nesting budget.
+  `Ssz.Exports.Proofs.valueOf_mono` (new, `Serialization/Proofs/Exports/Ssz.lean`) shows that any Python value accepted at one nesting budget yields the same SSZ value at every larger budget.
 - In Lean, prove that a fresh gossipsub publication reaches a chosen gossip peer after the next heartbeat ([#7841](https://github.com/ethereum/EthLib/pull/7841)).
   `Steps.publish_heartbeat_pull_delivery` (new, `Networking/Proofs/Gossip/Steps.lean`) chains the IHAVE of the heartbeat, the IWANT of the peer, the publisher's answer and the delivery.
   EthLib's IHAVE names the new message first, so the peer needs room to request only one more message ID.
