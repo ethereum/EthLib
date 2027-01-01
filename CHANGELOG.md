@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize exact starting balance ceilings for Altair-onward reward processing.
+  `rewardsBalanceCeiling` (new, `Consensus/Proofs/Transition/Totality/RewardsBalanceBound.lean`) computes the strict upper bound on each validator's starting balance by one backward scan of the deltas.
+  `foldlM_applyAllDeltas_exists_ok_iff` and `processRewardsAndPenalties_exists_ok_iff` (new, same file) show that reward processing succeeds exactly when the deltas compute and every starting balance lies below its ceiling.
+
 - In Lean, characterize which RPC block lookups change after an `INVALID` forkchoice update ([#7810](https://github.com/ethereum/EthLib/pull/7810)).
   `Node.forkchoiceUpdatedCustodyStep_invalid_canonical` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) shows that canonical block records stay unchanged in order, including receipts and logs, whatever the latest valid hash.
   `Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` (new, same file) shows that, when the answer names a nonzero latest valid hash, RPC block answers differ exactly for prior misses by hash on the chain of that block.
