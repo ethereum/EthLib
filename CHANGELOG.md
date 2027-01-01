@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove canonical transaction lookup stability and side-block receipt persistence across Engine API transitions ([#7834](https://github.com/ethereum/EthLib/pull/7834)).
+  `Node.Reachable.findTransaction_eq_of_canonical`, `Node.Reachable.transactionReceipt_eq_of_canonical`, and `Node.Reachable.transactionByHash_eq_of_canonical` (new, `Engine/Proofs/Node/ReceiptHistory.lean`) keep canonical transaction lookups, receipts, and by-hash results.
+  `Node.Reachable.byHash_eq_of_findTransaction`, `Node.Reachable.blockReceipts_hash_eq_of_findTransaction`, and `Node.Reachable.getLogs_hash_eq_of_findTransaction` (new, same file) keep block lookups, block receipts, and hash-scoped logs even after a reorg.
 - In Lean, prove that the chain events of a node cover every cached ancestor root it loses with a reorganization event ([#7835](https://github.com/ethereum/EthLib/pull/7835)).
   `BeaconApi.chainEvents_ancestor_or_reorg` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) follows the beacon block root that the head reaches at a slot along a fork-choice execution, where stores keep every block.
   Either the last head still reaches that root, or a move where the head still reached it has a reorganization event.
