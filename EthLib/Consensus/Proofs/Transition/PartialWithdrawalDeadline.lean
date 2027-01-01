@@ -304,7 +304,7 @@ private theorem appends_executionRequests {b : BeaconBlockBody p f}
 private theorem appends_parent {g : .glamsterdam ≤ f} {b : BeaconBlockBody p f}
     (ok : processParentExecutionPayload c K s g b = .ok t) : Appends c s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, a, _, _, _, _, _, _, paid, deposits, withdrawals, cons, builders, exits, -, rfl⟩
+    ⟨-, a, _, _, _, _, _, _, _, _, paid, deposits, withdrawals, cons, builders, exits, -, -, rfl⟩
   · exact .refl _
   have start : Appends c s a := by rw [settleParentPayment_eq paid]; exact .same fun _ => rfl
   exact start.trans <|

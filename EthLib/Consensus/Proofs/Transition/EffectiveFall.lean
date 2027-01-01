@@ -1486,8 +1486,8 @@ private theorem parent_queueAppend {fork : Fork} {s t : BeaconState preset fork}
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     QueueAppend s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, bits, settledOk,
-      depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited, exited, _, _, bits,
+      settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · exact .of_same (PartialsSame.refl _)
   have settledEq := settleParentPayment_eq settledOk
   have settledSame : PartialsSame s settled := fun _ => by rw [settledEq]

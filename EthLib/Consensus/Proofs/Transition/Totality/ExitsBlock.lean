@@ -984,8 +984,8 @@ private theorem moves_parentPayload (rates : Rates preset config)
     (ok : processParentExecutionPayload config checks a gloas body = .ok b) :
     Moves config start ceiling (partialExitCost preset cap body) a b := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, recorded⟩
+    ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, recorded⟩
   · exact (Moves.refl _).mono (Nat.zero_le _)
   have cost : partialExitCost preset cap body =
       ((body.parentExecutionRequests gloas).withdrawals.data.toList.map fun request =>

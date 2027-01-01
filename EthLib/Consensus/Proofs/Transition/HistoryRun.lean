@@ -717,8 +717,8 @@ private theorem processParentExecutionPayload {gloas : .glamsterdam ≤ fork}
     (ok : Consensus.processParentExecutionPayload config checks s gloas body = .ok t) :
     RootsSlotKept s t := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · exact refl _
   · have first : RootsSlotKept s settled := by
       rw [settleParentPayment_eq settledOk]

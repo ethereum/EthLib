@@ -265,12 +265,13 @@ def parentBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
       | none => 0
       | some i => actualBalanceAt ⟨fork, s⟩ i.val - preset.MIN_ACTIVATION_BALANCE.toNat))
       (processConsolidationRequest config · electra request) pre) pre
-  -- The requests of builders and the record of the payload change no balance.
+  -- The requests of builders, the PQ registrations and the record of the payload change no balance.
   carryBalance (fun s => do
     let s ← (requests.builderDeposits gloas).data.toList.foldlM
       (processBuilderDepositRequest config checks · gloas ·) s
     let s ← (requests.builderExits gloas).data.toList.foldlM
       (processBuilderExitRequest config · gloas ·) s
+    let s ← processParentPqRegistrations s requests
     let bits ← liftAccessor
       (writeCircular (s.executionPayloadAvailability gloas).bits parentSlot true)
     return { s with
@@ -637,8 +638,8 @@ theorem parentBalanceReplay_parent {fork : Fork} {gloas : .glamsterdam ≤ fork}
   -- A full parent: the stages are the pieces of the real step.
   rename_i full
   obtain ⟨empty, -, -⟩ | ⟨-, settled, deposited, withdrawn, consolidated, builderDeposited,
-    exited, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
-    bitsOk, rfl⟩ := processParentExecutionPayload_ok parentedOk
+    exited, _, _, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
+    registered, bitsOk, rfl⟩ := processParentExecutionPayload_ok parentedOk
   · exact absurd empty full
   obtain ⟨carried, carriedOk, rest⟩ := bind_ok_iff.mp ok
   obtain ⟨recorded, recordedOk, last⟩ := bind_ok_iff.mp rest
@@ -647,8 +648,8 @@ theorem parentBalanceReplay_parent {fork : Fork} {gloas : .glamsterdam ≤ fork}
   subst carriedOk
   have folded := record_fold_state _ _ _ _ _ _ recordedOk
   rw [consolidationsOk, Except.ok.injEq] at folded
-  simp only [carryBalance, ← folded, buildersOk, exitsOk, liftAccessor, bitsOk, Except.mapError,
-    bind, Except.bind, pure, Except.pure, Except.ok.injEq] at last
+  simp only [carryBalance, ← folded, buildersOk, exitsOk, registered, liftAccessor, bitsOk,
+    Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at last
   subst last
   rfl
 
@@ -660,8 +661,8 @@ theorem parentBalanceReplay_result {fork : Fork} {gloas : .glamsterdam ≤ fork}
     ∃ events, parentBalanceReplay (config := config) (checks := checks) gloas body (s, prior) =
       .ok (t, events) := by
   obtain ⟨empty, -, rfl⟩ | ⟨full, settled, deposited, withdrawn, consolidated, builderDeposited,
-    exited, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
-    bitsOk, tEq⟩ := processParentExecutionPayload_ok ok
+    exited, _, _, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk,
+    registered, bitsOk, tEq⟩ := processParentExecutionPayload_ok ok
   · refine ⟨prior, ?_⟩
     simp only [parentBalanceReplay, ok, bind, Except.bind, empty, ne_eq, not_false_eq_true,
       ↓reduceIte, pure, Except.pure]
@@ -678,8 +679,8 @@ theorem parentBalanceReplay_result {fork : Fork} {gloas : .glamsterdam ≤ fork}
   refine ⟨recorded, ?_⟩
   simp only [pure, Except.pure] at recordedOk
   simp only [parentBalanceReplay, ok, full, ne_eq, not_true_eq_false, ↓reduceIte, carryBalance,
-    settledOk, depositsOk, withdrawalsOk, recordedOk, buildersOk, exitsOk, liftAccessor, bitsOk,
-    Except.mapError, tEq, bind, Except.bind, pure, Except.pure]
+    settledOk, depositsOk, withdrawalsOk, recordedOk, buildersOk, exitsOk, registered,
+    liftAccessor, bitsOk, Except.mapError, tEq, bind, Except.bind, pure, Except.pure]
 
 /-- From Gloas, the replay of a parent payload adds only events of the excess source. -/
 theorem parentBalanceReplay_sources {fork : Fork} {gloas : .glamsterdam ≤ fork}
@@ -3108,10 +3109,13 @@ private theorem parentBalanceReplay_chain {fork : Fork} {gloas : .glamsterdam �
         depositedOk, settledSame]) initial carriedOk
   have recordedCover := foldlM_ok_invariant (ReplayChain start)
     (fun _ _ _ h ok => balanceChain_record h ok) carriedCover recordedOk
-  -- The requests of builders change only their registry, and the record keeps the balances.
+  -- The requests of builders change only their registry, and the PQ requests only their lists.
+  --
+  -- The record keeps the balances.
   refine balanceChain_carry (fun a b action => ?_) recordedCover last
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at action
-  obtain ⟨deposited, depositedOk, exited, exitedOk, _, -, rfl⟩ := action
+  obtain ⟨deposited, depositedOk, exited, exitedOk, _, registeredOk, _, -, rfl⟩ := action
+  obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
   have depositedSame := coverage_fold_keeps (fun _ _ _ action => by
     obtain ⟨_, rfl⟩ := processBuilderDepositRequest_builders action
     rfl) depositedOk

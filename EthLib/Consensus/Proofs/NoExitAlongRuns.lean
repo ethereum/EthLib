@@ -79,7 +79,7 @@ private theorem parent_validators {state after : BeaconState preset fork}
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     after.validators = state.validators := by
   rcases processParentExecutionPayload_ok computed with ⟨_, _, rfl⟩ | ⟨_, settled, _, _, _, _, _,
-    _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, _, rfl⟩
+    _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk, exitsOk, -, _, rfl⟩
   · rfl
   obtain ⟨deposits, withdrawals, consolidations, builders, exits, -⟩ :=
     ExecutionRequests.isEmpty_iff.mp noRequest

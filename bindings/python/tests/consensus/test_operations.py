@@ -23,55 +23,61 @@ FILES = Path(__file__).resolve().parents[4] / "tests" / "consensus" / "operation
 # Electra changes attestations and exits, Deneb the signature of exits, and Gloas attestations.
 # Gloas moves the execution payload out of the block.
 # From Gloas the withdrawals take no payload, so their cases have no operation file.
+# Heze adds the PQ registration requests.
 HANDLERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "block_header": (
         "block",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
     "proposer_slashing": (
         "proposer_slashing",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
     "attester_slashing": (
         "attester_slashing",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
     "attestation": (
         "attestation",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
     "deposit": ("deposit", ("phase0", "altair", "bellatrix", "capella", "deneb", "electra")),
-    "deposit_request": ("deposit_request", ("electra", "fulu", "gloas")),
-    "withdrawal_request": ("withdrawal_request", ("electra", "fulu", "gloas")),
-    "consolidation_request": ("consolidation_request", ("electra", "fulu", "gloas")),
+    "deposit_request": ("deposit_request", ("electra", "fulu", "gloas", "heze")),
+    "withdrawal_request": ("withdrawal_request", ("electra", "fulu", "gloas", "heze")),
+    "consolidation_request": ("consolidation_request", ("electra", "fulu", "gloas", "heze")),
     "sync_aggregate": (
         "sync_aggregate",
-        ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
+        ("altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
     "voluntary_exit": (
         "voluntary_exit",
-        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas"),
+        ("phase0", "altair", "bellatrix", "capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
-    "voluntary_exit_churn": ("voluntary_exit", ("gloas",)),
+    "voluntary_exit_churn": ("voluntary_exit", ("gloas", "heze")),
     "execution_payload": ("body", ("bellatrix", "capella", "deneb", "electra", "fulu")),
-    "withdrawals": ("execution_payload", ("capella", "deneb", "electra", "fulu", "gloas")),
+    "withdrawals": ("execution_payload", ("capella", "deneb", "electra", "fulu", "gloas", "heze")),
     "bls_to_execution_change": (
         "address_change",
-        ("capella", "deneb", "electra", "fulu", "gloas"),
+        ("capella", "deneb", "electra", "fulu", "gloas", "heze"),
     ),
-    "payload_attestation": ("payload_attestation", ("gloas",)),
-    "execution_payload_bid": ("execution_payload_bid", ("gloas",)),
-    "builder_deposit_request": ("builder_deposit_request", ("gloas",)),
-    "builder_exit_request": ("builder_exit_request", ("gloas",)),
-    "parent_execution_payload": ("block", ("gloas",)),
+    "payload_attestation": ("payload_attestation", ("gloas", "heze")),
+    "execution_payload_bid": ("execution_payload_bid", ("gloas", "heze")),
+    "builder_deposit_request": ("builder_deposit_request", ("gloas", "heze")),
+    "builder_exit_request": ("builder_exit_request", ("gloas", "heze")),
+    "parent_execution_payload": ("block", ("gloas", "heze")),
+    "validator_pq_registration_request": ("validator_pq_registration_request", ("heze",)),
+    "builder_pq_registration_request": ("builder_pq_registration_request", ("heze",)),
 }
+
+# The EthLib name of each fork of the cases; Heze keeps its name.
+OPERATION_FORKS = {**FORKS, "heze": "heze"}
 
 # The release archives, and the forks whose archived cases this file runs.
 ARCHIVES = {
     "minimal": "consensus-specs/v1.7.4/minimal",
     "mainnet": "consensus-specs/v1.7.4/mainnet",
 }
-ARCHIVE_FORKS = ("electra", "fulu", "gloas")
+ARCHIVE_FORKS = ("electra", "fulu", "gloas", "heze")
 
 
 def runs(fork: str, handler: str) -> bool:
@@ -82,7 +88,7 @@ def runs(fork: str, handler: str) -> bool:
 def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
     """Run one case: the state after the operation, or a rejection when the case has no post."""
     pre = snappy.decompress((case / "pre.ssz_snappy").read_bytes())
-    if handler == "withdrawals" and fork == "gloas":
+    if handler == "withdrawals" and fork in ("gloas", "heze"):
         operation = b""
     else:
         operation = snappy.decompress((case / f"{HANDLERS[handler][0]}.ssz_snappy").read_bytes())
@@ -111,18 +117,20 @@ def run_case(preset: str, fork: str, handler: str, case: Path) -> None:
     post = case / "post.ssz_snappy"
     if post.exists():
         got = consensus.process_operation(
-            preset, FORKS[fork], handler, pre, operation, setting != 2, config, valid
+            preset, OPERATION_FORKS[fork], handler, pre, operation, setting != 2, config, valid
         )
         assert got == snappy.decompress(post.read_bytes())
     else:
         with pytest.raises(consensus.TransitionError) as rejected:
             consensus.process_operation(
-                preset, FORKS[fork], handler, pre, operation, setting != 2, config, valid
+                preset, OPERATION_FORKS[fork], handler, pre, operation, setting != 2, config, valid
             )
         rejections.check_transition(
             rejected.value,
             case,
-            lambda: consensus.state_transitions(preset, FORKS[fork], pre, [], setting != 2, config),
+            lambda: consensus.state_transitions(
+                preset, OPERATION_FORKS[fork], pre, [], setting != 2, config
+            ),
         )
 
 
@@ -200,6 +208,17 @@ def test_no_deposit_from_gloas():
     # A Gloas block holds no deposit, so the operation fails before it reads the state.
     with raises(consensus.TransitionError, "no operation deposit at glamsterdam") as info:
         consensus.process_operation("minimal", "glamsterdam", "deposit", b"", b"")
+    assert info.value.code == 0
+
+
+@pytest.mark.parametrize(
+    "handler", ["validator_pq_registration_request", "builder_pq_registration_request"]
+)
+def test_no_pq_registration_before_heze(handler):
+    # Before Heze the handler does not exist, so the export rejects it before it reads the request.
+    pre, _ = vector("gloas", "builder_exit_request", "process_builder_exit_request__success")
+    with raises(consensus.TransitionError, f"no operation {handler} at glamsterdam") as info:
+        consensus.process_operation("minimal", "glamsterdam", handler, pre, b"")
     assert info.value.code == 0
 
 

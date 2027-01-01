@@ -331,10 +331,14 @@ theorem payloadInputs_parentSteps {requests : ExecutionRequests preset fork}
     -- The builder exit requests take `builderDeposited` to `exited`.
     (exitsOk : (requests.builderExits gloas).data.toList.foldlM
       (processBuilderExitRequest config · gloas ·) builderDeposited = .ok exited)
-    -- Any availability bits and block hash that the last step records.
+    -- Any PQ registrations, availability bits and block hash that the last steps record.
+    {validatorRegistrations : Since .heze fork ValidatorPQRegistrations}
+    {builderRegistrations : Since .heze fork BuilderPQRegistrations}
     {bits : Vector Bool preset.SLOTS_PER_HISTORICAL_ROOT.toNat} {hash : Hash32} :
     -- With those written, and the latest block hash of `state` kept, the inputs agree.
     PayloadInputs state { { exited with
+      validatorPqRegistrations := validatorRegistrations
+      builderPqRegistrations := builderRegistrations
       executionPayloadAvailability := fun _ => ⟨bits⟩
       latestBlockHash := fun _ => hash } with latestBlockHash := state.latestBlockHash } := by
   have kept := (payloadInputs_settleParentPayment settledOk).trans <|
@@ -357,8 +361,8 @@ Its payment and its requests keep them, and it then records the hash of the late
 theorem payloadInputs_applyParentExecutionPayload {requests : ExecutionRequests preset fork}
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
-  obtain ⟨_, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-    exitsOk, -, rfl⟩ := applyParentExecutionPayload_ok computed
+  obtain ⟨_, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+    buildersOk, exitsOk, -, -, rfl⟩ := applyParentExecutionPayload_ok computed
   exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
     exitsOk
 
@@ -376,8 +380,8 @@ theorem payloadInputs_processParentExecutionPayload {body : BeaconBlockBody pres
     (computed : processParentExecutionPayload config checks state gloas body = .ok after) :
     PayloadInputs state { after with latestBlockHash := state.latestBlockHash } := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, bits, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact PayloadInputs.refl _
   · exact payloadInputs_parentSteps settledOk depositsOk withdrawalsOk consolidationsOk buildersOk
       exitsOk
@@ -970,8 +974,9 @@ private theorem applyParentExecutionPayload_writeAvailability
     (computed : applyParentExecutionPayload config checks state gloas requests = .ok after) :
     writeCircular (state.executionPayloadAvailability gloas).bits
       state.latestBlockHeader.slot true = .ok (after.executionPayloadAvailability gloas).bits := by
-  obtain ⟨settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-    buildersOk, exitsOk, written, rfl⟩ := applyParentExecutionPayload_ok computed
+  obtain ⟨settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+    consolidationsOk, buildersOk, exitsOk, -, written, rfl⟩ :=
+    applyParentExecutionPayload_ok computed
   let laws := KeptLaws.eq (σ := BeaconState preset fork) BeaconState.executionPayloadAvailability
   -- A step that writes only the registry keeps the record of payload availability.
   have viaRegistry : ∀ {s t : BeaconState preset fork}, WritesRegistry s t →

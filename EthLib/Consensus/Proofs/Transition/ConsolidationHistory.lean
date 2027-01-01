@@ -159,7 +159,7 @@ private theorem parent {gloas : .glamsterdam ≤ f} {body : BeaconBlockBody pres
     (ok : processParentExecutionPayload config checks s gloas body = .ok t) :
     ConsolidationHistoryKeeps s t := by
   rcases processParentExecutionPayload_ok ok with ⟨_, _, rfl⟩ |
-    ⟨_, settled, _, _, _, _, _, _, paid, dep, withdraw, con, builders, exits, _, rfl⟩
+    ⟨_, settled, _, _, _, _, _, _, _, _, paid, dep, withdraw, con, builders, exits, -, _, rfl⟩
   · exact refl _
   · have start : ConsolidationHistoryKeeps s settled := by
       rw [settleParentPayment_eq paid]

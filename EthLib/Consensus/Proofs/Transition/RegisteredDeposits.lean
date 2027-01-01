@@ -341,8 +341,8 @@ private theorem Kept.processParentExecutionPayload {gloas : .glamsterdam ≤ for
     (sub : ∀ data, BlockDeposit body data → inputs data) :
     Kept config checks inputs state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, settled, _, _, _, _, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, final⟩
+    ⟨-, settled, _, _, _, _, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, final⟩
   · exact .refl _
   have zero : Kept config checks inputs state settled := by
     rw [settleParentPayment_eq settledOk]

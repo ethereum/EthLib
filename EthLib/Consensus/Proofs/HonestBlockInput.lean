@@ -330,7 +330,8 @@ private theorem processParentExecutionPayload_honest
     simp only [full, ne_eq, not_true_eq_false, ↓reduceIte, honest.parentRequestsRoot gloas full,
       ensure, deposits, withdrawals, consolidations, builderDeposits, exits,
       Array.foldlM_empty, Array.size_empty, settledOk, liftAccessor, writeCircular,
-      sphr, ↓reduceDIte, Except.mapError, bind, Except.bind, pure, Except.pure]
+      sphr, ↓reduceDIte, Except.mapError, bind, Except.bind, pure, Except.pure,
+      processParentPqRegistrations_of_pqCount_eq_zero exits.2]
   · show keptOf settled = keptOf state
     rw [settledEq]
     rfl

@@ -9372,6 +9372,20 @@ Not yet released.
 
 ### Additions
 
+- In Lean, process the post-quantum (PQ) registration requests of Heze, as the Heze beacon chain specification of consensus-specs v1.7.5 states them ([#7829](https://github.com/ethereum/EthLib/pull/7829)).
+  `processValidatorPqRegistrationRequest` and `processBuilderPqRegistrationRequest` (new, `Consensus/Transition/PqRegistrations.lean`) write one registration or change nothing; a position that does not fit an index is an error.
+  `processParentPqRegistrations` (new, `Consensus/Transition/ParentPayload.lean`) runs the validator requests, then the builder requests, and `processParentRequests` calls it after the builder exit requests.
+  A consolidation target must be active, must not have started to exit and must have registered for itself.
+  From Heze, only these two steps and the Heze upgrade write the two lists of registrations.
+  `processValidatorPqRegistrationRequest_cases` and `processBuilderPqRegistrationRequest_cases` (new, `Consensus/Proofs/Transition/PqRegistrations.lean`) show that a request keeps the state, or replaces its owner's registration, or appends one.
+  `processValidatorPqRegistrationRequest_eq`, `processBuilderPqRegistrationRequest_eq` and `processParentPqRegistrations_eq` (same file) show that the requests write only the lists of registrations, and `processParentPqRegistrations_of_pqCount_eq_zero` that a payload without them keeps the state.
+  `validatorPqRegistration?_of_no_target` and `validatorPqRegistration?_of_target` (same file) state the registration that a validator request writes.
+  `processBuilderPqRegistrationRequest_of_held` (same file) shows that a builder that sends data already registered changes nothing, even its own.
+  `processValidatorPqRegistrationRequest_of_free_key` (same file) shows that a validator whose key no other validator holds registers, with the new slot.
+  `PqRegistrationsUnique` (same file) holds when the lists have one entry per validator and per builder and unique keys; the Heze upgrade gives it, and each request and `processParentPqRegistrations` keep it.
+  `processParentRequests_ok` (new, `Consensus/Proofs/Transition/ParentPayload.lean`) splits the requests of a full parent into their lists.
+  The operation export takes the handlers `validator_pq_registration_request` and `builder_pq_registration_request` from Heze, and the Python suite runs the Heze operations cases of consensus-specs v1.7.4, whose Heze specification equals that of v1.7.5.
+
 - In Lean, name the transaction objects of a simulated `eth_simulateV1` block ([#7766](https://github.com/ethereum/EthLib/pull/7766)).
   `SimulatedBlock.transactionInfos` (new, `Execution/Rpc/Simulate/Blocks.lean`) lists the transaction objects of a simulated block in order, with their senders, hashes and effective gas prices, and `SimulatedBlock.json` builds the full reply from them.
 
@@ -9821,6 +9835,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, a full parent payload runs its PQ registration requests after its builder exit requests ([#7829](https://github.com/ethereum/EthLib/pull/7829)).
+  `applyParentExecutionPayload_ok` and `processParentExecutionPayload_ok` (`Consensus/Proofs/Transition/ParentPayload.lean`) name the two lists of registrations after the builder exits, and add the conjunct that `processParentPqRegistrations` writes only them.
+  The final state also sets those two lists.
+  `processParentRequests_eq_error_of_pqCount_ne_zero` is removed, since such a payload no longer fails.
+  `payloadInputs_parentSteps` (`Consensus/Proofs/Transition/PayloadInputs.lean`) takes any two lists of registrations, `FrameStep` (`Consensus/Proofs/DirectSafety/Apriori/Ownership.lean`) has a `pqRegistrations` step, and `parentBalanceReplay` (`Consensus/Proofs/DirectSafety/IntervalFunding.lean`) runs the registrations too.
+  Migration: in a pattern on either theorem, add two names after the state after the builder exits, and one after the fold of the builder exits.
+
 - The `heze` branch adds Heze, the consensus fork after Gloas, as consensus-specs v1.7.5 specifies it ([#7823](https://github.com/ethereum/EthLib/pull/7823)).
   - `Fork.heze` comes after `glamsterdam`, and `Fork.last` is `heze`; from Gloas, `upgradeNext` is `upgradeToHeze` (`Consensus/Transition/Upgrade.lean`), which always succeeds (`upgradeToHeze_ok_iff`).
   - `upgradeNext_ne_ok_of_glamsterdam_le` becomes `upgradeNext_ne_ok_of_heze_le` (`Consensus/Proofs/Transition/ForkBoundary.lean`): no upgrade follows Heze.
@@ -9828,7 +9849,7 @@ Not yet released.
   - The lemmas on deposits and Eth1 votes take that hypothesis, and the steps that read them branch on it.
   - The state has two lists of post-quantum (PQ) registrations from Heze, and `ExecutionRequests` two lists of registration requests (EIP-8483).
   - Their types are 0x05 and 0x06, as the Heze beacon chain specification sets them; the pinned EIP-8483 gives 0x06 and 0x07.
-  - Their processing comes later: until then, a payload with a PQ registration request fails as not yet specified.
+  - [#7829](https://github.com/ethereum/EthLib/pull/7829) processes these requests.
   - From Heze, a pending deposit to a new key with BLS credentials changes nothing (EIP-8365), unless it was queued before the Heze fork epoch.
   - The requests of a parent bid before the fork epoch hash in the Gloas form, and a registration request there fails with `preForkParentPqRegistrations` (error code 90).
   - `processOperations_honest` takes its deposit count and deposit facts for each proof of `fork < .heze`.

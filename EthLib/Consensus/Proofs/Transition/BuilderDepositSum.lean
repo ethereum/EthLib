@@ -70,8 +70,8 @@ theorem builderBalanceSum_processParentExecutionPayload_le {body : BeaconBlockBo
     (ok : processParentExecutionPayload config checks state gloas body = .ok after) :
     builderBalanceSum after gloas ≤ builderBalanceSum state gloas + builderDepositAmount body := by
   rcases processParentExecutionPayload_ok ok with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, deposited, exited, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
-      buildersOk, exitsOk, -, rfl⟩
+    ⟨-, _, _, _, _, deposited, exited, _, _, _, settledOk, depositsOk, withdrawalsOk,
+      consolidationsOk, buildersOk, exitsOk, -, -, rfl⟩
   · exact Nat.le_add_right _ _
   -- Neither settling a payment nor processing the validator requests changes builder balances.
   have frame := builderFrame_validatorRequests depositsOk withdrawalsOk consolidationsOk

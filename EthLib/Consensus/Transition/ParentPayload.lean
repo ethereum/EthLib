@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Consensus.Transition.Operations
+public import EthLib.Consensus.Transition.PqRegistrations
 
 /-!
 # `Consensus.Transition.ParentPayload`
@@ -107,16 +108,27 @@ def settleParentPayment (state : BeaconState preset fork) (gloas : .glamsterdam 
       .ok { state with builderPendingWithdrawals := fun _ => ⟨withdrawals⟩ }
     else .ok state
 
-/-- From Gloas: the state after the requests of the parent payload.
+/-- From Heze: the state after the PQ registration requests of a payload.
 
-From Heze it fails on any PQ registration request, whose rules EthLib does not hold yet. -/
+Validators run first, then builders (Heze beacon chain specification, §Parent execution payload).
+
+Before Heze nothing changes. -/
+def processParentPqRegistrations (state : BeaconState preset fork)
+    (requests : ExecutionRequests preset fork) :
+    Except TransitionError (BeaconState preset fork) :=
+  if heze : .heze ≤ fork then do
+    let state ← (requests.validatorPqRegistrations heze).data.foldlM
+      (processValidatorPqRegistrationRequest · heze ·) state
+    (requests.builderPqRegistrations heze).data.foldlM
+      (processBuilderPqRegistrationRequest · heze ·) state
+  else return state
+
+/-- From Gloas: the state after the requests of the parent payload. -/
 def processParentRequests (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (requests : ExecutionRequests preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
-  -- The rules of the PQ registrations of Heze are not yet in EthLib, so a payload with one fails.
-  ensure (requests.pqCount = 0) (.accessor (.forkNotYetSpecified fork))
   -- The deposit requests run first, then the withdrawal and consolidation requests.
   --
   -- They run at the slot of the new block, not that of the parent.
@@ -127,11 +139,12 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
   -- The builder deposit requests follow, then the builder exit requests, as EIP-8282 specifies.
   let state ← (requests.builderDeposits gloas).data.foldlM
     (processBuilderDepositRequest config checks · gloas ·) state
-  (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state
+  let state ←
+    (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state
+  -- From Heze the PQ registrations run last, as the Heze beacon chain specification orders them.
+  processParentPqRegistrations state requests
 
 /-- From Gloas: the state after the payload of a full parent, given its requests.
-
-From Heze it fails on any PQ registration request, whose rules EthLib does not hold yet.
 
 A builder whose payment is still pending cannot exit by a request of the same payload. -/
 def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
@@ -170,8 +183,6 @@ def parentRequestsRoot (config : Config) (parentBid : ExecutionPayloadBid preset
   else liftSsz (hashTreeRoot requests)
 
 /-- From Gloas: the state after the parent payload, as a block finds it.
-
-From Heze it fails on a full parent with a PQ registration request, not yet in EthLib.
 
 [EIP-7732] specifies this step.
 

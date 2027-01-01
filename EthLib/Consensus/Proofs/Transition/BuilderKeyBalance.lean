@@ -313,7 +313,7 @@ private theorem processParentExecutionPayload_builderKeyBalance {gloas : .glamst
           (builderKeys after gloas)
           ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList := by
   rcases processParentExecutionPayload_ok ok with ⟨-, empty, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settle, dep, wd, cons, add, exit, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, settle, dep, wd, cons, add, exit, -, -, rfl⟩
   · obtain ⟨-, -, -, builderDepositsEmpty, -⟩ := ExecutionRequests.isEmpty_iff.mp empty
     simp [creditedBuilderDepositAmount, builderDepositsEmpty]
   have before := (builderFrame_validatorRequests dep wd cons).builders.trans

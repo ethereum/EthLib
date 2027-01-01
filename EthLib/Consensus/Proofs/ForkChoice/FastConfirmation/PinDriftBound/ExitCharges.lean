@@ -2125,7 +2125,9 @@ private theorem gloas_block_flip_balance
   -- The requests of builders and the record of the payload keep the registry and the balances.
   obtain ⟨last, lastEvents⟩ := Internal.carryBalance_cases lastOk
   simp only [bind_ok_iff, liftAccessor_ok] at last
-  obtain ⟨builderDeposited, buildersOk, builderExited, exitsOk, bits, -, last⟩ := last
+  obtain ⟨builderDeposited, buildersOk, builderExited, exitsOk, _, registeredOk, bits, -, last⟩ :=
+    last
+  obtain ⟨_, _, rfl⟩ := processParentPqRegistrations_eq registeredOk
   simp only [pure, Except.pure, Except.ok.injEq] at last
   have written : paid.1.validators = builderExited.validators ∧
       paid.1.balances = builderExited.balances := by

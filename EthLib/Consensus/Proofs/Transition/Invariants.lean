@@ -1897,8 +1897,8 @@ theorem processParentExecutionPayload_step_of
     -- The relation holds from `state` to `after`.
     step state after := by
   rcases processParentExecutionPayload_ok computed with ⟨-, -, rfl⟩ |
-    ⟨-, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk, buildersOk,
-      exitsOk, -, rfl⟩
+    ⟨-, _, _, _, _, _, _, _, _, _, settledOk, depositsOk, withdrawalsOk, consolidationsOk,
+      buildersOk, exitsOk, -, -, rfl⟩
   · exact refl _
   -- The other steps pay the builder, queue the deposits, serve the builders and record the payload.
   · exact trans (keep (frame_settleParentPayment settledOk)
