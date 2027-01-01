@@ -7,7 +7,7 @@ import EthLib.Execution.Proofs.Fees.GasLimit
 /-!
 # Proofs: a run of blocks from London burns ether for its base fees
 
-Along blocks from London that pass their transitions, the supply pays for the weighted base fees.
+Along blocks from London that pass their transitions, the burn covers the weighted base fees.
 
 A potential of 8 times the gas target at the base fee pays for the blocks below their target.
 
@@ -146,7 +146,7 @@ private theorem stateTransition_burnShare_le {chain : BlockChain} {fork : Fork}
   · have burn := stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam london early h
     simp only [burnShare, early, ↓reduceIte]
     omega
-  · have burn := stateTransition_baseFeeBurn_add_supply_le london h
+  · have burn := stateTransition_baseFeeBurn_add_supply_le_five_fourths london h
     simp only [burnShare, early, ↓reduceIte]
     omega
 
@@ -216,11 +216,11 @@ private theorem potential_bound_cons {a b c d e m m' s s' w w' : Nat}
     63 * (a + c) + 449 * d + 640 * e ≤ 640 * (s + (m + m')) + 512 * a + 1071 * (w + w') := by
   omega
 
-/-- Along blocks from London that pass their transitions, the supply pays for their base fees.
+/-- Along blocks from London that pass their transitions, the supply falls with the base fees.
 
-Each base fee counts `63 / 640` of its weight, about 10 or 8 gas targets, less 17 wei per unit.
+The ether taken out of it is at least the base fees, each weighted by its block's gas limit.
 
-With the supply after the run, this bounds the ether that the run burns. -/
+Each counts `63 / 640` of its weight, about 10 or 8 gas targets, less 17 wei per unit. -/
 theorem ChainRunTo.baseFeeBurn_le {chain last : BlockChain}
     {first : (fork : Fork) × Block fork Transaction}
     {rest : List ((fork : Fork) × Block fork Transaction)}

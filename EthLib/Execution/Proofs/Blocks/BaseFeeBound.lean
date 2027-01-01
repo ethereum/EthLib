@@ -56,7 +56,7 @@ theorem stateTransition_baseFeeBurn_add_supply_le_of_lt_glamsterdam {chain : Blo
 /-- From London, a block burns its base fee for at least four fifths of its gas used.
 
 That burn and the supply after the block fit in the supply before it and what it creates. -/
-theorem stateTransition_baseFeeBurn_add_supply_le {chain : BlockChain} {fork : Fork}
+theorem stateTransition_baseFeeBurn_add_supply_le_five_fourths {chain : BlockChain} {fork : Fork}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     (hLondon : .london ≤ fork)
     (h : stateTransition chain block checkSeal = .ok post) :
@@ -204,7 +204,7 @@ theorem stateTransition_expectedBaseFee_le_five_fourths
           (5 * (chain.state.supply + createdWei block) / 4 /
             -- The target `t` is the gas limit over the elasticity multiplier.
             (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1))) :=
-  have paid := stateTransition_baseFeeBurn_add_supply_le hLondon h
+  have paid := stateTransition_baseFeeBurn_add_supply_le_five_fourths hLondon h
   calculateBaseFeePerGas_le_of_mul_le (stateTransition_gasUsed_le h) (by omega)
 
 /-- From London, the base fee that a block passes on is below `2^64` while the supply is small. -/
@@ -223,7 +223,7 @@ theorem stateTransition_expectedBaseFee_lt_two_pow_64_five_fourths
       (block.header.gasLimit / ELASTICITY_MULTIPLIER + 1) < 7 * 2 ^ 61) :
     -- The base fee that the block passes on is below `2^64`.
     expectedBaseFee hLondon block.header < 2 ^ 64 :=
-  have paid := stateTransition_baseFeeBurn_add_supply_le hLondon h
+  have paid := stateTransition_baseFeeBurn_add_supply_le_five_fourths hLondon h
   calculateBaseFeePerGas_lt_two_pow_64_of_eight_le_target (stateTransition_gasUsed_le h)
     (by omega) fee
     (eight_le_target_of_stateTransition h) small
