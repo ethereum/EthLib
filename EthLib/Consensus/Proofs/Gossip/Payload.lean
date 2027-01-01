@@ -271,6 +271,59 @@ theorem validateExecutionPayloadEnvelope_of_failed
       .ok (.reject "envelope's block failed validation") := by
   simp [validateExecutionPayloadEnvelope, fresh, known, failed, pure, Except.pure]
 
+/-- An accepted envelope names a held block and state, and passes the checks of its import.
+
+Only the data check and the execution engine are left out. -/
+theorem validateExecutionPayloadEnvelope_checks_of_accept
+    -- The envelope is accepted.
+    (accepted : validateExecutionPayloadEnvelope config checks blockHashOf seen store gloas signed =
+      .ok accept) :
+    -- The store holds a block `block` and a state `state` at the block root of the envelope.
+    ∃ block state, store.blocks[signed.message.beaconBlockRoot]? = some block ∧
+      store.blockStates[signed.message.beaconBlockRoot]? = some state ∧
+      -- The signature is valid in `state`, and the envelope names the parent of `block`.
+      verifyExecutionPayloadEnvelopeSignature config checks state gloas signed = .ok true ∧
+      signed.message.parentBeaconBlockRoot = block.parentRoot ∧
+      -- The envelope names the builder of the bid of `block`.
+      signed.message.builderIndex =
+        (block.body.signedExecutionPayloadBid gloas).message.builderIndex ∧
+      -- The payload has the RANDAO mix and the gas limit of the bid.
+      signed.message.payload.prevRandao =
+        (block.body.signedExecutionPayloadBid gloas).message.prevRandao ∧
+      signed.message.payload.gasLimit =
+        (block.body.signedExecutionPayloadBid gloas).message.gasLimit ∧
+      -- The payload has the block hash of the bid, and the requests have the root of the bid.
+      signed.message.payload.blockHash =
+        (block.body.signedExecutionPayloadBid gloas).message.blockHash ∧
+      SszType.hashTreeRoot signed.message.executionRequests =
+        .ok (block.body.signedExecutionPayloadBid gloas).message.executionRequestsRoot ∧
+      -- The payload is at the slot of `block` and extends the latest block hash of `state`.
+      signed.message.payload.slotNumber gloas = block.slot ∧
+      signed.message.payload.parentHash = state.latestBlockHash gloas ∧
+      -- The payload has the time of the slot of `block`.
+      computeTimeAtSlot config state.genesisTime block.slot = .ok signed.message.payload.timestamp ∧
+      -- Its withdrawals have the root of those that `state` expects.
+      ∃ root, SszType.hashTreeRoot
+          (signed.message.payload.withdrawals (Nat.le_trans (by decide) gloas)) = .ok root ∧
+        SszType.hashTreeRoot (state.payloadExpectedWithdrawals gloas) = .ok root := by
+  cases known : store.blocks[signed.message.beaconBlockRoot]? with
+  | none =>
+    simp [validateExecutionPayloadEnvelope, known, pure, Except.pure] at accepted
+    split at accepted <;> simp at accepted
+  | some block =>
+  cases held : store.blockStates[signed.message.beaconBlockRoot]? with
+  | none =>
+    simp [validateExecutionPayloadEnvelope, known, held, pure, Except.pure] at accepted
+    split at accepted <;> simp at accepted
+  | some state =>
+  unfold validateExecutionPayloadEnvelope at accepted
+  simp only [known, held, andThenM_eq_ok_accept, ignoreUnless_eq_accept, rejectUnless_eq_accept,
+    beq_iff_eq, bind_ok_iff, mapError_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
+  obtain ⟨-, -, -, -, slot, parent, builder, mix, gas, hash, _, rooted, rfl, -, -, -, -, -, prev,
+    _, timed, rfl, -, _, withdrawn, _, expected, rfl, -, _, signature, rfl⟩ := accepted
+  exact ⟨block, state, rfl, rfl, signature, parent, builder, mix, gas, hash, rooted, slot.symm,
+    prev, timed, _, withdrawn, expected⟩
+
 end Envelope
 
 /-! ## Votes on payloads -/
