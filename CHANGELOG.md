@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound EIP-8037 execution and state gas counters from typed receipts.
+  `blockGas_bounds_of_follows` (new, `Execution/Proofs/Rpc/ReceiptGasBounds.lean`) bounds both execution gas and state gas of a passing Glamsterdam block from its typed receipts and paid gas deltas.
+  Failed non-set-code receipts contribute their full paid gas to the execution floor, bounding state gas from above.
 - In Lean, read the balances of a block from its EIP-7928 access list, and relate its balance changes to the burned fees ([#7800](https://github.com/ethereum/EthLib/pull/7800)).
   `stateTransition_balance_eq_balanceAfter` (new, `Execution/Proofs/Blocks/AccessListBalances.lean`) shows that, from Glamsterdam, the list of a block that passes its transition gives the balance of each account after it.
   Unlike the rebuild of the whole state from that list, it makes no assumption on codes, delegations or wipes.
