@@ -47,6 +47,7 @@ public import EthLib.Execution.Proofs.Blocks.LogAuthenticity
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 public import EthLib.Execution.Proofs.Blocks.NoAccount
 public import EthLib.Execution.Proofs.Blocks.NoEmptyAccount
+public import EthLib.Execution.Proofs.Blocks.NoEmptyAccountBeforeParis
 public import EthLib.Execution.Proofs.Blocks.Overflow
 public import EthLib.Execution.Proofs.Blocks.ProofOfWork
 public import EthLib.Execution.Proofs.Blocks.Header
