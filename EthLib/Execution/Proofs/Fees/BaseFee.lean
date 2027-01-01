@@ -378,6 +378,45 @@ theorem calculateBaseFeePerGas_lt_iff {limit used fee bound : Nat}
     have hT : 0 < bound * (8 * (limit / 2)) := Nat.mul_pos hbound (by omega)
     omega
 
+/-- Take a full parent with base fee `f`, gas limit `l` and a positive gas target `t`.
+
+The next fee is below a bound `B ≥ 9` exactly when `f * (l + 7 * t) < 8 * B * t`.
+
+For an even gas limit, `l` is `2 * t` and this reads `9 * f < 8 * B`. -/
+theorem calculateBaseFeePerGas_full_lt_iff {parentGasLimit parentBaseFeePerGas bound : Nat}
+    -- The gas target of the parent is positive.
+    (ht : 0 < parentGasLimit / ELASTICITY_MULTIPLIER)
+    -- The bound is at least 9, since with gas limit 2 a fee of 7 reaches 8 while `9 * 7 < 8 * 8`.
+    (hbound : 9 ≤ bound) :
+    -- After a full parent, the next base fee is below `bound`.
+    calculateBaseFeePerGas parentGasLimit parentGasLimit parentBaseFeePerGas < bound ↔
+      -- The parent fee times `l + 7 t` is below eight times `bound` times the target.
+      parentBaseFeePerGas * (parentGasLimit + 7 * (parentGasLimit / ELASTICITY_MULTIPLIER))
+        < 8 * bound * (parentGasLimit / ELASTICITY_MULTIPLIER) := by
+  rw [calculateBaseFeePerGas_of_gt _ (by unfold ELASTICITY_MULTIPLIER at ht ⊢; omega)]
+  -- A full parent is at least its target above it, so the scaled distance is at least the fee.
+  have hscaled : parentBaseFeePerGas ≤ parentBaseFeePerGas
+      * (parentGasLimit - parentGasLimit / ELASTICITY_MULTIPLIER)
+        / (parentGasLimit / ELASTICITY_MULTIPLIER) :=
+    (Nat.le_div_iff_mul_le ht).mpr
+      (Nat.mul_le_mul_left _ (by unfold ELASTICITY_MULTIPLIER at ht ⊢; omega))
+  have htl : parentGasLimit / ELASTICITY_MULTIPLIER ≤ parentGasLimit := Nat.div_le_self _ _
+  generalize parentGasLimit / ELASTICITY_MULTIPLIER = t at *
+  -- A full parent is `l - t` above its target, and `l + 7 t` is that plus `8 t`.
+  obtain ⟨distance, hdist⟩ : ∃ distance, parentGasLimit = distance + t :=
+    ⟨parentGasLimit - t, by omega⟩
+  subst hdist
+  rw [Nat.add_sub_cancel] at hscaled ⊢
+  rw [show distance + t + 7 * t = distance + 8 * t by omega, Nat.mul_add]
+  -- With `d` the distance, clearing `t` turns `8 f + f d / t < 8 B` into `f d + 8 f t < 8 B t`.
+  rw [show parentBaseFeePerGas + max (parentBaseFeePerGas * distance / t
+        / BASE_FEE_MAX_CHANGE_DENOMINATOR) 1 < bound
+      ↔ parentBaseFeePerGas * distance / t < 8 * bound - 8 * parentBaseFeePerGas by
+    unfold BASE_FEE_MAX_CHANGE_DENOMINATOR; omega,
+    Nat.div_lt_iff_lt_mul ht, Nat.sub_mul, Nat.mul_assoc, Nat.mul_assoc,
+    Nat.mul_left_comm parentBaseFeePerGas 8 t]
+  omega
+
 /-! ## Monotonicity and positivity -/
 
 /-- With the same gas limit and base fee, a parent that used more gas never gives a lower fee. -/

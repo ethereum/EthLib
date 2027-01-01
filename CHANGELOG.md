@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when the next EIP-1559 base fee after a full block stays below a bound ([#7783](https://github.com/ethereum/EthLib/pull/7783)).
+  `calculateBaseFeePerGas_full_lt_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) takes a full parent with base fee `f`, gas limit `l` and a positive gas target `t`, and a bound `B` of at least 9.
+  It shows that the next base fee is below `B` exactly when `f (l + 7 t) < 8 B t`, which is `9 f < 8 B` for an even gas limit.
+  This is the division-free form, for a full parent, of the condition that the parent fee is below the least fee reaching `B` (`calculateBaseFeePerGas_lt_iff`).
+
 - In Lean, characterize when writing into a progressive SSZ spine opens a new tree ([#7782](https://github.com/ethereum/EthLib/pull/7782)).
   `length_spineWrite` (new, `Serialization/Proofs/Ssz/Typed/RootedList.lean`) gives the exact spine length after `spineWrite`, for any trees and position.
   The spine grows by one tree exactly when the position, counted from the first tree, reaches the end of the last tree.
