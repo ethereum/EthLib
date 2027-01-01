@@ -18,8 +18,6 @@ The result of `eth_createAccessList` lists what the call read or wrote.
 
 Its gas used and its error are those of the call with that list.
 
-From Berlin, that method fails with code 800 exactly when the list exceeds the gas limit.
-
 Both methods ignore the type of the request, as `eth_call` does.
 -/
 
@@ -415,6 +413,11 @@ Every other term of the intrinsic gas and of the floor of EIP-7623 is that of th
     accessListDataCost fork accessList
   if fork ≥ .pectra then max intrinsic floor else intrinsic
 
+/-- With the list of the transaction itself, it is the least gas limit of the transaction. -/
+theorem replacementMinimumGas_accesses (fork : Fork) (sender : Address) (t : Transaction) :
+    replacementMinimumGas fork sender t t.accesses = minimumGas fork sender t := by
+  simp only [replacementMinimumGas, minimumGas, intrinsicGas_eq, calldataFloor]
+
 -- The transaction of the same request with the list `al`: a legacy request becomes type 1.
 private inductive Replaces (al : List Access) : Transaction → Transaction → Prop where
   | legacy (t : LegacyTransaction) (id : UInt64) :
@@ -530,13 +533,13 @@ private theorem Replaces.minimumGas_eq {t u : Transaction} (h : Replaces al t u)
     minimumGas fork sender u = replacementMinimumGas fork sender t al := by
   cases h <;> simp only [minimumGas, intrinsicGas_eq, calldataFloor, replacementMinimumGas] <;> rfl
 
-private theorem use_step {α : Type} {x : Except RpcError α}
+private theorem bind_eq_ok_elim {α : Type} {x : Except RpcError α}
     {f : α → Except RpcError CallSetup} {s : CallSetup} {p : Prop}
     (ok : x >>= f = .ok s) (next : ∀ a, x = .ok a → f a = .ok s → p) : p := by
   obtain ⟨a, pass, rest⟩ := bind_ok_iff.mp ok
   exact next a pass rest
 
-private theorem branches {p : Prop} [Decidable p] {yes no : Except RpcError CallSetup}
+private theorem ite_eq_ok_cases {p : Prop} [Decidable p] {yes no : Except RpcError CallSetup}
     {s : CallSetup} (done : (if p then yes else no) = .ok s) :
     (p ∧ yes = .ok s) ∨ (¬p ∧ no = .ok s) := by
   by_cases h : p <;> simp_all
@@ -554,12 +557,12 @@ private theorem prepareCallIn_with_accessList {ce : CallEnvironment}
       ∃ setup, retry = .ok setup
     else retry = .error intrinsicGasTooLow.toRpcError := by
   unfold prepareCallIn at first
-  repeat' (refine use_step first ?_; clear first; intro w pass first)
+  repeat' (refine bind_eq_ok_elim first ?_; clear first; intro w pass first)
   -- The two calls name the same fees and check the same priority cap.
   split at first
-  all_goals rcases branches first with ⟨branch, first⟩ | ⟨branch, first⟩
+  all_goals rcases ite_eq_ok_cases first with ⟨branch, first⟩ | ⟨branch, first⟩
   all_goals
-    repeat' (refine use_step first ?_; clear first; intro w pass first)
+    repeat' (refine bind_eq_ok_elim first ?_; clear first; intro w pass first)
   all_goals simp only [pure, Except.pure, Except.ok.injEq] at first
   all_goals
     subst s
@@ -600,31 +603,29 @@ theorem prepareCall_with_accessList
     if replacementMinimumGas s.fork s.sender s.transaction a ≤ s.transaction.gas.toNat then
       ∃ setup, next = .ok setup
     else next = .error intrinsicGasTooLow.toRpcError := by
-  unfold prepareCall ofBlock at first ⊢
-  cases resolved : v.resolve p with
-  | error e =>
-    rw [resolved] at first
-    cases first
-  | ok found =>
-    rw [resolved] at first
-    cases found with
-    | none => cases first
-    | some r => exact prepareCallIn_with_accessList first berlin a
+  obtain ⟨r, resolved, first⟩ := ofBlock_eq_ok.mp first
+  have retry := prepareCallIn_with_accessList first berlin a
+  unfold prepareCall ofBlock
+  simpa only [resolved, bind, Except.bind] using retry
 
-private theorem abort_ne (reason : EvmError) : (abortError reason).code ≠ 800 := by
+private theorem abortError_code_ne (reason : EvmError) : (abortError reason).code ≠ 800 := by
   cases reason <;> first | exact (show (-32603 : Int) ≠ 800 by decide)
                          | exact (show (4444 : Int) ≠ 800 by decide)
 
-/-- From Berlin, `eth_createAccessList` gives code 800 iff the collected list exceeds the limit. -/
+/-- `eth_createAccessList` gives code 800 iff access lists are active and the list does not fit. -/
 theorem createAccessList_intrinsicGasTooLow_iff
     -- The original call runs, possibly with an error in its output.
-    (first : v.runCall tx p c = .ok (s, o))
-    -- Access lists are active at the fork of the call.
-    (berlin : Fork.berlin ≤ s.fork) :
-    -- Code 800 is returned exactly when the collected list needs more gas than the call limit.
-    (∃ e, v.createAccessList tx p c = .error e ∧ e.code = 800) ↔
+    (first : v.runCall tx p c = .ok (s, o)) :
+    -- Code 800 is returned exactly when the fork has access lists,
+    (∃ e, v.createAccessList tx p c = .error e ∧ e.code = 800) ↔ Fork.berlin ≤ s.fork ∧
+      -- and the call with the collected list needs more gas than the call limit.
       s.transaction.gas.toNat <
         replacementMinimumGas s.fork s.sender s.transaction (accessedList s o) := by
+  by_cases berlin : Fork.berlin ≤ s.fork
+  case neg =>
+    rw [createAccessList_before_berlin first (Nat.lt_of_not_le berlin)]
+    simp [berlin, callRuleError, invalidInput, ErrorCode.toRpcError]
+  simp only [berlin, true_and]
   have second := prepareCall_with_accessList (runCall_eq_ok.mp first).1 berlin (accessedList s o)
   unfold createAccessList
   rw [first]
@@ -636,7 +637,7 @@ theorem createAccessList_intrinsicGasTooLow_iff
     cases ran : setup.run with
     | error e =>
       simp [runCall, ready, ran, bind, Except.bind, Except.mapError, Nat.not_lt.mpr room,
-        abort_ne]
+        abortError_code_ne]
     | ok output =>
       simp [runCall, ready, ran, bind, Except.bind, Except.mapError, Nat.not_lt.mpr room,
         pure, Except.pure]
