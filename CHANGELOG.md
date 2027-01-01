@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove the sharp uniform multiplier for the EIP-4844 blob base fee across whole update fractions.
+  `BlobBaseFee.fakeExponential_mul_le` (new, `Execution/Proofs/Fees/BlobBaseFee.lean`) shows that raising the numerator by `k` denominators multiplies the unit-factor exponential by at least its value at numerator `k` and denominator `1`.
+  `BlobBaseFee.mul_getBaseFeePerBlobGas_le_iff` (new, same file) characterizes the natural multipliers across every blob schedule and every excess rise of at least `k` update fractions.
+  A factor works everywhere exactly when it is at most that unit-denominator value.
+
 - In Lean, prove that RPC calls at a block hash keep their results across Engine API steps ([#7833](https://github.com/ethereum/EthLib/pull/7833)).
   `Node.Reachable.ethCall_hash_eq` (new, `Engine/Proofs/Node/PinnedCalls.lean`) shows that a call at a valid block hash, without `requireCanonical` (EIP-1898), keeps its result in the view of any later reachable node.
   It holds even when the block leaves the canonical chain.
