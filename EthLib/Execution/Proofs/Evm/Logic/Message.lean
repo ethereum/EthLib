@@ -76,17 +76,6 @@ theorem StepBy.running {a b : Evm fork Meter} (h : StepBy fork bound runChild a 
   | child running => exact running
   | childHalt running => exact running
 
-/-- A step under a runner holds at most the gas of the frame it starts from. -/
-theorem StepBy.gasHeld_le [LawfulGasMeter Meter] {a b : Evm fork Meter}
-    (h : StepBy fork bound runChild a b) : GasMeter.gasHeld b.gas ≤ GasMeter.gasHeld a.gas := by
-  cases h with
-  | step hs => exact hs.gasHeld_le
-  | child running sent lt ran resumed =>
-    rename_i child
-    exact gasHeld_le_of_measure_lt
-      ((step_decreases fork running sent).2 child.1 _ child.2 resumed)
-  | childHalt => rw [gasHeld_exceptionalHalt]; omega
-
 /-- A step under a runner lowers the measure of the frame. -/
 theorem StepBy.measure_lt [LawfulGasMeter Meter] {a b : Evm fork Meter}
     (h : StepBy fork bound runChild a b) : Evm.measure b < Evm.measure a := by
@@ -98,6 +87,11 @@ theorem StepBy.measure_lt [LawfulGasMeter Meter] {a b : Evm fork Meter}
   | @child _ _ _ _ child running sent _ _ resumed =>
     exact (step_decreases fork running sent).2 child.val _ child.property resumed
   | childHalt running _ _ _ _ _ => rw [measure_exceptionalHalt, Evm.measure, running]; simp
+
+/-- A step under a runner holds at most the gas of the frame it starts from. -/
+theorem StepBy.gasHeld_le [LawfulGasMeter Meter] {a b : Evm fork Meter}
+    (h : StepBy fork bound runChild a b) : GasMeter.gasHeld b.gas ≤ GasMeter.gasHeld a.gas :=
+  gasHeld_le_of_measure_lt h.measure_lt
 
 /-- A step that sends no message is not a step that sends one. -/
 theorem Step.not_child {a b caller : Evm fork Meter} {message : Message fork}
@@ -523,7 +517,6 @@ theorem runFrame [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop}
   · rw [runFrame_eq_of_reaches StepBy.gasHeld_le StepBy.runFrame_eq hreach within]
     exact .inr (runFrame_of_abortsBy meets.aborts aborted _)
 
-
 /-! ## A runner chosen at each step -/
 
 /-- A caller that resumes from a child had room on its stack, and the measure bounds the result. -/
@@ -569,7 +562,7 @@ private def RunnerAgreeBelow (n : Nat) (r s : MessageRunner fork Meter bound) : 
   ∀ {x a : Evm fork Meter} {m k}, x.running = true → Evm.measure x ≤ n →
     step fork x = .ok (.child a m k) → ∀ lt, r a m lt = s a m lt
 
-/-- A step under `r` is a step under a runner that agrees with `s` below the frame reached. -/
+/-- A step under `r` is a step under a meeting runner that agrees with `s` up to its measure. -/
 private theorem splice_runner [LawfulGasMeter Meter]
     {r s : MessageRunner fork Meter bound} {x y : Evm fork Meter}
     (hr : Meets callee r) (hs : Meets callee s) (h : StepBy fork bound r x y) :
