@@ -13,15 +13,7 @@ Not yet released.
   `calculateBaseFeePerGas_full_lt_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) takes a full parent with base fee `f`, gas limit `l` and a positive gas target `t`, and a bound `B` of at least 9.
   It shows that the next base fee is below `B` exactly when `f (l + 7 t) < 8 B t`, which is `9 f < 8 B` for an even gas limit.
   This is the division-free form, for a full parent, of the condition that the parent fee is below the least fee reaching `B` (`calculateBaseFeePerGas_lt_iff`).
-  This is the explicit form, for a full parent, of the least base fee that reaches a bound.
-  It applies with `B = 2^64`.
-  It shows that the next base fee is below `B` exactly when `8 f + f (l - t) / t < 8 B`.
-  That is `9 f < 8 B` for an even gas limit, and `9 f + f / t < 8 B` for an odd one.
-  With `B = 2^64`, it is the exact condition for the next base fee to stay below `2^64`.
-  That is `9 f < 8 B` for an even gas limit `l`, and `9 f + f / t < 8 B` for an odd one; with `B = 2^64` it gives the exact 64-bit threshold.
-- In Lean, characterize the exact 64-bit threshold for the next EIP-1559 base fee after a full block ([#7783](https://github.com/ethereum/EthLib/pull/7783)).
-  `calculateBaseFeePerGas_full_lt_two_pow_64_iff` (new, `Execution/Proofs/Fees/BaseFee.lean`) gives the exact even- and odd-limit condition for a full parent from gas limit 2.
-  `calculateBaseFeePerGas_lt_two_pow_64_of_exact_bound` (new) lifts that exact condition to any parent whose gas cost stays within `supply`.
+
 - In Lean, characterize when writing into a progressive SSZ spine opens a new tree ([#7782](https://github.com/ethereum/EthLib/pull/7782)).
   `length_spineWrite` (new, `Serialization/Proofs/Ssz/Typed/RootedList.lean`) gives the exact spine length after `spineWrite`, for any trees and position.
   The spine grows by one tree exactly when the position, counted from the first tree, reaches the end of the last tree.
