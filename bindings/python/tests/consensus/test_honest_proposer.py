@@ -253,7 +253,7 @@ def test_eth1_pending_deposit_count(deposit_count: int, deposit_index: int, expe
     assert consensus.get_eth1_pending_deposit_count("mainnet", "pectra", state) == expected
 
 
-@pytest.mark.parametrize("fork", ["dencun", "fusaka"])
+@pytest.mark.parametrize("fork", ["dencun", "fusaka", "heze"])
 def test_no_pending_deposit_count_outside_electra(fork: str):
     with raises(ProposerError, f"no pending deposit count at {fork}"):
         consensus.get_eth1_pending_deposit_count("mainnet", fork, b"")
@@ -581,3 +581,35 @@ def test_no_builder_requests_before_gloas():
     message = f"a request of {1 + len(BUILDER_DEPOSIT)} bytes has no type byte that names a request"
     with raises(ProposerError, message):
         consensus.get_execution_requests("mainnet", "fusaka", [b"\x03" + BUILDER_DEPOSIT])
+
+
+# From Heze a validator and a builder PQ registration follow, with their types 5 and 6.
+VALIDATOR_PQ_REGISTRATION = bytes(20) + bytes([6]) * 48 + bytes([7]) * 80 + struct.pack("<H", 9)
+BUILDER_PQ_REGISTRATION = bytes(20) + bytes([8]) * 48 + bytes([9]) * 40
+
+
+def test_execution_requests_of_pq_registrations():
+    entries = [
+        b"\x04" + BUILDER_EXIT,
+        b"\x05" + VALIDATOR_PQ_REGISTRATION,
+        b"\x06" + BUILDER_PQ_REGISTRATION,
+    ]
+    got = consensus.get_execution_requests("mainnet", "heze", entries)
+    lists = [b"", b"", b"", b"", BUILDER_EXIT, VALIDATOR_PQ_REGISTRATION, BUILDER_PQ_REGISTRATION]
+    assert got == requests_bytes(lists)
+
+
+@pytest.mark.parametrize(
+    "request_entry", [b"\x05" + VALIDATOR_PQ_REGISTRATION, b"\x06" + BUILDER_PQ_REGISTRATION]
+)
+def test_no_pq_registration_requests_before_heze(request_entry: bytes):
+    # Before Heze, types 5 and 6 name no request.
+    size = len(request_entry)
+    with raises(ProposerError, f"a request of {size} bytes has no type byte that names a request"):
+        consensus.get_execution_requests("mainnet", "glamsterdam", [request_entry])
+
+
+def test_pq_registration_requests_out_of_order():
+    entries = [b"\x06" + BUILDER_PQ_REGISTRATION, b"\x05" + VALIDATOR_PQ_REGISTRATION]
+    with raises(ProposerError, "request type 5 does not come after the type before it, 6"):
+        consensus.get_execution_requests("mainnet", "heze", entries)

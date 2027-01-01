@@ -4270,6 +4270,7 @@ touched pectra EthLib.Consensus.ExecutionRequests.pqCount
 touched fusaka EthLib.Consensus.ExecutionRequests.pqCount
 touched glamsterdam EthLib.Consensus.ExecutionRequests.pqCount
 touched heze EthLib.Consensus.ExecutionRequests.pqCount
+touched heze EthLib.Consensus.ExecutionRequests.toGloas
 touched phase0 EthLib.Consensus.ExecutionRequests.typedLists
 touched altair EthLib.Consensus.ExecutionRequests.typedLists
 touched bellatrix EthLib.Consensus.ExecutionRequests.typedLists
@@ -12579,6 +12580,7 @@ touched pectra EthLib.Consensus.parentPaymentPosition
 touched fusaka EthLib.Consensus.parentPaymentPosition
 touched glamsterdam EthLib.Consensus.parentPaymentPosition
 touched heze EthLib.Consensus.parentPaymentPosition
+touched heze EthLib.Consensus.parentRequestsFromGloas
 touched glamsterdam EthLib.Consensus.parentRequestsRoot
 touched heze EthLib.Consensus.parentRequestsRoot
 touched shapella EthLib.Consensus.parentWithoutStateOutcome

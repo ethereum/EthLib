@@ -30,6 +30,8 @@ It also reads the requests of the execution layer from their bytes, as [EIP-7685
 
 From Fulu, a node with validators custodies more data columns, by the balance of its validators.
 
+From Heze, a block on a full parent from Gloas carries the requests of that parent in the Heze form.
+
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#execution-layer
 
 The Eth1 data of an Eth1 block is not specified, and neither is the type of an Eth1 block.
@@ -450,6 +452,24 @@ def getExecutionRequests (executionRequestsList : List ByteArray) :
     Except ProposerError (ExecutionRequests preset fork) :=
   -- Every list starts empty, so a type that has no entry keeps an empty list.
   getExecutionRequestsFrom none (.empty preset fork) executionRequestsList
+
+/-- From Heze: the requests of a full parent from Gloas, in the Heze form.
+
+The five lists of Gloas keep their requests, and the lists of PQ registrations are empty.
+
+A block on a full parent from before the Heze fork carries these requests for that parent. -/
+def parentRequestsFromGloas (requests : ExecutionRequests preset .glamsterdam)
+    (heze : .heze ≤ fork) : ExecutionRequests preset fork where
+  -- Both forks are past the switch, so each list keeps its requests and its limit.
+  deposits := requests.deposits.castPastSwitch (by decide) (Nat.le_trans (by decide) heze)
+  withdrawals := requests.withdrawals.castPastSwitch (by decide) (Nat.le_trans (by decide) heze)
+  consolidations :=
+    requests.consolidations.castPastSwitch (by decide) (Nat.le_trans (by decide) heze)
+  builderDeposits := fun _ => requests.builderDeposits (Nat.le_refl _)
+  builderExits := fun _ => requests.builderExits (Nat.le_refl _)
+  -- Gloas has no PQ registrations, so both lists start empty.
+  validatorPqRegistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+  builderPqRegistrations := fun _ => ⟨#[], Nat.zero_le _⟩
 
 /-! ## Custody -/
 
