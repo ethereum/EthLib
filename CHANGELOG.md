@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, characterize delayed replay of carried block attestations and lasting signer rank retention.
+  `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) shows when an up-to-date honest peer holding a carrying block accepts a carried vote.
+  After one network delay past observation and stabilization, the peer accepts the vote exactly when it holds the voted block.
+  Acceptance leaves the peer store unchanged and retains at least that vote's rank for every counted non-equivocating signer.
 - In Lean on the PQ branch, account for the pending deposits of a pass from PQ ([#7816](https://github.com/ethereum/EthLib/pull/7816)).
   `processPendingDeposits_accounting_pq` (new, `Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) says which deposits a successful pass postpones.
   It postpones those whose validator at the start exits and is not withdrawn.
