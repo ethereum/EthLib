@@ -13143,12 +13143,12 @@ Assume the base state has all account code, each fork has supply room for the br
 Step 9 of the [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) answers `SYNCING` when the requisite data for validation is missing; here the node holds that data, and under the bounds no run aborts.
 
 `Engine/Proofs/Node/InvalidForkchoiceView.lean` shows what an `INVALID` forkchoice update changes in the RPC view of a node.
-Take a node reached from a starting block, with a view before and after an update that answers `INVALID`.
+Take a node reached from a starting block and an update that answers `INVALID`; the views before and after exist by `chainView_isSome`.
 `Node.forkchoiceUpdatedCustodyStep_invalid_canonical` shows that the canonical records, with their receipts and logs, stay the same in order.
 Suppose also that the answer names a nonzero latest valid hash.
 `Node.forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff` shows that a block parameter resolves differently exactly when it is a hash that the earlier view did not hold, on the chain of that block.
-Those blocks became valid while the update validated the chain of its head, and the answer changes no forkchoice state, as step 4 of the [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) requires.
-Step 3 of [payload validation](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation) forbids surfacing an `INVALID` payload over any API endpoint, and no newly found block is invalid.
+Those blocks became valid while the update validated the chain of its head, and the answer changes no forkchoice state, as steps 3 and 4 of the [update](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1) require.
+Step 3 of [payload validation](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation) forbids surfacing an `INVALID` payload over any API endpoint, and no newly found block is invalid, since the view holds only valid blocks (`mem_chainView_iff`).
 A zero latest valid hash, from a failed terminal block check or a proof-of-work latest valid block, is outside the second theorem.
 So is a `null` one, which the update answers when no valid ancestor is known.
 They assume, as the theorems above do, that the node before the update knows no block under the parent hash of its starting block.

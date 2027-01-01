@@ -299,9 +299,7 @@ theorem forkchoiceUpdatedCustodyStep_invalid_canonical {node nextNode startNode 
   obtain ⟨_, h⟩ := Option.isSome_iff_exists.mp ok
   exact (replay _ _ h).trans h.symm
 
-/-- After an `INVALID` update naming a nonzero hash, RPC answers change exactly on its chain.
-
-Answers differ exactly for prior misses by hash on the chain of the named latest valid block. -/
+/-- After an `INVALID` update naming a nonzero hash, RPC answers change exactly on its chain. -/
 theorem forkchoiceUpdatedCustodyStep_invalid_resolve_ne_iff {node nextNode startNode : Node}
     {version : Nat} {params : Lean.Json} {latestHash : Hash32} {config : ChainConfig}
     {transition : TransitionConfiguration} {anchor : RecentBlock}
