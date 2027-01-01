@@ -12,7 +12,7 @@ Heads through the base are a premise, which a fast confirmation call or this res
 
 So an [EIP-7732] payload survives a dishonest next proposer with no head assumed through its block.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice
 -/
 
 @[expose] public section

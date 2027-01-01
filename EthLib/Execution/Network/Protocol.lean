@@ -19,9 +19,9 @@ EthLib specifies the versions from eth/68 on, which nodes of every current fork 
 - eth/71, [EIP-8159][eip-8159], status Last Call.
 - eth/72, [EIP-8070][eip-8070], status Last Call.
 
-[eip-7975]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md
-[eip-8159]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md
-[eip-8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md
+[eip-7975]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7975.md
+[eip-8159]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8159.md
+[eip-8070]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md
 -/
 
 @[expose] public section

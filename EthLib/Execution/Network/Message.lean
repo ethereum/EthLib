@@ -444,7 +444,7 @@ The 2 MiB soft limit of that section is left to the caller.
 
 [EIP-7975, Specification][eip] adds the first index and the flag.
 
-[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
+[eip]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7975.md#specification
 
 [eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#receipts-0x10 -/
 def boundedReceipts (stored : Hash32 → Option (List Item)) (i : UInt64)

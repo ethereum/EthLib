@@ -15,10 +15,10 @@ Before its code runs, a direct call can emit only a [transfer log][transfer].
 
 [Deletion][deletion] cannot clear a contract that already held code.
 
-[transfer]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs
+[transfer]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#eth-transfer-logs
 [deletion]: https://eips.ethereum.org/EIPS/eip-6780#specification
-[setup]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
-[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
+[setup]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#runtime-gas-costs
+[gas]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
 -/
 
 @[expose] public section

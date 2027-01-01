@@ -19,7 +19,7 @@ Sources, at commit `074c220` of execution-apis:
 - [EIP-7708][eip7708], in Last Call: the transfer log and the moves that write it
 - the [notes of `eth_simulateV1`][notes]: the logs of a simulation before Glamsterdam
 
-[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
+[eip7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#specification
 [notes]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/docs-api/docs/ethsimulatev1-notes.mdx#eth-transfer-logs
 -/
 
@@ -51,7 +51,7 @@ def SIMULATED_TRANSFER_ADDRESS : Address :=
 
 `topics[0]` of the ETH transfer logs of [EIP-7708][eip-7708] gives it as `0xddf2…b3ef`.
 
-[eip-7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs -/
+[eip-7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#eth-transfer-logs -/
 def TRANSFER_TOPIC : Hash32 :=
   keccak256 "Transfer(address,address,uint256)".toUTF8
 

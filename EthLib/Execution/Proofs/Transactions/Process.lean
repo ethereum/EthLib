@@ -28,8 +28,8 @@ Sources:
 
 [e3529]: https://eips.ethereum.org/EIPS/eip-3529#specification
 [e7623]: https://eips.ethereum.org/EIPS/eip-7623#specification
-[e7778]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7778.md#specification
-[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#integration-with-eip-7778
+[e7778]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7778.md#specification
+[e8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#integration-with-eip-7778
 -/
 
 @[expose] public section
@@ -503,8 +503,8 @@ private theorem ite_mapError_bind_eq_error {c : Prop} [Decidable c] {α β ε ε
 
 Its charges are those of [EIP-2780][eip2780], with the state gas of [EIP-8037][eip8037].
 
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
-[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#runtime-gas-costs
+[eip8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#specification -/
 theorem prepareFirstFrame_call_error {target : Address} {e : EvmError}
     {read : State.TransactionState}
     -- The message is a call to `target`.
@@ -559,7 +559,7 @@ theorem prepareFirstFrame_call_error {target : Address} {e : EvmError}
 The collision is that of [EIP-684][eip684], and the charge that of [EIP-2780][eip2780].
 
 [eip684]: https://eips.ethereum.org/EIPS/eip-684#specification
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#account-creation-and-access-charges -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#account-creation-and-access-charges -/
 theorem prepareFirstFrame_create_error {e : EvmError} {read : State.TransactionState}
     -- The message is a creation.
     (htarget : message.target = none)

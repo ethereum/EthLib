@@ -11,9 +11,9 @@ The core typing rules are stated in EthLib's own terms, one rule per comment.
 
 [EIP-7495][eip7495] adds the progressive container, and [EIP-8016][eip8016] the compatible union.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressivelisttype-and-progressivebitlist
-[eip7495]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#progressivecontaineractive_fields
-[eip8016]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md#compatibleunionselector-type
+[eip7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#progressivelisttype-and-progressivebitlist
+[eip7495]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7495.md#progressivecontaineractive_fields
+[eip8016]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8016.md#compatibleunionselector-type
 -/
 
 @[expose] public section
@@ -79,7 +79,7 @@ inductive Desc where
 
 Source: [EIP-8016, the selector range][range].
 
-[range]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md#why-are-compatibleunion-selectors-limited-to-1--127
+[range]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8016.md#why-are-compatibleunion-selectors-limited-to-1--127
 -/
 abbrev minSelector : Nat := 1
 
@@ -87,7 +87,7 @@ abbrev minSelector : Nat := 1
 
 Source: [EIP-8016, the selector range][range].
 
-[range]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md#why-are-compatibleunion-selectors-limited-to-1--127
+[range]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8016.md#why-are-compatibleunion-selectors-limited-to-1--127
 -/
 abbrev maxSelector : Nat := 127
 

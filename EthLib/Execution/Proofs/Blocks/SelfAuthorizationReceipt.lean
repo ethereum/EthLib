@@ -16,9 +16,9 @@ A failure inside the frame keeps them, by [EIP-7702][e7702]; before Glamsterdam,
 
 That failure charges all execution gas and returns the state gas reservoir of [EIP-8037][e8037].
 
-[e2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#runtime-gas-costs
+[e2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#runtime-gas-costs
 [e7702]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7702.md#behavior
-[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
+[e8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#gas-accounting-for-halts-and-reverts
 -/
 
 @[expose] public section

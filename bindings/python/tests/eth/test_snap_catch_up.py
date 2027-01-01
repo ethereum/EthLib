@@ -167,7 +167,7 @@ def test_argument_that_does_not_read(
 
 
 def _requests(hashes: list[bytes]) -> tuple[bytes, bytes]:
-    """GetBlockAccessLists of eth/71 and snap/2, by EIP-8159 and EIP-8189 at EIPs edba685d."""
+    """GetBlockAccessLists of eth/71 and snap/2, by EIP-8159 and EIP-8189 at EIPs f47b12ce."""
     return rlp.encode([b"\x07", hashes]), rlp.encode([b"\x07", hashes, b"\x20\x00\x00"])
 
 

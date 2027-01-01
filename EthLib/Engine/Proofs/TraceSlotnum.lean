@@ -10,7 +10,7 @@ The check of an envelope compares the slot of its payload with the slot of the b
 
 [EIP-7843] passes that slot through the engine API and the block header to the opcode.
 
-[EIP-7843]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7843.md#specification
+[EIP-7843]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7843.md#specification
 -/
 
 public section

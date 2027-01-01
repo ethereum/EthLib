@@ -45,8 +45,8 @@ Last, only pending deposits with builder credentials can fund builders, and the 
 
 [EIP-8282] keeps that onboarding and specifies the contract for later builder deposits.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#specification
-[EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#fork-transition-onboarding
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#specification
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#fork-transition-onboarding
 -/
 
 @[expose] public section
@@ -534,7 +534,7 @@ These are the deposit contract data, its votes and the two deposit indices.
 
 Every other field carries over, and the registered PQ data starts empty.
 
-[EIP-8015]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#beaconstate-modifications -/
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8015.md#beaconstate-modifications -/
 def upgradeHezeFields (config : Config) (pre : BeaconState preset .glamsterdam) :
     BeaconState preset .heze :=
   { genesisTime := pre.genesisTime

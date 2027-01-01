@@ -17,7 +17,7 @@ Take a block that passes its transition, and a receipt log that is no transfer l
 A frame of the transaction of that receipt wrote it, by a LOG at the address that it names.
 
 [yp]: https://github.com/ethereum/yellowpaper/blob/efc5f9a1f356cba376c978eedb63cb0363c2aa85/Paper.tex
-[e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
+[e7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#specification
 -/
 
 @[expose] public section
@@ -46,7 +46,7 @@ def WritesLog (frame : Evm fork Meter) (log : Log) : Prop :=
 
 /-- From Glamsterdam, the log has the form of a transfer log of [EIP-7708][e7708].
 
-[e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification -/
+[e7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#specification -/
 def IsTransferLog (fork : Fork) (log : Log) : Prop :=
   .glamsterdam ≤ fork ∧ ∃ sender recipient amount, log = transferLog sender recipient amount
 

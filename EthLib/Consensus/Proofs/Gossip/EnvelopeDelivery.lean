@@ -16,8 +16,8 @@ Or else a search names a root where the stores of the two peers hold different b
 
 Source: [EIP-7732, p2p changes][p2p] (the envelope topic) and [fork choice changes][fc].
 
-[p2p]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
-[fc]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
+[p2p]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#p2p-changes
+[fc]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#fork-choice-changes
 -/
 
 public section

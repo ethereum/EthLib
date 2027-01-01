@@ -14,8 +14,8 @@ They stay even when the call then fails its balance or depth check.
 
 [EIP-7928][halt] also keeps every account read when the frame then halts.
 
-[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#eip-7702-delegation
-[halt]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative
+[bal]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#eip-7702-delegation
+[halt]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#edge-cases-normative
 -/
 
 @[expose] public section

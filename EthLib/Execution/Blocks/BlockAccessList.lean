@@ -18,7 +18,7 @@ It names every account that the block touches, and each change that the block ma
 
 The EIP is in Last Call, so its rules may still change.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#rlp-encoding
 -/
 
 @[expose] public section
@@ -267,7 +267,7 @@ The items are the accounts, and the distinct storage keys of each account.
 
 A block may have at most its gas limit divided by this cost as items.
 
-[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
+[size]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#block-access-list-size-constraint -/
 def ITEM_COST : Nat :=
   -- Below 2100, the cold storage read of EIP-2929 that is the cheapest item.
   --
@@ -289,8 +289,8 @@ The order and uniqueness rules are in [EIP-7928][order].
 
 The [size rule][size] allows at most `gasLimit / 2000` items.
 
-[order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
-[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint -/
+[order]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
+[size]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#block-access-list-size-constraint -/
 def check (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
   -- The order and the uniqueness of each account, then of the accounts.
   bal.forM checkAccount

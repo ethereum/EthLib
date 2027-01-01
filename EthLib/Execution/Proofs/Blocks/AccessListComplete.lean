@@ -29,7 +29,7 @@ Source: [EIP-7928, Scope and Inclusion][eip7928].
 
 It asks the list to hold every account that the block accessed, system contracts included.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#scope-and-inclusion
 -/
 
 @[expose] public section

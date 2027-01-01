@@ -111,7 +111,7 @@ structure LoggedMove where
 
 /-- The move that a log records, or nothing when it is no transfer log of [EIP-7708][e7708].
 
-[e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification -/
+[e7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#specification -/
 def loggedMove? (log : Log) : Option LoggedMove :=
   -- The topics are the hash of the Transfer event, the sender and the recipient.
   match log.topics with
@@ -171,7 +171,7 @@ theorem loggedFrom_append (address : Address) (logs more : List Log) :
 
 /-- The [EIP-7708][eip7708] move of a positive amount to another account, if any.
 
-[eip7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#eth-transfer-logs
+[eip7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#eth-transfer-logs
 -/
 def valueMove (sender recipient : Address) (amount : U256) : List LoggedMove :=
   if amount = 0 ∨ sender = recipient then []

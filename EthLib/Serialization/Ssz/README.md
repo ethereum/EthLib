@@ -35,7 +35,7 @@ It runs this specification against the released test vectors, and against the Py
 The type universe covers unsigned integers, booleans, byte sequences, bitfields, vectors, lists, containers, progressive collections, and compatible unions.
 Legacy positional unions, including their nullable first option, are not implemented.
 
-The reference is the Python implementation in [`ethereum/ssz-specs`](https://github.com/ethereum/ssz-specs), which serves as the official specification, together with [EIP-7495](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md), [EIP-7916](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md), and [EIP-8016](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md).
+The reference is the Python implementation in [`ethereum/ssz-specs`](https://github.com/ethereum/ssz-specs), which serves as the official specification, together with [EIP-7495](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7495.md), [EIP-7916](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md), and [EIP-8016](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8016.md).
 
 A type is described by a *declaration*, and the data it holds by a *value*; the two are separate pieces of data.
 A declaration that comes from outside must be checked with `Desc.wellFormed` before it is used, because the low-level operations do not repeat that check at every recursive step.
@@ -197,7 +197,7 @@ A progressive container also needs a layout that ends on a set bit and sets one 
 The layout has at most 256 bits.
 A compatible union needs a legal declaration, by the same rules as an untyped one.
 
-By [typed container serialization](../Proofs/Ssz/Typed/Container.lean), serializing a lawful [container](https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/container.py#L172-L191) or [progressive container](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#serialization) gives the same result as assembling its field encodings.
+By [typed container serialization](../Proofs/Ssz/Typed/Container.lean), serializing a lawful [container](https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/container.py#L172-L191) or [progressive container](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7495.md#serialization) gives the same result as assembling its field encodings.
 Each declared field has one value, so serializing the fields in order gives one part per field or the first error.
 Assembly writes fixed-size fields in place and a four-byte little-endian offset for each variable-size field, then appends the bodies in order.
 Assembly rejects the encoding if its [total size](https://github.com/ethereum/ssz-specs/blob/ce349963b90f029d510a28279b5042ed199c3bc6/src/ssz/offsets.py#L9-L22), including the last body, reaches `2^32` bytes.

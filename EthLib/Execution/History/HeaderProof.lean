@@ -18,7 +18,7 @@ Its [later text][portal-ere] defines the five objects that ere files number 0 to
 
 [portal-e2hs]: https://github.com/ethereum/portal-network-specs/blob/650b65f5893930bbf4b0f08edd53fae19f0938ba/history/history-network.md#block-header
 [portal-ere]: https://github.com/ethereum/portal-network-specs/blob/b9197f2c467ce243dae2bec2bbc7dbcf51064879/legacy/history/history-network.md#block-header
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#specification
+[eip-7643]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7643.md#specification
 -/
 
 @[expose] public section
@@ -34,7 +34,7 @@ open EthLib.Serialization
 
 It is `MAX_HISTORICAL_EPOCHS` of the historical hashes accumulator of [EIP-7643][eip-7643].
 
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#historical-hashes-accumulator -/
+[eip-7643]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7643.md#historical-hashes-accumulator -/
 def MAX_HISTORICAL_EPOCHS : Nat := 2048
 
 /-- The accumulator of the blocks before the Merge, by epochs of 8192 blocks. -/
@@ -53,7 +53,7 @@ instance : Ssz.SszType HistoricalHashesAccumulator :=
 
 [EIP-7643][eip-7643] gives it in its section Pre-PoS Root.
 
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#pre-pos-root -/
+[eip-7643]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7643.md#pre-pos-root -/
 def MAINNET_ACCUMULATOR_ROOT : Bytes32 :=
   #v[0xec, 0x8e, 0x04, 0x0f, 0xd6, 0xc5, 0x57, 0xb4, 0x1c, 0xa8, 0xdd, 0xd3, 0x8f, 0x7e, 0x9d,
     0x58, 0xa9, 0x28, 0x19, 0x18, 0xdc, 0x92, 0xbd, 0xb7, 0x23, 0x42, 0xa3, 0x8f, 0xb0, 0x85,
@@ -84,7 +84,7 @@ def SLOTS_PER_HISTORICAL_ROOT : Nat := 8192
 
 It is `EPOCH_SIZE` of the historical hashes accumulator of [EIP-7643][eip-7643].
 
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#historical-hashes-accumulator -/
+[eip-7643]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7643.md#historical-hashes-accumulator -/
 def EPOCH_SIZE : Nat := MAX_ERA1_BLOCKS
 
 /-- The depth of the hash of a header in the tree of its epoch record.
@@ -100,7 +100,7 @@ The record list has its data at node 2 and 8192 records below, each a container 
 
 That list is the `EpochRecord` of `HeaderRecord` of [EIP-7643][eip-7643], hash first.
 
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#historical-hashes-accumulator -/
+[eip-7643]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7643.md#historical-hashes-accumulator -/
 def accumulatorProofIndex (i : Nat) : Nat :=
   -- Generalized index `2 (2^14 + i) = 2^15 + 2 i`: the hash, first field of record `i`.
   2 * i

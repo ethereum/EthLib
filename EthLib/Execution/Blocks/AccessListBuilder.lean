@@ -16,7 +16,7 @@ Source: [EIP-7928][eip7928], in three sections:
 
 The EIP is in Last Call, so its rules may still change.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#recording-semantics-by-change-type
 -/
 
 @[expose] public section
@@ -47,7 +47,7 @@ structure AccessListBuilder where
 
   After the `n` transactions, position `n + 1` holds the withdrawals, then the system calls.
 
-  [eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#blockaccessindex-assignment -/
+  [eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#blockaccessindex-assignment -/
   blockAccessIndex : BlockAccessIndex
   /-- The block state at the start of the current position, before its first write. -/
   positionStartState : BlockState

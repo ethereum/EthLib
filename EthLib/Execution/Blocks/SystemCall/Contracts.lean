@@ -55,7 +55,7 @@ def CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS : Address :=
 
 It queues the deposits of the builders of EIP-7732, for the consensus layer.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants -/
 def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x0000bFF46984e3725691FA540a8C7589300D8282
 
@@ -63,7 +63,7 @@ def BUILDER_DEPOSIT_CONTRACT_ADDRESS : Address :=
 
 It queues the exits of the builders of EIP-7732, for the consensus layer.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants -/
 def BUILDER_EXIT_CONTRACT_ADDRESS : Address :=
   Address.ofNat 0x000064D678505ad48F8cCb093BC65613800E8282
 
@@ -148,9 +148,9 @@ Its requests have the type `BUILDER_DEPOSIT_REQUEST_TYPE`, 0x03, of the [constan
 
 The system call is in [EIP-8282][eip-8282-call]; [EIP-7773][eip-7773] puts it in Glamsterdam.
 
-[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
 def BUILDER_DEPOSIT_CONTRACT : SystemContract :=
   { name := "BUILDER_DEPOSIT_CONTRACT_ADDRESS"
     address := BUILDER_DEPOSIT_CONTRACT_ADDRESS
@@ -163,9 +163,9 @@ Its requests have the type `BUILDER_EXIT_REQUEST_TYPE`, 0x04, of the [constants]
 
 The system call is in [EIP-8282][eip-8282-call]; [EIP-7773][eip-7773] puts it in Glamsterdam.
 
-[eip-8282-call]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#system-call
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
+[eip-8282-call]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#system-call
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
 def BUILDER_EXIT_CONTRACT : SystemContract :=
   { name := "BUILDER_EXIT_CONTRACT_ADDRESS"
     address := BUILDER_EXIT_CONTRACT_ADDRESS
@@ -179,7 +179,7 @@ The request contracts come by ascending request type, as [EIP-7685][eip-7685] or
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#eips-scheduled-for-inclusion
 -/
 def SYSTEM_CONTRACTS : List SystemContract :=
   [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,

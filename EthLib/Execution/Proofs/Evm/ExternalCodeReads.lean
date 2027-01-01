@@ -18,8 +18,8 @@ A frame with less gas left halts out of gas before the read, so the list does no
 
 Source: [EIP-8038][eip8038], the extra warm access, and [EIP-7928][eip7928], the block access list.
 
-[eip8038]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#specification
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#specification
+[eip8038]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#specification
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#specification
 -/
 
 @[expose] public section

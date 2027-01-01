@@ -21,8 +21,8 @@ Premises: those of the rebuild, no empty account and, for a part, no storage wit
 
 Sources: [EIP-7928][eip7928] for the list, and [EIP-8189][eip8189] for snap/2.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#recording-semantics-by-change-type
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 -/
 
 @[expose] public section

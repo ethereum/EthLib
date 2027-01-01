@@ -31,7 +31,7 @@ A progressive container keeps a gap where a later fork removes a field.
 
 So the fields that remain keep their places in the tree, and their proofs stay valid.
 
-[EIP-7688]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7688.md#converted-types
+[EIP-7688]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7688.md#converted-types
 -/
 
 @[expose] public section
@@ -93,8 +93,8 @@ Heze removes the vote on the deposit contract and the deposits, as [EIP-8015] as
 
 [EIP-4844]: https://eips.ethereum.org/EIPS/eip-4844#consensus-layer-validation
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#consensus-layer
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#modified-containers
-[EIP-8015]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#beaconblockbody-modifications
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#modified-containers
+[EIP-8015]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8015.md#beaconblockbody-modifications
 -/
 structure BeaconBlockBody (preset : Preset) (fork : Fork) where
   /-- The proposer's signature of the epoch, which feeds the RANDAO mix. -/

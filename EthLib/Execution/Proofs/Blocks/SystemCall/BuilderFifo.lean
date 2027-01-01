@@ -14,8 +14,8 @@ Each submission runs under the [state gas meter][gas].
 
 A direct transaction settles the queue writes of its first frame.
 
-[queue]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#request-queue-and-system-call
-[gas]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[queue]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#request-queue-and-system-call
+[gas]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
 
 @[expose] public section
@@ -31,7 +31,7 @@ namespace BuilderQueue
 
 /-- The two queues of [EIP-8282][requests] have different record layouts and payment rules.
 
-[requests]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#specification -/
+[requests]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#specification -/
 inductive Kind where
   | deposit
   | exit
@@ -286,9 +286,9 @@ open EthLib.Execution.Transactions
 
 The data has the size of a [deposit][deposit] or an [exit][exit].
 
-[write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path
-[deposit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#deposit-requests
-[exit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests -/
+[write]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#write-path
+[deposit]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#deposit-requests
+[exit]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#exit-requests -/
 structure Direct (k : Kind) {fork : Fork} (env : BlockEnvironment fork) (block : BlockState)
     (included : Included) (tx : Transaction) (steps : Nat) (out : TransactionOutput) : Prop where
   /-- The fork is Glamsterdam or later, so the state gas meter applies. -/
@@ -589,7 +589,7 @@ structure Submissions where
 
 It matches the block only for included direct calls that meet the conditions of a submission.
 
-[write]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#write-path -/
+[write]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#write-path -/
 def Kind.submit (k : Kind) (prior : Submissions) (tx : Transaction) :
     Except TransactionError Submissions := do
   let sender ← recoverSender .glamsterdam tx

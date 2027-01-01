@@ -16,7 +16,7 @@ They are its fork, the hash of its list, and the storage that it wipes.
 
 Source: [EIP-8189, Synchronization Algorithm][eip8189], steps 4 and 5.
 
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 -/
 
 @[expose] public section

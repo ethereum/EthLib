@@ -13,9 +13,9 @@ A root mixing in a word `w` is `H(r || w)`, with `r` the root of the contents an
 
 [EIP-7916][eip7916], [EIP-7495][eip7495] and [EIP-8016][eip8016] root the newer types.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#merkleization
-[eip7495]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#merkleization
-[eip8016]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8016.md#merkleization
+[eip7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#merkleization
+[eip7495]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7495.md#merkleization
+[eip8016]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8016.md#merkleization
 -/
 
 @[expose] public section
@@ -89,7 +89,7 @@ def MerkleLayout.nesting (values : List (Option (Desc × Value))) (limit : Optio
 
 /-- The option selector a compatible union mixes in, as one little-endian node. -/
 def selectorWord (selector : Nat) : Except Err Bytes := do
-  -- EIP-8016 mixes in the selector `s` in its uint256 little-endian serialization.
+  -- EIP-8016 mixes in the selector `s` as one byte, padded with zeroes to a chunk.
   --
   -- The root is `H(r || s)`.
   checkSelector selector

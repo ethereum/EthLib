@@ -13,7 +13,7 @@ From Glamsterdam, so has a list with the hash in an accepted header, or it colli
 
 Source: [EIP-7928, State Transition Function][eip7928].
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#state-transition-function
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#state-transition-function
 -/
 
 @[expose] public section

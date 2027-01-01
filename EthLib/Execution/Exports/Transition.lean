@@ -120,7 +120,7 @@ On a part of the state, the result need not be right at an account or a slot tha
 
 At an address with no account, an entry starts from the empty account.
 
-[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
+[eip7523]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7523.md#specification -/
 def applyBlockAccessListOf (args : ByteArray × ByteArray) : Result (ByteArray × ByteArray) := do
   let (state, bal) := args
   -- A state that does not read has code 0, since the export reads it itself.

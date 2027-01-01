@@ -307,7 +307,7 @@ A withdrawal names a validator or a builder through the same index field.
 
 [EIP-7732][eip-7732] defines it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#index-flags
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#index-flags
 -/
 def BUILDER_INDEX_FLAG : UInt64 := 2 ^ 40
 
@@ -315,7 +315,7 @@ def BUILDER_INDEX_FLAG : UInt64 := 2 ^ 40
 
 [EIP-7732][eip-7732] defines the four Gloas domains.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#domains
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#domains
 -/
 def DOMAIN_BEACON_BUILDER : DomainType := #v[0x0B, 0x00, 0x00, 0x00]
 
@@ -323,28 +323,28 @@ def DOMAIN_BEACON_BUILDER : DomainType := #v[0x0B, 0x00, 0x00, 0x00]
 
 [EIP-7732 §Domains][eip-7732] sets it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#domains -/
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#domains -/
 def DOMAIN_PTC_ATTESTER : DomainType := #v[0x0C, 0x00, 0x00, 0x00]
 
 /-- From Gloas: the domain type of the preferences that a proposer gives builders.
 
 [EIP-7732 §Domains][eip-7732] sets it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#domains -/
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#domains -/
 def DOMAIN_PROPOSER_PREFERENCES : DomainType := #v[0x0D, 0x00, 0x00, 0x00]
 
 /-- From Gloas: the domain type of a builder deposit.
 
 [EIP-7732 §Domains][eip-7732] sets it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#domains -/
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#domains -/
 def DOMAIN_BUILDER_DEPOSIT : DomainType := #v[0x0E, 0x00, 0x00, 0x00]
 
 /-- From Gloas: the builder index of a payload that the proposer built itself, `2^64 - 1`.
 
 [EIP-7732][eip-7732] defines it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#misc
 -/
 def BUILDER_INDEX_SELF_BUILD : BuilderIndex := UInt64.ofNat (2 ^ 64 - 1)
 
@@ -352,7 +352,7 @@ def BUILDER_INDEX_SELF_BUILD : BuilderIndex := UInt64.ofNat (2 ^ 64 - 1)
 
 [EIP-7732][eip-7732] sets the share to 6/10.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#misc
 -/
 def BUILDER_PAYMENT_THRESHOLD_NUMERATOR : UInt64 := 6
 
@@ -360,14 +360,14 @@ def BUILDER_PAYMENT_THRESHOLD_NUMERATOR : UInt64 := 6
 
 [EIP-7732 §Misc][eip-7732] sets it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#misc -/
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#misc -/
 def BUILDER_PAYMENT_THRESHOLD_DENOMINATOR : UInt64 := 10
 
 /-- From Gloas: the first byte of the withdrawal credentials of a builder.
 
 [EIP-7732][eip-7732] defines it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#withdrawal-prefixes
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#withdrawal-prefixes
 -/
 def BUILDER_WITHDRAWAL_PREFIX : Vector UInt8 1 := #v[0xB0]
 
@@ -375,7 +375,7 @@ def BUILDER_WITHDRAWAL_PREFIX : Vector UInt8 1 := #v[0xB0]
 
 [EIP-7732][eip-7732] defines it.
 
-[eip-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-versions
+[eip-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#builder-versions
 -/
 def PAYLOAD_BUILDER_VERSION : UInt8 := 0
 
@@ -383,7 +383,7 @@ def PAYLOAD_BUILDER_VERSION : UInt8 := 0
 
 [EIP-8282][eip-8282] defines it.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants
 -/
 def BUILDER_DEPOSIT_REQUEST_TYPE : Vector UInt8 1 :=
   -- The byte 0x03.
@@ -393,7 +393,7 @@ def BUILDER_DEPOSIT_REQUEST_TYPE : Vector UInt8 1 :=
 
 [EIP-8282][eip-8282] defines it.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants
 -/
 def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 :=
   -- The byte 0x04.
@@ -403,14 +403,18 @@ def BUILDER_EXIT_REQUEST_TYPE : Vector UInt8 1 :=
 
 The Heze beacon chain specification sets it, §Constants, Execution-layer triggered requests.
 
-EIP-8483 at the pinned commit gives 0x06, marked provisional, §Constants. -/
+[EIP-8483][eip-8483] gives the same value, marked provisional.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#validators -/
 def VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x05]
 
 /-- From Heze: the type of a builder PQ registration request.
 
 The Heze beacon chain specification sets it, §Constants, Execution-layer triggered requests.
 
-EIP-8483 at the pinned commit gives 0x07, marked provisional, §Constants. -/
+[EIP-8483][eip-8483] gives the same value, marked provisional.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#builders -/
 def BUILDER_PQ_REGISTRATION_REQUEST_TYPE : Vector UInt8 1 := #v[0x06]
 
 end EthLib.Consensus

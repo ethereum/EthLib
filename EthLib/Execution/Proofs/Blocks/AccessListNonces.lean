@@ -16,7 +16,7 @@ From Dencun, it deletes only an account created in the same transaction ([EIP-67
 
 Source: [EIP-7928, Nonce][eip7928].
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#nonce
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#nonce
 [eip6780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6780.md#specification
 -/
 

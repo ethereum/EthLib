@@ -34,14 +34,14 @@ Sources:
 [eip-6110]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-6110.md#configuration
 [eip-6953-pow]: https://eips.ethereum.org/EIPS/eip-6953#proof-of-work-network-upgrades
 [eip-3675]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#transition-block-validity
-[eip-7643]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7643.md#pre-pos-root
+[eip-7643]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7643.md#pre-pos-root
 [eip-6953-pos]: https://eips.ethereum.org/EIPS/eip-6953#post-merge-upgrades
 [eip-7569]: https://eips.ethereum.org/EIPS/eip-7569#activation
 [eip-7600]: https://eips.ethereum.org/EIPS/eip-7600#activation
 [eip-7607]: https://eips.ethereum.org/EIPS/eip-7607#activation
 [eip-8134]: https://eips.ethereum.org/EIPS/eip-8134#bpo1-parameters
 [eip-8135]: https://eips.ethereum.org/EIPS/eip-8135#bpo2-parameters
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#activation
 [genesis]: https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/genesis.json
 -/
 def mainnet : ChainConfig where
@@ -89,12 +89,12 @@ def mainnet : ChainConfig where
 
 Every value comes from its [genesis file][hoodi].
 
-The Hoodi row of [EIP-7773][eip-7773] gives Glamsterdam no time, so the genesis file does.
+The Hoodi row of [EIP-7773][eip-7773] gives the same Glamsterdam time as the genesis file.
 
 Fusaka keeps the blob schedule of Pectra, and Glamsterdam that of BPO2.
 
 [hoodi]: https://github.com/eth-clients/hoodi/blob/766d69ecc412b969d036535df8ef88e30e175113/metadata/genesis.json
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#activation
 -/
 def hoodi : ChainConfig where
   chainId := 560048
@@ -147,7 +147,7 @@ Sources:
 [eip-7569]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7569.md#activation
 [eip-7600]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7600.md#activation
 [eip-7607]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7607.md#activation
-[eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#activation
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#activation
 -/
 def sepolia : ChainConfig where
   chainId := 11155111

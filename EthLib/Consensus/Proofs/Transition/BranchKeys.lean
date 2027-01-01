@@ -849,7 +849,7 @@ At least one branch has finalized no epoch that starts at or after the slot of t
 
 At the upgrade to Gloas a pending deposit can become a builder and break the order ([EIP-8282]).
 
-[EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#fork-transition-onboarding
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#fork-transition-onboarding
 -/
 theorem validatorKeys_prefix_or_prefix_of_branches {x left right : ForkedBeaconState preset}
     -- Steps of a chain lead from a common state `x` to the last state of the left branch.

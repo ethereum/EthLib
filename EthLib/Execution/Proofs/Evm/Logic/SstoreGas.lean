@@ -17,8 +17,8 @@ Then the gas left must pay the execution price.
 Last, the gas left and the reservoir must pay both prices, state gas included ([EIP-8037][e8037]).
 
 [e2200]: https://eips.ethereum.org/EIPS/eip-2200#specification
-[e8037s]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#pre-state-and-post-state-gas-validation
-[e8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
+[e8037s]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#pre-state-and-post-state-gas-validation
+[e8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model
 -/
 
 @[expose] public section
@@ -219,8 +219,8 @@ theorem step_sstore_of_glamsterdam {f : Fork}
 
 [EIP-8038][price] sets the price and refund, and [EIP-8037][state] sets the state charge or refill.
 
-[price]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8038.md#sstore-pricing
-[state]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
+[price]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8038.md#sstore-pricing
+[state]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level
 -/
 
 /-- From Glamsterdam, a paid SSTORE gives the next frame with its warm slot and exact meter. -/

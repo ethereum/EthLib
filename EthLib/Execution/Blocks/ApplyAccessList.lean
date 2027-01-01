@@ -18,8 +18,8 @@ The result there need not be the account after the block.
 
 After a reorganization past its pivot, the node fetches again some fields that the old fork wrote.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#recording-semantics-by-change-type
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 -/
 
 @[expose] public section
@@ -34,7 +34,7 @@ open EthLib.Execution.State (Account BlockState EMPTY_ACCOUNT EMPTY_CODE_HASH St
 
 The changes come by ascending block access index, by [EIP-7928][eip7928order].
 
-[eip7928order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism -/
+[eip7928order]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#ordering-uniqueness-and-determinism -/
 def valueAfter {α β : Type} (changes : List α) (value : α → β) (before : β) : β :=
   -- The last change holds after the block.
   match changes.getLast? with
@@ -59,8 +59,8 @@ def accountAfter (changes : AccountChanges) (before : Account) : Account :=
 
 Its [encoding][eip7928rlp] holds the key as a number.
 
-[eip7928order]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
-[eip7928rlp]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding -/
+[eip7928order]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
+[eip7928rlp]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#rlp-encoding -/
 def wordsAfter (changes : AccountChanges) : List (Bytes32 × U256) :=
   changes.storageChanges.filterMap fun slotChanges =>
     -- EIP-7928 allows no slot without a change here, and such a slot would write no word.
@@ -89,9 +89,9 @@ An account that its entry leaves empty is deleted, as [EIP-161][eip161] deletes 
 
 [EIP-7523][eip7523] then leaves no empty account in the state.
 
-[eip7928rlp]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#rlp-encoding
+[eip7928rlp]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#rlp-encoding
 [eip161]: https://eips.ethereum.org/EIPS/eip-161#specification
-[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
+[eip7523]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7523.md#specification -/
 def applyAccountChanges (state : State) (changes : AccountChanges) : State :=
   -- An address with no account starts from the empty account.
   let before := (state.getAccountOptional changes.address).getD EMPTY_ACCOUNT
@@ -145,7 +145,7 @@ The lists of each fork start after the common ancestor, and those of the old for
 
 [snap][snap] takes accounts and slots as those entries, and EthLib takes one field instead.
 
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#reorg-past-the-current-pivot -/
 def needsFetch (old new : List BlockAccessList) (field : StateField) : Bool :=
   -- With a whole account as the entry, an account that both forks write is not fetched.

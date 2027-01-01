@@ -19,7 +19,7 @@ That needs the system address to end with nonce 0 and no code.
 
 Code that runs there could write a log that reads as a transfer log.
 
-[e7708]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7708.md#specification
+[e7708]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7708.md#specification
 -/
 
 @[expose] public section
@@ -589,7 +589,7 @@ A transfer to self leaves the balance unchanged.
 
 [EIP-8246][burn] keeps this for a contract created in the same transaction.
 
-[burn]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification
+[burn]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8246.md#specification
 -/
 def selfdestructMoves (evm after : Evm fork Meter) : List LoggedMove :=
   let sender := evm.message.currentTarget

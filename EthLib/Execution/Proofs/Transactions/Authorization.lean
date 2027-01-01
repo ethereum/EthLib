@@ -806,7 +806,7 @@ The 12500 is `PER_EMPTY_ACCOUNT_COST - PER_AUTH_BASE_COST` of step 7 of [EIP-770
 From Glamsterdam, [EIP-2780][eip2780] drops that refund.
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#interactions-with-other-eips
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#interactions-with-other-eips
 -/
 theorem refund_applyAuthorization_le {done done' : Delegations Meter} {auth : Authorization}
     -- The authorization succeeds, from `done` to `done'`.
@@ -828,7 +828,7 @@ The 12500 is the refund of step 7 of [EIP-7702][eip7702].
 From Glamsterdam, [EIP-2780][eip2780] drops that refund, so they add none.
 
 [eip7702]: https://eips.ethereum.org/EIPS/eip-7702#behavior
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#interactions-with-other-eips
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#interactions-with-other-eips
 -/
 theorem refund_applyAuthorizations_le {state : TransactionState}
     {accessed paid : Std.ExtTreeSet Address} {meter : Meter} {auths : List Authorization}
@@ -1190,7 +1190,7 @@ Its charges come from [EIP-2780][eip2780], from Glamsterdam; before, it pays not
 
 It charges with a lawful meter, whose charges fail only out of gas.
 
-[eip2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#eip-7702-authorization-processing -/
+[eip2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#eip-7702-authorization-processing -/
 theorem applyAuthorization_error [Evm.LawfulGasMeter Meter]
     {e : Evm.EvmError × TransactionState}
     -- The authorization fails with the error `e.1`, with the state `e.2`.

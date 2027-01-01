@@ -18,7 +18,7 @@ Without that, an entry can delete the slots that the node holds at an account th
 
 Sources: Synchronization Algorithm of [EIP-8189][eip8189] and of [snap][snap].
 
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
 -/
 
@@ -459,7 +459,7 @@ It matters only away from the hash of empty code, which every state reads withou
 
 Each [code change][code] supplies its bytes, even if the same account changes code again.
 
-[code]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#code -/
+[code]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#code -/
 def CodeSupplied (held : State) (moves : List (BlockAccessList × State)) (hash : Hash32) : Prop :=
   hash ∈ held.code ∨ ∃ move ∈ moves,
     (∃ entry ∈ move.1, ∃ change ∈ entry.codeChanges, keccak256 change.code = hash) ∨

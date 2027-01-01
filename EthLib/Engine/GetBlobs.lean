@@ -23,7 +23,7 @@ Version 4 takes its bitarray from [EIP-8070][eip8070], section Engine API extens
 [v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#engine_getblobsv3
 [v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4
 [sampling]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
-[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
+[eip8070]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md#engine-api-extensions
 -/
 
 @[expose] public section
@@ -59,7 +59,7 @@ Parameter 2 of [version 4][v4] of the method is a bitarray of 16 bytes, one bit 
 So is the custody set of [EIP-8070, §Engine API extensions][eip8070], of `CELLS_PER_EXT_BLOB` bits.
 
 [v4]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_getblobsv4
-[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions -/
+[eip8070]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md#engine-api-extensions -/
 def CELL_BITARRAY_BYTES : Nat := CELLS_PER_EXT_BLOB / 8
 
 /-- A bitarray with one bit per cell of an extended blob. -/

@@ -289,7 +289,7 @@ From Glamsterdam, the block access list of [EIP-7928][eip7928] holds the reads o
 
 It holds them even when the call that read them reverts, so a rollback keeps them.
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion -/
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#scope-and-inclusion -/
 def recordAccountRead (tx : TransactionState) (address : Address) : TransactionState :=
   -- EIP-7928: each address that the transaction accesses enters the block access list.
   { tx with accountReads := tx.accountReads.insert address }
@@ -381,7 +381,7 @@ From Paris, a change that leaves an account empty deletes it.
 
 [EIP-7523][eip7523] forbids an empty account after the Merge.
 
-[eip7523]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification -/
+[eip7523]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7523.md#specification -/
 def modifyState (fork : Fork) (tx : TransactionState) (address : Address)
     (f : Account → Except StateError Account) : Except StateError TransactionState := do
   let tx := tx.recordAccountRead address
@@ -453,7 +453,7 @@ That is [EIP-8246][eip8246], whose clear keeps the balance.
 
 From Paris, an account that this leaves empty is deleted.
 
-[eip8246]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8246.md#specification -/
+[eip8246]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8246.md#specification -/
 def clearAccountPreservingBalance (fork : Fork) (tx : TransactionState) (address : Address) :
     Except StateError TransactionState :=
   -- EIP-8246, step 2.4: all storage is cleared.

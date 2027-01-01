@@ -379,8 +379,8 @@ Field 10 is leaf 5 of that subtree, so it is node `22 * 16 + 5`.
 
 This holds at every preset.
 
-[EIP-7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
-[EIP-7495]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7495.md#merkleization -/
+[EIP-7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#progressive-merkle-tree
+[EIP-7495]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7495.md#merkleization -/
 theorem BeaconBlockBody.resolveStep_signedBid (gloas : .glamsterdam ≤ fork) :
     (SszType.desc (BeaconBlockBody preset fork)).resolveStep
       (.field "signed_execution_payload_bid") =
@@ -406,7 +406,7 @@ The Gloas beacon chain specification places it, §ExecutionPayloadBid.
 
 Below node 2, where the fields sit, [EIP-7916] puts the first leaf at node 4.
 
-[EIP-7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree -/
+[EIP-7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#progressive-merkle-tree -/
 theorem ExecutionPayloadBid.resolveStep_parentBlockHash :
     (SszType.desc (ExecutionPayloadBid preset fork)).resolveStep (.field "parent_block_hash") =
       .ok (4, some (SszType.desc Hash32)) := by

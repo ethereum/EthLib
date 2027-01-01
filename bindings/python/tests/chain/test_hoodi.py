@@ -25,7 +25,7 @@ GENESIS_TIME = 1_742_212_800
 # EIP-7607 gives BPO1 and BPO2 under "Blob Parameter Only Forks".
 #
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: f47b12ce76f518c65223aa782e7defa3f8bf5e9e
 TIMES = [
     (1_742_999_832, "dencun", "pectra"),
     (1_761_677_592, "pectra", "fusaka"),
@@ -33,19 +33,17 @@ TIMES = [
     (1_762_955_544, "bpo1", "bpo2"),
 ]
 
-# The start of epoch 132352, the Glamsterdam time that EIP-7773 once gave Hoodi.
-# At this commit, the Hoodi row of its "Activation" table is empty.
-#
-# File: EIPS/eip-7773.md
-# Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
-EIP_7773_OLD_GLAMSTERDAM = 1_793_036_568
-
 # The Glamsterdam time of the genesis file, under the key "amsterdamTime".
 #
 # File: metadata/genesis.json
 # Repository: eth-clients/hoodi
 # Commit: 766d69ecc412b969d036535df8ef88e30e175113
+#
+# The Hoodi row of the "Activation" table of EIP-7773 gives the same time.
+#
+# File: EIPS/eip-7773.md
+# Repository: ethereum/EIPs
+# Commit: f47b12ce76f518c65223aa782e7defa3f8bf5e9e
 GLAMSTERDAM = 1_797_361_944
 
 
@@ -61,8 +59,7 @@ def test_time_boundary(timestamp: int, before: str, fork: str) -> None:
 
 
 def test_glamsterdam_is_last() -> None:
-    """BPO2 holds at the old Glamsterdam time, and Glamsterdam from the time of the genesis file."""
-    assert hoodi_active_fork(1, EIP_7773_OLD_GLAMSTERDAM) == "bpo2"
+    """BPO2 holds until the Glamsterdam time of the genesis file, and Glamsterdam from it."""
     assert hoodi_active_fork(1, GLAMSTERDAM - 1) == "bpo2"
     assert hoodi_active_fork(1, GLAMSTERDAM) == "glamsterdam"
     assert hoodi_active_fork(1, 2**64 - 1) == "glamsterdam"

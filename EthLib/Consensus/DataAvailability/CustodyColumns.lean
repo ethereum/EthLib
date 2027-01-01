@@ -16,7 +16,7 @@ A bit is set when its column belongs to one of the custody groups of the node.
 
 [EIP-8070][eip8070], "Engine API extensions", adds this set to the forkchoice update.
 
-[eip8070]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8070.md#engine-api-extensions
+[eip8070]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8070.md#engine-api-extensions
 -/
 
 @[expose] public section

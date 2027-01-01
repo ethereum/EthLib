@@ -32,7 +32,7 @@ A node checks an envelope against the state after its block, before it trusts th
 
 [EIP-7732] adds the bid, the envelope and the builder domain.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section
@@ -95,7 +95,7 @@ def ExecutionPayloadEnvelope.newPayloadRequest (envelope : ExecutionPayloadEnvel
 
 [EIP-7732] makes this a pure check: the beacon state changes only at the next block.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 -/
 def verifyExecutionPayloadEnvelope (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)

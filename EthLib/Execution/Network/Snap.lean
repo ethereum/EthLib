@@ -21,7 +21,7 @@ The source is [`execution/snap.md`][snap] of the devp2p specifications.
   It adds GetBlockAccessLists (0x08) and BlockAccessLists (0x09).
 
 [snap1]: https://github.com/ethereum/devp2p/blob/a1d196b39a9ed2d16e623e1d7a2ba9f3d77ae08f/caps/snap.md
-[eip-8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md
+[eip-8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md
 -/
 
 @[expose] public section
@@ -274,7 +274,7 @@ def toItem : SnapMessage → Item
   -- An access list is an RLP list.
   --
   -- So EthLib embeds each list as its item, as EIP-8189 describes the message.
-  -- https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#specification
+  -- https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#specification
   | blockAccessLists i ls => .list [Codec.toItem i, .list (ls.map (·.item))]
 
 /-- Whether a version uses a message ID: 0x06 and 0x07 on snap/1, 0x08 and 0x09 on snap/2. -/
@@ -401,7 +401,7 @@ def accessListsAnswer (expected : List Hash32) (lists : List Encoded) : Bool :=
 
 See [EIP-7928, Block Structure Modification][bal].
 
-[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-structure-modification -/
+[bal]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#block-structure-modification -/
 def accessListHashes (headers : List (Blocks.Header .glamsterdam)) : List Hash32 :=
   headers.map fun header => header.blockAccessListHash (by decide)
 
@@ -413,8 +413,8 @@ EthLib's reading: that header is the one that hashes to the block hash requested
 
 The caller authenticates the headers: this check does not validate them.
 
-[eth]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#validation
-[snap]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#validation -/
+[eth]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8159.md#validation
+[snap]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#validation -/
 def accessListHeadersMatch (headers : List (Blocks.Header .glamsterdam))
     (requested : List Hash32) : Bool :=
   -- Compare the full lists, including repeated positions and any tail the peer omits.
@@ -833,7 +833,7 @@ See [GetBlockAccessLists (0x08)][get], [BlockAccessLists (0x09)][lists] and [EIP
 
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
 [lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
-[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#getblockaccesslists-0x08
+[eip]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#getblockaccesslists-0x08
 -/
 def accessListsUpToBytes (stored : Hash32 → Option Encoded) (limit : Nat) :
     List Hash32 → List Encoded
@@ -863,8 +863,8 @@ eth/71 states it in [BlockAccessLists (0x13)][eth] and [EIP-8159][eip], with a [
 [get]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#getblockaccesslists-0x08
 [lists]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09
 [eth]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockaccesslists-0x13
-[eip]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#blockaccesslists-0x13
-[limit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8159.md#response-size-limit
+[eip]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8159.md#blockaccesslists-0x13
+[limit]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8159.md#response-size-limit
 -/
 def servesAccessLists (stored : Hash32 → Option Encoded) (hashes : List Hash32)
     (lists : List Encoded) : Bool :=

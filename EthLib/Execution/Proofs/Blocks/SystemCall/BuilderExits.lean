@@ -18,8 +18,8 @@ The code is the 458 bytes built from the reference that [EIP-8282][eip-8282-ref]
 
 Source: [EIP-8282][eip-8282-exit], the exit requests and the system call.
 
-[eip-8282-ref]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation
-[eip-8282-exit]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests
+[eip-8282-ref]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#reference-implementation
+[eip-8282-exit]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#exit-requests
 -/
 
 @[expose] public section
@@ -40,14 +40,14 @@ open EthLib.Execution.Blocks.BuilderQueue
 
 It is `MAX_EXIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants -/
 def MAX_EXIT_REQUESTS_PER_BLOCK : Nat := 16
 
 /-- The requests per block above which the fee rises, 2.
 
 It is `TARGET_EXIT_REQUESTS_PER_BLOCK` of the constants of [EIP-8282][eip-8282].
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#constants -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants -/
 def TARGET_EXIT_REQUESTS_PER_BLOCK : Nat := 2
 
 /-- The slots of each request in the queue: the caller, then the 48 bytes of the key in two.
@@ -56,7 +56,7 @@ The exit requests of [EIP-8282][eip-8282] queue the caller and the key.
 
 The EIP does not fix the slots of a record; the reference that it cites uses three.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#exit-requests -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#exit-requests -/
 def SLOTS_PER_REQUEST : Nat := 3
 
 /-- The code of the contract as one number: its 458 bytes, the first byte highest. -/
@@ -78,7 +78,7 @@ def CODE_NUMBER : Nat :=
 
 The [reference implementation][eip-8282] section of EIP-8282 names that reference.
 
-[eip-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#reference-implementation -/
+[eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#reference-implementation -/
 def CODE : ByteArray := NatCode.ofNat CODE_NUMBER 458
 
 /-- The opcode scan skips PUSH data and finds only instructions supported by both meters. -/

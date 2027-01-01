@@ -18,7 +18,7 @@ A deposit of a new builder replaces a builder only once its balance is 0.
 
 With at least two slots in an epoch, the new builder has another key.
 
-[EIP-8282]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups
+[EIP-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#one-request-for-deposits-and-top-ups
 -/
 
 @[expose] public section

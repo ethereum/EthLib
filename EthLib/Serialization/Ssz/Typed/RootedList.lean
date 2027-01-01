@@ -16,8 +16,8 @@ In the comments, `H` is SHA-256 and `Z_h` is the root of an all-zero tree of hei
 
 `d(m)` is the least depth with `2^d(m) >= m`, and `len` is the length as a 32-byte word.
 
-[eip7916]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#progressive-merkle-tree
-[eip7916-root]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7916.md#merkleization
+[eip7916]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#progressive-merkle-tree
+[eip7916-root]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7916.md#merkleization
 -/
 
 @[expose] public section

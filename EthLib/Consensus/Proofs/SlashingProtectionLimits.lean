@@ -12,7 +12,7 @@ Each limit is held by some entry of the key, and bounds every entry of the key.
 
 The messages of each key in the compact record are then these limits, without a signing root.
 
-[minimal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3076.md#advice-for-minimal-databases
+[minimal]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-3076.md#advice-for-minimal-databases
 -/
 
 @[expose] public section

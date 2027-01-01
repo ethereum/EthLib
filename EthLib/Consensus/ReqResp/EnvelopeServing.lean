@@ -27,7 +27,7 @@ The Gloas networking specification gives these rules in two sections.
 
 They are §ExecutionPayloadEnvelopesByRange v1 and §ExecutionPayloadEnvelopesByRoot v1.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#p2p-changes
 -/
 
 @[expose] public section
@@ -163,7 +163,7 @@ The state is at or after the block.
 
 [EIP-7732] allows a different builder to take the same index.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#builder-index-reuse
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#builder-index-reuse
 -/
 def verifyBackfilledExecutionPayloadEnvelopeSignature (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)

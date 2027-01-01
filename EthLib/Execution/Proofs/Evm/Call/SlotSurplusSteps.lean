@@ -11,7 +11,7 @@ The counted slots are the fresh slots of the accounts with a nonce or code.
 
 Source: [EIP-8037][eip8037], the state gas of a new slot and its refill.
 
-[eip8037]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#specification
+[eip8037]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#specification
 -/
 
 @[expose] public section

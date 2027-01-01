@@ -17,7 +17,7 @@ MAINNET_GENESIS = bytes.fromhex("d4e56740f876aef8c010b86a40d5f56745a118d0906a34e
 # Section: Test Cases
 # File: EIPS/eip-2124.md
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: f47b12ce76f518c65223aa782e7defa3f8bf5e9e
 #
 # Each hash is CRC-32 of the genesis hash and the fork blocks passed so far.
 # Each block number enters as a big-endian uint64.

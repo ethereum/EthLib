@@ -24,7 +24,7 @@ From Glamsterdam, bounded answers deliver such parts, since each wire form takes
 [EIP-7642][eth69] and [EIP-7975][eth70] give the wire forms and partial lists.
 
 [eth69]: https://eips.ethereum.org/EIPS/eip-7642#receipts-message-changes
-[eth70]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#specification
+[eth70]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7975.md#specification
 -/
 
 public section
@@ -558,9 +558,9 @@ private theorem applyTransaction_receipt_le_two_mib {env : BlockEnvironment fork
 
 From Glamsterdam, [EIP-8037][cap] keeps that cap on the execution gas alone.
 
-[size]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7975.md#rationale
+[size]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7975.md#rationale
 [eip7825]: https://eips.ethereum.org/EIPS/eip-7825#gas-cap
-[cap]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model -/
+[cap]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8037.md#transaction-level-gas-accounting-reservoir-model -/
 theorem WireReceipt.encode_size_le_two_mib_of_stateTransitionWith {chain : BlockChain}
     -- Take the block and its result.
     {block : Block fork Transaction} {checkSeal : Bool} {result : BodyResult fork}

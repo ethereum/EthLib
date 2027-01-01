@@ -20,7 +20,7 @@ From Dencun, each block keeps such codes and delegations, and a nonzero nonce or
 
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
+[eip7928]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#recording-semantics-by-change-type
 -/
 
 @[expose] public section
