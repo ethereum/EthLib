@@ -157,7 +157,7 @@ private theorem equivocator_kept
 
 /-- From PQ, an up-to-date honest receiver knows an honest sender's equivocator a delay later.
 
-The delay counts from the later of the step and stabilization, and the record then stays.
+The delay counts from the later of the time of the step and `GST`, and the record then stays.
 
 Acceptance of the slashing needs a signing context that the two justified states share. -/
 theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
@@ -167,7 +167,7 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- The anchor store is built from the anchor state and block.
     (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
     -- The sender `v` and the receiver `u` are honest.
-    {v u : ValidatorIndex} (honest : v ∈ J) (receiver : u ∈ J)
+    {v u : ValidatorIndex} (senderHonest : v ∈ J) (receiverHonest : u ∈ J)
     -- The sender starts from the anchor store.
     (start : e.start v = anchor)
     -- The network is partially synchronous with stabilization time and delay.
@@ -179,9 +179,10 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
     -- The receiver has processed its view by step `k`.
     (upToDate : UpToDate config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u))
-    -- A block before step `n` in the sender's view and store, carrying a slashing of `i`.
+    -- A block in the sender's view and store before it records `i`, carrying a slashing of `i`.
     (blocks : ∀ m < n, ∀ (signed : SignedBeaconBlock preset fork) (root : Root)
       (slashing : AttesterSlashing preset fork),
+      i ∉ ((e.world m).state v).equivocatingIndices →
       .block signed ∈ (e.world m).view v → SszType.hashTreeRoot signed.message = .ok root →
       ((e.world m).state v).blocks.contains root →
       slashing ∈ signed.message.body.attesterSlashings.data →
@@ -189,8 +190,9 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
       i ∈ slashing.attestation2.attestingIndices.data →
       -- The receiver's store holds that block at step `k`.
       ((e.world k).state u).blocks.contains root)
-    -- A slashing of `i` that the sender accepts before step `n`.
+    -- A slashing of `i` that the sender accepts before step `n`, while it does not record `i`.
     (shared : ∀ m < n, ∀ (slashing : AttesterSlashing preset fork) after,
+      i ∉ ((e.world m).state v).equivocatingIndices →
       ((e.world m).state v).onAttesterSlashing config checks slashing = .ok after →
       i ∈ slashing.attestation1.attestingIndices.data →
       i ∈ slashing.attestation2.attestingIndices.data →
@@ -219,7 +221,7 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
   obtain ⟨m, lt, fresh, mem, moved⟩ := first_seen empty n known
   obtain ⟨slashing, accepted, one, two, source⟩ := new_equivocator moved mem fresh
   obtain ⟨common, stateA, stateB, foundA, foundB, toA, toB, inside, keysA, keysB⟩ :=
-    shared m lt slashing _ accepted one two
+    shared m lt slashing _ fresh accepted one two
   have ok := accepted_elsewhere pq accepted foundA foundB toA toB inside keysA keysB
   have timeLe : (e.world m).time ≤ (e.world n).time := e.monotone_time (Nat.le_of_lt lt)
   have bound : max (e.world m).time GST + Δ ≤ (e.world k).time := by omega
@@ -232,9 +234,10 @@ theorem Models.Network.Execution.mem_equivocatingIndices_of_pq
   have move : Handles config checks sources (e.world k).time ((e.world k).view u)
       ((e.world k).state u) (((e.world k).state u).addEquivocators slashing) := by
     rcases source with mem | ⟨signed, root, mem, hashed, holds, carried⟩
-    · exact .attesterSlashing (sync.2.2 m k order v honest u receiver _ mem bound) ok
-    · exact .blockAttesterSlashing (sync.2.2 m k order v honest u receiver _ mem bound) hashed
-        (blocks m lt signed root slashing mem hashed holds carried one two) carried ok
+    · exact .attesterSlashing (sync.2.2 m k order v senderHonest u receiverHonest _ mem bound) ok
+    · exact .blockAttesterSlashing
+        (sync.2.2 m k order v senderHonest u receiverHonest _ mem bound) hashed
+        (blocks m lt signed root slashing fresh mem hashed holds carried one two) carried ok
   -- An up-to-date receiver has already made that move.
   have atK : i ∈ ((e.world k).state u).equivocatingIndices := by
     rw [← upToDate.2 _ move]
