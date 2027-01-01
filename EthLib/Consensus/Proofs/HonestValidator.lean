@@ -1360,7 +1360,7 @@ private theorem findPtcSlot_error {config : Config} {state : BeaconState preset 
     · exact findPtcSlot_error failed
 
 /-- A search over payload timeliness committees succeeds when each of them has a value. -/
-private theorem findPtcSlot_exists {config : Config} {state : BeaconState preset fork}
+theorem findPtcSlot_exists {config : Config} {state : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork} {validatorIndex : ValidatorIndex} :
     ∀ {slots : List Slot},
       (∀ slot ∈ slots, ∃ committee, getPtc config state gloas slot = .ok committee) →

@@ -73,6 +73,7 @@ public import EthLib.Consensus.Proofs.BeaconApi.Preparation
 public import EthLib.Consensus.Proofs.BeaconApi.Preferences
 public import EthLib.Consensus.Proofs.BeaconApi.Produce
 public import EthLib.Consensus.Proofs.BeaconApi.ProposerCanPropose
+public import EthLib.Consensus.Proofs.BeaconApi.PtcDutiesReachable
 public import EthLib.Consensus.Proofs.BeaconApi.Publish
 public import EthLib.Consensus.Proofs.BeaconApi.RandaoKept
 public import EthLib.Consensus.Proofs.BeaconApi.Registries
