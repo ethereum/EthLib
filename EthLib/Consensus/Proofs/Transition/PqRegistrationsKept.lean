@@ -13,7 +13,7 @@ From Heze, only the PQ registration requests of a parent payload write the two l
 
 So each slot and block keeps the owner of each registration, and adds new ones only at the end.
 
-The Heze beacon chain specification notes that an exit keeps them, §Containers and §Operations.
+The Heze beacon chain specification notes that an exit removes none (§Containers, §Operations).
 -/
 
 @[expose] public section
@@ -379,7 +379,7 @@ theorem pqRegistrationsUniqueLaws : PqRegistrationLaws (preset := preset) (fork 
 
 /-- From Heze, the transition of a block keeps the registrations unique.
 
-Each owner has at most one registration, and the keys stay unique. -/
+Each owner has at most one, and so do keys of registrations for themselves and builder data. -/
 theorem pqRegistrationsUnique_stateTransition {engine : ExecutionEngine preset fork}
     {signed : SignedBeaconBlock preset fork} {validateResult : Bool}
     -- The fork is Heze or later.
