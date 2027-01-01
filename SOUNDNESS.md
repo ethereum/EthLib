@@ -14089,10 +14089,11 @@ A step that completes and is neither a call nor a creation costs what it takes f
 With the meter of Glamsterdam, an SSTORE that completes costs its price alone (`stepCost_sstore`).
 So a write that sets a new slot costs the access and 10000 (`stepCost_sstore_fill`), and a warm write that clears a slot new in the transaction costs 100 (`stepCost_sstore_refill`).
 A SELFDESTRUCT that completes costs its price alone too, without the state gas of a new account for its beneficiary (`stepCost_selfdestruct`).
-A CREATE or CREATE2 that collides from Glamsterdam costs its upfront price alone, while the forwarded message gas burns separately and one sixty-fourth remains (`stepCost_create_collision`).
 From Glamsterdam, for two such entries, the gas falls by the cost of the first plus the change of the state gas taken from the gas left (`traceRun_gas_spill`).
 That change is 0 except at SSTORE.
 There it is the part of the state gas of a new slot that the reservoir cannot pay, minus the part of a refill that goes back to the gas left, as [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-sstore-opcode-level) fixes them.
+From Glamsterdam, a CREATE or CREATE2 whose address collides costs its price alone (`stepCost_create_collision`).
+The gas of its message burns, as [EIP-684](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-684.md#specification) fails the creation, and one 64th of the gas left after the price remains ([EIP-150](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-150.md#specification)).
 
 Take a CALL, CALLCODE, DELEGATECALL or STATICCALL entry in a trace run that returns a result.
 If the next entry is one level deeper, `traceRun_call_gas` (`Proofs/Rpc/TraceGas.lean`) identifies the sending step and the first step of its child in that same run.
