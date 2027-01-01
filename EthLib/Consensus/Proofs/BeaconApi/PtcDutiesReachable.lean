@@ -14,7 +14,9 @@ Before PQ, a PTC duty for an epoch persists along a chain, up to one epoch past 
 
 From PQ, a validator keeps its slot if it is among the first `PTC_SIZE_PQ` members of its committee.
 
-Otherwise it gets a later slot of the epoch or no duty, with its leanXMSS key.
+Otherwise it loses its duty or gets a later slot of the epoch.
+
+A duty it keeps carries its leanXMSS key.
 -/
 
 @[expose] public section
@@ -429,7 +431,7 @@ theorem ptcDuty_none_of_chainSteps {x y : ForkedBeaconState preset}
     rw [ptcDuty_of_parts currentOk (assignedY.trans ((findPtcSlot_cut sorted cut).1 search))]
     rfl
 
-/-- From PQ, a PTC duty stays if among the first `PTC_SIZE_PQ` members, else moves later or ends. -/
+/-- Once at PQ, a PTC duty stays if among the first `PTC_SIZE_PQ` members, else moves or ends. -/
 theorem ptcDuty_some_of_chainSteps_pq {x y : ForkedBeaconState preset}
     -- Chain steps reach `y` from `x`.
     (steps : Relation.ReflTransGen (ChainStep config checks) x y)
