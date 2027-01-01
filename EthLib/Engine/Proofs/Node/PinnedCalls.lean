@@ -1,21 +1,26 @@
 module
 
 public import EthLib.Engine.Proofs.Node.View
-public import EthLib.Execution.Proofs.Rpc.Estimate
+public import EthLib.Execution.Rpc.Estimate
 import EthLib.Engine.Proofs.ForkchoiceUpdated
 import EthLib.Engine.Proofs.Node.Ancestry
+import EthLib.Engine.Proofs.Node.ReceiptHistory
+import EthLib.Engine.Proofs.Node.ValidView
+import EthLib.Execution.Proofs.Rpc.Estimate
 
 /-!
-# Proofs: hash-pinned RPC calls survive Engine API reorgs
+# Proofs: calls pinned to a block hash keep their results across Engine API steps
 
-A call, gas estimate, or access-list request pinned to a valid block hash keeps its result.
+A call, a gas estimate or an access-list request at a valid block hash keeps its result.
 
-This holds across later payloads and fork-choice updates, even when the block leaves the main chain.
+The parameter does not require a canonical block ([EIP-1898][eip1898]), so a reorg keeps it.
 
-The anchor parent must stay outside the block map and the view must retain the same anchor base.
+The requests run in the default environment of the block header.
+
+[eip1898]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-1898.md#specification
 -/
 
-@[expose] public section
+public section
 
 namespace EthLib.Engine
 
@@ -23,43 +28,32 @@ open EthLib EthLib.Base EthLib.Execution EthLib.Execution.Rpc
 open EthLib.Cryptography.Kzg (TrustedSetup)
 open EthLib.Execution.Blocks (RecentBlock)
 
-variable {n : Node} {v : ChainView} {id : Nat} {setup : TrustedSetup} {root h : Hash32}
+variable {n : Node} {v : ChainView} {id : Nat} {setup : TrustedSetup} {root hash : Hash32}
 
-/-- A chain view of a node anchored above a missing parent hash. -/
+/-- A chain view of a node whose lowest block sits on a parent hash that the node does not know. -/
 private structure PinnedSnapshot (n : Node) (v : ChainView) (root : Hash32) : Prop where
+  /-- The node gives the view under some network ID and trusted setup. -/
   view : ∃ id setup, n.chainView id setup = some v
+  /-- Every valid block of the node sits on a valid parent or on the parent hash. -/
   valid : n.ValidParents root
+  /-- The node knows no block under the parent hash. -/
   missing : n.blocks[root]? = none
+  /-- The lowest block of the view sits on the parent hash. -/
   bottom : v.lowest.block.header.parentHash = root
-
-/-- Extract the fixed configuration and history fields of a node's chain view. -/
-private theorem chainView_fields (view : n.chainView id setup = some v) :
-    v.config = n.config ∧ v.history = [] := by
-  unfold Node.chainView at view
-  cases hc : n.canonicalHashes.mapM n.validRecord with
-  | none => simp only [hc, bind, Option.bind_none, reduceCtorEq] at view
-  | some cs =>
-    cases hd : (n.validHashes.filter (· ∉ n.canonicalHashes)).mapM n.validRecord with
-    | none =>
-      simp only [decide_not] at hd
-      simp [hc, hd] at view
-    | some ds =>
-      by_cases empty : cs = []
-      · simp only [hc, hd, bind, Option.bind_some, empty, ↓reduceDIte, reduceCtorEq] at view
-      · simp only [hc, hd, bind, Option.bind_some, empty, ↓reduceDIte,
-          Option.some.injEq] at view
-        subst v
-        exact ⟨rfl, rfl⟩
+  /-- The walk from a canonical block reads it, then the canonical blocks below it. -/
+  walk : ∀ {below above : List BlockRecord} {r : BlockRecord},
+    v.canonical = below ++ r :: above → ∀ k, ancestors n.payloadTree k r.hash = ((r :: below.reverse).map (·.hash)).take k
 
 /-- Every block record in the view is stored as a valid block in the node. -/
 private theorem snapshot_lookup (snap : PinnedSnapshot n v root) {r : BlockRecord}
     (mem : r ∈ v.canonical ++ v.side) :
     ∃ pow, n.blocks[r.hash]? = some
-      { full := ⟨r.fork, r.block⟩, powTotalDifficulty := pow, validity := .valid r.postState } := by
+      { full := ⟨r.fork, r.block⟩, powTotalDifficulty := pow
+        validity := .valid r.postState } := by
   obtain ⟨_, _, view⟩ := snap.view
   exact Node.lookup_of_mem_chainView view mem
 
-/-- Each canonical block points either to the anchor parent or to the next canonical record. -/
+/-- Each canonical block sits on the missing parent hash or on an older canonical block. -/
 private theorem canonical_parent_link (snap : PinnedSnapshot n v root) {r : BlockRecord}
     {tail : List BlockRecord} (suffix : r :: tail <:+ v.canonical.reverse) :
     r.block.header.parentHash = root ∨
@@ -72,93 +66,40 @@ private theorem canonical_parent_link (snap : PinnedSnapshot n v root) {r : Bloc
     have same : r = v.lowest := by simpa [ChainView.lowest] using endEq
     exact .inl (same ▸ snap.bottom)
   | cons b rest =>
-    obtain ⟨_, _, view⟩ := snap.view
-    have seq := Node.canonical_hashes_of_chainView view
-    rw [← List.map_reverse, ← eq, List.map_append, List.map_cons, List.map_cons] at seq
-    have here : (chainOf n.payloadTree n.forkchoice.headBlockHash)[pre.length]? =
-        some r.hash := by
-      rw [← seq, List.getElem?_append_right (by simp)]
+    have split : v.canonical = (b :: rest).reverse ++ r :: pre.reverse := by
+      rw [← List.reverse_reverse v.canonical, ← eq]
       simp
-    have next : (chainOf n.payloadTree n.forkchoice.headBlockHash)[pre.length + 1]? =
-        some b.hash := by
-      rw [← seq, List.getElem?_append_right (by simp)]
-      simp
-    obtain ⟨a, payload, found, read, parent⟩ := getElem?_succ_chainOf next
-    rw [here, Option.some.injEq] at found
-    subst a
     obtain ⟨pow, saved⟩ := snapshot_lookup snap (r := r) (List.mem_append_left _ (by
-      rw [← List.mem_reverse, ← eq]
+      rw [split]
       simp))
-    rw [Node.payloadTree_lookup, saved, Option.map_some, Option.some.injEq] at read
-    subst payload
-    exact .inr ⟨b, List.mem_cons_self .., parent⟩
+    -- Two steps of the walk from the block read the block, then the next older one.
+    have two := snap.walk split 2
+    simp only [List.reverse_reverse, List.map_cons, List.take_succ_cons, List.take_zero,
+      ancestors, Node.payloadTree_lookup, saved, Option.map_some, List.cons.injEq, true_and,
+      KnownBlock.toKnownPayload, KnownBlock.toRecentBlock] at two
+    cases parent : n.blocks[r.block.header.parentHash]? with
+    | none => simp [parent] at two
+    | some _ =>
+      simp only [parent, Option.map_some, List.cons.injEq, and_true] at two
+      exact .inr ⟨b, List.mem_cons_self .., two.symm⟩
 
-/-- Dropping records with a different hash stops at the first matching record. -/
-private theorem dropWhile_hash_of_mem (xs : List BlockRecord) (target : Hash32)
-    (has : ∃ r ∈ xs, r.hash = target) :
-    ∃ r tail, xs.dropWhile (·.hash != target) = r :: tail ∧ r.hash = target := by
-  induction xs with
-  | nil => obtain ⟨_, no, _⟩ := has; cases no
-  | cons a xs ih =>
-    by_cases same : a.hash = target
-    · exact ⟨a, xs, by simp [same], same⟩
-    obtain ⟨b, hb, eq⟩ := has
-    have inside := (List.mem_cons.mp hb).resolve_left (fun e => same (e ▸ eq))
-    rw [List.dropWhile_cons, ite_eq_left (bne_iff_ne.mpr same)]
-    exact ih ⟨b, inside, eq⟩
-
-/-- Dropping records with a different hash empties a list that misses the target. -/
-private theorem dropWhile_hash_of_forall_ne (xs : List BlockRecord) (x : Hash32)
-    (missing : ∀ r ∈ xs, r.hash ≠ x) : xs.dropWhile (·.hash != x) = [] := by
-  induction xs with
-  | nil => rfl
-  | cons a tail ih =>
-    rw [List.dropWhile_cons, ite_eq_left (bne_iff_ne.mpr (missing a (List.mem_cons_self ..)))]
-    exact ih fun b hb => missing b (List.mem_cons_of_mem _ hb)
-
-/-- Walk ancestor hashes directly in a node's block map, stopping at the anchor parent. -/
-private def nodeAncestorWalk (m : Node) (root : Hash32) : Nat → Hash32 → List Hash32
-  | 0, _ => []
-  | k + 1, x => x :: if x = root then [] else
-      match m.blocks[x]? with
-      | none => []
-      | some b => nodeAncestorWalk m root k b.toRecentBlock.header.parentHash
-
-/-- Unfold one step of the view's ancestor walk. -/
-private theorem ancestorWalk_succ (v : ChainView) (older : List Hash32) (k : Nat) (x : Hash32)
-    (xs : List BlockRecord) :
-    -- The next step checks side blocks, then canonical records, then older history hashes.
-    v.ancestorWalk older (k + 1) x xs = x ::
-      (match v.side.find? (·.hash == x) with
-      | some b => v.ancestorWalk older k b.block.header.parentHash xs
-      | none =>
-        match xs.dropWhile (·.hash != x) with
-        | b :: rest => v.ancestorWalk older k b.block.header.parentHash rest
-        | [] =>
-          match older.dropWhile (· != x) with
-          | _ :: rest => rest.take k
-          | [] => []) := by
-  rfl
-
-/-- The view's ancestor walk agrees with the head-independent walk on any reachable later node. -/
-private theorem ancestorWalk_eq_nodeAncestorWalk
-    -- The earlier snapshot is rooted above the missing anchor parent.
-    (snap : PinnedSnapshot n v root) {m : Node}
-    -- The later node is reachable from the earlier node.
-    (run : n.Reachable m)
-    -- The remaining step budget, current hash, and canonical cursor.
+/-- The view's ancestor walk is the node's walk, then the missing parent hash, within the budget. -/
+private theorem ancestorWalk_eq_ancestors
+    -- The snapshot is rooted above the missing parent hash.
+    (snap : PinnedSnapshot n v root)
+    -- The remaining step budget, the current hash and the canonical cursor.
     (k : Nat) (x : Hash32) (xs : List BlockRecord)
     -- The cursor is a suffix of the reversed canonical chain.
     (suffix : xs <:+ v.canonical.reverse)
-    -- Either the walk reached the anchor parent or the current hash is valid and reachable.
+    -- The walk reached the missing parent hash, or the current hash is valid and in the cursor.
     (ready : x = root ∨ (∃ state, n.validPostState x = some state) ∧
       (xs = v.canonical.reverse ∨ ∃ r ∈ xs, r.hash = x)) :
-    -- Both ancestor walks produce the exact same hash list.
-    v.ancestorWalk [root] k x xs = nodeAncestorWalk m root k x := by
+    -- The view's walk reads the node's walk, then the missing parent hash, within the budget.
+    v.ancestorWalk [root] k x xs = (ancestors n.payloadTree k x ++ [root]).take k := by
   induction k generalizing x xs with
   | zero => rfl
   | succ k ih =>
-    rw [ancestorWalk_succ, nodeAncestorWalk]
+    rw [ChainView.ancestorWalk]
     have member : ∀ r ∈ xs, r ∈ v.canonical ++ v.side := fun r hr =>
       List.mem_append_left _ (List.mem_reverse.mp (suffix.subset hr))
     have seen : ∀ r ∈ v.canonical ++ v.side, r.hash ≠ root := by
@@ -171,22 +112,24 @@ private theorem ancestorWalk_eq_nodeAncestorWalk
       have miss : v.side.find? (·.hash == root) = none :=
         List.find?_eq_none.mpr fun r hr he =>
           seen r (List.mem_append_right _ hr) (beq_iff_eq.mp he)
-      have skip : xs.dropWhile (·.hash != root) = [] :=
-        dropWhile_hash_of_forall_ne xs root fun r hr => seen r (member r hr)
-      simp [miss, skip]
+      have skip : xs.dropWhile (·.hash != root) = [] := by
+        simpa using List.dropWhile_append_of_pos (l₂ := []) (p := (·.hash != root))
+          fun r hr => bne_iff_ne.mpr (seen r (member r hr))
+      simp [miss, skip, ancestors, Node.payloadTree_lookup, snap.missing]
     obtain ⟨⟨state, valid⟩, cursor⟩ := ready.resolve_left stop
+    -- One step of the node's walk from a block of the view continues at its parent.
     have advance : ∀ r ∈ v.canonical ++ v.side, r.hash = x →
         ∀ ys : List BlockRecord, ys <:+ v.canonical.reverse →
         (ys = v.canonical.reverse ∨ r.block.header.parentHash = root ∨
           ∃ b ∈ ys, b.hash = r.block.header.parentHash) →
-        v.ancestorWalk [root] k r.block.header.parentHash ys =
-          (match m.blocks[x]? with
-          | none => []
-          | some b => nodeAncestorWalk m root k b.toRecentBlock.header.parentHash) := by
+        x :: v.ancestorWalk [root] k r.block.header.parentHash ys =
+          (ancestors n.payloadTree (k + 1) x ++ [root]).take (k + 1) := by
       intro r hr eq ys sub ok
       obtain ⟨_, info⟩ := snapshot_lookup snap hr
-      have kept := run.lookup info rfl
-      rw [← eq, kept]
+      rw [← eq]
+      simp only [ancestors, Node.payloadTree_lookup, info, Option.map_some, List.cons_append,
+        List.take_succ_cons]
+      congr 1
       apply ih _ _ sub
       rcases snap.valid.parent _ _ _ info rfl with hp | endEq
       · rcases ok with full | endEq | found
@@ -194,8 +137,6 @@ private theorem ancestorWalk_eq_nodeAncestorWalk
         · exact .inl endEq
         · exact .inr ⟨hp, .inr found⟩
       · exact .inl endEq
-    rw [ite_eq_right stop]
-    congr 1
     cases side : v.side.find? (·.hash == x) with
     | some r =>
       have hr := List.mem_append_right v.canonical (List.mem_of_find?_eq_some side)
@@ -225,245 +166,221 @@ private theorem ancestorWalk_eq_nodeAncestorWalk
           · exact ⟨b, by rw [full]; exact List.mem_reverse.mpr can, eb⟩
           exact False.elim ((List.find?_eq_none.mp side b off) (beq_iff_eq.mpr eb))
         · exact here
-      obtain ⟨b, tail, eq, eb⟩ := dropWhile_hash_of_mem xs x existsHere
-      have sub : b :: tail <:+ xs := eq ▸ List.dropWhile_suffix (l := xs) (·.hash != x)
-      have endSub := sub.trans suffix
-      rw [eq]
-      exact advance b (member b (sub.subset (List.mem_cons_self ..))) eb tail
-        ((List.suffix_cons b tail).trans endSub) (.inr (canonical_parent_link snap endSub))
+      -- The search stops at the first canonical record with the current hash.
+      cases eq : xs.dropWhile (·.hash != x) with
+      | nil =>
+        obtain ⟨b, hb, eb⟩ := existsHere
+        have whole := List.takeWhile_append_dropWhile (p := (·.hash != x)) (l := xs)
+        rw [eq, List.append_nil] at whole
+        have passes := List.all_eq_true.mp (List.all_takeWhile (p := (·.hash != x)) (l := xs)) b
+          (whole.symm ▸ hb)
+        simp [eb] at passes
+      | cons b tail =>
+        have eb : b.hash = x := by
+          simpa [eq] using List.head_dropWhile_not (·.hash != x) (l := xs) (by simp [eq])
+        have sub : b :: tail <:+ xs := eq ▸ List.dropWhile_suffix (l := xs) (·.hash != x)
+        have endSub := sub.trans suffix
+        exact advance b (member b (sub.subset (List.mem_cons_self ..))) eb tail
+          ((List.suffix_cons b tail).trans endSub) (.inr (canonical_parent_link snap endSub))
 
-/-- Resolving a valid block hash in the view fixes its header, post-state, and ancestor hashes. -/
-private theorem resolve_pinned_block
-    -- The earlier snapshot is rooted above the missing anchor parent.
-    (snap : PinnedSnapshot n v root) {m : Node}
-    -- The later node is reachable from the earlier node.
-    (run : n.Reachable m) {post : State.State}
-    -- The pinned block is valid in the earlier node.
-    (known : n.validPostState h = some post) :
-    -- The view resolves the hash to a record whose fields and ancestors match the later node.
-    ∃ r, v.resolve (.hash h false) = .ok (some r) ∧ r.postState = post ∧
-      (∃ b, m.blocks[h]? = some b ∧
-        b.toRecentBlock = ⟨r.fork, r.block.header, r.block.ommers⟩) ∧
-      v.ancestorHashes r =
-        (nodeAncestorWalk m root (min 256 r.block.header.number)
-          r.block.header.parentHash).reverse := by
+/-- The ancestor hashes of a block of the view are read from the node's blocks. -/
+private theorem ancestorHashes_eq_ancestors (snap : PinnedSnapshot n v root) {r : BlockRecord}
+    (mem : r ∈ v.canonical ++ v.side) :
+    v.ancestorHashes r = ((ancestors n.payloadTree (min 256 r.block.header.number)
+      r.block.header.parentHash ++ [root]).take (min 256 r.block.header.number)).reverse := by
   obtain ⟨_, _, view⟩ := snap.view
-  obtain ⟨a, ha, ea⟩ := Node.mem_chainView_of_validPostState view known
-  cases read : v.byHash h with
-  | none =>
-    exact False.elim ((List.find?_eq_none.mp read a ha) (beq_iff_eq.mpr ea))
-  | some r =>
-    have member := List.mem_of_find?_eq_some read
-    have eq : r.hash = h := by simpa using List.find?_some read
-    obtain ⟨pow, info⟩ := snapshot_lookup snap member
-    have kept := run.lookup info rfl
-    have parent := snap.valid.parent _ _ _ info rfl
-    rw [eq] at info kept
-    have same : r.postState = post := by
-      have hv : n.validPostState h = some r.postState :=
-        Node.validPostState_eq_some_iff.mpr ⟨_, info, rfl⟩
-      exact Option.some.inj (hv.symm.trans known)
-    refine ⟨r, ?_, same, ⟨_, kept, rfl⟩, ?_⟩
-    · simp only [ChainView.resolve, read, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    unfold ChainView.ancestorHashes
-    rw [(chainView_fields view).2, snap.bottom]
-    apply congrArg List.reverse
-    apply ancestorWalk_eq_nodeAncestorWalk snap run _ _ _ (List.suffix_refl _)
-    rcases parent with valid | endEq
-    · exact .inr ⟨valid, .inl rfl⟩
-    · exact .inl endEq
+  obtain ⟨_, info⟩ := snapshot_lookup snap mem
+  unfold ChainView.ancestorHashes
+  simp only [(Node.history_pending_of_chainView view).1, List.reverse_nil, List.map_nil,
+    snap.bottom]
+  apply congrArg List.reverse
+  apply ancestorWalk_eq_ancestors snap _ _ _ (List.suffix_refl _)
+  rcases snap.valid.parent _ _ _ info rfl with valid | endEq
+  · exact .inr ⟨valid, .inl rfl⟩
+  · exact .inl endEq
 
-/-- Two views with identical call execution perform the same gas binary search. -/
-private theorem searchGas_eq_of_runCall_eq {w : ChainView} {c : CallChoices} {p : BlockParam}
-    (runs : ∀ tx, v.runCall tx p c = w.runCall tx p c) (tx : GenericTransaction) :
-    v.searchGas tx p c = w.searchGas tx p c := by
-  funext lo hi
-  have same : ∀ gas, v.Completes tx p c gas ↔ w.Completes tx p c gas := by
-    intro gas
-    unfold ChainView.Completes
-    rw [runs]
-  induction lo, hi using ChainView.searchGas.induct v tx p c with
-  | case1 lo hi inside mid yes ih =>
-    have other := (same mid).mp yes
-    dsimp only [mid] at yes other ih
-    conv => lhs; rw [ChainView.searchGas]
-    conv => rhs; rw [ChainView.searchGas]
-    simp only [inside, yes, other, ↓reduceIte]
-    exact ih
-  | case2 lo hi inside mid no ih =>
-    have other := mt (same mid).mpr no
-    dsimp only [mid] at no other ih
-    conv => lhs; rw [ChainView.searchGas]
-    conv => rhs; rw [ChainView.searchGas]
-    simp only [inside, no, other, ↓reduceIte]
-    exact ih
-  | case3 lo hi stop =>
-    conv => lhs; rw [ChainView.searchGas]
-    conv => rhs; rw [ChainView.searchGas]
-    simp only [stop, ↓reduceIte]
-
-/-- Core agreement of call preparation, execution, and gas ceiling across reachable views. -/
+/-- Both views prepare and run a call, and compute its gas limit, in the same way. -/
 private theorem pinned_call_core {cfg : ChainConfig} {tr : TransitionConfiguration}
     {anchor : RecentBlock} {post state : State.State} {total : Nat} {start later : Node}
-    -- The node starts from an anchor.
+    {id' : Nat} {setup' : TrustedSetup} {w : ChainView}
+    -- The node starts from an anchor, and the earlier and later nodes are reachable in turn.
     (init : Node.ofAnchor cfg tr anchor post total = some start)
-    -- The first snapshot is reachable from the start.
-    (prefixRun : Node.Reachable start n)
-    -- The second snapshot is reachable from the first.
-    (run : Node.Reachable n later)
-    -- The anchor's parent remains outside the later block map.
+    (prefixRun : Node.Reachable start n) (run : Node.Reachable n later)
+    -- The later node knows no block under the parent hash of the anchor.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
-    -- The pinned block is already valid at the earlier snapshot.
-    (known : n.validPostState h = some state)
-    -- The earlier node exposes a chain view.
-    {w : ChainView} (first : n.chainView id setup = some v)
-    -- The later node exposes a chain view.
-    (last : later.chainView id setup = some w)
-    -- The earlier view is rooted above the anchor parent.
-    (oldBase : v.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The later view is rooted above the same anchor parent.
-    (newBase : w.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The call choices use the standard header environment.
+    -- The pinned block is already valid in the earlier node.
+    (known : n.validPostState hash = some state)
+    -- Both nodes give a chain view.
+    (first : n.chainView id setup = some v) (last : later.chainView id' setup' = some w)
+    -- The call runs in the default environment of the block header.
     (c : CallChoices) (env : c.environment = ChainView.headerEnvironment) :
-    -- Prepared calls, executed calls, and gas ceilings all agree at the pinned block hash.
-    (∀ tx, v.prepareCall tx (.hash h false) c = w.prepareCall tx (.hash h false) c) ∧
-    (∀ tx, v.runCall tx (.hash h false) c = w.runCall tx (.hash h false) c) ∧
-    (∀ g, v.estimateRequestGas g (.hash h false) = w.estimateRequestGas g (.hash h false)) := by
+    -- Both views prepare the same call for the pinned block hash.
+    (∀ tx, v.prepareCall tx (.hash hash false) c = w.prepareCall tx (.hash hash false) c) ∧
+    -- Both views run the same call.
+    (∀ tx, v.runCall tx (.hash hash false) c = w.runCall tx (.hash hash false) c) ∧
+    -- Both views give the same gas limit for the estimate.
+    (∀ g, v.estimateRequestGas g (.hash hash false) =
+      w.estimateRequestGas g (.hash hash false)) := by
   have parents := prefixRun.validParents (Node.validParents_of_ofAnchor init)
-  have left : PinnedSnapshot n v anchor.header.parentHash :=
-    ⟨⟨id, setup, first⟩, parents, run.lookup_eq_none boundary, oldBase⟩
-  have right : PinnedSnapshot later w anchor.header.parentHash :=
-    ⟨⟨id, setup, last⟩, run.validParents parents, boundary, newBase⟩
-  obtain ⟨a, ha, sa, ⟨b, hb, head⟩, hist⟩ := resolve_pinned_block left run known
-  obtain ⟨d, hd, sd, ⟨e, he, header⟩, hist'⟩ :=
-    resolve_pinned_block right .refl (run.validPostState known)
-  have same := Option.some.inj (he.symm.trans hb)
-  subst e
-  have eq := head.symm.trans header
-  have forks : a.fork = d.fork := congrArg RecentBlock.fork eq
-  have limits : a.block.header.gasLimit = d.block.header.gasLimit :=
-    congrArg (fun x => x.header.gasLimit) eq
-  have hashes : v.ancestorHashes a = w.ancestorHashes d := by
-    rw [hist, hist']
-    exact congrArg (fun z : RecentBlock =>
-      (nodeAncestorWalk later anchor.header.parentHash (min 256 z.header.number)
-        z.header.parentHash).reverse) eq
+  have missing := run.lookup_eq_none boundary
+  have earlierSnapshot : PinnedSnapshot n v anchor.header.parentHash :=
+    { view := ⟨id, setup, first⟩, valid := parents, missing
+      bottom := Node.lowest_parentHash_of_chainView init prefixRun missing first
+      walk := prefixRun.ancestors_eq_take_canonical init missing first }
+  have laterSnapshot : PinnedSnapshot later w anchor.header.parentHash :=
+    { view := ⟨id', setup', last⟩, valid := run.validParents parents, missing := boundary
+      bottom := Node.lowest_parentHash_of_chainView init (prefixRun.trans run) boundary last
+      walk := (prefixRun.trans run).ancestors_eq_take_canonical init boundary last }
+  -- Both views find the same record under the hash.
+  obtain ⟨held, heldMember, heldHash⟩ := Node.mem_chainView_of_validPostState first known
+  obtain ⟨a, read⟩ : ∃ a, v.byHash hash = some a := by
+    cases read : v.byHash hash with
+    | none =>
+      exact False.elim ((List.find?_eq_none.mp read held heldMember) (beq_iff_eq.mpr heldHash))
+    | some a => exact ⟨a, rfl⟩
+  have ha := List.mem_of_find?_eq_some read
+  have ea : a.hash = hash := by simpa using List.find?_some read
+  have laterRead := Node.Reachable.byHash_eq init prefixRun run boundary first last read
+  have resolveEarlier : v.resolve (.hash hash false) = .ok (some a) := by
+    simp only [ChainView.resolve, read, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  have resolveLater : w.resolve (.hash hash false) = .ok (some a) := by
+    simp only [ChainView.resolve, laterRead, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  -- The later node walks the same ancestors from the block.
+  obtain ⟨pow, info⟩ := snapshot_lookup earlierSnapshot ha
+  have kept := run.lookup info rfl
+  have walks := run.keeps.ancestors_eq parents boundary
+    (min 256 a.block.header.number + 1) known
+  rw [← ea] at walks
+  simp only [ancestors, Node.payloadTree_lookup, info, kept, Option.map_some, List.cons.injEq,
+    true_and] at walks
+  have hashes : v.ancestorHashes a = w.ancestorHashes a := by
+    have laterMember : a ∈ w.canonical ++ w.side := List.mem_of_find?_eq_some laterRead
+    rw [ancestorHashes_eq_ancestors earlierSnapshot ha,
+      ancestorHashes_eq_ancestors laterSnapshot laterMember]
+    exact congrArg (fun z => ((z ++ [anchor.header.parentHash]).take
+      (min 256 a.block.header.number)).reverse) walks.symm
   have config : v.config = w.config :=
-    (chainView_fields first).1.trans (run.config.symm.trans (chainView_fields last).1.symm)
-  have ce : c.environment v a = c.environment w d := by
+    (Node.config_of_chainView first).trans
+      (run.config.symm.trans (Node.config_of_chainView last).symm)
+  have environment : c.environment v a = c.environment w a := by
     rw [env]
     unfold ChainView.headerEnvironment
     rw [config, hashes]
-    exact congrArg (fun z : RecentBlock => (⟨z.fork, Blocks.blockEnvironment w.config
-      (w.ancestorHashes d) z.header⟩ : CallEnvironment)) eq
-  have prepare : ∀ tx, v.prepareCall tx (.hash h false) c = w.prepareCall tx (.hash h false) c := by
+  have prepare : ∀ tx, v.prepareCall tx (.hash hash false) c =
+      w.prepareCall tx (.hash hash false) c := by
     intro tx
-    simp only [ChainView.prepareCall, ChainView.ofBlock, ha, hd, bind, Except.bind, ce, sa, sd]
-  have runs : ∀ tx, v.runCall tx (.hash h false) c = w.runCall tx (.hash h false) c := by
+    simp only [ChainView.prepareCall, ChainView.ofBlock, resolveEarlier, resolveLater, bind,
+      Except.bind, environment]
+  have runs : ∀ tx, v.runCall tx (.hash hash false) c = w.runCall tx (.hash hash false) c := by
     intro tx
     unfold ChainView.runCall
     rw [prepare]
-  have gas : ∀ g, v.estimateRequestGas g (.hash h false) =
-      w.estimateRequestGas g (.hash h false) := by
+  have gas : ∀ g, v.estimateRequestGas g (.hash hash false) =
+      w.estimateRequestGas g (.hash hash false) := by
     intro g
-    simp only [ChainView.estimateRequestGas, ChainView.ofBlock, ha, hd, bind, Except.bind,
-      forks, limits]
+    simp only [ChainView.estimateRequestGas, ChainView.ofBlock, resolveEarlier, resolveLater, bind,
+      Except.bind]
   exact ⟨prepare, runs, gas⟩
 
-/-- A call pinned to a valid block hash keeps its result across later node steps and reorgs. -/
+/-- A call at a valid block hash keeps its result across later node steps and reorgs.
+
+It assumes that the later node knows no block under the parent hash of the anchor.
+
+The request runs in the default environment of the block header. -/
 theorem Node.Reachable.ethCall_hash_eq {cfg : ChainConfig} {tr : TransitionConfiguration}
     {anchor : RecentBlock} {post state : State.State} {total : Nat} {start later : Node}
+    {id' : Nat} {setup' : TrustedSetup} {w : ChainView}
     -- The node starts from an anchor.
     (init : Node.ofAnchor cfg tr anchor post total = some start)
-    -- The earlier snapshot is reachable from the start.
+    -- The earlier node is reachable from the start.
     (prefixRun : Node.Reachable start n)
-    -- The later snapshot is reachable from the earlier one.
+    -- The later node is reachable from the earlier one.
     (run : Node.Reachable n later)
-    -- The anchor's parent remains outside the later block map.
+    -- The later node knows no block under the parent hash of the anchor: it would close a cycle.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
-    -- The pinned block is already valid at the earlier snapshot.
-    (known : n.validPostState h = some state)
-    -- The earlier node exposes a chain view.
-    {w : ChainView} (first : n.chainView id setup = some v)
-    -- The later node exposes a chain view.
-    (last : later.chainView id setup = some w)
-    -- The earlier view is rooted above the anchor parent.
-    (oldBase : v.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The later view is rooted above the same anchor parent.
-    (newBase : w.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The call choices use the standard header environment.
+    -- The pinned block is already valid in the earlier node.
+    (known : n.validPostState hash = some state)
+    -- The earlier node gives a chain view.
+    (first : n.chainView id setup = some v)
+    -- The later node gives a chain view.
+    (last : later.chainView id' setup' = some w)
+    -- The call runs in the default environment of the block header.
     (c : CallChoices) (env : c.environment = ChainView.headerEnvironment)
     -- Any transaction request is evaluated against both views.
     (tx : GenericTransaction) :
-    -- Both views return the exact same call result for the pinned block hash.
-    v.ethCall tx (.hash h false) c = w.ethCall tx (.hash h false) c := by
-  have ⟨_, runs, _⟩ :=
-    pinned_call_core init prefixRun run boundary known first last oldBase newBase c env
+    -- Both views return the same call result for the pinned block hash.
+    v.ethCall tx (.hash hash false) c = w.ethCall tx (.hash hash false) c := by
+  have ⟨_, runs, _⟩ := pinned_call_core init prefixRun run boundary known first last c env
   unfold ChainView.ethCall
   rw [runs]
 
-/-- A gas estimate pinned to a valid block hash keeps its result across later steps and reorgs. -/
+/-- A gas estimate at a valid block hash keeps its result across later node steps and reorgs.
+
+It assumes that the later node knows no block under the parent hash of the anchor.
+
+The request runs in the default environment of the block header. -/
 theorem Node.Reachable.estimateGas_hash_eq {cfg : ChainConfig} {tr : TransitionConfiguration}
     {anchor : RecentBlock} {post state : State.State} {total : Nat} {start later : Node}
+    {id' : Nat} {setup' : TrustedSetup} {w : ChainView}
     -- The node starts from an anchor.
     (init : Node.ofAnchor cfg tr anchor post total = some start)
-    -- The earlier snapshot is reachable from the start.
+    -- The earlier node is reachable from the start.
     (prefixRun : Node.Reachable start n)
-    -- The later snapshot is reachable from the earlier one.
+    -- The later node is reachable from the earlier one.
     (run : Node.Reachable n later)
-    -- The anchor's parent remains outside the later block map.
+    -- The later node knows no block under the parent hash of the anchor: it would close a cycle.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
-    -- The pinned block is already valid at the earlier snapshot.
-    (known : n.validPostState h = some state)
-    -- The earlier node exposes a chain view.
-    {w : ChainView} (first : n.chainView id setup = some v)
-    -- The later node exposes a chain view.
-    (last : later.chainView id setup = some w)
-    -- The earlier view is rooted above the anchor parent.
-    (oldBase : v.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The later view is rooted above the same anchor parent.
-    (newBase : w.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The estimate choices use the standard header environment.
+    -- The pinned block is already valid in the earlier node.
+    (known : n.validPostState hash = some state)
+    -- The earlier node gives a chain view.
+    (first : n.chainView id setup = some v)
+    -- The later node gives a chain view.
+    (last : later.chainView id' setup' = some w)
+    -- The estimate runs in the default environment of the block header.
     (c : CallChoices) (env : c.environment = ChainView.headerEnvironment)
     -- Any transaction request is estimated against both views.
     (tx : GenericTransaction) :
-    -- Both views return the exact same gas estimate for the pinned block hash.
-    v.estimateGas tx (.hash h false) c = w.estimateGas tx (.hash h false) c := by
+    -- Both views return the same gas estimate for the pinned block hash.
+    v.estimateGas tx (.hash hash false) c = w.estimateGas tx (.hash hash false) c := by
   have ⟨prepare, runs, gas⟩ :=
-    pinned_call_core init prefixRun run boundary known first last oldBase newBase c env
+    pinned_call_core init prefixRun run boundary known first last c env
+  have completes : ∀ g, v.Completes tx (.hash hash false) c g ↔
+      w.Completes tx (.hash hash false) c g := by
+    intro g
+    unfold ChainView.Completes
+    rw [runs]
   unfold ChainView.estimateGas
-  simp only [gas, prepare, runs, searchGas_eq_of_runCall_eq runs tx]
+  simp only [gas, prepare, runs, ChainView.searchGas_congr completes]
 
-/-- An access-list request pinned to a valid block hash keeps its result across later steps. -/
-theorem Node.Reachable.createAccessList_hash_eq {cfg : ChainConfig}
-    {tr : TransitionConfiguration} {anchor : RecentBlock} {post state : State.State}
-    {total : Nat} {start later : Node}
+/-- An access list at a valid block hash keeps its result across later node steps and reorgs.
+
+It assumes that the later node knows no block under the parent hash of the anchor.
+
+The request runs in the default environment of the block header. -/
+theorem Node.Reachable.createAccessList_hash_eq {cfg : ChainConfig} {tr : TransitionConfiguration}
+    {anchor : RecentBlock} {post state : State.State} {total : Nat} {start later : Node}
+    {id' : Nat} {setup' : TrustedSetup} {w : ChainView}
     -- The node starts from an anchor.
     (init : Node.ofAnchor cfg tr anchor post total = some start)
-    -- The earlier snapshot is reachable from the start.
+    -- The earlier node is reachable from the start.
     (prefixRun : Node.Reachable start n)
-    -- The later snapshot is reachable from the earlier one.
+    -- The later node is reachable from the earlier one.
     (run : Node.Reachable n later)
-    -- The anchor's parent remains outside the later block map.
+    -- The later node knows no block under the parent hash of the anchor: it would close a cycle.
     (boundary : later.blocks[anchor.header.parentHash]? = none)
-    -- The pinned block is already valid at the earlier snapshot.
-    (known : n.validPostState h = some state)
-    -- The earlier node exposes a chain view.
-    {w : ChainView} (first : n.chainView id setup = some v)
-    -- The later node exposes a chain view.
-    (last : later.chainView id setup = some w)
-    -- The earlier view is rooted above the anchor parent.
-    (oldBase : v.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The later view is rooted above the same anchor parent.
-    (newBase : w.lowest.block.header.parentHash = anchor.header.parentHash)
-    -- The access-list choices use the standard header environment.
+    -- The pinned block is already valid in the earlier node.
+    (known : n.validPostState hash = some state)
+    -- The earlier node gives a chain view.
+    (first : n.chainView id setup = some v)
+    -- The later node gives a chain view.
+    (last : later.chainView id' setup' = some w)
+    -- The request runs in the default environment of the block header.
     (c : CallChoices) (env : c.environment = ChainView.headerEnvironment)
     -- Any transaction request is evaluated against both views.
     (tx : GenericTransaction) :
-    -- Both views return the exact same access list for the pinned block hash.
-    v.createAccessList tx (.hash h false) c = w.createAccessList tx (.hash h false) c := by
-  have ⟨_, runs, _⟩ :=
-    pinned_call_core init prefixRun run boundary known first last oldBase newBase c env
+    -- Both views return the same access list for the pinned block hash.
+    v.createAccessList tx (.hash hash false) c = w.createAccessList tx (.hash hash false) c := by
+  have ⟨_, runs, _⟩ := pinned_call_core init prefixRun run boundary known first last c env
   unfold ChainView.createAccessList
   simp only [runs]
 
