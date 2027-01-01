@@ -3066,6 +3066,70 @@ theorem validateOnAttestation_ok {attestation : Attestation preset fork} {isFrom
     exact validateOnAttestation_facts epoch votedOk notFuture checkpointOk same dueOk currentOk
       notLate
 
+/-- From Gloas, an attestation that passes its checks names a valid payload vote. -/
+theorem validatePayloadVote_of_validateOnAttestation {attestation : Attestation preset fork}
+    {isFromBlock : Bool} {voted : ForkedBeaconBlock preset}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- The checks of the attestation pass.
+    (valid : store.validateOnAttestation config attestation isFromBlock = .ok ())
+    -- The store holds the voted block `voted`.
+    (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted) :
+    -- The store accepts the payload status that the vote names for `voted`.
+    store.validatePayloadVote attestation voted = .ok () := by
+  unfold validateOnAttestation at valid
+  cases isFromBlock <;>
+    simp only [gloas, Bool.false_eq_true, ↓reduceIte, bind_ok_iff, ite_throw_bind_ok,
+      ite_throw_ok] at valid
+  · obtain ⟨-, -, -, -, -, _, votedOk, -, _, payloadOk, -⟩ := valid
+    rwa [Option.some.inj ((block_ok_iff.mp votedOk).symm.trans votedKnown)] at payloadOk
+  · obtain ⟨-, -, -, _, votedOk, -, _, payloadOk, -⟩ := valid
+    rwa [Option.some.inj ((block_ok_iff.mp votedOk).symm.trans votedKnown)] at payloadOk
+
+/-- A store passes the checks of a carried attestation from the facts that those checks read.
+
+A carried attestation skips the check of its target epoch against the clock. -/
+theorem validateOnAttestation_fromBlock_of_facts {attestation : Attestation preset fork}
+    {voted : ForkedBeaconBlock preset}
+    -- The current slot of the store is `current`.
+    {current : Slot} (currentOk : store.getCurrentSlot config = .ok current)
+    -- The target epoch is the epoch of the vote's slot.
+    (epoch : attestation.data.target.epoch = computeEpochAtSlot preset attestation.data.slot)
+    -- The store holds the voted block `voted`.
+    (votedKnown : store.blocks[attestation.data.beaconBlockRoot]? = some voted)
+    -- The voted block is at or before the vote's slot.
+    (notFuture : voted.slot ≤ attestation.data.slot)
+    -- From Gloas, the store accepts the payload status that the vote names.
+    (payload : .glamsterdam ≤ fork → store.validatePayloadVote attestation voted = .ok ())
+    -- The voted block's checkpoint at the target epoch is the target root.
+    (checkpoint : store.getCheckpointBlock fork attestation.data.beaconBlockRoot
+      attestation.data.target.epoch = .ok attestation.data.target.root)
+    -- The vote's slot is before the current slot.
+    (past : attestation.data.slot < current) :
+    -- The store passes the checks of the vote as a vote from a block.
+    store.validateOnAttestation config attestation true = .ok () := by
+  -- A successful checkpoint read holds the target block.
+  obtain ⟨_, _, -, targetKnown, -⟩ := isAncestor_of_getCheckpointBlock checkpoint
+  have slotBound : attestation.data.slot.toNat + 1 < 2 ^ 64 := by
+    have := current.toNat_lt
+    have := UInt64.lt_iff_toNat_lt.mp past
+    omega
+  have dueOk := addChecked_of_lt (a := attestation.data.slot) (b := 1)
+    (by simpa using slotBound)
+  have dueBound : ¬ current < attestation.data.slot + 1 := by
+    rw [UInt64.lt_iff_toNat_lt, toNat_add_of_lt (by simpa using slotBound)]
+    have := UInt64.lt_iff_toNat_lt.mp past
+    simp only [UInt64.toNat_one]
+    omega
+  have targetOk := block_ok_iff.mpr targetKnown
+  have votedOk := block_ok_iff.mpr votedKnown
+  have notEarlier := UInt64.not_lt.mpr notFuture
+  unfold validateOnAttestation
+  by_cases gloas : .glamsterdam ≤ fork <;>
+    simp [gloas, targetOk, votedOk, notEarlier, payload, ← epoch, checkpoint, dueOk, currentOk,
+      dueBound, bind, Except.bind, pure, Except.pure, Except.mapError, discard, Functor.mapConst,
+      Except.map]
+
 /-- The check of the target epoch of an attestation against the clock, at a current epoch.
 
 It passes exactly when the target is that epoch, or the one just before it.
