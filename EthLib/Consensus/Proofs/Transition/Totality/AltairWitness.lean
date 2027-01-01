@@ -69,11 +69,11 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   stateRoots := .ofVector (Vector.replicate _ (Vector.replicate 32 0))
   historicalRoots := ⟨#[], by simp⟩
   -- The deposit data counts one deposit.
-  eth1Data :=
+  eth1Data := fun _ =>
     { depositRoot := Vector.replicate 32 0, depositCount := 1, blockHash := Vector.replicate 32 0 }
-  eth1DataVotes := ⟨#[], by simp⟩
+  eth1DataVotes := fun _ => ⟨#[], by simp⟩
   -- The deposit index is past that one deposit.
-  eth1DepositIndex := 1
+  eth1DepositIndex := fun _ => 1
   -- The registry holds the one validator of the witness.
   validators := .ofData #[witnessValidator]
     (Serialization.Ssz.withinBound_forkLimit_none fun _ => by decide)
@@ -103,7 +103,7 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   nextWithdrawalIndex := fun since => absurd since (by decide)
   nextWithdrawalValidatorIndex := fun since => absurd since (by decide)
   historicalSummaries := fun since => absurd since (by decide)
-  depositRequestsStartIndex := fun since => absurd since (by decide)
+  depositRequestsStartIndex := fun during => absurd during.1 (by decide)
   depositBalanceToConsume := fun since => absurd since (by decide)
   exitBalanceToConsume := fun since => absurd since (by decide)
   earliestExitEpoch := fun since => absurd since (by decide)
@@ -121,6 +121,8 @@ def altairWitnessState : BeaconState Preset.mainnet .altair where
   latestExecutionPayloadBid := fun since => absurd since (by decide)
   payloadExpectedWithdrawals := fun since => absurd since (by decide)
   ptcWindow := fun since => absurd since (by decide)
+  validatorPqRegistrations := fun since => absurd since (by decide)
+  builderPqRegistrations := fun since => absurd since (by decide)
 
 /-- The key of the witness passes validation. -/
 theorem witnessKey_valid :

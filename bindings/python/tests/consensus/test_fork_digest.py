@@ -159,7 +159,8 @@ def _check_recovery(config: dict[str, Any] | None, root: bytes) -> None:
 
 
 def test_mainnet_epochs() -> None:
-    assert digest_epochs("mainnet") == MAINNET_EPOCHS
+    # Heze is not scheduled, so its digest starts at the far future epoch.
+    assert digest_epochs("mainnet") == [*MAINNET_EPOCHS, FAR_FUTURE_EPOCH]
 
 
 @pytest.mark.archive(GENESIS_ARCHIVE)
@@ -190,6 +191,7 @@ def test_sepolia() -> None:
         274176,
         275712,
         353024,
+        FAR_FUTURE_EPOCH,
     ]
     eth2 = _eth2(SEPOLIA_RECORD)
     assert (eth2.next_fork_version, eth2.next_fork_epoch) == (
@@ -210,6 +212,7 @@ def test_hoodi() -> None:
         52480,
         54016,
         143616,
+        FAR_FUTURE_EPOCH,
     ]
     eth2 = _eth2(HOODI_RECORD)
     assert (eth2.next_fork_version, eth2.next_fork_epoch) == (bytes.fromhex("60000910"), 2048)

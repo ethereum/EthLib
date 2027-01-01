@@ -23,7 +23,7 @@ So the balance of a validator that is not the proposer does not rise in the bloc
 
 From Altair this also needs the validator to sign no sync aggregate.
 
-It also needs no deposit of the block to carry its key.
+Before Heze it also needs no deposit of the block to carry its key.
 
 A block also keeps the inactivity score at each position of the registry before it.
 
@@ -542,11 +542,11 @@ private theorem fixed_applyDeposit {pubkey : Cryptography.Bls.BLSPubkey}
     · exact fixed_addValidatorToRegistry added
 
 /-- A deposit of a block keeps the fields. -/
-private theorem fixed_processDeposit {deposit : Deposit}
-    (computed : processDeposit config checks state deposit = .ok after) :
+private theorem fixed_processDeposit {before : fork < .heze} {deposit : Deposit}
+    (computed : processDeposit config checks before state deposit = .ok after) :
     FixedZ state after := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
-  exact FixedZ.trans (second := { state with eth1DepositIndex := next })
+  exact FixedZ.trans (second := { state with eth1DepositIndex := fun _ => next })
     FixedZ.of_eq
     (fixed_applyDeposit applied)
 
@@ -797,15 +797,15 @@ private theorem down_applyPendingDeposit {index : Nat} {validator : Validator}
     exact other (beq_iff_eq.mp keyed.1).symm
 
 /-- A deposit of a block to another key keeps the balance at the position of a validator. -/
-theorem down_processDeposit {deposit : Deposit} {index : Nat}
+theorem down_processDeposit {before : fork < .heze} {deposit : Deposit} {index : Nat}
     {validator : Validator}
-    (computed : processDeposit config checks state deposit = .ok after)
+    (computed : processDeposit config checks before state deposit = .ok after)
     (found : state.validators.data[index]? = some validator)
     (other : deposit.data.pubkey ≠ validator.pubkey) : BalanceDown index state after := by
   have inside := (Array.getElem?_eq_some_iff.mp found).1
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
   refine (BalanceDown.of_balances
-    (after := { state with eth1DepositIndex := next }) rfl).trans ?_
+    (after := { state with eth1DepositIndex := fun _ => next }) rfl).trans ?_
   rcases applyDeposit_cases applied with rfl | ⟨_, _, _, rfl | ⟨-, added⟩, -, rfl⟩ | ⟨_, applied⟩
   · exact BalanceDown.refl _ _
   · exact BalanceDown.of_balances rfl
@@ -813,9 +813,9 @@ theorem down_processDeposit {deposit : Deposit} {index : Nat}
   · exact down_applyPendingDeposit applied found other
 
 /-- A deposit of a block to another key keeps a balance from rising. -/
-private theorem kept_processDeposit {deposit : Deposit} {index : Nat}
+private theorem kept_processDeposit {before : fork < .heze} {deposit : Deposit} {index : Nat}
     {validator : Validator}
-    (computed : processDeposit config checks state deposit = .ok after)
+    (computed : processDeposit config checks before state deposit = .ok after)
     (found : state.validators.data[index]? = some validator)
     (other : deposit.data.pubkey ≠ validator.pubkey) : Kept index state after :=
   ⟨down_processDeposit computed found other,
@@ -909,8 +909,8 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
     (other : proposer.toNat ≠ index)
     -- The validator at `index` is `validator`.
     (found : state.validators.data[index]? = some validator)
-    -- No deposit of the block carries the key of the validator.
-    (undeposited : ∀ deposit ∈ body.deposits.data,
+    -- Before Heze, no deposit of the block carries the key of the validator.
+    (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The balance at `index` does not rise, and what the proposer reads and the keys stay.
     Kept index state after := by
@@ -961,7 +961,7 @@ private theorem kept_processOperations {body : BeaconBlockBody preset fork} {par
     obtain ⟨now, atNow, same⟩ := validators_getElem?_of_validatorKeys_prefix held.2.2 found
     refine kept_processDeposit ok atNow ?_
     rw [same]
-    exact undeposited deposit (Array.mem_toList_iff.mp member)) attested depositedOk
+    exact undeposited _ deposit (Array.mem_toList_iff.mp member)) attested depositedOk
   have changed : Kept index state changed := by
     unfold processBlsToExecutionChanges at changesOk
     split at changesOk
@@ -1116,8 +1116,8 @@ private theorem kept_processRandao {body : BeaconBlockBody preset fork} {index :
     List.prefix_refl _⟩
 
 /-- The vote on the deposit contract keeps a balance, the proposer and the keys. -/
-private theorem kept_processEth1Data {body : BeaconBlockBody preset fork}
-    {index : Nat} (computed : processEth1Data state body = .ok after) :
+private theorem kept_processEth1Data {before : fork < .heze} {body : BeaconBlockBody preset fork}
+    {index : Nat} (computed : processEth1Data before state body = .ok after) :
     Kept index state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
@@ -1288,8 +1288,8 @@ theorem down_processBlock_parts
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
-    -- No deposit of the block carries the key of the validator.
-    (undeposited : ∀ deposit ∈ block.body.deposits.data,
+    -- Before Heze, no deposit of the block carries the key of the validator.
+    (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The block runs in parts, and gives `after`.
     ∃ run : BlockRun config checks engine state block, after = run.result ∧
@@ -1320,7 +1320,11 @@ theorem down_processBlock_parts
       · exact kept_processBlockExecution (run.input.executedOk bellatrix)
       · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
         exact Kept.refl _ _
-    · exact kept_processEth1Data run.input.votedOk
+    · by_cases early : fork < .heze
+      · exact kept_processEth1Data (run.input.votedOk early)
+      · rw [StateBeforeOperationsRun.result,
+          run.input.votedSkipped (Nat.le_of_not_lt early)]
+        exact Kept.refl _ _
   obtain ⟨now, atNow, sameKey⟩ :=
     validators_getElem?_of_validatorKeys_prefix (paid.2.2.trans before.2.2) found
   have kept := before.trans (kept_processOperations apart run.operatedOk
@@ -1357,8 +1361,8 @@ private theorem down_processBlock
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
-    -- No deposit of the block carries the key of the validator.
-    (undeposited : ∀ deposit ∈ block.body.deposits.data,
+    -- Before Heze, no deposit of the block carries the key of the validator.
+    (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The balance at `index` stays present and does not rise.
     BalanceDown index state after := by
@@ -1385,8 +1389,8 @@ theorem balanceNotRaised_processBlock
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         -- A member with its bit set, which earns a reward, does not hold the key of the validator.
         member.2 = true → member.1 ≠ validator.pubkey)
-    -- No deposit of the block carries the key of the validator.
-    (undeposited : ∀ deposit ∈ block.body.deposits.data,
+    -- Before Heze, no deposit of the block carries the key of the validator.
+    (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (block.body.deposits before).data,
       -- Its key differs, since before Electra such a deposit would credit the validator at once.
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The balance at `index` does not rise in the block.
@@ -1412,8 +1416,8 @@ theorem balance_lt_size_processBlock
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
-    -- No deposit of the block carries the key of the validator.
-    (undeposited : ∀ deposit ∈ block.body.deposits.data,
+    -- Before Heze, no deposit of the block carries the key of the validator.
+    (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The position holds a balance after the block.
     index < after.balances.data.size := by
@@ -1501,7 +1505,7 @@ theorem scoresKept_processBlock {block : BeaconBlock preset fork}
       (fun ok => by
         obtain ⟨_, rfl⟩ := processRandao_eq ok
         exact ⟨BlockScored.of_eq rfl rfl, ScoreZero.of_scores rfl⟩)
-      (fun ok => by
+      (fun _ ok => by
         obtain ⟨_, _, rest⟩ := processEth1Data_eq ok
         rw [← rest]
         exact ⟨BlockScored.of_eq rfl rfl, ScoreZero.of_scores rfl⟩)
@@ -1559,8 +1563,8 @@ private theorem steady_processAttestation {attestation : Attestation preset fork
     (congrArg (·.data) (processAttestation_registry computed).1)
 
 /-- A deposit of a block keeps what the proposer of the slot reads. -/
-private theorem steady_processDeposit {deposit : Deposit}
-    (computed : processDeposit config checks state deposit = .ok after) :
+private theorem steady_processDeposit {before : fork < .heze} {deposit : Deposit}
+    (computed : processDeposit config checks before state deposit = .ok after) :
     Steady state after :=
   Steady.of_parts (fixed_processDeposit computed).1 (activeStep_processDeposit computed)
     (effectiveKept_processDeposit computed) (frame_processDeposit computed).registryGrows
@@ -1620,7 +1624,10 @@ theorem operationsInput_proposer
       · exact kept_processBlockExecution (run.executedOk bellatrix)
       · rw [run.executedBefore (Nat.lt_of_not_le bellatrix)]
         exact Kept.refl _ _
-    · exact kept_processEth1Data run.votedOk
+    · by_cases early : fork < .heze
+      · exact kept_processEth1Data (run.votedOk early)
+      · rw [StateBeforeOperationsRun.result, run.votedSkipped (Nat.le_of_not_lt early)]
+        exact Kept.refl _ _
   exact ⟨(Steady.proposer apart (before 0).2.1).trans read,
     (before 0).2.1.1.2.2.trans paid.2.2.2.1, fun index => (paid.1 index).trans (before index).1⟩
 

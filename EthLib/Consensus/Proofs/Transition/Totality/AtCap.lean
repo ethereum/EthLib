@@ -143,6 +143,8 @@ private theorem same_action (altair : .altair ≤ fork) (beforeGloas : fork < .g
   have edge := action_cases.mp computed
   cases stage <;> simp only [Edge] at edge <;> try (simp at member; done)
   case eth1Reset =>
+    have before : fork < Fork.heze := Nat.lt_trans beforeGloas (by decide)
+    simp only [before, ↓reduceDIte] at edge
     rw [processEth1DataReset_frame edge]
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   case pendingDeposits | pendingConsolidations =>

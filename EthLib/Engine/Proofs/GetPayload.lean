@@ -32,25 +32,30 @@ open EthLib.Execution.Transactions
 
 Versions 3 to 6 start at the forks that add their fields: Dencun, Pectra, Fusaka and Glamsterdam.
 
-Each ends where the next one starts, and version 6 ends after Glamsterdam.
+Each ends where the next one starts, and version 6 ends with Glamsterdam.
 
-Version 2 returns Paris and Shapella, and version 1 Paris alone. -/
+Version 2 returns Paris and Shapella, and version 1 Paris alone.
+
+No version returns Heze, whose rules of the execution layer are missing. -/
 theorem acceptsGetPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
     acceptsGetPayloadFork version fork = true ↔
       1 ≤ version ∧ version ≤ 6 ∧ .paris ≤ fork ∧
         (version = 1 → fork < .shapella) ∧ (3 ≤ version ↔ .dencun ≤ fork) ∧
         (4 ≤ version ↔ .pectra ≤ fork) ∧ (5 ≤ version ↔ .fusaka ≤ fork) ∧
-        (6 ≤ version ↔ .glamsterdam ≤ fork) := by
+        (6 ≤ version ↔ .glamsterdam ≤ fork) ∧ fork ≤ .glamsterdam := by
   match version with
   | 0 | 1 | 2 | 3 | 4 | 5 | 6 => cases fork <;> decide
   | n + 7 => simp [acceptsGetPayloadFork]
 
 /-- Some version returns a payload of a fork exactly when the fork is from Paris to Glamsterdam. -/
 theorem exists_acceptsGetPayloadFork_iff (fork : Fork) :
-    (∃ version, acceptsGetPayloadFork version fork = true) ↔ .paris ≤ fork := by
+    (∃ version, acceptsGetPayloadFork version fork = true) ↔
+      .paris ≤ fork ∧ fork ≤ .glamsterdam := by
   constructor
   · rintro ⟨version, h⟩
-    exact ((acceptsGetPayloadFork_eq_true_iff version fork).mp h).2.2.1
+    obtain ⟨-, -, paris, -, -, -, -, -, last⟩ :=
+      (acceptsGetPayloadFork_eq_true_iff version fork).mp h
+    exact ⟨paris, last⟩
   · intro hLow
     cases fork <;> first
       | exact absurd hLow (by decide)
@@ -600,7 +605,7 @@ theorem checkNewPayload_of_getPayload {r : GetPayloadResponse} {version' : Nat}
       -- The checks give the stored block, at the fork of the build.
       .ok (.ok { fork := r.stored.fork, accepted := accepts, block := r.stored.built.block }) := by
   obtain ⟨-, hActive, hServes, hReq, -, hPay, -, -⟩ := of_getPayload_eq_ok h
-  obtain ⟨-, -, -, -, three, four, five⟩ :=
+  obtain ⟨-, -, -, -, three, four, five, -⟩ :=
     (acceptsNewPayloadFork_eq_true_iff version' r.stored.fork).mp accepts
   obtain ⟨-, -, -, -, threeGet, -⟩ :=
     (acceptsGetPayloadFork_eq_true_iff version r.stored.fork).mp hServes

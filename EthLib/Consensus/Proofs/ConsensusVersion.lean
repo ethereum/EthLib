@@ -8,7 +8,7 @@ public import EthLib.Consensus.ForkSchedule
 
 Each version reads back from its name, and a name that reads back is the name of the version.
 
-A fork has a version exactly from Phase 0 on.
+A fork has a version exactly from Phase 0 up to, but not including, Heze.
 
 It is the version of the consensus fork in force at it.
 
@@ -47,9 +47,9 @@ namespace EthLib.Base.Fork
 
 open EthLib.Consensus
 
-/-- A fork has a version exactly from Phase 0 on. -/
+/-- A fork has a version exactly from Phase 0 up to, but not including, Heze. -/
 theorem consensusVersion?_isSome_iff (fork : Fork) :
-    fork.consensusVersion?.isSome ↔ .phase0 ≤ fork := by
+    fork.consensusVersion?.isSome ↔ .phase0 ≤ fork ∧ fork < .heze := by
   cases fork <;> decide
 
 /-- From Phase 0, a fork has the version of the consensus fork in force at it.

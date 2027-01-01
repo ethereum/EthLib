@@ -105,6 +105,8 @@ def proposerPreferencesResponse (fork : Fork) (known : List SignedProposerPrefer
     --
     -- EthLib's choice: the version of the fork of the node.
     --
+    -- From Heze the source names no version, so the answer lacks the version its schema requires.
+    --
     -- The source also gives an SSZ body and the Eth-Consensus-Version header, not modelled here.
     return { version := fork.consensusVersion?,
              data := ← poolJson (selectProposerPreferences known slot dependentRoot) }

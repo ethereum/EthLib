@@ -1052,8 +1052,9 @@ private theorem processParentExecutionPayload_applied
       (pre.latestExecutionPayloadBid gloas).blockHash)
     -- Processing the parent execution payload succeeds with `mid`.
     (ok : processParentExecutionPayload config checks pre gloas body = .ok mid) :
-    -- The parent requests hash to the root in the parent bid, and applying them gives `mid`.
-    hashTreeRoot (body.parentExecutionRequests gloas) =
+    -- The parent requests have the root in the parent bid, and applying them gives `mid`.
+    parentRequestsRoot config (pre.latestExecutionPayloadBid gloas)
+        (body.parentExecutionRequests gloas) =
         .ok (pre.latestExecutionPayloadBid gloas).executionRequestsRoot ∧
       applyParentExecutionPayload config checks pre gloas
         (body.parentExecutionRequests gloas) = .ok mid := by
@@ -1062,7 +1063,7 @@ private theorem processParentExecutionPayload_applied
   rw [ite_eq_right (not_not.mpr full)] at ok
   obtain ⟨root, rooted, tail⟩ := bind_ok_iff.mp ok
   obtain ⟨_, equal, applied⟩ := bind_ok_iff.mp tail
-  exact ⟨(ensure_ok_iff.mp equal) ▸ mapError_ok_iff.mp rooted, applied⟩
+  exact ⟨(ensure_ok_iff.mp equal) ▸ rooted, applied⟩
 
 /-- A head above the full node of the previous slot is either that full node or a direct child.
 

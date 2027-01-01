@@ -320,6 +320,11 @@ theorem upgradeNext_effectiveBalanceSum_le {pre : ForkedBeaconState preset}
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact (effectiveBalanceSum_eq_of_validators (upgradeToGloas_spec upgraded).1).le
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact (effectiveBalanceSum_eq_of_validators (upgradeHezeFields_lists state).1).le
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot never raise the sum of the effective balances. -/
@@ -622,6 +627,13 @@ theorem RunBounded.of_upgradeNext
     simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
     obtain ⟨_, upgraded, rfl⟩ := computed
     exact holds.of_upgradeToGloas effective load upgraded
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact holds.of_carried (by dsimp only; decide) (Nat.le_of_eq rfl) effective load rfl
+      (fun _ _ => rfl) rfl (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+      (fun _ _ => rfl) rfl
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot keep the bounds of a run, with the same number of epochs. -/
@@ -717,6 +729,12 @@ theorem upgradeNext_supply_le {pre : ForkedBeaconState preset}
     rw [pendingDepositSum_of_electra (show Fork.pectra ≤ .glamsterdam by decide),
       pendingDepositSum_of_electra (show Fork.pectra ≤ .fusaka by decide)]
     exact Nat.add_le_add_left (Nat.le_trans (Nat.le_add_left _ _) funded) _
+  -- The upgrade to Heze carries the balances, the pending deposits and the slashings.
+  case glamsterdam =>
+    simp only [upgradeNext, bind_ok_iff, pure, Except.pure, Except.ok.injEq] at computed
+    obtain ⟨_, upgraded, rfl⟩ := computed
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact ⟨Nat.le_of_eq rfl, rfl⟩
   all_goals simp only [upgradeNext] at computed; cases computed
 
 /-- The upgrades due at a slot do not raise the balances plus the pending deposits.

@@ -86,14 +86,15 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1526 | 101 |
-| altair | 1546 | 103 |
-| bellatrix | 1555 | 103 |
-| shapella | 1566 | 103 |
-| dencun | 1578 | 103 |
-| pectra | 1605 | 103 |
-| fusaka | 1613 | 103 |
-| glamsterdam | 1727 | 113 |
+| phase0 | 1528 | 101 |
+| altair | 1548 | 103 |
+| bellatrix | 1557 | 103 |
+| shapella | 1568 | 103 |
+| dencun | 1580 | 103 |
+| pectra | 1607 | 103 |
+| fusaka | 1615 | 103 |
+| glamsterdam | 1737 | 113 |
+| heze | 1721 | 112 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -16942,6 +16943,14 @@ At the fork to Gloas, a pending deposit with builder credentials and a valid sig
 EthLib follows the later rule of the consensus layer, which keeps the two registries apart, as [EIP-8282](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8282.md#motivation) describes.
 [EIPs#12627](https://github.com/ethereum/EIPs/pull/12627), still open, brings that rule to EIP-7732.
 
+From Heze, EthLib follows the [Heze beacon chain specification](https://github.com/ethereum/consensus-specs/blob/fcc2faa420e03a279afd49b439e8cc03d510c324/specs/heze/beacon-chain.md) of consensus-specs v1.7.5 where three Draft EIPs at the pinned commit differ.
+A validator post-quantum (PQ) registration request carries 80 bytes of data and a builder one 40, where [EIP-8483](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#specification) gives 64 and 32.
+Their request types are 0x05 and 0x06, where EIP-8483 gives 0x06 and 0x07 (`Consensus/Containers/Requests.lean`, `Consensus/Constants.lean`).
+A pending deposit to a new key with BLS credentials, queued before the Heze fork epoch, still creates its validator, which [EIP-8365](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#deposit-processing) rejects (`applyPendingDeposit`, `Consensus/Transition/Operations.lean`).
+The upgrade to Heze checks no condition on the two deposit indices, which [EIP-8015](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#activation-conditions) states as an activation condition (`upgradeToHeze`, `Consensus/Transition/Upgrade.lean`).
+EthLib does not process PQ registration requests yet, so a payload with one fails as not yet specified (`processParentRequests`, `Consensus/Transition/ParentPayload.lean`).
+From Heze, the proposer preferences of the Beacon API lack the version that their schema requires, since the source names none after Gloas (`Consensus/BeaconApi/Preferences.lean`).
+
 A creation at an address that holds storage but no code and nonce 0 has two readings.
 [EIP-7610](https://github.com/ethereum/EIPs/blob/d2be3735b2f894e1e35f54de408159b5c7e14a94/EIPS/eip-7610.md#specification), in Last Call, makes it fail at every fork, but no fork activates it: Glamsterdam declined it ([EIP-7773 at `f9976e6`](https://github.com/ethereum/EIPs/blob/f9976e6848a26919b98369d5ed21dc2d5fd7aca1/EIPS/eip-7773.md#declined-for-inclusion)).
 EthLib follows [EIP-684](https://eips.ethereum.org/EIPS/eip-684#specification) alone, as execution-specs does: such a creation succeeds (`accountDeployable`, `Execution/State/Tracker.lean`).
@@ -17577,6 +17586,7 @@ The history starts with the store built from the anchor and records successful G
 Blocks and envelopes use one setting of the signature checks; the other handlers may use any setting.
 Each envelope uses a concrete execution engine, but the execution chain can differ between envelopes.
 The theorem also assumes that the anchor block is no later than its state.
+It requires the post-state of the node to be before the first slot of the Heze fork epoch, since the run stays in Gloas.
 
 Follow the parent links from a held node to an ancestor other than the anchor.
 Only a block state other than the anchor state is known to hold the bid of its block.

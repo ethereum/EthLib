@@ -48,7 +48,9 @@ def StepDeposits (calls batch : List DepositCall) (prior contract : DepositContr
   | _, _, .slot _ => batch = []
   | x, _, .block _ signed _ _ =>
     let body := signed.message.body
-    LegacyDeposits calls x.state.eth1DepositIndex.toNat body.deposits.data ∧
+    -- Before Heze, the block takes legacy deposits by index.
+    (∀ before, LegacyDeposits calls (x.state.eth1DepositIndex before).toNat
+      (body.deposits before).data) ∧
     -- Electra and Fulu take the deposits of this block's payload.
     (∀ electra, DepositLogs config.DEPOSIT_CONTRACT_ADDRESS prior contract batch
       (body.executionRequests electra).deposits) ∧
@@ -118,9 +120,9 @@ private theorem StepDeposits.carried {earlier batch : List DepositCall} {prior :
   | block engine signed due ok =>
     obtain ⟨legacy, current, parent⟩ := backed
     -- The legacy index can point into an earlier batch.
-    rcases input with ⟨deposit, member, rfl⟩ | ⟨electra, request, member, rfl⟩ |
+    rcases input with ⟨before, deposit, member, rfl⟩ | ⟨electra, request, member, rfl⟩ |
       ⟨gloas, request, member, rfl⟩
-    · exact legacy.carried member
+    · exact (legacy before).carried member
     · obtain ⟨call, found, fields⟩ := (current electra).carried success member
       exact ⟨call, List.mem_append_right _ found, fields⟩
     · obtain ⟨call, found, fields⟩ := (parent gloas).carried success member

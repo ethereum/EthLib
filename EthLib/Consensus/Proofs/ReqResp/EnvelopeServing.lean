@@ -491,7 +491,7 @@ private theorem ChainHashesKept.trans {s m t : ForkedBeaconState preset}
   obtain ⟨g2, h3, h4⟩ := b g1
   exact ⟨g2, h3.trans h1, h4.trans h2⟩
 
-/-- A fork upgrade from Gloas keeps both hashes. -/
+/-- A fork upgrade from Gloas keeps both hashes; the upgrade to Heze copies them. -/
 private theorem chainHashesKept_upgradeNext {pre : ForkedBeaconState preset}
     {post : {post : ForkedBeaconState preset // pre.fork < post.fork}}
     (h : upgradeNext config checks pre = .ok post) : ChainHashesKept pre post.val := by
@@ -499,7 +499,8 @@ private theorem chainHashesKept_upgradeNext {pre : ForkedBeaconState preset}
   intro g
   cases fork <;> first
     | (dsimp only at g; exact absurd g (by decide))
-    | cases h
+    | (cases h; done)
+    | (cases h; exact ⟨show Fork.glamsterdam ≤ .heze by decide, rfl, rfl⟩)
 
 /-- One slot, with the upgrades due at it, keeps both hashes. -/
 private theorem chainHashesKept_advanceSlotAcross {s t : ForkedBeaconState preset}

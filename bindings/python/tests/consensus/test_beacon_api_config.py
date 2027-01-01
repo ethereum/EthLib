@@ -13,7 +13,7 @@ from .test_fork_digest import HOODI, SEPOLIA
 from .test_parameters import FORKS, NOT_IN_CONFIG, PRESETS, _load
 
 # The version and epoch names of each fork from Altair, in the order of the fork schedule.
-SCHEDULED = ("ALTAIR", "BELLATRIX", "CAPELLA", "DENEB", "ELECTRA", "FULU", "GLOAS")
+SCHEDULED = ("ALTAIR", "BELLATRIX", "CAPELLA", "DENEB", "ELECTRA", "FULU", "GLOAS", "HEZE")
 
 
 def _api_form(value):

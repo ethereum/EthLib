@@ -701,12 +701,14 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
       -- From Electra, it adds `MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD` per block.
       (if .pectra ≤ y.fork then preset.MAX_CONSOLIDATION_REQUESTS_PER_PAYLOAD.toNat else 0)) *
         blocks
-    -- The block deposits bound the deposits that the blocks credit.
-    --
-    -- From Electra, the block deposits are zero.
-    let blockDeposits := if .pectra ≤ y.fork then 0
-      -- Before Electra, they are `MAX_DEPOSITS` a block, capped by the deposit index of `state`.
-      else min (preset.MAX_DEPOSITS.toNat * blocks) state.eth1DepositIndex.toNat
+    -- Before Heze, the block deposits bound the deposits that the blocks credit.
+    let blockDeposits := if h : y.fork < .heze then
+        -- From Electra, the block deposits are zero.
+        (if .pectra ≤ y.fork then 0
+         -- Before Electra, they are `MAX_DEPOSITS` a block, capped by the deposit index of `state`.
+         else min (preset.MAX_DEPOSITS.toNat * blocks) (state.eth1DepositIndex h).toNat)
+      -- From Heze, the block deposits are zero.
+      else 0
     -- The credit limit counts the proposers and the block deposits.
     let creditedP :=
       -- One proposer per block, or none with no proposer credit, seat reward or slashed validator.
@@ -941,15 +943,16 @@ theorem Run.balanceCorrections_of_same_epoch {x y : ForkedBeaconState preset}
       simp only [electra, ↓reduceIte, Nat.zero_mul] at this
       omega
     · have early : F < .pectra := Nat.lt_of_not_le electra
+      have beforeHeze : F < .heze := Nat.lt_trans early (by decide)
       have count : keys.card ≤ preset.MAX_DEPOSITS.toNat * blocks := by
         have := tally.depCard
         simp only [electra, ↓reduceIte] at this
         exact this
-      have index : keys.card ≤ state.eth1DepositIndex.toNat := by
+      have index : keys.card ≤ (state.eth1DepositIndex beforeHeze).toNat := by
         have := tally.depIndex early
-        simp only [depositIndexAt] at this
+        simp only [depositIndexAt, beforeHeze, ↓reduceDIte] at this
         exact Nat.le_of_add_right_le this
-      simp only [blockDeposits, electra, ↓reduceIte]
+      simp only [blockDeposits, beforeHeze, ↓reduceDIte, electra, ↓reduceIte]
       exact le_min count index
   -- The proposers take all the credits apart from deposits.
   have sumProps : ∑ v ∈ props ∪ keys, pc v = ∑ v ∈ props, pc v :=

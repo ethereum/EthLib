@@ -1316,7 +1316,7 @@ theorem checkAttributes_eq_error_of_unsupportedFork {version : Nat} {head : Know
 The structure is that of the payload attributes at the fork. -/
 theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
     attributesTakeFork version fork = true ↔
-      .paris ≤ fork ∧
+      (.paris ≤ fork ∧ fork ≤ .glamsterdam) ∧
         attributesForkAt fork ∈ (attributesVersions version).map attributesForkOfVersion := by
   match version with
   | 0 | 1 | 2 | 3 => cases fork <;> decide
@@ -1325,7 +1325,8 @@ theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
 
 /-- Some version of the method takes a fork exactly when the fork is from Paris to Glamsterdam. -/
 theorem exists_attributesTakeFork_iff (fork : Fork) :
-    (∃ version, attributesTakeFork version fork = true) ↔ .paris ≤ fork := by
+    (∃ version, attributesTakeFork version fork = true) ↔
+      .paris ≤ fork ∧ fork ≤ .glamsterdam := by
   constructor
   · rintro ⟨version, h⟩
     exact ((attributesTakeFork_eq_true_iff version fork).mp h).1

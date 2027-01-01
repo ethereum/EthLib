@@ -105,6 +105,14 @@ INTERCHANGE = (
             lambda: consensus.get_eth1_vote("mainnet", "phase0", STATE, [(2**64, bytes(72))]),
             id="proposer-argument",
         ),
+        # From Heze, no state holds Eth1 data to vote on.
+        pytest.param(
+            ProposerError,
+            0,
+            "no Eth1 vote at heze",
+            lambda: consensus.get_eth1_vote("mainnet", "heze", STATE, []),
+            id="proposer-fork",
+        ),
         # The checkpoint names root 0x01... at epoch 0, and the state holds zero.
         pytest.param(
             WeakSubjectivityError,

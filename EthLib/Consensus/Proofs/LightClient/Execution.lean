@@ -971,13 +971,14 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
   have signedSized : SszType.Sized signed := by
     cases fork
     all_goals try exact absurd gloas (by decide)
-    unfold SszType.Sized SszType.desc SszType.toValue BeaconBlockBody.instSszType
-      SszType.forkContainer at sized
-    simp only [show Fork.glamsterdam ≤ _ from gloas, ↓reduceIte] at sized
-    cases sized with
-    | progressiveContainer each =>
-      exact each (SszType.desc (SignedExecutionPayloadBid preset _), SszType.toValue signed)
-        (by simp +decide [SszFields.descs, SszFields.toValues, signed])
+    all_goals
+      unfold SszType.Sized SszType.desc SszType.toValue BeaconBlockBody.instSszType
+        SszType.forkContainer at sized
+      simp only [show Fork.glamsterdam ≤ _ from gloas, ↓reduceIte] at sized
+      cases sized with
+      | progressiveContainer each =>
+        exact each (SszType.desc (SignedExecutionPayloadBid preset _), SszType.toValue signed)
+          (by simp +decide [SszFields.descs, SszFields.toValues, signed])
   have messageSized : SszType.Sized signed.message := by
     cases signedSized with
     | container each =>
@@ -988,15 +989,16 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
       ⟨signed.message.parentBlockHash.toArray⟩ := by
     cases fork
     all_goals try exact absurd gloas (by decide)
-    apply PathSelects.progressiveField
-      (LawfulSszType.wellFormed (α := ExecutionPayloadBid preset _))
-      (LawfulSszType.fits signed.message) messageSized (ordinal := 0)
-      (child := SszType.desc Hash32)
-      (inner := .bytes ⟨signed.message.parentBlockHash.toArray⟩)
-    · rfl
-    · rfl
-    · rfl
-    · exact .root (hashTreeRoot_chunk (by simp [bytesPerChunk]))
+    all_goals
+      apply PathSelects.progressiveField
+        (LawfulSszType.wellFormed (α := ExecutionPayloadBid preset _))
+        (LawfulSszType.fits signed.message) messageSized (ordinal := 0)
+        (child := SszType.desc Hash32)
+        (inner := .bytes ⟨signed.message.parentBlockHash.toArray⟩)
+      · rfl
+      · rfl
+      · rfl
+      · exact .root (hashTreeRoot_chunk (by simp [bytesPerChunk]))
   have bidSigned : PathSelects (SszType.desc (SignedExecutionPayloadBid preset fork))
       (SszType.toValue signed) [.field "message", .field "parent_block_hash"]
       ⟨signed.message.parentBlockHash.toArray⟩ :=
@@ -1008,14 +1010,15 @@ theorem BeaconBlockBody.nodeRoot_parentBlockHash (gloas : .glamsterdam ≤ fork)
       ⟨signed.message.parentBlockHash.toArray⟩ := by
     cases fork
     all_goals try exact absurd gloas (by decide)
-    apply PathSelects.progressiveField
-      (LawfulSszType.wellFormed (α := type_of% body)) (LawfulSszType.fits body) sized
-      (child := SszType.desc (SignedExecutionPayloadBid preset _))
-      (inner := SszType.toValue signed)
-    · rfl
-    · rfl
-    · rfl
-    · exact bidSigned
+    all_goals
+      apply PathSelects.progressiveField
+        (LawfulSszType.wellFormed (α := type_of% body)) (LawfulSszType.fits body) sized
+        (child := SszType.desc (SignedExecutionPayloadBid preset _))
+        (inner := SszType.toValue signed)
+      · rfl
+      · rfl
+      · rfl
+      · exact bidSigned
   exact selected.nodeRoot_eq (executionBlockHashGindexGloas_eq_of_le gloas)
 
 omit [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat] [NeZero preset.SYNC_COMMITTEE_SIZE.toNat]

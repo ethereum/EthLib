@@ -9821,6 +9821,24 @@ Not yet released.
 
 ### Changes that break callers
 
+- The `heze` branch adds Heze, the consensus fork after Gloas, as consensus-specs v1.7.5 specifies it ([#7823](https://github.com/ethereum/EthLib/pull/7823)).
+  - `Fork.heze` comes after `glamsterdam`, and `Fork.last` is `heze`; from Gloas, `upgradeNext` is `upgradeToHeze` (`Consensus/Transition/Upgrade.lean`), which always succeeds (`upgradeToHeze_ok_iff`).
+  - `upgradeNext_ne_ok_of_glamsterdam_le` becomes `upgradeNext_ne_ok_of_heze_le` (`Consensus/Proofs/Transition/ForkBoundary.lean`): no upgrade follows Heze.
+  - The Eth1 fields of the beacon state (`eth1Data`, `eth1DataVotes`, `eth1DepositIndex`) and of the block body (`eth1Data`, `deposits`) take a proof of `fork < .heze` (EIP-8015).
+  - The lemmas on deposits and Eth1 votes take that hypothesis, and the steps that read them branch on it.
+  - The state has two lists of post-quantum (PQ) registrations from Heze, and `ExecutionRequests` two lists of registration requests (EIP-8483).
+  - Their types are 0x05 and 0x06, as the Heze beacon chain specification sets them; the pinned EIP-8483 gives 0x06 and 0x07.
+  - Their processing comes later: until then, a payload with a PQ registration request fails as not yet specified.
+  - From Heze, a pending deposit to a new key with BLS credentials changes nothing (EIP-8365), unless it was queued before the Heze fork epoch.
+  - The requests of a parent bid before the fork epoch hash in the Gloas form, and a registration request there fails with `preForkParentPqRegistrations` (error code 90).
+  - `processOperations_honest` takes its deposit count and deposit facts for each proof of `fork < .heze`.
+  - `HonestBlock.applySignedBlock_withAttesterSlashing` takes `noDeposits` and `votesRoom` the same way.
+  - `GloasHistory.withdrawal_accounting` assumes that the node is before the Heze fork epoch.
+  - `currentSyncCommitteeGindexAtSlot_eq_iff` has a Heze conjunct, and `stateForkAtSlot_gindices` takes that the Gloas fork epoch is at most the Heze one.
+  - The Engine API still rejects Heze, so the Engine theorems that range over forks take `fork ≤ .glamsterdam`.
+  - The Python bindings accept `"heze"`; `consensus_version` returns `None` at Heze, and `get_eth1_vote` fails there.
+  - Migration: pass the proof of `fork < .heze` to each Eth1 field and deposit lemma, and add a `heze` case where a proof splits on the fork.
+
 - In Lean, `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) no longer assumes that the client accepts the server's Finished ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   It drops the hypotheses `finAccepted` and `clientOutput_small`, and the implicit argument `clientFinal`.
   The hypothesis `clientCertificate_small` (new) takes their place.

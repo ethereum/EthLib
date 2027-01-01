@@ -138,8 +138,8 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
     (honest : HonestBlock config state key block)
     -- The block carries no attestation.
     (noAttestations : block.body.attestations.data = #[])
-    -- The block carries no deposit.
-    (noDeposits : block.body.deposits.data = #[])
+    -- Before Heze, the block carries no deposit.
+    (noDeposits : ∀ before : fork < .heze, (block.body.deposits before).data = #[])
     -- The proposer holds the public key of the secret key, and is not slashed.
     (owned : ∃ validator, getValidator state block.proposerIndex = .ok validator ∧
       validator.pubkey = Signatures.skToPk key ∧ validator.slashed = false)
@@ -166,8 +166,8 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
       slashing.attestation2.signature)
     -- The state holds no block at its slot yet.
     (fresh : state.latestBlockHeader.slot < state.slot)
-    -- The votes on the deposit contract leave room for one more in the period.
-    (votesRoom : state.eth1DataVotes.data.size <
+    -- Before Heze, the votes on the deposit contract leave room for one more in the period.
+    (votesRoom : ∀ before : fork < .heze, (state.eth1DataVotes before).data.size <
       preset.EPOCHS_PER_ETH1_VOTING_PERIOD.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The number of slots of a voting period fits in 64 bits.
     (periodFits :
@@ -279,21 +279,20 @@ theorem HonestBlock.applySignedBlock_withAttesterSlashing
       (resigned _ _ signedFirst) (resigned _ _ signedSecond), slashedOk]
     rfl
   -- The other operations are empty.
-  have counted : expectedDepositCount input = .ok 0 := by
-    rw [kept.deposits, honest.deposits, noDeposits]
-    rfl
+  have counted : ∀ before : fork < .heze,
+      expectedDepositCount input before = .ok (block.body.deposits before).data.size := by
+    intro before
+    rw [kept.deposits before, honest.deposits before]
   have operated : processOperations config .bls input carrying.body
       state.latestBlockHeader.slot = .ok slashed := by
-    refine processOperations_honest (slashed := slashed) (attested := slashed) honest rfl ?_ ?_ ?_
-      ?_ (fun later => absurd later (Nat.not_le_of_lt beforeGloas))
-    · rw [counted, noDeposits]
-      rfl
+    refine processOperations_honest (slashed := slashed) (attested := slashed) honest rfl counted
+      ?_ ?_ (fun before => ?_) (fun later => absurd later (Nat.not_le_of_lt beforeGloas))
     · rw [evidence]
       simp only [List.foldlM_cons, List.foldlM_nil, punished, bind, Except.bind, pure,
         Except.pure]
     · rw [noAttestations]
       rfl
-    · rw [noDeposits]
+    · rw [noDeposits before]
       rfl
   -- The slashing keeps what the empty sync aggregate reads.
   have frameS := frame_processAttesterSlashing punished

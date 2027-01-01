@@ -48,7 +48,9 @@ The validator is named by its position and by its key, given separately.
 - A block step is a successful block that meets these conditions:
   - Its proposer sits at another position.
   - From Altair, no member that signs its sync aggregate has the key.
-  - No deposit of the block carries the key. -/
+  - Before Heze, no deposit of the block carries the key.
+
+A block has no deposits from Heze. -/
 inductive QuietStep (config : Config) (checks : SignatureChecks) (index : Nat)
     (key : Cryptography.Bls.BLSPubkey) :
     BeaconState preset fork → BeaconState preset fork → Prop where
@@ -70,7 +72,9 @@ inductive QuietStep (config : Config) (checks : SignatureChecks) (index : Nat)
           (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
           member.2 = true → member.1 ≠ key)
       -- No deposit of the block carries the key.
-      (undeposited : ∀ deposit ∈ block.body.deposits.data,
+      --
+      -- A block has no deposits from Heze.
+      (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (block.body.deposits before).data,
         deposit.data.pubkey ≠ key) :
       QuietStep config checks index key state after
 
@@ -244,8 +248,8 @@ It only queues its amount, after a new validator at the end at most.
 
 The balances need not match the validators, so the ledger of a deposit does not apply. -/
 private theorem compoundingSwitch_processDeposit (electra : .pectra ≤ fork)
-    {deposit : Deposit}
-    (computed : processDeposit config checks state deposit = .ok after) (index : Nat) :
+    {before : fork < .heze} {deposit : Deposit}
+    (computed : processDeposit config checks before state deposit = .ok after) (index : Nat) :
     CompoundingSwitch index state after := by
   obtain ⟨-, -, next, -, applied⟩ := processDeposit_ok computed
   intro validator found
@@ -287,8 +291,8 @@ theorem switch_processBlock
       ∀ member ∈ ((state.currentSyncCommittee altair).value.pubkeys.toArray.zip
         (block.body.syncAggregate altair).syncCommitteeBits.bits.toArray).toList,
         member.2 = true → member.1 ≠ validator.pubkey)
-    -- No deposit of the block carries the public key of `validator`.
-    (undeposited : ∀ deposit ∈ block.body.deposits.data,
+    -- Before Heze, no deposit of the block carries the public key of `validator`.
+    (undeposited : ∀ before : fork < .heze, ∀ deposit ∈ (block.body.deposits before).data,
       deposit.data.pubkey ≠ validator.pubkey) :
     -- The balance never rises, and compounding stays or was off with the activation balance as cap.
     CompoundingSwitch index state after := by
@@ -317,7 +321,10 @@ theorem switch_processBlock
       · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
         exact .refl _
     have voted : BlockLedger.CompoundingKept run.input.revealed run.input.result := by
-      exact .of_ledger (BlockLedger.ledger_processEth1Data run.input.votedOk)
+      by_cases early : fork < .heze
+      · exact .of_ledger (BlockLedger.ledger_processEth1Data (run.input.votedOk early))
+      · rw [StateBeforeOperationsRun.result, run.input.votedSkipped (Nat.le_of_not_lt early)]
+        exact .refl _
     exact (BlockLedger.CompoundingKept.of_ledger
       (BlockLedger.ledger_processBlockHeader run.input.headedOk)).trans <| executed.trans <|
       (BlockLedger.CompoundingKept.of_ledger

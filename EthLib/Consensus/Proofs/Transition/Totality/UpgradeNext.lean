@@ -26,7 +26,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 They are those of the totality theorem of that upgrade.
 
-A fork with no next fork, such as Gloas, is never ready, since its upgrade always fails. -/
+A fork with no next fork, such as Heze, is never ready, since its upgrade always fails. -/
 def UpgradeReady (forked : ForkedBeaconState preset) : Prop :=
   match forked with
   | ⟨.phase0, pre⟩ =>
@@ -62,6 +62,7 @@ def UpgradeReady (forked : ForkedBeaconState preset) : Prop :=
       (∀ offset ≤ preset.MIN_SEED_LOOKAHEAD.toNat,
         PtcDrawable pre (getCurrentEpoch pre + offset.toUInt64)) ∧
       pendingAmount (pre.pendingDeposits (by decide)).data.toList < 2 ^ 64
+  | ⟨.glamsterdam, _⟩ => True
   | _ => False
 
 /-- The upgrade to the next fork succeeds under the conditions of that upgrade. -/
@@ -97,7 +98,12 @@ theorem upgradeNext_exists_ok {forked : ForkedBeaconState preset}
       look slotRoom perEpoch drawable funded
     exact ⟨⟨⟨.glamsterdam, post⟩, (by decide : Fork.fusaka < .glamsterdam)⟩,
       by simp [upgradeNext, ok]⟩
-  -- No other fork has a next fork.
+  -- The upgrade to Heze always succeeds.
+  | glamsterdam =>
+    have ok : upgradeToHeze config pre = .ok (upgradeHezeFields config pre) :=
+      upgradeToHeze_ok_iff.mpr rfl
+    exact ⟨⟨⟨.heze, upgradeHezeFields config pre⟩, (by decide : Fork.glamsterdam < .heze)⟩,
+      by simp [upgradeNext, ok]⟩
   | _ => exact ready.elim
 
 /-- The upgrades due at a slot succeed, and keep a property, when each due upgrade does.

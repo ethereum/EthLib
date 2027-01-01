@@ -388,19 +388,35 @@ variable {start tip : Root} {history : GloasHistory config checks anchorState an
 
 /-- Slot processing within Gloas extends the run and keeps the post-state of the last block. -/
 private theorem Selected.slots {after : BeaconState preset .glamsterdam} {slot : Slot}
+    -- The run so far ends at the state where the slots start.
     (selected : Selected (config := config) (checks := checks) store start tip first post last)
-    (ok : processSlots config checks last slot = .ok after) :
+    -- The slots process up to the target.
+    (ok : processSlots config checks last slot = .ok after)
+    -- The target is before the first slot of the Heze fork epoch.
+    (beforeHeze : slot.toNat < config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     Selected (config := config) (checks := checks) store start tip first post after := by
-  refine invariant_of_processSlots
-    (Selected (config := config) (checks := checks) store start tip first post) ?_ selected ok
-  rintro s t ⟨run, parents, path, prior, stored⟩ advanced
-  have across : advanceSlotAcross config checks ⟨.glamsterdam, s⟩ = .ok ⟨.glamsterdam, t⟩ := by
-    rw [advanceSlotAcross_of_before (by simp [Config.nextConsensusFork]), advanced]
-    rfl
-  have roots : (run.snoc (.slot across)).stepList Step.fullParentRoots =
-      run.stepList Step.fullParentRoots := List.append_nil _
-  refine ⟨run.snoc (.slot across), parents, path.slot, prior.slot, ?_⟩
-  rwa [FullParentsStored, roots]
+  -- Each intermediate slot is below the target, so the bound passes to the earlier slots.
+  have extend : after.slot.toNat < config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat →
+      Selected (config := config) (checks := checks) store start tip first post after := by
+    refine invariant_of_processSlots (fun s =>
+      s.slot.toNat < config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat →
+        Selected (config := config) (checks := checks) store start tip first post s)
+      ?_ (fun _ => selected) ok
+    intro s t ih advanced early
+    have next : t.slot.toNat = s.slot.toNat + 1 := advanceSlot_slot advanced
+    obtain ⟨run, parents, path, prior, stored⟩ := ih (by omega)
+    have across : advanceSlotAcross config checks ⟨.glamsterdam, s⟩ = .ok ⟨.glamsterdam, t⟩ := by
+      rw [advanceSlotAcross_of_before, advanced]
+      · rfl
+      · intro upgrade scheduled
+        simp only [Config.nextConsensusFork, Option.mem_def, Option.some.injEq] at scheduled
+        subst scheduled
+        rwa [← next]
+    have roots : (run.snoc (.slot across)).stepList Step.fullParentRoots =
+        run.stepList Step.fullParentRoots := List.append_nil _
+    refine ⟨run.snoc (.slot across), parents, path.slot, prior.slot, ?_⟩
+    rwa [FullParentsStored, roots]
+  exact extend (by rwa [(processSlots_slot ok).2])
 
 /-- A held child extends the run by the intervening slots and one checked signed block. -/
 private theorem Selected.block (history : GloasHistory config checks anchorState anchorBlock store)
@@ -420,6 +436,9 @@ private theorem Selected.block (history : GloasHistory config checks anchorState
     (held : store.blockStates[signed.message.parentRoot]? = some last)
     -- The signed transition starts at that post-state.
     (transition : Consensus.stateTransition config checks engine last signed true = .ok after)
+    -- The child is before the first slot of the Heze fork epoch.
+    (beforeHeze : signed.message.slot.toNat <
+      config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat)
     -- The run so far ends there.
     (selected : Selected (config := config) (checks := checks) store start
       signed.message.parentRoot first last last) :
@@ -427,9 +446,12 @@ private theorem Selected.block (history : GloasHistory config checks anchorState
     Selected (config := config) (checks := checks) store start root first after after := by
   have g : Fork.glamsterdam ≤ .glamsterdam := by decide
   obtain ⟨steps, rfl⟩ := stateTransition_steps transition
-  obtain ⟨run, parents, path, prior, stored⟩ := selected.slots steps.advancedOk
-  have due : upgradeDue config ⟨.glamsterdam, steps.advanced⟩ = false :=
-    upgradeDue_of_before (by simp [Config.nextConsensusFork])
+  obtain ⟨run, parents, path, prior, stored⟩ := selected.slots steps.advancedOk beforeHeze
+  have due : upgradeDue config ⟨.glamsterdam, steps.advanced⟩ = false := by
+    refine upgradeDue_of_before fun upgrade scheduled => ?_
+    simp only [Config.nextConsensusFork, Option.mem_def, Option.some.injEq] at scheduled
+    subst scheduled
+    rwa [steps.advanced_slot]
   let step := Step.block engine signed due steps.applied
   have roots : (run.snoc step).stepList Step.fullParentRoots = run.stepList Step.fullParentRoots ++
       (if step.onFullParent then [signed.message.parentRoot] else []) := rfl
@@ -461,7 +483,9 @@ private theorem Selected.block (history : GloasHistory config checks anchorState
     rw [FullParentsStored, roots, full, ite_eq_left rfl]
     exact List.rel_append stored (.cons ⟨named ▸ payload, verifiedOn⟩ .nil)
 
-/-- A walk to a non-anchor block gives the signed run, verified parents and withdrawal ledger. -/
+/-- A walk to a non-anchor block gives the signed run, verified parents and withdrawal ledger.
+
+The node must be before the Heze fork epoch, since the run stays in Gloas. -/
 theorem withdrawal_accounting
     -- The anchor block is no later than its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
@@ -472,7 +496,10 @@ theorem withdrawal_accounting
     -- The walk back from the node reaches this ancestor.
     (walk : store.getAncestor node slot = .ok ancestor)
     -- Its block differs from the anchor.
-    (other : store.blocks[ancestor.root]? ≠ some anchorBlock) :
+    (other : store.blocks[ancestor.root]? ≠ some anchorBlock)
+    -- The post-state of the node is before the first slot of the Heze fork epoch.
+    (beforeHeze : ∀ state, store.blockStates[node.root]? = some state →
+      state.slot.toNat < config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat) :
     -- The endpoints are the held post-states of the ancestor and the node.
     ∃ first last, store.blockStates[ancestor.root]? = some first ∧
       store.blockStates[node.root]? = some last ∧
@@ -498,16 +525,23 @@ theorem withdrawal_accounting
   obtain ⟨last, closed, -⟩ := history.imports tip
   -- Every parent on this segment has a post-state produced by a block transition.
   have branch : store.blocks[node.root]? ≠ some anchorBlock ∧
-      Selected (config := config) (checks := checks) store ancestor.root node.root
-        first last last := by
+      (last.slot.toNat < config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat →
+        Selected (config := config) (checks := checks) store ancestor.root node.root
+          first last last) := by
     refine history.reachable.getAncestor_induction
       (fun r s => store.blocks[r]? ≠ some anchorBlock ∧
-        Selected (config := config) (checks := checks) store ancestor.root r first s s)
-      ?_ anchorSlot history.imports walk closed opened ⟨other, .nil, [], .nil, .nil, .nil⟩
+        (s.slot.toNat < config.HEZE_FORK_EPOCH.toNat * preset.SLOTS_PER_EPOCH.toNat →
+          Selected (config := config) (checks := checks) store ancestor.root r first s s))
+      ?_ anchorSlot history.imports walk closed opened
+      ⟨other, fun _ => ⟨.nil, [], .nil, .nil, .nil⟩⟩
     rintro root parent s t checks' engine signed found known held above rfl ok ⟨prior, selected⟩
-    exact ⟨fun eq => above (Option.some.inj (found.symm.trans eq)),
-      Selected.block history found above known (fun eq => prior (eq ▸ known)) held ok selected⟩
-  obtain ⟨run, parents, path, selected, stored⟩ := branch.2
+    refine ⟨fun eq => above (Option.some.inj (found.symm.trans eq)), fun early => ?_⟩
+    -- A parent state is at an earlier slot than its child, so the bound passes down the walk.
+    have slots := stateTransition_slot ok
+    rw [slots.2] at early
+    exact Selected.block history found above known (fun eq => prior (eq ▸ known)) held ok early
+      (selected (Nat.lt_trans (UInt64.lt_iff_toNat_lt.mp slots.1) early))
+  obtain ⟨run, parents, path, selected, stored⟩ := branch.2 (beforeHeze last closed)
   exact ⟨first, last, opened, closed, run, path, parents, selected, stored,
     selected.withdrawal_accounting⟩
 

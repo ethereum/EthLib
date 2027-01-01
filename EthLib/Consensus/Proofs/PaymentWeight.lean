@@ -972,6 +972,15 @@ private theorem step_weight
         · rw [paymentAt_of_replicate (upgradeToGloas_builderFields upgradedOk).1]
           rfl
         · rfl))
+      (fun {pre _} held upgradedOk => by
+        obtain rfl := upgradeToHeze_ok_iff.mp upgradedOk
+        -- The upgrade to Heze copies the payments, the flags and the registry.
+        have same : weightAt (upgradeHezeFields config pre) (by decide) slot =
+            weightAt pre (by decide) slot := rfl
+        rw [same]
+        refine held.imp id (And.imp id fun marks v member _ current side => ?_)
+        have kept := marks v member (by decide) current side
+        cases current <;> exact kept)
       (forked := ⟨u.fork, advanced⟩)
       (fun gloas => by
         rcases slot_weight gloas advancedOk slot with zero | ⟨same, marks⟩
@@ -1792,6 +1801,15 @@ private theorem step_gains
         split
         · exact paymentAt_of_replicate (upgradeToGloas_builderFields upgradedOk).1 _
         · rfl))
+      (fun {pre _} held upgradedOk => by
+        -- The upgrade to Heze copies the payments and the participation flags.
+        obtain rfl := upgradeToHeze_ok_iff.mp upgradedOk
+        have same : slotPayment (upgradeHezeFields config pre) (by decide) slot =
+            slotPayment pre (by decide) slot := rfl
+        rw [same]
+        refine held.imp id (And.imp id fun back v ⟨_, current, flags, side, found, fresh⟩ => ?_)
+        refine back v ⟨by decide, current, flags, side, ?_, fresh⟩
+        cases current <;> exact found)
       (forked := ⟨u.fork, advanced⟩)
       (fun gloas' => slot_payment gloas' advancedOk slot)
       upgraded

@@ -77,6 +77,7 @@ BEACON_FORKS = (
     "pectra",
     "fusaka",
     "glamsterdam",
+    "heze",
 )
 
 

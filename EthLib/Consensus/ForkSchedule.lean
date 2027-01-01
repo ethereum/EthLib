@@ -37,7 +37,8 @@ def consensus (fork : Fork) : Fork :=
   -- A fork of only the execution layer keeps the consensus fork before it.
   --
   -- So does a fork of only the blob schedule: BPO1 to BPO5 are Fusaka on the consensus layer.
-  if glamsterdam ≤ fork then glamsterdam
+  if heze ≤ fork then heze
+  else if glamsterdam ≤ fork then glamsterdam
   else if fusaka ≤ fork then fusaka
   else if pectra ≤ fork then pectra
   else if dencun ≤ fork then dencun
@@ -60,7 +61,8 @@ namespace Config
 It is the latest consensus fork whose first epoch is at or before the epoch. -/
 def consensusForkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
   -- From the latest fork down, the first whose fork epoch is at most the epoch.
-  if config.GLOAS_FORK_EPOCH ≤ epoch then .glamsterdam
+  if config.HEZE_FORK_EPOCH ≤ epoch then .heze
+  else if config.GLOAS_FORK_EPOCH ≤ epoch then .glamsterdam
   else if config.FULU_FORK_EPOCH ≤ epoch then .fusaka
   else if config.ELECTRA_FORK_EPOCH ≤ epoch then .pectra
   else if config.DENEB_FORK_EPOCH ≤ epoch then .dencun
@@ -73,7 +75,7 @@ def consensusForkAtEpoch (config : Config) (epoch : Epoch) : Fork :=
 def forkVersion (config : Config) (fork : Fork) : Version :=
   -- A fork that changes only the execution layer, or only the blob schedule, keeps that version.
   --
-  -- The configuration lists the forks up to Gloas, the last fork on the timeline.
+  -- The configuration lists the forks up to Heze, the last fork that EthLib models.
   match fork.consensus with
   | .altair => config.ALTAIR_FORK_VERSION
   | .bellatrix => config.BELLATRIX_FORK_VERSION
@@ -82,6 +84,7 @@ def forkVersion (config : Config) (fork : Fork) : Version :=
   | .pectra => config.ELECTRA_FORK_VERSION
   | .fusaka => config.FULU_FORK_VERSION
   | .glamsterdam => config.GLOAS_FORK_VERSION
+  | .heze => config.HEZE_FORK_VERSION
   -- Phase 0 has the genesis version.
   | _ => config.GENESIS_FORK_VERSION
 
@@ -100,7 +103,8 @@ def nextConsensusFork (config : Config) : Fork → Option (Fork × Epoch)
   | .dencun => some (.pectra, config.ELECTRA_FORK_EPOCH)
   | .pectra => some (.fusaka, config.FULU_FORK_EPOCH)
   | .fusaka => some (.glamsterdam, config.GLOAS_FORK_EPOCH)
-  -- Gloas has none yet.
+  | .glamsterdam => some (.heze, config.HEZE_FORK_EPOCH)
+  -- EthLib models no consensus fork after Heze.
   --
   -- A fork that is not a consensus fork has none: no state is of it, so nothing upgrades from it.
   --

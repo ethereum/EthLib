@@ -160,7 +160,7 @@ theorem processBlock_slashed_of_slashed {fork : Fork} {state after : BeaconState
       (fun ok => ?_)
       (fun _ ok => processBlockExecution_step_of _ FlagsBack.refl (fun one two => one.trans two)
         keep (fun ok => FlagsBack.laws.processWithdrawals keep ok) ok)
-      (fun ok => ?_) (fun ok => ?_)
+      (fun ok => ?_) (fun _ ok => ?_)
     · obtain ⟨_, _, rfl⟩ := processBlockHeader_eq ok
       exact FlagsBack.of_validators
     · obtain ⟨_, rfl⟩ := processRandao_eq ok

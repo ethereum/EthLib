@@ -41,21 +41,30 @@ open Base Serialization.Ssz.SszType
 
 variable {preset : Preset} {fork : Base.Fork}
 
+/-- At Heze: the number of PQ registration requests of a payload, of validators and builders.
+
+Before Heze it is zero. -/
+def ExecutionRequests.pqCount (requests : ExecutionRequests preset fork) : Nat :=
+  if heze : .heze ≤ fork then
+    (requests.validatorPqRegistrations heze).data.size +
+      (requests.builderPqRegistrations heze).data.size
+  else 0
+
+/-- From Gloas: the total number of requests of a payload, over all the types of the fork. -/
+def ExecutionRequests.count (requests : ExecutionRequests preset fork)
+    (gloas : .glamsterdam ≤ fork) : Nat :=
+  -- The sum of the lengths of the five lists of Gloas, then of the two lists of Heze.
+  requests.deposits.data.size + requests.withdrawals.data.size +
+    requests.consolidations.data.size + (requests.builderDeposits gloas).data.size +
+    (requests.builderExits gloas).data.size + requests.pqCount
+
 /-- From Gloas: whether the requests of a payload hold no request of any type. -/
 def ExecutionRequests.isEmpty (requests : ExecutionRequests preset fork)
     (gloas : .glamsterdam ≤ fork) : Bool :=
-  -- Each of the five lists is empty.
+  -- Each of the five lists of Gloas is empty, and so are the two lists of Heze.
   requests.deposits.data.isEmpty && requests.withdrawals.data.isEmpty &&
     requests.consolidations.data.isEmpty && (requests.builderDeposits gloas).data.isEmpty &&
-    (requests.builderExits gloas).data.isEmpty
-
-/-- From Gloas: the total number of requests of a payload, over all five types. -/
-def ExecutionRequests.count (requests : ExecutionRequests preset fork)
-    (gloas : .glamsterdam ≤ fork) : Nat :=
-  -- The sum of the lengths of the five lists.
-  requests.deposits.data.size + requests.withdrawals.data.size +
-    requests.consolidations.data.size + (requests.builderDeposits gloas).data.size +
-    (requests.builderExits gloas).data.size
+    (requests.builderExits gloas).data.isEmpty && requests.pqCount == 0
 
 /-- From Gloas: the position of the pending payment of the block at a slot, if it has one.
 
@@ -98,12 +107,16 @@ def settleParentPayment (state : BeaconState preset fork) (gloas : .glamsterdam 
       .ok { state with builderPendingWithdrawals := fun _ => ⟨withdrawals⟩ }
     else .ok state
 
-/-- From Gloas: the state after the requests of the parent payload. -/
+/-- From Gloas: the state after the requests of the parent payload.
+
+From Heze it fails on any PQ registration request, whose rules EthLib does not hold yet. -/
 def processParentRequests (config : Config) (checks : SignatureChecks)
     (state : BeaconState preset fork) (gloas : .glamsterdam ≤ fork)
     (requests : ExecutionRequests preset fork) :
     Except TransitionError (BeaconState preset fork) := do
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
+  -- The rules of the PQ registrations of Heze are not yet in EthLib, so a payload with one fails.
+  ensure (requests.pqCount = 0) (.accessor (.forkNotYetSpecified fork))
   -- The deposit requests run first, then the withdrawal and consolidation requests.
   --
   -- They run at the slot of the new block, not that of the parent.
@@ -117,6 +130,8 @@ def processParentRequests (config : Config) (checks : SignatureChecks)
   (requests.builderExits gloas).data.foldlM (processBuilderExitRequest config · gloas ·) state
 
 /-- From Gloas: the state after the payload of a full parent, given its requests.
+
+From Heze it fails on any PQ registration request, whose rules EthLib does not hold yet.
 
 A builder whose payment is still pending cannot exit by a request of the same payload. -/
 def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
@@ -137,7 +152,26 @@ def applyParentExecutionPayload (config : Config) (checks : SignatureChecks)
     executionPayloadAvailability := fun _ => ⟨bits⟩
     latestBlockHash := fun _ => parentBid.blockHash }
 
+/-- From Gloas: the root of the requests that a block carries for its full parent.
+
+At Heze, a parent of a slot before the fork has a bid that commits to requests of Gloas.
+
+Such requests carry no PQ registration, and their root is that of the Gloas form.
+
+That form has two fields fewer, so its root differs even for the same requests. -/
+def parentRequestsRoot (config : Config) (parentBid : ExecutionPayloadBid preset fork)
+    (requests : ExecutionRequests preset fork) : Except TransitionError Root :=
+  -- At Heze, a parent before the fork epoch takes the form of Gloas, with no PQ registration.
+  if heze : .heze ≤ fork ∧ computeEpochAtSlot preset parentBid.slot < config.HEZE_FORK_EPOCH
+  then do
+    ensure (requests.pqCount = 0) (.preForkParentPqRegistrations requests.pqCount)
+    liftSsz (hashTreeRoot (requests.toGloas (Nat.le_trans (by decide) heze.1)))
+  -- Every other parent takes the form of the fork of the state.
+  else liftSsz (hashTreeRoot requests)
+
 /-- From Gloas: the state after the parent payload, as a block finds it.
+
+From Heze it fails on a full parent with a PQ registration request, not yet in EthLib.
 
 [EIP-7732] specifies this step.
 
@@ -156,7 +190,7 @@ def processParentExecutionPayload (config : Config) (checks : SignatureChecks)
     ensure (requests.isEmpty gloas) (.parentRequestsNotEmpty (requests.count gloas))
     return state
   -- For a full parent, the root of the requests of the block is the root in the parent bid.
-  let root ← liftSsz (hashTreeRoot requests)
+  let root ← parentRequestsRoot config parentBid requests
   ensure (root = parentBid.executionRequestsRoot)
     (.wrongParentRequestsRoot root parentBid.executionRequestsRoot)
   -- The payload of the parent then applies with these requests.

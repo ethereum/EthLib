@@ -89,8 +89,9 @@ def test_each_digest_epoch(start: int, fork: str) -> None:
 
 def test_digest_epochs_are_the_listed_ones() -> None:
     # The list above holds every epoch at which the digest of mainnet changes.
+    # Heze is not scheduled, so its digest starts at the far future epoch.
     starts = [start for start, _ in MAINNET_DIGEST_FORKS]
-    assert consensus.digest_epochs("mainnet") == starts
+    assert consensus.digest_epochs("mainnet") == [*starts, FAR_FUTURE_EPOCH]
 
 
 def test_blocks_by_head_phase0_digest() -> None:
@@ -164,17 +165,17 @@ def test_digest_of_a_scheduled_fork(exchange: str) -> None:
     assert decoded == ("fusaka", ResponseChunk(0, digest, bytes(low)))
 
 
-@pytest.mark.parametrize("exchange", ["fusaka", "glamsterdam"])
+@pytest.mark.parametrize("exchange", ["fusaka", "glamsterdam", "heze"])
 def test_unscheduled_digest(exchange: str) -> None:
-    # The minimal configuration leaves Gloas (`glamsterdam`) at the far future epoch.
-    # So no epoch but the far future one has its digest, which uses the version of Gloas.
+    # The minimal configuration leaves Gloas (`glamsterdam`) and Heze at the far future epoch.
+    # So no epoch but the far future one has its digest, which uses the version of Heze.
     # No slot has that epoch, so no payload has that digest, whatever the fork of the exchange.
     digest = consensus.compute_fork_digest("minimal", ROOT, FAR_FUTURE_EPOCH)
-    unscheduled = (FAR_FUTURE_EPOCH, "glamsterdam")
+    unscheduled = (FAR_FUTURE_EPOCH, "heze")
     assert consensus.fork_of_digest("minimal", ROOT, digest) == unscheduled
-    # A payload that fits the bounds of Gloas, so only the digest is wrong.
+    # A payload that fits the bounds of Heze, so only the digest is wrong.
     protocol = _id("beacon_blocks_by_range", 2)
-    low, _ = consensus.reqresp_response_bounds("glamsterdam", protocol, "minimal")
+    low, _ = consensus.reqresp_response_bounds("heze", protocol, "minimal")
     data = _success(digest, bytes(low))
     message = f"only the far future epoch has the digest 0x{digest.hex()}"
     with raises(ConsensusError, message) as info:
@@ -184,15 +185,15 @@ def test_unscheduled_digest(exchange: str) -> None:
 
 def test_digest_of_the_last_scheduled_fork() -> None:
     # On a chain that gives each fork an epoch, the far future epoch has the digest of the last one.
-    # The first epoch with that digest starts Gloas, so the chunk decodes at Gloas.
-    config = {"GLOAS_FORK_EPOCH": 500000}
+    # The first epoch with that digest starts Heze, so the chunk decodes at Heze.
+    config = {"GLOAS_FORK_EPOCH": 500000, "HEZE_FORK_EPOCH": 600000}
     digest = consensus.compute_fork_digest("mainnet", ROOT, FAR_FUTURE_EPOCH, config)
-    assert consensus.fork_of_digest("mainnet", ROOT, digest, config) == (500000, "glamsterdam")
+    assert consensus.fork_of_digest("mainnet", ROOT, digest, config) == (600000, "heze")
     protocol = _id("beacon_blocks_by_range", 2)
-    low, _ = consensus.reqresp_response_bounds("glamsterdam", protocol)
+    low, _ = consensus.reqresp_response_bounds("heze", protocol)
     data = _success(digest, bytes(low))
-    decoded = consensus.reqresp_decode_chunk("glamsterdam", protocol, ROOT, data, config=config)
-    assert decoded == ("glamsterdam", ResponseChunk(0, digest, bytes(low)))
+    decoded = consensus.reqresp_decode_chunk("heze", protocol, ROOT, data, config=config)
+    assert decoded == ("heze", ResponseChunk(0, digest, bytes(low)))
 
 
 def test_unknown_digest() -> None:

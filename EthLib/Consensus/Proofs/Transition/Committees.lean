@@ -753,9 +753,9 @@ private theorem pendingFrame_processBlockHeader {block : BeaconBlock preset fork
   obtain ⟨_, _, rfl⟩ := processBlockHeader_eq computed
   exact PendingFrame.of_keeps frame (Keeps.of_eq rfl rfl rfl rfl rfl)
 
-private theorem pendingFrame_processEth1Data
+private theorem pendingFrame_processEth1Data {before : fork < .heze}
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data state body = .ok after) : PendingFrame state after := by
+    (computed : processEth1Data before state body = .ok after) : PendingFrame state after := by
   have frame := frame_processEth1Data computed
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   exact PendingFrame.of_keeps frame (Keeps.of_eq (by rw [← rest]) (by rw [← rest])
@@ -845,7 +845,8 @@ private theorem keeps_addValidatorToRegistry {pubkey : Cryptography.Bls.BLSPubke
 
 It keeps every RANDAO mix but the one of the current epoch. -/
 theorem pendingFrame_processDeposit (before : fork < .altair) {deposit : Deposit}
-    (computed : processDeposit config checks state deposit = .ok after) :
+    {heze : fork < .heze}
+    (computed : processDeposit config checks heze state deposit = .ok after) :
     PendingFrame state after := by
   have frame := frame_processDeposit computed
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok computed
@@ -854,7 +855,7 @@ theorem pendingFrame_processDeposit (before : fork < .altair) {deposit : Deposit
   unfold applyDeposit at applied
   simp only [notElectra, ↓reduceDIte] at applied
   -- Recording the deposit index changes neither activity nor the mixes nor the attestations.
-  generalize recorded : { state with eth1DepositIndex := next } = middle at applied
+  generalize recorded : { state with eth1DepositIndex := fun _ => next } = middle at applied
   have kept : Keeps state middle := by
     subst recorded
     exact Keeps.of_eq rfl rfl rfl rfl rfl
@@ -887,6 +888,7 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.pectra))
   have notGloas : ¬Fork.glamsterdam ≤ fork :=
     Nat.not_le_of_lt (Nat.lt_trans before (by decide : Fork.altair < Fork.glamsterdam))
+  have early : fork < .heze := Nat.lt_trans before (by decide)
   obtain ⟨run, rfl⟩ := processBlock_ok computed
   -- Before Altair no sync aggregate runs, so the block ends with the operations.
   rw [run.result_of_lt_altair before]
@@ -896,7 +898,7 @@ theorem processBlock_pendingSplit (before : fork < .altair) {block : BeaconBlock
   rw [run.input.parentedBefore (Nat.lt_trans before (by decide))] at headerOk
   have randaoOk := run.input.revealedOk
   rw [run.input.executedBefore (Nat.lt_trans before (by decide))] at randaoOk
-  have eth1Ok := run.input.votedOk
+  have eth1Ok := run.input.votedOk early
   unfold processOperations at operationsOk
   simp only [notGloas, notElectra, ↓reduceDIte, bind_ok_iff, ensure_ok_iff,
     ← Array.foldlM_toList] at operationsOk
@@ -1046,8 +1048,8 @@ private theorem keeps_processSlashings (computed : processSlashings state = .ok 
     Keeps state after :=
   processSlashings_rel Keeps Keeps.refl Keeps.trans keeps_decreaseBalance computed
 
-private theorem keeps_processEth1DataReset
-    (computed : processEth1DataReset state = .ok after) : Keeps state after := by
+private theorem keeps_processEth1DataReset {heze : fork < .heze}
+    (computed : processEth1DataReset heze state = .ok after) : Keeps state after := by
   simp only [processEth1DataReset, bind_ok_iff, liftAccessor_ok] at computed
   obtain ⟨_, _, computed⟩ := computed
   split at computed
@@ -1131,8 +1133,8 @@ theorem activeStep_processSlashings (computed : processSlashings state = .ok aft
   (keeps_processSlashings computed).activeStep
 
 /-- The reset of the eth1 data votes keeps the slot and activity. -/
-theorem activeStep_processEth1DataReset
-    (computed : processEth1DataReset state = .ok after) : ActiveStep state after :=
+theorem activeStep_processEth1DataReset {heze : fork < .heze}
+    (computed : processEth1DataReset heze state = .ok after) : ActiveStep state after :=
   (keeps_processEth1DataReset computed).activeStep
 
 /-- The effective balance updates keep the slot and activity. -/
@@ -1172,12 +1174,13 @@ private theorem processEpoch_kept (before : fork < .altair)
   -- Every fork guard from Altair on is false, and the eth1 reset runs.
   have later {g : Fork} (h : Fork.altair ≤ g) : ¬g ≤ fork :=
     fun h' => Nat.not_le_of_lt before (Nat.le_trans h h')
+  have preHeze : fork < .heze := Nat.lt_trans before (by decide)
   simp (disch := decide) only [EpochStage.Edge, later, ↓reduceDIte] at rootedOk rotated
   have head : Keeps state cleared := by
     apply initial.transport Keeps Keeps.refl (fun a b => a.trans b)
     intro k member a b ok
     have edge := EpochStage.action_cases.mp ok
-    cases k <;> simp (disch := decide) only [EpochStage.Edge, later, ↓reduceDIte] at edge
+    cases k <;> simp (disch := decide) only [EpochStage.Edge, later, preHeze, ↓reduceDIte] at edge
     all_goals first
       | exact keeps_processJustificationAndFinalization edge
       | exact keeps_processRewardsAndPenalties edge

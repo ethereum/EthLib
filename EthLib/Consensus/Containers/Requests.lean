@@ -21,6 +21,10 @@ Each keeps its limit, except the deposit requests, which have none.
 
 Gloas also adds the deposit and exit requests of builders, as [EIP-8282] specifies.
 
+Heze adds the requests that register post-quantum (PQ) data for validators and builders.
+
+EIP-8483 adds these requests, and the Heze beacon chain specification defines their containers.
+
 The beacon chain asks the execution layer to check a payload with a new payload request.
 
 [EIP-7685]: https://eips.ethereum.org/EIPS/eip-7685#consensus-layer
@@ -138,6 +142,113 @@ instance : SszType ConsolidationRequest :=
     (fun (sourceAddress, sourcePubkey, targetPubkey) =>
       { sourceAddress, sourcePubkey, targetPubkey })
 
+/-- From Heze: a request, sent from the withdrawal address, to register post-quantum (PQ) data.
+
+The data has 80 bytes, enough for a PQ key and a RANDAO commitment.
+
+If its first 32 bytes are zero, the request is a consolidation instead.
+
+Its last 48 bytes are then the key of the validator to consolidate into.
+
+The SSZ bytes of the request are the 150-byte record that the system contract returns.
+
+The Heze beacon chain specification gives these sizes, §ValidatorPQRegistrationRequest.
+
+EIP-8483 at the pinned commit gives 64 bytes of data and a 132-byte record instead. -/
+structure ValidatorPQRegistrationRequest where
+  /-- The address that sent the request. -/
+  sourceAddress : ExecutionAddress
+  /-- The key of the validator. -/
+  validatorPubkey : BLSPubkey
+  /-- The PQ data to register. -/
+  pqData : Vector UInt8 80
+  /-- The sweep threshold of the validator, which a later fork will use. -/
+  sweepThreshold : UInt16
+  deriving DecidableEq, Repr
+
+instance : SszType ValidatorPQRegistrationRequest :=
+  .container ["source_address", "validator_pubkey", "pq_data", "sweep_threshold"]
+    (fun r => (r.sourceAddress, r.validatorPubkey, r.pqData, r.sweepThreshold))
+    (fun (sourceAddress, validatorPubkey, pqData, sweepThreshold) =>
+      { sourceAddress, validatorPubkey, pqData, sweepThreshold })
+
+/-- From Heze: the PQ data that the state holds for a validator.
+
+A registration whose target is another validator is a consolidation into it, with zero data. -/
+structure ValidatorPQRegistration where
+  /-- The validator. -/
+  validatorIndex : ValidatorIndex
+  /-- The registered PQ data. -/
+  pqData : Vector UInt8 80
+  /-- The validator itself, or the target of a consolidation. -/
+  targetIndex : ValidatorIndex
+  /-- The registered sweep threshold. -/
+  sweepThreshold : UInt16
+  /-- The slot of the latest write to the registration. -/
+  slot : Slot
+  deriving DecidableEq, Repr
+
+instance : SszType ValidatorPQRegistration :=
+  .container ["validator_index", "pq_data", "target_index", "sweep_threshold", "slot"]
+    (fun r => (r.validatorIndex, r.pqData, r.targetIndex, r.sweepThreshold, r.slot))
+    (fun (validatorIndex, pqData, targetIndex, sweepThreshold, slot) =>
+      { validatorIndex, pqData, targetIndex, sweepThreshold, slot })
+
+/-- From Heze: a request, sent from the execution address of a builder, to register PQ data.
+
+The data has 40 bytes, enough for a PQ key.
+
+The SSZ bytes of the request are the 108-byte record that the system contract returns.
+
+The Heze beacon chain specification gives these sizes, §BuilderPQRegistrationRequest.
+
+EIP-8483 at the pinned commit gives 32 bytes of data and a 100-byte record instead. -/
+structure BuilderPQRegistrationRequest where
+  /-- The address that sent the request. -/
+  sourceAddress : ExecutionAddress
+  /-- The key of the builder. -/
+  builderPubkey : BLSPubkey
+  /-- The PQ data to register. -/
+  pqData : Vector UInt8 40
+  deriving DecidableEq, Repr
+
+instance : SszType BuilderPQRegistrationRequest :=
+  .container ["source_address", "builder_pubkey", "pq_data"]
+    (fun r => (r.sourceAddress, r.builderPubkey, r.pqData))
+    (fun (sourceAddress, builderPubkey, pqData) => { sourceAddress, builderPubkey, pqData })
+
+/-- From Heze: the PQ data that the state holds for a builder.
+
+It names the builder by its key, since a later builder can take the index of one that left. -/
+structure BuilderPQRegistration where
+  /-- The key of the builder. -/
+  builderPubkey : BLSPubkey
+  /-- The registered PQ data. -/
+  pqData : Vector UInt8 40
+  /-- The slot of the latest write to the registration. -/
+  slot : Slot
+  deriving DecidableEq, Repr
+
+instance : SszType BuilderPQRegistration :=
+  .container ["builder_pubkey", "pq_data", "slot"] (fun r => (r.builderPubkey, r.pqData, r.slot))
+    (fun (builderPubkey, pqData, slot) => { builderPubkey, pqData, slot })
+
+/-- From Heze: the validator PQ registration requests of one execution payload, with a limit. -/
+abbrev ValidatorPQRegistrationRequests (preset : Preset) :=
+  LimitedProgressiveList ValidatorPQRegistrationRequest
+    preset.MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat
+
+/-- From Heze: the PQ data of validators, at most one entry for each, with no limit. -/
+abbrev ValidatorPQRegistrations := ProgressiveList ValidatorPQRegistration
+
+/-- From Heze: the builder PQ registration requests of one execution payload, with a limit. -/
+abbrev BuilderPQRegistrationRequests (preset : Preset) :=
+  LimitedProgressiveList BuilderPQRegistrationRequest
+    preset.MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_PAYLOAD.toNat
+
+/-- From Heze: the PQ data of builders, at most one entry for each, with no limit. -/
+abbrev BuilderPQRegistrations := ProgressiveList BuilderPQRegistration
+
 /-- The deposit requests of one execution block.
 
 From Gloas their count has no limit in its type. -/
@@ -167,6 +278,10 @@ structure ExecutionRequests (preset : Preset) (fork : Fork) where
   builderDeposits : Since .glamsterdam fork (BuilderDepositRequests preset)
   /-- From Gloas: the exit requests of builders. -/
   builderExits : Since .glamsterdam fork (BuilderExitRequests preset)
+  /-- From Heze: the PQ registration requests of validators. -/
+  validatorPqRegistrations : Since .heze fork (ValidatorPQRegistrationRequests preset)
+  /-- From Heze: the PQ registration requests of builders. -/
+  builderPqRegistrations : Since .heze fork (BuilderPQRegistrationRequests preset)
 
 namespace ExecutionRequests
 
@@ -177,20 +292,47 @@ def empty (preset : Preset) (fork : Fork) : ExecutionRequests preset fork where
   consolidations := ⟨#[], withinBound_zero _⟩
   builderDeposits := fun _ => ⟨#[], Nat.zero_le _⟩
   builderExits := fun _ => ⟨#[], Nat.zero_le _⟩
+  validatorPqRegistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+  builderPqRegistrations := fun _ => ⟨#[], Nat.zero_le _⟩
+
+/-- From Gloas: the requests in the form of Gloas, without the lists that later forks add.
+
+It drops any PQ registration request, so it keeps the requests only when they have none. -/
+def toGloas {preset : Preset} {fork : Fork} (requests : ExecutionRequests preset fork)
+    (gloas : .glamsterdam ≤ fork) : ExecutionRequests preset .glamsterdam where
+  -- Both forks are past the switch, so each list keeps its requests and its limit.
+  deposits := requests.deposits.castPastSwitch (Nat.le_trans (by decide) gloas) (by decide)
+  withdrawals := requests.withdrawals.castPastSwitch (Nat.le_trans (by decide) gloas) (by decide)
+  consolidations :=
+    requests.consolidations.castPastSwitch (Nat.le_trans (by decide) gloas) (by decide)
+  builderDeposits := fun _ => requests.builderDeposits gloas
+  builderExits := fun _ => requests.builderExits gloas
+  -- Gloas has no PQ registrations.
+  validatorPqRegistrations := fun heze => absurd heze (by decide)
+  builderPqRegistrations := fun heze => absurd heze (by decide)
 
 /-- The names of the fields of the requests at a fork, in their order. -/
 def names (fork : Fork) : List String :=
   ["deposits", "withdrawals", "consolidations"] ++
-  sinceNames .glamsterdam fork ["builder_deposits", "builder_exits"]
+  sinceNames .glamsterdam fork ["builder_deposits", "builder_exits"] ++
+  sinceNames .heze fork ["validator_pq_registrations", "builder_pq_registrations"]
 
-/-- From Gloas: the layout of the requests, their five fields in their order. -/
-def activeFields : List Bool := [true, true, true, true, true]
+/-- From Gloas: the layout of the requests, their five fields in their order.
+
+From Heze the two lists of PQ registrations follow them, seven fields in all.
+
+The Heze beacon chain specification gives this layout, §ExecutionRequests. -/
+def activeFields (fork : Fork) : List Bool :=
+  if .heze ≤ fork then List.replicate 7 true else List.replicate 5 true
 
 instance {preset : Preset} {fork : Fork} : SszType (ExecutionRequests preset fork) :=
-  .forkContainer .glamsterdam fork activeFields (names fork)
-    (fun r => (r.deposits, r.withdrawals, r.consolidations, r.builderDeposits, r.builderExits))
-    (fun (deposits, withdrawals, consolidations, builderDeposits, builderExits) =>
-      { deposits, withdrawals, consolidations, builderDeposits, builderExits })
+  .forkContainer .glamsterdam fork (activeFields fork) (names fork)
+    (fun r => (r.deposits, r.withdrawals, r.consolidations, r.builderDeposits, r.builderExits,
+      r.validatorPqRegistrations, r.builderPqRegistrations))
+    (fun (deposits, withdrawals, consolidations, builderDeposits, builderExits,
+        validatorPqRegistrations, builderPqRegistrations) =>
+      { deposits, withdrawals, consolidations, builderDeposits, builderExits,
+        validatorPqRegistrations, builderPqRegistrations })
 
 /-- One list of requests: its type, the number of its requests, and its SSZ bytes. -/
 structure TypedList where
@@ -213,13 +355,22 @@ def typedLists {preset : Preset} {fork : Fork} (requests : ExecutionRequests pre
     { type := CONSOLIDATION_REQUEST_TYPE
       count := requests.consolidations.data.size
       bytes := SszType.serialize requests.consolidations }] ++
-  if gloas : .glamsterdam ≤ fork then
+  (if gloas : .glamsterdam ≤ fork then
     [{ type := BUILDER_DEPOSIT_REQUEST_TYPE
        count := (requests.builderDeposits gloas).data.size
        bytes := SszType.serialize (requests.builderDeposits gloas) },
       { type := BUILDER_EXIT_REQUEST_TYPE
         count := (requests.builderExits gloas).data.size
         bytes := SszType.serialize (requests.builderExits gloas) }]
+  else []) ++
+  -- From Heze the two lists of PQ registrations follow.
+  if heze : .heze ≤ fork then
+    [{ type := VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE
+       count := (requests.validatorPqRegistrations heze).data.size
+       bytes := SszType.serialize (requests.validatorPqRegistrations heze) },
+      { type := BUILDER_PQ_REGISTRATION_REQUEST_TYPE
+        count := (requests.builderPqRegistrations heze).data.size
+        bytes := SszType.serialize (requests.builderPqRegistrations heze) }]
   else []
 
 end ExecutionRequests

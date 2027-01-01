@@ -180,11 +180,11 @@ theorem EpochStage.Edge.payloadInputs {config : Config} {checks : SignatureCheck
     · subst edge
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · exact payloadInputsLaws.processParticipationRecordUpdates edge
-  case eth1Reset => exact payloadInputsLaws.processEth1DataReset edge
   all_goals
     split at edge
     · first
         | exact payloadInputsLaws.processInactivityUpdates edge
+        | exact payloadInputsLaws.processEth1DataReset edge
         | exact payloadInputsLaws.processPendingDeposits edge
         | exact payloadInputsLaws.processPendingConsolidations edge
         | exact payloadInputsLaws.processSyncCommitteeUpdates edge
@@ -471,8 +471,8 @@ theorem payloadInputs_processAttestation {attestation : Attestation preset fork}
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- A deposit keeps the inputs of a payload. -/
-theorem payloadInputs_processDeposit {deposit : Deposit}
-    (computed : processDeposit config checks state deposit = .ok after) :
+theorem payloadInputs_processDeposit {before : fork < .heze} {deposit : Deposit}
+    (computed : processDeposit config checks before state deposit = .ok after) :
     PayloadInputs state after :=
   .of_writes (writesRegistry_processDeposit computed)
 
@@ -494,9 +494,9 @@ theorem payloadInputs_processOperations {body : BeaconBlockBody preset fork} {pa
       attestedOk).trans rest
 
 /-- The vote on the deposit contract keeps the inputs of a payload. -/
-theorem payloadInputs_processEth1Data
+theorem payloadInputs_processEth1Data {before : fork < .heze}
     {body : BeaconBlockBody preset fork}
-    (computed : processEth1Data state body = .ok after) : PayloadInputs state after := by
+    (computed : processEth1Data before state body = .ok after) : PayloadInputs state after := by
   obtain ⟨_, _, rest⟩ := processEth1Data_eq computed
   rw [← rest]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -607,8 +607,10 @@ theorem processBlock_gloas_ok
         (block.body.signedExecutionPayloadBid gloas) = .ok bidded ∧
       -- The RANDAO reveal takes `bidded` to `revealed`.
       processRandao config checks bidded block.body = .ok revealed ∧
-      -- The vote on the deposit contract takes `revealed` to `voted`.
-      processEth1Data revealed block.body = .ok voted ∧
+      -- Before Heze the vote on the deposit contract takes `revealed` to `voted`.
+      (∀ before : fork < .heze, processEth1Data before revealed block.body = .ok voted) ∧
+      -- From Heze no step runs in its place.
+      (.heze ≤ fork → voted = revealed) ∧
       -- The operations, with the latest header slot of `state`, take `voted` to `operated`.
       processOperations config checks voted block.body state.latestBlockHeader.slot =
         .ok operated ∧
@@ -622,7 +624,7 @@ theorem processBlock_gloas_ok
   exact ⟨run.input.parented, run.input.headed, execution.withdrawn, execution.result,
     run.input.revealed, run.input.voted, run.operated, _, run.input.parentedOk gloas,
     run.input.headedOk, execution.withdrawnOk _, execution.bidOk gloas, revealedOk,
-    run.input.votedOk, run.operatedOk, run.syncedOk _⟩
+    run.input.votedOk, run.input.votedSkipped, run.operatedOk, run.syncedOk _⟩
 
 /-- From Gloas, a block runs its parent, header, withdrawal and bid steps in that order. -/
 theorem processBlock_steps
@@ -656,7 +658,10 @@ theorem processBlock_steps
   obtain ⟨execution, -, revealedOk⟩ := run.exists_execution bellatrix
   have randao := payloadInputs_processRandao revealedOk
   have voting : PayloadInputs run.input.revealed run.input.voted := by
-    exact payloadInputs_processEth1Data run.input.votedOk
+    by_cases before : fork < .heze
+    · exact payloadInputs_processEth1Data (run.input.votedOk before)
+    · rw [run.input.votedSkipped (Nat.le_of_not_lt before)]
+      exact PayloadInputs.refl _
   have rest := voting.trans <| (payloadInputs_processOperations run.operatedOk).trans <|
     -- The sync aggregate from Altair keeps the inputs too.
     run.syncedStep_of PayloadInputs PayloadInputs.refl fun _ ok =>
@@ -674,7 +679,7 @@ theorem processBlock_operations (gloas : .glamsterdam ≤ fork) {block : BeaconB
     (computed : processBlock config checks engine state block = .ok after) :
     ∃ voted operated, processOperations config checks voted block.body
       state.latestBlockHeader.slot = .ok operated := by
-  obtain ⟨-, -, -, -, -, voted, operated, -, -, -, -, -, -, -, operatedOk, -⟩ :=
+  obtain ⟨-, -, -, -, -, voted, operated, -, -, -, -, -, -, -, -, operatedOk, -⟩ :=
     processBlock_gloas_ok gloas computed
   exact ⟨voted, operated, operatedOk⟩
 
@@ -837,7 +842,7 @@ theorem payloadExpectedWithdrawals_processBlock
       after.payloadExpectedWithdrawals = withdrawn.payloadExpectedWithdrawals := by
   have laws := expectedWithdrawalsKeptLaws (preset := preset) (fork := fork)
   obtain ⟨parented, headed, withdrawn, bidded, revealed, voted, operated, payload, parentOk,
-    headedOk, withdrawnOk, bidOk, revealedOk, votedOk, operatedOk, syncedOk⟩ :=
+    headedOk, withdrawnOk, bidOk, revealedOk, votedOk, votedSkipped, operatedOk, syncedOk⟩ :=
     processBlock_gloas_ok gloas computed
   -- The bid step records the bid and the payment of its builder.
   have bidKept : ExpectedWithdrawalsKept withdrawn bidded := by
@@ -853,11 +858,14 @@ theorem payloadExpectedWithdrawals_processBlock
   have randaoKept : ExpectedWithdrawalsKept bidded revealed := by
     obtain ⟨_, rfl⟩ := processRandao_eq revealedOk
     rfl
-  -- The vote on the deposit contract writes the votes and the deposit data.
+  -- Before Heze the vote on the deposit contract writes the votes and the deposit data.
   have voteKept : ExpectedWithdrawalsKept revealed voted := by
-    obtain ⟨_, _, rest⟩ := processEth1Data_eq votedOk
-    rw [← rest]
-    rfl
+    by_cases before : fork < .heze
+    · obtain ⟨_, _, rest⟩ := processEth1Data_eq (votedOk before)
+      rw [← rest]
+      rfl
+    · rw [votedSkipped (Nat.le_of_not_lt before)]
+      exact laws.refl _
   have kept := laws.trans bidKept <| laws.trans randaoKept <| laws.trans voteKept <|
     laws.trans (expectedWithdrawalsKept_processOperations operatedOk)
       (laws.processSyncAggregate syncedOk)
@@ -865,7 +873,10 @@ theorem payloadExpectedWithdrawals_processBlock
   have bidInputs := payloadInputs_processExecutionPayloadBid bidOk
   have randaoInputs := payloadInputs_processRandao revealedOk
   have voteInputs : PayloadInputs revealed voted := by
-    exact payloadInputs_processEth1Data votedOk
+    by_cases before : fork < .heze
+    · exact payloadInputs_processEth1Data (votedOk before)
+    · rw [votedSkipped (Nat.le_of_not_lt before)]
+      exact PayloadInputs.refl _
   have rest := voteInputs.trans <| (payloadInputs_processOperations operatedOk).trans
     (payloadInputsLaws.processSyncAggregate syncedOk)
   exact ⟨parented, headed, withdrawn, payload, parentOk, headedOk, withdrawnOk,
@@ -910,9 +921,11 @@ private theorem processBlock_header_split {block : BeaconBlock preset fork}
       by_cases bellatrix : .bellatrix ≤ fork
       · exact latestBlockHeader_processBlockExecution (run.input.executedOk bellatrix)
       · rw [run.input.executedBefore (Nat.lt_of_not_le bellatrix)]
-    -- The vote on the deposit contract keeps the latest block header.
-    have votedKept : run.input.voted.latestBlockHeader = run.input.revealed.latestBlockHeader :=
-      (payloadInputs_processEth1Data run.input.votedOk).latestBlockHeader
+    -- From Heze no vote runs.
+    have votedKept : run.input.voted.latestBlockHeader = run.input.revealed.latestBlockHeader := by
+      by_cases early : fork < .heze
+      · exact (payloadInputs_processEth1Data (run.input.votedOk early)).latestBlockHeader
+      · rw [run.input.votedSkipped (Nat.le_of_not_lt early)]
     -- Before Altair no sync aggregate runs.
     have syncedKept : run.result.latestBlockHeader = run.operated.latestBlockHeader :=
       run.syncedStep_of (fun s t => t.latestBlockHeader = s.latestBlockHeader) (fun _ => rfl)

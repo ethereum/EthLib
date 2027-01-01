@@ -243,5 +243,40 @@ private example :
   rw [beforeAppend, afterAppend, progressiveContainer_field_index (child := .uint 4) rfl rfl rfl,
     progressiveContainer_field_index (child := .uint 4) rfl rfl rfl]
 
+/-- The place of a named field in the tree of a progressive container, if it has that field.
+
+The layout and the names are those of the container. -/
+def fieldPlace (active : List Bool) (names : List String) (name : String) : Option Nat :=
+  if name ∈ names then activePosition active (names.idxOf name) else none
+
+/-- Two progressive containers that put a named field at one place address it at one node. -/
+theorem getGeneralizedIndex_eq_of_fieldPlace
+    -- The layouts, the names and the field types of the two containers, a name and a place.
+    {leftActive rightActive : List Bool}
+    {leftNames rightNames : List String} {leftFields rightFields : List Desc} {name : String}
+    {place : Nat}
+    -- The left container has as many field types as names.
+    (leftSized : leftFields.length = leftNames.length)
+    -- The right container has as many field types as names.
+    (rightSized : rightFields.length = rightNames.length)
+    -- The left container puts the named field at the place.
+    (leftPlaced : fieldPlace leftActive leftNames name = some place)
+    -- The right container puts the named field at the same place.
+    (rightPlaced : fieldPlace rightActive rightNames name = some place) :
+    -- The path to the named field gives the same generalized index in both containers.
+    getGeneralizedIndex (.progressiveContainer leftActive leftNames leftFields) [.field name] =
+      getGeneralizedIndex (.progressiveContainer rightActive rightNames rightFields)
+        [.field name] := by
+  unfold fieldPlace at leftPlaced rightPlaced
+  split at leftPlaced <;> split at rightPlaced <;> try contradiction
+  rename_i leftIn rightIn
+  have leftBound : leftNames.idxOf name < leftFields.length :=
+    leftSized ▸ List.idxOf_lt_length_of_mem leftIn
+  have rightBound : rightNames.idxOf name < rightFields.length :=
+    rightSized ▸ List.idxOf_lt_length_of_mem rightIn
+  rw [progressiveContainer_field_index (position := place) (idxOf?_of_mem leftIn)
+      (List.getElem?_eq_getElem leftBound) (by simp [layoutPosition, leftPlaced]),
+    progressiveContainer_field_index (position := place) (idxOf?_of_mem rightIn)
+      (List.getElem?_eq_getElem rightBound) (by simp [layoutPosition, rightPlaced])]
 
 end EthLib.Serialization.Ssz

@@ -195,8 +195,11 @@ private theorem processEpoch_slashedFloor {W : Epoch} {x : UInt64} {al}
   cases hp : p.balances.data[i]? <;> simp only [hp, Option.map_none, Option.map_some,
     Option.some.injEq, reduceCtorEq] at eq
   rename_i b2
-  have hk : h.validators = p.validators ∧ h.balances = p.balances :=
-    processEth1DataReset_frame hO ▸ ⟨rfl, rfl⟩
+  have hk : h.validators = p.validators ∧ h.balances = p.balances := by
+    split at hO
+    · exact processEth1DataReset_frame hO ▸ ⟨rfl, rfl⟩
+    · rw [hO]
+      exact ⟨rfl, rfl⟩
   have kh := rk.trans (.of_eq (hk.1.trans (by rw [pf])))
   obtain ⟨dv, db, -⟩ := processPendingDeposits_balanceNotLowered dO
     (Array.getElem?_eq_some_iff.mp (kh i v fw).choose_spec.1).1
@@ -263,7 +266,7 @@ private theorem BalanceFloor.of_eq (h : BalanceFloor n B e x) (el : .altair ≤ 
   rw [a, b, c]
   exact ⟨h.1, fun k => d k el ▸ h.2.1 _, h.2.2⟩
 
-/-- The upgrade from Electra to Fulu keeps the floor. -/
+/-- An upgrade before Gloas keeps the floor: the one from Electra to Fulu. -/
 private theorem BalanceFloor.upgradeNext {z : {z : ForkedBeaconState .mainnet // x.fork < z.fork}}
     (el : .pectra ≤ x.fork) (g : z.val.fork < .glamsterdam)
     (ok : upgradeNext .mainnet checks x = .ok z) (h : BalanceFloor n B e x) :
@@ -277,6 +280,7 @@ private theorem BalanceFloor.upgradeNext {z : {z : ForkedBeaconState .mainnet //
     obtain ⟨_, _, rfl⟩ := uO
     exact h.of_eq (Nat.le_trans (by decide) el) rfl rfl rfl fun _ l => by
       simp [carryFields, carryList, l]
+  · exact absurd g (by dsimp only; decide)
   · exact absurd g (by dsimp only; decide)
 
 /-- A slot keeps the floor for a week, while the correlation penalty is not yet due. -/

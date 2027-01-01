@@ -190,6 +190,24 @@ inductive Fork where
 
   [eip-7773]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7773.md#eips-scheduled-for-inclusion -/
   | glamsterdam
+  /-- Heze, the consensus fork after Gloas.
+
+  The Heze beacon chain specification lists three EIPs for it, §Introduction.
+
+  They are [EIP-8015][eip-8015], [EIP-8365][eip-8365] and [EIP-8483][eip-8483], all three Drafts.
+
+  They drop the deposit contract data, stop new BLS credentials and register post-quantum data.
+
+  The Hegotá meta EIP, EIP-8081, lists EIP-8015 as considered and EIP-8365 as proposed.
+
+  EthLib does not hold all its rules yet.
+
+  An export whose rules at this fork are missing rejects it as not yet specified.
+
+  [eip-8015]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8015.md#specification
+  [eip-8365]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8365.md#specification
+  [eip-8483]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8483.md#specification -/
+  | heze
   deriving DecidableEq, Ord, Repr
 
 namespace Fork
@@ -234,6 +252,7 @@ def name : Fork → String
   | bpo4 => "bpo4"
   | bpo5 => "bpo5"
   | glamsterdam => "glamsterdam"
+  | heze => "heze"
 
 /-- The last fork, in the order of the cases.
 
@@ -248,7 +267,7 @@ def last : Fork :=
   -- So do the proofs that each name reads back, and those that the fork upgrades stop.
   --
   -- Then the library does not build.
-  glamsterdam
+  heze
 
 /-- The fork with a name, if one has it. -/
 def ofName? (s : String) : Option Fork :=

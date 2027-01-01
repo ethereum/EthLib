@@ -14,7 +14,7 @@ import EthLib.Consensus.Proofs.Transition.StateTransition
 /-!
 # Proofs: what an honest proposer computes
 
-It covers the Eth1 vote of a proposer, the pending deposits and the new state root.
+It covers the Eth1 vote of a proposer before Heze, the pending deposits and the new state root.
 
 It also covers the on-chain and sync aggregates, the execution requests and the custody requirement.
 -/
@@ -97,19 +97,20 @@ theorem mostVoted_spec {votes : List Eth1Data} (nonempty : votes ≠ []) (defaul
 
 /-- A vote to consider is the Eth1 data of a candidate block of the chain with enough deposits. -/
 theorem mem_votesToConsider_iff {Block : Type} {config : Config} {state : BeaconState preset fork}
-    {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
+    -- The fork is before Heze.
+    {before : fork < .heze} {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
     {periodStart : UInt64} :
     -- This holds for every chain of blocks and every list of votes.
     ∀ {eth1Chain : List Block} {votes : List Eth1Data},
       -- The votes to consider of the chain, from the start of the voting period, are `votes`.
-      votesToConsider config state timestamp getEth1Data periodStart eth1Chain =
+      votesToConsider config state before timestamp getEth1Data periodStart eth1Chain =
         .ok votes →
       -- A vote is among them exactly when it is the Eth1 data of a block of the chain.
       ∀ vote, vote ∈ votes ↔ ∃ block ∈ eth1Chain, getEth1Data block = vote ∧
         -- That block is a candidate block for the voting period.
         isCandidateBlock config (timestamp block) periodStart = .ok true ∧
         -- The deposit count of the vote is at least that of the state.
-        state.eth1Data.depositCount ≤ vote.depositCount
+        (state.eth1Data before).depositCount ≤ vote.depositCount
   | [], votes, made, vote => by
     simp only [votesToConsider, pure, Except.pure, Except.ok.injEq] at made
     subst made
@@ -147,18 +148,19 @@ theorem mem_votesToConsider_iff {Block : Type} {config : Config} {state : Beacon
 
 /-- From Fulu, the vote is the data of the state, whatever the Eth1 chain. -/
 theorem getEth1Vote_of_fulu {Block : Type} {config : Config} {state : BeaconState preset fork}
-    {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
+    {before : fork < .heze} {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
     {eth1Chain : List Block} (fulu : .fusaka ≤ fork) :
-    getEth1Vote config state timestamp getEth1Data eth1Chain = .ok state.eth1Data := by
+    getEth1Vote config state before timestamp getEth1Data eth1Chain =
+      .ok (state.eth1Data before) := by
   simp [getEth1Vote, fulu, pure, Except.pure]
 
 /-- From Electra, once the deposits of the contract are all processed, the vote is the state's. -/
 theorem getEth1Vote_of_done {Block : Type} {config : Config} {state : BeaconState preset fork}
-    {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
+    {before : fork < .heze} {timestamp : Block → UInt64} {getEth1Data : Block → Eth1Data}
     {eth1Chain : List Block} (electra : .pectra ≤ fork)
-    (done : state.eth1DepositIndex = state.depositRequestsStartIndex electra) :
-    getEth1Vote config state timestamp getEth1Data eth1Chain =
-      .ok state.eth1Data := by
+    (done : state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩) :
+    getEth1Vote config state before timestamp getEth1Data eth1Chain =
+      .ok (state.eth1Data before) := by
   by_cases fulu : Fork.fusaka ≤ fork
   · exact getEth1Vote_of_fulu fulu
   · simp [getEth1Vote, fulu, electra, done, pure, Except.pure]
@@ -169,21 +171,23 @@ With no vote of the state among the votes to consider, it is the last vote to co
 
 Without a vote to consider, it is the data of the state. -/
 theorem getEth1Vote_of_not_done {Block : Type} {config : Config}
-    {state : BeaconState preset fork} {timestamp : Block → UInt64}
+    {state : BeaconState preset fork}
+    -- The fork is before Heze.
+    {before : fork < .heze} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block}
     -- The fork is before Fulu.
     (beforeFulu : fork < .fusaka)
     -- From Electra, the deposits of the contract are not all processed.
     (notDone : ∀ electra : .pectra ≤ fork,
-      state.eth1DepositIndex ≠ state.depositRequestsStartIndex electra) :
+      state.eth1DepositIndex before ≠ state.depositRequestsStartIndex ⟨electra, before⟩) :
     -- The vote reads the start of the voting period and the votes to consider from it.
-    getEth1Vote config state timestamp getEth1Data eth1Chain = (do
+    getEth1Vote config state before timestamp getEth1Data eth1Chain = (do
       let periodStart ← votingPeriodStartTime config state
-      let votes ← votesToConsider config state timestamp getEth1Data periodStart eth1Chain
+      let votes ← votesToConsider config state before timestamp getEth1Data periodStart eth1Chain
       -- It is the most voted of the votes of the state that are votes to consider.
-      return mostVoted (state.eth1DataVotes.data.toList.filter (· ∈ votes))
+      return mostVoted ((state.eth1DataVotes before).data.toList.filter (· ∈ votes))
         -- With none, it is the last vote to consider, or the data of the state without one.
-        (votes.getLast?.getD state.eth1Data)) := by
+        (votes.getLast?.getD (state.eth1Data before))) := by
   have notFulu : ¬Fork.fusaka ≤ fork := fun fulu =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le beforeFulu fulu)
   unfold getEth1Vote
@@ -193,12 +197,14 @@ theorem getEth1Vote_of_not_done {Block : Type} {config : Config}
 
 /-- The Eth1 vote is the data of the state, or the Eth1 data of a candidate block of the chain. -/
 theorem getEth1Vote_eq_or_candidate {Block : Type} {config : Config}
-    {state : BeaconState preset fork} {timestamp : Block → UInt64}
+    {state : BeaconState preset fork}
+    -- The fork is before Heze.
+    {before : fork < .heze} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} {vote : Eth1Data}
     -- The Eth1 vote is `vote`.
-    (voted : getEth1Vote config state timestamp getEth1Data eth1Chain = .ok vote) :
+    (voted : getEth1Vote config state before timestamp getEth1Data eth1Chain = .ok vote) :
     -- The vote is the Eth1 data of the state.
-    vote = state.eth1Data ∨
+    vote = state.eth1Data before ∨
       -- Or the voting period starts at some time.
       ∃ periodStart, votingPeriodStartTime config state = .ok periodStart ∧
         -- The vote is the Eth1 data of a block of the chain.
@@ -206,12 +212,12 @@ theorem getEth1Vote_eq_or_candidate {Block : Type} {config : Config}
         -- That block is a candidate block for the voting period.
         isCandidateBlock config (timestamp block) periodStart = .ok true ∧
         -- The deposit count of the vote is at least that of the state.
-        state.eth1Data.depositCount ≤ vote.depositCount := by
+        (state.eth1Data before).depositCount ≤ vote.depositCount := by
   by_cases fulu : Fork.fusaka ≤ fork
   · rw [getEth1Vote_of_fulu fulu, Except.ok.injEq] at voted
     exact .inl voted.symm
   by_cases done : ∃ electra : .pectra ≤ fork,
-      state.eth1DepositIndex = state.depositRequestsStartIndex electra
+      state.eth1DepositIndex before = state.depositRequestsStartIndex ⟨electra, before⟩
   · obtain ⟨electra, done⟩ := done
     rw [getEth1Vote_of_done electra done, Except.ok.injEq] at voted
     exact .inl voted.symm
@@ -225,23 +231,23 @@ theorem getEth1Vote_eq_or_candidate {Block : Type} {config : Config}
     -- A vote of the state that counts is a vote to consider.
     have candidate : ∀ vote ∈ votes, ∃ block ∈ eth1Chain, getEth1Data block = vote ∧
         isCandidateBlock config (timestamp block) periodStart = .ok true ∧
-        state.eth1Data.depositCount ≤ vote.depositCount := fun vote member =>
+        (state.eth1Data before).depositCount ≤ vote.depositCount := fun vote member =>
       (mem vote).mp member
-    by_cases empty : state.eth1DataVotes.data.toList.filter (· ∈ votes) = []
+    by_cases empty : (state.eth1DataVotes before).data.toList.filter (· ∈ votes) = []
     · rw [empty, mostVoted_nil]
       cases last : votes.getLast? with
       | none => exact .inl rfl
       | some final =>
         exact .inr ⟨periodStart, started, candidate final (List.mem_of_getLast? last)⟩
-    · have member := (mostVoted_spec empty (votes.getLast?.getD state.eth1Data)).1
+    · have member := (mostVoted_spec empty (votes.getLast?.getD (state.eth1Data before))).1
       exact .inr ⟨periodStart, started, candidate _ (by simpa using (List.mem_filter.mp member).2)⟩
 
 /-- The Eth1 vote never has a smaller deposit count than the data of the state. -/
 theorem depositCount_le_of_getEth1Vote {Block : Type} {config : Config}
-    {state : BeaconState preset fork} {timestamp : Block → UInt64}
+    {state : BeaconState preset fork} {before : fork < .heze} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} {vote : Eth1Data}
-    (voted : getEth1Vote config state timestamp getEth1Data eth1Chain = .ok vote) :
-    state.eth1Data.depositCount ≤ vote.depositCount := by
+    (voted : getEth1Vote config state before timestamp getEth1Data eth1Chain = .ok vote) :
+    (state.eth1Data before).depositCount ≤ vote.depositCount := by
   rcases getEth1Vote_eq_or_candidate voted with rfl | ⟨_, _, _, _, _, _, counted⟩
   · exact UInt64.le_refl _
   · exact counted
@@ -252,39 +258,41 @@ Then the Eth1 vote is also a vote of the state and a vote to consider.
 
 No vote to consider has more copies among the votes of the state. -/
 theorem getEth1Vote_most_voted {Block : Type} {config : Config}
-    {state : BeaconState preset fork} {timestamp : Block → UInt64}
+    {state : BeaconState preset fork}
+    -- The fork is before Heze.
+    {before : fork < .heze} {timestamp : Block → UInt64}
     {getEth1Data : Block → Eth1Data} {eth1Chain : List Block} {vote : Eth1Data}
     {periodStart : UInt64} {votes : List Eth1Data}
     -- The fork is before Fulu.
     (beforeFulu : fork < .fusaka)
     -- From Electra, the deposits of the contract are not all processed.
     (notDone : ∀ electra : .pectra ≤ fork,
-      state.eth1DepositIndex ≠ state.depositRequestsStartIndex electra)
+      state.eth1DepositIndex before ≠ state.depositRequestsStartIndex ⟨electra, before⟩)
     -- The voting period starts at `periodStart`.
     (started : votingPeriodStartTime config state = .ok periodStart)
     -- The votes to consider are `votes`.
     (considered :
-      votesToConsider config state timestamp getEth1Data periodStart eth1Chain = .ok votes)
+      votesToConsider config state before timestamp getEth1Data periodStart eth1Chain = .ok votes)
     -- The Eth1 vote is `vote`.
-    (voted : getEth1Vote config state timestamp getEth1Data eth1Chain = .ok vote)
+    (voted : getEth1Vote config state before timestamp getEth1Data eth1Chain = .ok vote)
     -- Some vote `other` is a vote to consider.
     {other : Eth1Data} (otherMem : other ∈ votes)
     -- That vote `other` is also a vote of the state.
-    (otherVoted : other ∈ state.eth1DataVotes.data.toList) :
+    (otherVoted : other ∈ (state.eth1DataVotes before).data.toList) :
     -- The Eth1 vote is a vote to consider.
     vote ∈ votes ∧
       -- The Eth1 vote is a vote of the state.
-      vote ∈ state.eth1DataVotes.data.toList ∧
+      vote ∈ (state.eth1DataVotes before).data.toList ∧
       -- Among the votes of the state that are votes to consider, `other` has at most its copies.
-      let valid := state.eth1DataVotes.data.toList.filter (· ∈ votes)
+      let valid := (state.eth1DataVotes before).data.toList.filter (· ∈ votes)
       valid.count other ≤ valid.count vote := by
   rw [getEth1Vote_of_not_done beforeFulu notDone] at voted
   simp only [started, considered, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at voted
   subst voted
-  have otherValid : other ∈ state.eth1DataVotes.data.toList.filter (· ∈ votes) :=
+  have otherValid : other ∈ (state.eth1DataVotes before).data.toList.filter (· ∈ votes) :=
     List.mem_filter.mpr ⟨otherVoted, by simpa using otherMem⟩
   obtain ⟨member, most⟩ :=
-    mostVoted_spec (List.ne_nil_of_mem otherValid) (votes.getLast?.getD state.eth1Data)
+    mostVoted_spec (List.ne_nil_of_mem otherValid) (votes.getLast?.getD (state.eth1Data before))
   obtain ⟨inState, inVotes⟩ := List.mem_filter.mp member
   exact ⟨by simpa using inVotes, inState, most other otherValid⟩
 
@@ -303,7 +311,7 @@ theorem getEth1PendingDepositCount_le (state : BeaconState preset fork)
 /-- In Electra, the pending deposit count is the number of deposits that the block must hold. -/
 theorem expectedDepositCount_eq_getEth1PendingDepositCount (state : BeaconState preset fork)
     (electra : .pectra ≤ fork ∧ fork < .fusaka) :
-    expectedDepositCount state =
+    expectedDepositCount state (Nat.lt_trans electra.2 (by decide)) =
       .ok (getEth1PendingDepositCount state electra).toNat := by
   have notFulu : ¬Fork.fusaka ≤ fork := fun fulu =>
     Nat.lt_irrefl _ (Nat.lt_of_lt_of_le electra.2 fulu)
@@ -733,7 +741,7 @@ theorem eq_of_pairwise_lt_of_mem_iff :
 /-- The request types strictly increase. -/
 theorem requestTypes_pairwise (fork : Fork) : (requestTypes fork).Pairwise (· < ·) := by
   unfold requestTypes
-  split <;> decide
+  split <;> split <;> decide
 
 /-- The count and the SSZ bytes of the list of one type; a type of no list has an empty slot. -/
 def requestSlot (requests : ExecutionRequests preset fork) (type : UInt8) :
@@ -750,6 +758,14 @@ def requestSlot (requests : ExecutionRequests preset fork) (type : UInt8) :
         SszType.serialize (requests.builderDeposits gloas))
     else if type = BUILDER_EXIT_REQUEST_TYPE[0] then
       ((requests.builderExits gloas).data.size, SszType.serialize (requests.builderExits gloas))
+    else if heze : .heze ≤ fork then
+      if type = VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE[0] then
+        ((requests.validatorPqRegistrations heze).data.size,
+          SszType.serialize (requests.validatorPqRegistrations heze))
+      else if type = BUILDER_PQ_REGISTRATION_REQUEST_TYPE[0] then
+        ((requests.builderPqRegistrations heze).data.size,
+          SszType.serialize (requests.builderPqRegistrations heze))
+      else (0, .ok .empty)
     else (0, .ok .empty)
   else (0, .ok .empty)
 
@@ -760,9 +776,14 @@ theorem typedLists_eq_map (requests : ExecutionRequests preset fork) :
         count := (requestSlot requests type).1
         bytes := (requestSlot requests type).2 } := by
   unfold ExecutionRequests.typedLists requestTypes
-  by_cases gloas : Fork.glamsterdam ≤ fork <;>
-    simp [gloas, requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
-      CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE]
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  · by_cases heze : Fork.heze ≤ fork <;>
+      simp [gloas, heze, requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
+        CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+        VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE]
+  · have heze : ¬Fork.heze ≤ fork := fun heze => gloas (Nat.le_trans (by decide) heze)
+    simp [gloas, heze, requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
+      CONSOLIDATION_REQUEST_TYPE]
 
 /-- The list that the execution layer receives, by type. -/
 theorem getExecutionRequestsList_eq (requests : ExecutionRequests preset fork) :
@@ -796,14 +817,15 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
       (type ∈ requestTypes fork →
         ∃ count, (count = 0 ↔ data.size = 0) ∧ requestSlot updated type = (count, .ok data)) := by
   unfold setRequestList at set
-  split_ifs at set with deposit withdrawal consolidation gloas builderDeposit builderExit
+  split_ifs at set with deposit withdrawal consolidation gloas builderDeposit builderExit heze
+    validatorPq builderPq
   · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
     simp only [pure, Except.pure, Except.ok.injEq] at made
     subst made
     have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
     refine ⟨fun other ne => ?_, fun _ => ⟨_, forkList_size_eq_zero_iff wrote, ?_⟩⟩
     · unfold requestSlot
-      split_ifs <;> first | rfl | (exfalso; simp_all)
+      simp [← deposit, ne]
     · simp [requestSlot, DEPOSIT_REQUEST_TYPE,  deposit, wrote]
   · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
     simp only [pure, Except.pure, Except.ok.injEq] at made
@@ -811,7 +833,7 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
     have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
     refine ⟨fun other ne => ?_, fun _ => ⟨_, forkList_size_eq_zero_iff wrote, ?_⟩⟩
     · unfold requestSlot
-      split_ifs <;> first | rfl | (exfalso; simp_all)
+      simp [← withdrawal, ne]
     · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,  withdrawal, wrote]
   · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
     simp only [pure, Except.pure, Except.ok.injEq] at made
@@ -819,7 +841,7 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
     have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
     refine ⟨fun other ne => ?_, fun _ => ⟨_, forkList_size_eq_zero_iff wrote, ?_⟩⟩
     · unfold requestSlot
-      split_ifs <;> first | rfl | (exfalso; simp_all)
+      simp [← consolidation, ne]
     · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
         consolidation, wrote]
   · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
@@ -828,7 +850,7 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
     have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
     refine ⟨fun other ne => ?_, fun _ => ⟨_, progressiveList_size_eq_zero_iff wrote, ?_⟩⟩
     · unfold requestSlot
-      split_ifs <;> first | rfl | (exfalso; simp_all)
+      simp [← builderDeposit, ne]
     · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
         BUILDER_DEPOSIT_REQUEST_TYPE, builderDeposit, gloas, wrote]
   · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
@@ -837,9 +859,36 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
     have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
     refine ⟨fun other ne => ?_, fun _ => ⟨_, progressiveList_size_eq_zero_iff wrote, ?_⟩⟩
     · unfold requestSlot
-      split_ifs <;> first | rfl | (exfalso; simp_all)
+      simp [← builderExit, ne]
     · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
         BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE, builderExit, gloas, wrote]
+  · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
+    simp only [pure, Except.pure, Except.ok.injEq] at made
+    subst made
+    have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
+    refine ⟨fun other ne => ?_, fun _ => ⟨_, progressiveList_size_eq_zero_iff wrote, ?_⟩⟩
+    · unfold requestSlot
+      simp [← validatorPq, ne]
+    · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
+        BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+        VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, validatorPq, gloas, heze, wrote]
+  · obtain ⟨list, read, made⟩ := bind_ok_iff.mp set
+    simp only [pure, Except.pure, Except.ok.injEq] at made
+    subst made
+    have wrote := SszType.serialize_deserialize (mapError_ok_iff.mp read)
+    refine ⟨fun other ne => ?_, fun _ => ⟨_, progressiveList_size_eq_zero_iff wrote, ?_⟩⟩
+    · unfold requestSlot
+      simp [← builderPq, ne]
+    · simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
+        BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+        VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, builderPq,
+        gloas, heze, wrote]
+  · simp only [pure, Except.pure, Except.ok.injEq] at set
+    subst set
+    refine ⟨fun _ _ => rfl, fun member => ?_⟩
+    simp_all [requestTypes, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
+      CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+      VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE]
   · simp only [pure, Except.pure, Except.ok.injEq] at set
     subst set
     refine ⟨fun _ _ => rfl, fun member => ?_⟩
@@ -848,6 +897,7 @@ theorem setRequestList_slot {requests updated : ExecutionRequests preset fork} {
   · simp only [pure, Except.pure, Except.ok.injEq] at set
     subst set
     refine ⟨fun _ _ => rfl, fun member => ?_⟩
+    have : ¬Fork.heze ≤ fork := fun heze => gloas (Nat.le_trans (by decide) heze)
     simp_all [requestTypes, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
       CONSOLIDATION_REQUEST_TYPE]
 
@@ -937,34 +987,49 @@ theorem getExecutionRequestsFrom_spec :
       rw [List.map_cons, head, List.mem_cons, not_or] at notMem
       rw [untouched other notMem.2, kept other notMem.1]
 
-/-- The members of the request types: three, and from Gloas five. -/
+/-- The members of the request types: three, from Gloas five, from Heze seven. -/
 theorem mem_requestTypes {type : UInt8} :
     type ∈ requestTypes fork ↔ type = 0 ∨ type = 1 ∨ type = 2 ∨
-      (.glamsterdam ≤ fork ∧ (type = 3 ∨ type = 4)) := by
+      (.glamsterdam ≤ fork ∧ (type = 3 ∨ type = 4)) ∨ (.heze ≤ fork ∧ (type = 5 ∨ type = 6)) := by
   unfold requestTypes
-  by_cases gloas : Fork.glamsterdam ≤ fork <;>
-    simp [gloas, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
-      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE]
+  by_cases gloas : Fork.glamsterdam ≤ fork
+  · by_cases heze : Fork.heze ≤ fork <;>
+      simp [gloas, heze, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
+        CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+        VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, or_assoc]
+  · have heze : ¬Fork.heze ≤ fork := fun heze => gloas (Nat.le_trans (by decide) heze)
+    simp [gloas, heze, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
+      CONSOLIDATION_REQUEST_TYPE]
 
 /-- The bytes of a slot of a request type decode, so they can set the list of that type. -/
 theorem setRequestList_of_requestSlot {requests start : ExecutionRequests preset fork}
     {type : UInt8} {data : ByteArray} (member : type ∈ requestTypes fork)
     (bytes : (requestSlot requests type).2 = .ok data) :
     ∃ updated, setRequestList start type data = .ok updated := by
-  rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ <;>
+  rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ |
+    ⟨heze, rfl | rfl⟩
+  all_goals try have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
+  all_goals
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
-      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE, *] at bytes <;>
+      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+      VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, *] at bytes
+  all_goals
     simp [setRequestList, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE,
       CONSOLIDATION_REQUEST_TYPE, BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+      VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE,
       SszType.deserialize_serialize bytes, bind, Except.bind, Except.mapError, pure, Except.pure, *]
 
 /-- A slot of a request type with no request has empty bytes. -/
 theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset fork}
     {type : UInt8} (member : type ∈ requestTypes fork) (zero : (requestSlot requests type).1 = 0) :
     (requestSlot requests type).2 = .ok .empty := by
-  rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ <;>
+  rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ |
+    ⟨heze, rfl | rfl⟩
+  all_goals try have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
+  all_goals
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
-      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE, *] at zero ⊢
+      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+      VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, *] at zero ⊢
   · generalize requests.deposits = list at zero ⊢
     obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
@@ -985,6 +1050,14 @@ theorem requestSlot_bytes_of_count_eq_zero {requests : ExecutionRequests preset 
     obtain ⟨data, bound⟩ := list
     obtain rfl : data = #[] := zero
     exact serialize_limitedProgressiveList_empty
+  · generalize requests.validatorPqRegistrations heze = list at zero ⊢
+    obtain ⟨data, bound⟩ := list
+    obtain rfl : data = #[] := zero
+    exact serialize_limitedProgressiveList_empty
+  · generalize requests.builderPqRegistrations heze = list at zero ⊢
+    obtain ⟨data, bound⟩ := list
+    obtain rfl : data = #[] := zero
+    exact serialize_limitedProgressiveList_empty
 
 /-- Two requests whose slots of every request type hold the same bytes are equal. -/
 theorem eq_of_requestSlot {requests other : ExecutionRequests preset fork}
@@ -1002,20 +1075,40 @@ theorem eq_of_requestSlot {requests other : ExecutionRequests preset fork}
       requests.builderDeposits gloas = other.builderDeposits gloas ∧
         requests.builderExits gloas = other.builderExits gloas := by
     intro gloas
-    obtain ⟨d3, l3, r3⟩ := same 3 (mem_requestTypes.mpr (.inr (.inr (.inr ⟨gloas, .inl rfl⟩))))
-    obtain ⟨d4, l4, r4⟩ := same 4 (mem_requestTypes.mpr (.inr (.inr (.inr ⟨gloas, .inr rfl⟩))))
+    obtain ⟨d3, l3, r3⟩ :=
+      same 3 (mem_requestTypes.mpr (.inr (.inr (.inr (.inl ⟨gloas, .inl rfl⟩)))))
+    obtain ⟨d4, l4, r4⟩ :=
+      same 4 (mem_requestTypes.mpr (.inr (.inr (.inr (.inl ⟨gloas, .inr rfl⟩)))))
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
       BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE, gloas] at l3 r3 l4 r4
     exact ⟨SszType.serialize_injective l3 r3, SszType.serialize_injective l4 r4⟩
+  have registrations : ∀ heze : .heze ≤ fork,
+      requests.validatorPqRegistrations heze = other.validatorPqRegistrations heze ∧
+        requests.builderPqRegistrations heze = other.builderPqRegistrations heze := by
+    intro heze
+    have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
+    obtain ⟨d5, l5, r5⟩ :=
+      same 5 (mem_requestTypes.mpr (.inr (.inr (.inr (.inr ⟨heze, .inl rfl⟩)))))
+    obtain ⟨d6, l6, r6⟩ :=
+      same 6 (mem_requestTypes.mpr (.inr (.inr (.inr (.inr ⟨heze, .inr rfl⟩)))))
+    simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
+      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+      VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, gloas,
+      heze] at l5 r5 l6 r6
+    exact ⟨SszType.serialize_injective l5 r5, SszType.serialize_injective l6 r6⟩
   cases requests
   cases other
-  simp only at deposits withdrawals consolidations builders
+  simp only at deposits withdrawals consolidations builders registrations
   subst deposits withdrawals consolidations
   congr 1
   · funext gloas
     exact (builders gloas).1
   · funext gloas
     exact (builders gloas).2
+  · funext heze
+    exact (registrations heze).1
+  · funext heze
+    exact (registrations heze).2
 
 /-- A pairing that names each left member by its partner maps the right list onto the left. -/
 theorem map_eq_of_forall₂ {α β : Type} {f : β → α} :
@@ -1028,12 +1121,18 @@ theorem requestSlot_count_eq_zero_iff {requests : ExecutionRequests preset fork}
     {data : ByteArray} (member : type ∈ requestTypes fork)
     (bytes : (requestSlot requests type).2 = .ok data) :
     (requestSlot requests type).1 = 0 ↔ data.size = 0 := by
-  rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ <;>
+  rcases mem_requestTypes.mp member with rfl | rfl | rfl | ⟨gloas, rfl | rfl⟩ |
+    ⟨heze, rfl | rfl⟩
+  all_goals try have gloas : Fork.glamsterdam ≤ fork := Nat.le_trans (by decide) heze
+  all_goals
     simp [requestSlot, DEPOSIT_REQUEST_TYPE, WITHDRAWAL_REQUEST_TYPE, CONSOLIDATION_REQUEST_TYPE,
-      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE, *] at bytes ⊢
+      BUILDER_DEPOSIT_REQUEST_TYPE, BUILDER_EXIT_REQUEST_TYPE,
+      VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE, BUILDER_PQ_REGISTRATION_REQUEST_TYPE, *] at bytes ⊢
   · simpa using forkList_size_eq_zero_iff bytes
   · simpa using forkList_size_eq_zero_iff bytes
   · simpa using forkList_size_eq_zero_iff bytes
+  · simpa using progressiveList_size_eq_zero_iff bytes
+  · simpa using progressiveList_size_eq_zero_iff bytes
   · simpa using progressiveList_size_eq_zero_iff bytes
   · simpa using progressiveList_size_eq_zero_iff bytes
 

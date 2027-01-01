@@ -247,7 +247,7 @@ inductive TransitionError where
   | exitPendingWithdrawal (index : ValidatorIndex)
   /-- From Gloas: the parent payload is empty, but the block carries requests for it.
 
-  It holds the total number of requests, over all five types. -/
+  It holds the total number of requests, over all the types of the fork. -/
   | parentRequestsNotEmpty (count : Nat)
   /-- From Gloas: the requests of the block are not those that the parent bid commits to.
 
@@ -285,6 +285,10 @@ inductive TransitionError where
   | wrongPayloadRequestsRoot (root expected : Root)
   /-- From Gloas: a payload is for another slot than that of the state. -/
   | wrongPayloadSlot (slot stateSlot : Slot)
+  /-- From Heze: a full parent of a slot before the fork epoch carries PQ registration requests.
+
+  It holds the number of PQ registration requests. -/
+  | preForkParentPqRegistrations (count : Nat)
   deriving DecidableEq, Repr
 
 /-- The stable code of an error, one per constructor, for the C exports.
@@ -375,6 +379,7 @@ def TransitionError.code : TransitionError → UInt32
   | .wrongPayloadBlockHash .. => 87
   | .wrongPayloadRequestsRoot .. => 88
   | .wrongPayloadSlot .. => 89
+  | .preForkParentPqRegistrations _ => 90
 
 /-- The message of an error: its constructor and its values, on one line, with roots in hex.
 

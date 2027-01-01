@@ -128,7 +128,8 @@ def epochReplayAction {fork : Fork} (stage : EpochStage) (pre : BalanceReplay pr
   | .slashings =>
     recordBalance .slashings (fun s => return (0, ← delayedSlashingLimit s)) processSlashings pre
   -- The eth1 reset changes no balance and records nothing.
-  | .eth1Reset => carryBalance (processEth1DataReset) pre
+  | .eth1Reset =>
+    if before : fork < .heze then carryBalance (processEth1DataReset before) pre else pure pre
   -- Pending deposits and pending consolidations record their consumed amounts.
   | .pendingDeposits =>
     if electra : .pectra ≤ fork then do
@@ -190,6 +191,7 @@ def syncAggregateLimits {fork : Fork} (s : BeaconState preset fork) :
 def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
     (engine : ExecutionEngine preset fork) (s : BeaconState preset fork)
     (block : BeaconBlock preset fork) : Except TransitionError (BalanceReplay preset fork) := do
+  let before := Nat.lt_trans early (by decide : Fork.glamsterdam < .heze)
   let pre ← carryBalance (processBlockHeader · block) (s, [])
   let pre ← if bellatrix : .bellatrix ≤ fork then
       recordBalance .withdrawals (fun s => do
@@ -200,9 +202,9 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
         (processBlockExecution config checks engine · block.body bellatrix) pre
     else pure pre
   let pre ← carryBalance (processRandao config checks · block.body) pre
-  let pre ← carryBalance (processEth1Data · block.body) pre
-  let expected ← expectedDepositCount pre.1
-  let deposits := block.body.deposits.data
+  let pre ← carryBalance (processEth1Data before · block.body) pre
+  let expected ← expectedDepositCount pre.1 before
+  let deposits := (block.body.deposits before).data
   ensure (deposits.size = expected) (.wrongDepositCount deposits.size expected)
   let pre ← block.body.proposerSlashings.data.toList.foldlM (fun pre sl =>
     recordBalance .slashings (slashingLimits [sl.signedHeader1.message.proposerIndex])
@@ -214,9 +216,9 @@ def blockBalanceReplay {fork : Fork} (early : fork < .glamsterdam)
     recordBalance .rewards (fun site => do
       return (← attestationCredit site att s.latestBlockHeader.slot, 0))
       (processAttestation config checks · s.latestBlockHeader.slot att) pre) pre
-  let pre ← (block.body.deposits).data.toList.foldlM (fun pre dep =>
+  let pre ← (block.body.deposits before).data.toList.foldlM (fun pre dep =>
     recordBalance .deposits (fun _ => pure (if fork < .pectra then dep.data.amount.toNat else 0, 0))
-      (processDeposit config checks · dep) pre) pre
+      (processDeposit config checks before · dep) pre) pre
   let pre ← carryBalance (fun s => block.body.voluntaryExits.data.foldlM
     (processVoluntaryExit config checks) s) pre
   let pre ← carryBalance (processBlsToExecutionChanges config checks · block.body) pre
@@ -295,7 +297,7 @@ The payload of the parent runs first, with one event for each of its consolidati
 
 The withdrawals and the bid form one stage, whose withdrawals run only after a full parent.
 
-Then the vote on the deposit contract runs.
+The vote on the deposit contract runs only before Heze.
 
 The operations follow the Gloas list.
 -/
@@ -310,8 +312,9 @@ def gloasBlockBalanceReplay {fork : Fork} (gloas : .glamsterdam ≤ fork)
       (processBlockExecution config checks engine · block.body (Nat.le_trans (by decide) gloas))
       pre
   let pre ← carryBalance (processRandao config checks · block.body) pre
-  -- The vote on the deposit contract records nothing.
-  let pre ← carryBalance (processEth1Data · block.body) pre
+  -- The vote on the deposit contract runs only before Heze, which drops it.
+  let pre ← (if early : fork < .heze then carryBalance (processEth1Data early · block.body) pre
+    else pure pre)
   let pre ← block.body.proposerSlashings.data.toList.foldlM (fun pre sl =>
     recordBalance .slashings (slashingLimits [sl.signedHeader1.message.proposerIndex])
       (processProposerSlashing config checks · sl) pre) pre
@@ -808,9 +811,12 @@ theorem gloasBlockBalanceReplay_no_consolidations {fork : Fork} {s : BeaconState
   obtain ⟨revealed, revealedOk, rest⟩ := bind_ok_iff.mp rest
   have revealedNone := carry_no_consolidations withdrawnNone revealedOk
   obtain ⟨voted, votedOk, rest⟩ := bind_ok_iff.mp rest
-  -- The vote on the deposit contract records nothing.
-  have votedNone : ∀ e ∈ voted.2, e.source ≠ .consolidations :=
-    carry_no_consolidations revealedNone votedOk
+  -- The vote on the deposit contract, before Heze, records nothing.
+  have votedNone : ∀ e ∈ voted.2, e.source ≠ .consolidations := by
+    split at votedOk
+    · exact carry_no_consolidations revealedNone votedOk
+    · cases votedOk
+      exact revealedNone
   obtain ⟨proposed, proposedOk, rest⟩ := bind_ok_iff.mp rest
   have proposedNone := foldlM_ok_invariant (fun p => ∀ e ∈ p.2, e.source ≠ .consolidations)
     (fun _ _ _ h ok => record_no_consolidations (by decide) h ok) votedNone proposedOk
@@ -872,11 +878,12 @@ private theorem epochReplayAction_carried {fork : Fork} {k : EpochStage}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl <;> simp only [EpochStage.Edge] at edge <;>
     simp only [epochReplayAction]
-  case inl | inr.inr.inl | inr.inr.inr => exact carryBalance_result edge events
-  split at edge <;> rename_i h <;> simp only [h, ↓reduceDIte]
-  · exact carryBalance_result edge events
-  · subst edge
-    rfl
+  case inl | inr.inr.inl => exact carryBalance_result edge events
+  all_goals
+    split at edge <;> rename_i h <;> simp only [h, ↓reduceDIte]
+    · exact carryBalance_result edge events
+    · subst edge
+      rfl
 
 /-- Each stage before the payments has a replay step that reaches the same state. -/
 private theorem epochReplayAction_of_action {fork : Fork} {k : EpochStage}
@@ -1098,13 +1105,14 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
     ∃ events, blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok (t, events) := by
   have gloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+  have before : fork < .heze := Nat.lt_trans early (by decide)
   obtain ⟨run, processed⟩ := processBlock_ok ok
   have operationsOk := run.operatedOk
   -- Before Gloas no parent payload runs, so the header runs on the state before the block.
   have headerOk := run.input.headedOk
   rw [run.input.parentedBefore early] at headerOk
   have randaoOk := run.input.revealedOk
-  have eth1Ok := run.input.votedOk
+  have eth1Ok := run.input.votedOk before
   have executedReplay : ∃ events,
       (if bellatrix : Fork.bellatrix ≤ fork then
         recordBalance .withdrawals (fun site => do
@@ -1151,10 +1159,10 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
       exact ⟨(credit, 0), by rw [computed]; rfl⟩) _ events)
     _ attestedSlashes attested attestedOk slashedEvents
   obtain ⟨depositEvents, depositReplay⟩ := replay_fold_result
-    (processDeposit config checks)
+    (processDeposit config checks before)
     (fun pre dep => recordBalance .deposits
       (fun _ => pure (if fork < .pectra then dep.data.amount.toNat else 0, 0))
-      (processDeposit config checks · dep) pre)
+      (processDeposit config checks before · dep) pre)
     (fun _ _ _ step events => recordBalance_result step ⟨_, rfl⟩ _ events)
     _ attested deposited depositedOk attestedEvents
   have requestReplay : ∃ events, (if electra : Fork.pectra ≤ fork then do
@@ -1212,7 +1220,7 @@ theorem blockBalanceReplay_result {fork : Fork} (s t : BeaconState preset fork)
   have headerReplay := carryBalance_result (action := (processBlockHeader · block)) headerOk []
   have randaoReplay := carryBalance_result
     (action := (processRandao config checks · block.body)) randaoOk executionEvents
-  have eth1Replay := carryBalance_result (action := (processEth1Data · block.body))
+  have eth1Replay := carryBalance_result (action := (processEth1Data before · block.body))
     eth1Ok executionEvents
   have exitReplay := carryBalance_result
     (action := fun site => block.body.voluntaryExits.data.foldlM
@@ -1314,7 +1322,7 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
   have altair : .altair ≤ fork := Nat.le_trans (by decide) gloas
   obtain ⟨run, processed⟩ := processBlock_ok ok
   have operationsOk := run.operatedOk
-  -- From Gloas, each step before the operations runs.
+  -- From Gloas, each step before the operations runs, except the vote from Heze.
   have paidOk := run.input.parentedOk gloas
   have headerOk := run.input.headedOk
   have executionOk := run.input.executedOk bellatrix
@@ -1339,11 +1347,19 @@ theorem gloasBlockBalanceReplay_result {fork : Fork} (s t : BeaconState preset f
     executionOk (gloasWithdrawalLimits_result gloas executionOk) .withdrawals paidEvents
   have randaoReplay := carryBalance_result
     (action := (processRandao config checks · block.body)) randaoOk executionEvents
-  -- The vote on the deposit contract records nothing.
-  have eth1Replay :
-      carryBalance (processEth1Data · block.body) (run.input.revealed, executionEvents) =
-        (Except.ok (run.input.result, executionEvents) : Except TransitionError _) :=
-    carryBalance_result run.input.votedOk executionEvents
+  -- The vote runs only before Heze.
+  --
+  -- From Heze the state after the RANDAO reveal carries over.
+  have eth1Replay : (if early : fork < .heze then
+      carryBalance (processEth1Data early · block.body) (run.input.revealed, executionEvents)
+      else pure (run.input.revealed, executionEvents)) =
+        (Except.ok (run.input.result, executionEvents) : Except TransitionError _) := by
+    split
+    · exact carryBalance_result (run.input.votedOk _) executionEvents
+    · rename_i heze
+      rw [show run.input.result = run.input.revealed from
+        run.input.votedSkipped (Nat.le_of_not_lt heze)]
+      rfl
   obtain ⟨proposedEvents, proposedReplay⟩ := replay_fold_result
     (processProposerSlashing config checks)
     (fun pre sl => recordBalance .slashings
@@ -1732,8 +1748,10 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
       eventsBounded_append held.2.1 (single _ credits.le debits),
       (frame_processSlashings slashedOk).registryIndexable held.2.2⟩
   case eth1Reset =>
-    exact carry (fun _ _ ok => (frame_processEth1DataReset ok).balancesMatch)
-      (fun _ _ ok => (frame_processEth1DataReset ok).registryIndexable) held step
+    split at step
+    · exact carry (fun _ _ ok => (frame_processEth1DataReset ok).balancesMatch)
+        (fun _ _ ok => (frame_processEth1DataReset ok).registryIndexable) held step
+    · cases step; exact held
   case pendingDeposits =>
     split at step
     · rename_i electra
@@ -1757,12 +1775,12 @@ private theorem epochBalanceReplay_bounded {fork : Fork} {s : BeaconState preset
   all_goals simp [EpochStage.prefixStages] at member
 
 private theorem deposit_bounds {fork : Fork} {s t : BeaconState preset fork}
-    (matched : BalancesMatch s) (deposit : Deposit)
-    (ok : processDeposit config checks s deposit = .ok t) :
+    (matched : BalancesMatch s) (before : fork < .heze) (deposit : Deposit)
+    (ok : processDeposit config checks before s deposit = .ok t) :
     balanceCredits s t ≤ (if fork < .pectra then deposit.data.amount.toNat else 0) ∧
       balanceDebits s t ≤ 0 := by
   obtain ⟨_, _, next, _, applied⟩ := processDeposit_ok ok
-  let site := { s with eth1DepositIndex := next }
+  let site := { s with eth1DepositIndex := fun _ => next }
   have matchedSite : BalancesMatch site := matched
   change applyDeposit config checks site _ _ _ _ = .ok t at applied
   rcases applyDeposit_cases applied with
@@ -2283,6 +2301,7 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
     (matched : BalancesMatch s)
     (ok : blockBalanceReplay (config := config) (checks := checks)
       early engine s block = .ok post) : EventsBounded post.2 := by
+  have before : fork < .heze := Nat.lt_trans early (by decide)
   have record {pre post : BalanceReplay preset fork} {source : BalanceSource}
       {limits : BeaconState preset fork → Except TransitionError (Nat × Nat)}
       {action : BeaconState preset fork → Except TransitionError (BeaconState preset fork)}
@@ -2296,11 +2315,11 @@ theorem blockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fork}
       (initial : ReplayBounded pre)
       (ok : recordBalance .deposits
         (fun _ => pure (if fork < .pectra then dep.data.amount.toNat else 0, 0))
-        (processDeposit config checks · dep) pre = .ok post) : ReplayBounded post := by
+        (processDeposit config checks before · dep) pre = .ok post) : ReplayBounded post := by
     apply record (fun _ _ ok => balancesMatch_processDeposit ok) _ initial ok
     intro site t credit debit matched limits action
     cases limits
-    exact deposit_bounds matched dep action
+    exact deposit_bounds matched before dep action
   have excess {pre post : BalanceReplay preset fork} (electra : .pectra ≤ fork)
       (request : ConsolidationRequest) (initial : ReplayBounded pre)
       (ok : recordBalance .excess (fun site => pure (0,
@@ -2420,9 +2439,12 @@ theorem gloasBlockBalanceReplay_bounded {fork : Fork} {s : BeaconState preset fo
   have randaoBound := carry (fun _ _ ok => (frame_processRandao ok).balancesMatch)
     executedBound randaoOk
   obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
-  -- The vote on the deposit contract keeps the balances.
-  have votedBound : ReplayBounded voted :=
-    carry (fun _ _ ok => (frame_processEth1Data ok).balancesMatch) randaoBound votedOk
+  -- The vote runs only before Heze.
+  have votedBound : ReplayBounded voted := by
+    split at votedOk
+    · exact carry (fun _ _ ok => (frame_processEth1Data ok).balancesMatch) randaoBound votedOk
+    · cases votedOk
+      exact randaoBound
   obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
   have proposedBound := foldlM_ok_invariant ReplayBounded
     (fun _ sl _ h ok => replayBounded_proposer sl h ok) votedBound proposedOk
@@ -2946,9 +2968,13 @@ private theorem coverage_epoch {fork : Fork} {s : BeaconState preset fork}
   case registry => exact balanceChain_carry (fun _ _ => processRegistryUpdates_balances) held step
   case slashings => exact balanceChain_record held step
   case eth1Reset =>
-    exact balanceChain_carry (fun _ _ ok => EpochStage.Edge.balances_eq (config := config)
-      (checks := checks) (stage := .eth1Reset) ok
-      ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩) held step
+    split at step
+    · rename_i before
+      exact balanceChain_carry (fun _ _ ok => EpochStage.Edge.balances_eq (config := config)
+        (checks := checks) (stage := .eth1Reset)
+        (by simp only [EpochStage.Edge, before, ↓reduceDIte]; exact ok)
+        ⟨nofun, nofun, nofun, nofun, nofun, nofun⟩) held step
+    · cases step; exact held
   case pendingDeposits =>
     split at step
     · rename_i electra
@@ -3116,14 +3142,17 @@ private theorem coverage_block_gloas {fork : Fork} {s : BeaconState preset fork}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := action
     rfl) executedCover randaoOk
   obtain ⟨voted, votedOk, ok⟩ := bind_ok_iff.mp ok
-  -- The vote on the deposit contract keeps the balances.
-  have votedCover : ReplayChain s voted :=
-    balanceChain_carry (fun a b action => by
-      simp only [processEth1Data] at action
-      split at action
-      · obtain ⟨_, _, action⟩ := bind_ok_iff.mp action
-        split at action <;> cases action <;> rfl
-      · cases action) randaoCover votedOk
+  -- The vote on the deposit contract runs only before Heze, and keeps the balances.
+  have votedCover : ReplayChain s voted := by
+    split at votedOk
+    · exact balanceChain_carry (fun a b action => by
+        simp only [processEth1Data] at action
+        split at action
+        · obtain ⟨_, _, action⟩ := bind_ok_iff.mp action
+          split at action <;> cases action <;> rfl
+        · cases action) randaoCover votedOk
+    · cases votedOk
+      exact randaoCover
   obtain ⟨proposed, proposedOk, ok⟩ := bind_ok_iff.mp ok
   have proposedCover := foldlM_ok_invariant (ReplayChain s)
     (fun _ _ _ h ok => balanceChain_record h ok) votedCover proposedOk
@@ -3172,6 +3201,9 @@ private theorem coverage_upgrade_kept {s : ForkedBeaconState preset}
     exact same _ _ (upgradeToFulu_spec upgraded).2.1
   · obtain ⟨_, upgraded, rfl⟩ := ok
     exact same _ _ (upgradeToGloas_spec upgraded).2.1
+  · obtain ⟨_, upgraded, rfl⟩ := ok
+    obtain rfl := upgradeToHeze_ok_iff.mp upgraded
+    exact same _ _ rfl
 
 private theorem coverage_upgrades {s t : ForkedBeaconState preset}
     (ok : processUpgrades config checks s = .ok t)
@@ -5255,7 +5287,10 @@ theorem funding_block_events_gloas {fork : Fork} {s : BeaconState preset fork}
   have executedZero := ordinary (by decide : BalanceSource.withdrawals ≠ .deposits)
     headedZero executedOk
   have randaoZero := funding_carry_events executedZero randaoOk
-  have votedZero : funding_no_deposits voted.2 := funding_carry_events randaoZero votedOk
+  have votedZero : funding_no_deposits voted.2 := by
+    split at votedOk
+    · exact funding_carry_events randaoZero votedOk
+    · cases votedOk; exact randaoZero
   have proposedZero := foldlM_ok_invariant (fun p => funding_no_deposits p.2)
     (fun _ _ _ h ok => ordinary (by decide : BalanceSource.slashings ≠ .deposits) h ok)
     votedZero proposedOk
@@ -5339,11 +5374,10 @@ private theorem funding_epoch_early {fork : Fork} {s : BeaconState preset fork}
     intro k member pre after step held
     cases k <;> simp only [epochReplayAction, notElectra, ↓reduceDIte] at step
     case justification | registry => exact funding_carry_events held step
-    case inactivity =>
+    case inactivity | eth1Reset =>
       split at step
       · exact funding_carry_events held step
       · cases step; exact held
-    case eth1Reset => exact funding_carry_events held step
     case rewards => exact funding_rewards_events held step
     case slashings => exact funding_record_events held (by intro _ _ _ eq; cases eq) step
     case pendingDeposits | pendingConsolidations => cases step; exact held
@@ -5443,8 +5477,11 @@ theorem funding_epoch_prefix {fork : Fork} {s reset : BeaconState preset fork}
   have scoredOk := epoch.scoredOk
   have resetOk := epoch.resetOk
   simp only [EpochStage.Edge, altair, ↓reduceDIte] at scoredOk resetOk
-  -- The reset of the deposit votes changes only those votes.
-  have resetFrame : MutatorFrame epoch.slashed reset := frame_processEth1DataReset resetOk
+  -- The reset of the deposit votes runs only before Heze; from Heze it keeps the state.
+  have resetFrame : MutatorFrame epoch.slashed reset := by
+    split at resetOk
+    · exact frame_processEth1DataReset resetOk
+    · exact Eq.mpr (congrArg (MutatorFrame epoch.slashed) resetOk.symm) (MutatorFrame.refl _)
   have frame := (frame_processInactivityUpdates scoredOk).trans <|
     (frame_processRewardsAndPenalties epoch.rewardedOk).trans <|
     (frame_processRegistryUpdates epoch.registeredOk).trans <|

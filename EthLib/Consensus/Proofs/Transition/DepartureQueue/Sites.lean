@@ -1519,10 +1519,11 @@ private def blockConsolidationSites {fork : Fork} (config : Config) (checks : Si
     (block : BeaconBlock preset fork) :
     Except TransitionError (List (ForkedBeaconState preset)) := do
   if electra : .pectra ≤ fork ∧ fork < .glamsterdam then
+    have before : fork < .heze := Nat.lt_trans electra.2 (by decide)
     let parentSlot := state.latestBlockHeader.slot
     let state ← stateBeforeOperations config checks engine state block
-    let expected ← expectedDepositCount state
-    let deposits := (block.body.deposits).data
+    let expected ← expectedDepositCount state before
+    let deposits := (block.body.deposits before).data
     ensure (deposits.size = expected) (.wrongDepositCount deposits.size expected)
     let state ← block.body.proposerSlashings.data.foldlM
       (processProposerSlashing config checks) state
@@ -1530,7 +1531,7 @@ private def blockConsolidationSites {fork : Fork} (config : Config) (checks : Si
       (processAttesterSlashing config checks) state
     let state ← block.body.attestations.data.foldlM
       (processAttestation config checks · parentSlot ·) state
-    let state ← deposits.foldlM (processDeposit config checks) state
+    let state ← deposits.foldlM (processDeposit config checks before) state
     let state ← block.body.voluntaryExits.data.foldlM (processVoluntaryExit config checks) state
     let state ← processBlsToExecutionChanges config checks state block.body
     let requests := block.body.executionRequests electra
@@ -1548,8 +1549,8 @@ private theorem blockConsolidationSites_ok {fork : Fork}
     -- The fork is before Gloas.
     (early : fork < .glamsterdam)
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
-    -- The block, and the expected count of deposits.
-    {block : BeaconBlock preset fork} {expected : Nat}
+    -- The block, the fork before Heze, and the expected count of deposits.
+    {block : BeaconBlock preset fork} {before : fork < .heze} {expected : Nat}
     -- The states after each stage of the block, up to `last` after the consolidation requests.
     {input proposed slashed attested deposited exited changed requested withdrawn last :
       BeaconState preset fork}
@@ -1557,9 +1558,9 @@ private theorem blockConsolidationSites_ok {fork : Fork}
     -- The input stage takes `s` to `input`.
     (started : OperationsInput config checks engine s block input)
     -- The state `input` expects `expected` deposits.
-    (counted : expectedDepositCount input = .ok expected)
+    (counted : expectedDepositCount input before = .ok expected)
     -- The block carries `expected` deposits.
-    (count : (block.body.deposits).data.size = expected)
+    (count : (block.body.deposits before).data.size = expected)
     -- The proposer slashings take `input` to `proposed`.
     (proposedOk : block.body.proposerSlashings.data.toList.foldlM
       (processProposerSlashing config checks) input = .ok proposed)
@@ -1570,8 +1571,8 @@ private theorem blockConsolidationSites_ok {fork : Fork}
     (attestedOk : block.body.attestations.data.toList.foldlM
       (processAttestation config checks · s.latestBlockHeader.slot ·) slashed = .ok attested)
     -- The deposits take `attested` to `deposited`.
-    (depositedOk : (block.body.deposits).data.toList.foldlM
-      (processDeposit config checks) attested = .ok deposited)
+    (depositedOk : (block.body.deposits before).data.toList.foldlM
+      (processDeposit config checks before) attested = .ok deposited)
     -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : block.body.voluntaryExits.data.toList.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)
@@ -1591,8 +1592,8 @@ private theorem blockConsolidationSites_ok {fork : Fork}
     blockConsolidationSites config checks engine s block = .ok sites := by
   obtain ⟨run, rfl⟩ := started.exists_run
   have startedOk := stateBeforeOperations_eq_result run
-  have ensured : ensure ((block.body.deposits).data.size = expected)
-      (TransitionError.wrongDepositCount (block.body.deposits).data.size expected) =
+  have ensured : ensure ((block.body.deposits before).data.size = expected)
+      (TransitionError.wrongDepositCount (block.body.deposits before).data.size expected) =
         .ok () := ensure_ok_iff.mpr count
   rw [blockConsolidationSites, dite_eq_left ⟨electra, early⟩]
   simp only [startedOk, counted, ensured, ← Array.foldlM_toList, proposedOk, slashedOk, attestedOk,
@@ -1679,10 +1680,13 @@ private theorem blockHead_queues {fork : Fork}
   -- The vote and the RANDAO reveal keep the registry and the queues.
   have voted : run.voted.validators = run.revealed.validators ∧
       departureQueues electra run.voted = departureQueues electra run.revealed := by
-    have rest := (processEth1Data_eq run.votedOk).2.2
-    have validators := congrArg (·.validators) rest
-    have queues := congrArg (departureQueues electra) rest
-    exact ⟨validators, queues⟩
+    by_cases before : fork < .heze
+    · have rest := (processEth1Data_eq (run.votedOk before)).2.2
+      have validators := congrArg (·.validators) rest
+      have queues := congrArg (departureQueues electra) rest
+      exact ⟨validators, queues⟩
+    · rw [run.votedSkipped (Nat.le_of_not_lt before)]
+      exact ⟨rfl, rfl⟩
   obtain ⟨_, revealed⟩ := processRandao_eq run.revealedOk
   obtain ⟨_, _, headed⟩ := processBlockHeader_eq run.headedOk
   have tail : departureQueues electra run.result = departureQueues electra run.executed := by
@@ -2113,6 +2117,7 @@ private theorem block_departure_sites_early {fork : Fork}
         exits consolidations := by
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
   have capella : .shapella ≤ fork := Nat.le_trans (by decide) electra
+  have before : fork < .heze := Nat.lt_trans early (by decide)
   have notGloas : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
   obtain ⟨_, operated, started, operatedOk, headData, tailData, tailFrame⟩ :=
     block_departure_parts electra early ok
@@ -2123,7 +2128,7 @@ private theorem block_departure_sites_early {fork : Fork}
   rw [run.parentedBefore early] at headedOk
   have executedOk := run.executedOk bellatrix
   have revealedOk := run.revealedOk
-  have votedOk := run.votedOk
+  have votedOk := run.votedOk before
   obtain ⟨expected, proposed, attested, votedAtt, deposited, exited, changed, expectedOk,
     count, proposedOk, attestedOk, votedAttOk, depositedOk, exitedOk, changedOk, requestsOk⟩ :=
     processOperations_preGloas_folds early operatedOk
@@ -2418,8 +2423,9 @@ theorem consolidationQueue_dispatch {fork : Fork}
     -- An attestation keeps the consolidation queue.
     ((∃ parentSlot attestation,
         processAttestation config checks s parentSlot attestation = .ok t) → Kept) ∧
-    -- A deposit keeps the consolidation queue.
-    ((∃ deposit, processDeposit config checks s deposit = .ok t) → Kept) ∧
+    -- Before Heze, a deposit keeps the consolidation queue.
+    ((∃ (before : fork < .heze) (deposit : Deposit),
+        processDeposit config checks before s deposit = .ok t) → Kept) ∧
     -- A voluntary exit keeps the consolidation queue.
     ((∃ exit, processVoluntaryExit config checks s exit = .ok t) → Kept) ∧
     -- A change of withdrawal credentials keeps the consolidation queue.
@@ -2471,10 +2477,11 @@ theorem consolidationQueue_dispatch {fork : Fork}
   have kept (frame : (departureQueues electra t).2.2 = (departureQueues electra s).2.2) :
       Kept := ⟨congrArg Prod.fst frame, congrArg (fun q => q.2.1) frame⟩
   have bellatrix : .bellatrix ≤ fork := Nat.le_trans (by decide) electra
+  have before : fork < .heze := Nat.lt_trans early (by decide)
   refine ⟨?_, fun ⟨_, ok⟩ => kept (proposerSlashing_consolidationFrame electra ok),
     fun ⟨_, ok⟩ => kept (attesterSlashing_consolidationFrame electra ok),
     fun ⟨_, _, ok⟩ => kept (congrArg (·.2.2) (attestation_departureQueues electra ok)),
-    fun ⟨_, ok⟩ => kept (congrArg (·.2.2) (deposit_departureQueues electra ok)),
+    fun ⟨_, _, ok⟩ => kept (congrArg (·.2.2) (deposit_departureQueues electra ok)),
     fun ⟨_, ok⟩ => kept (initiateExit_consolidationFrame electra
       (processVoluntaryExit_initiates ok)),
     fun ⟨_, ok⟩ => kept (congrArg (·.2.2) (credentials_departureQueues electra ok)),
@@ -2488,7 +2495,7 @@ theorem consolidationQueue_dispatch {fork : Fork}
     have headedOk := run.headedOk
     rw [run.parentedBefore early] at headedOk
     have executedOk := run.executedOk bellatrix
-    have votedOk := run.votedOk
+    have votedOk := run.votedOk before
     obtain ⟨planned, _, executedFrame⟩ :=
       ((blockExecution_departureQueues electra executedOk).resolve_right
         fun ⟨g, _⟩ => Nat.not_le_of_lt early g).2
@@ -2534,17 +2541,17 @@ theorem Step.consolidationSites_of_request {fork : Fork}
     {due : upgradeDue config ⟨fork, s⟩ = false}
     -- The block takes `s` to `t`, with its result validated.
     {ok : applySignedBlock config checks engine s signed true = .ok t}
-    -- The count `expected` of deposits.
-    {expected : Nat}
+    -- The fork is before Heze, and `expected` counts deposits.
+    {before : fork < .heze} {expected : Nat}
     {input proposed attested voted deposited exited changed requested withdrawn consolidated mid
       next : BeaconState preset fork}
     {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
     -- The input stage takes `s` to `input`.
     (inputOk : OperationsInput config checks engine s signed.message input)
     -- The expected count of deposits at `input` is `expected`.
-    (expectedOk : expectedDepositCount input = .ok expected)
+    (expectedOk : expectedDepositCount input before = .ok expected)
     -- The body holds `expected` deposits.
-    (count : (signed.message.body.deposits).data.size = expected)
+    (count : (signed.message.body.deposits before).data.size = expected)
     -- The proposer slashings take `input` to `proposed`.
     (proposedOk : signed.message.body.proposerSlashings.data.foldlM
       (processProposerSlashing config checks) input = .ok proposed)
@@ -2555,8 +2562,8 @@ theorem Step.consolidationSites_of_request {fork : Fork}
     (votedOk : signed.message.body.attestations.data.foldlM
       (processAttestation config checks · s.latestBlockHeader.slot ·) attested = .ok voted)
     -- The deposits take `voted` to `deposited`.
-    (depositedOk : (signed.message.body.deposits).data.foldlM
-      (processDeposit config checks) voted = .ok deposited)
+    (depositedOk : (signed.message.body.deposits before).data.foldlM
+      (processDeposit config checks before) voted = .ok deposited)
     -- The voluntary exits take `deposited` to `exited`.
     (exitedOk : signed.message.body.voluntaryExits.data.foldlM
       (processVoluntaryExit config checks) deposited = .ok exited)

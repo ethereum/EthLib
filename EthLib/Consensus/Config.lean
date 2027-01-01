@@ -10,7 +10,7 @@ public import EthLib.Networking.Gossip.Parameters
 
 A configuration fixes the values of one network, such as its genesis and the epochs of its forks.
 
-It holds each value under the name of its source, from Phase 0 to Gloas.
+It holds each value under the name of its source, from Phase 0 to Heze.
 
 Most values of Gloas come from EIP-7732 and EIP-8061, and EIP-8261 defines the gas limit schedule.
 
@@ -49,7 +49,7 @@ structure GasLimitScheduleEntry where
   GAS_LIMIT : UInt64
   deriving DecidableEq, Repr
 
-/-- The values of a configuration, from Phase 0 to Gloas. -/
+/-- The values of a configuration, from Phase 0 to Heze. -/
 structure Config extends Networking.Gossip.SubnetParameters where
   /-- The name of the preset that the configuration uses. -/
   PRESET_BASE : String
@@ -149,6 +149,14 @@ structure Config extends Networking.Gossip.SubnetParameters where
 
   The Gloas fork logic specification sets `505600` on mainnet, §Configs. -/
   GLOAS_FORK_EPOCH : Epoch
+  /-- The version of Heze.
+
+  The Heze fork logic specification sets `0x08000000` on mainnet, §Configs. -/
+  HEZE_FORK_VERSION : Version
+  /-- The first epoch of Heze.
+
+  The Heze fork logic specification sets `2^64 - 1` on mainnet, §Configs, and marks it TBD. -/
+  HEZE_FORK_EPOCH : Epoch
   /-- The length of a slot, in milliseconds.
 
   The Phase 0 beacon chain specification sets `12000` on mainnet, §Configs, Time parameters. -/
@@ -479,6 +487,8 @@ def mainnet : Config where
   FULU_FORK_EPOCH := 411392
   GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x00]
   GLOAS_FORK_EPOCH := 505600
+  HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x00]
+  HEZE_FORK_EPOCH := FAR_FUTURE_EPOCH
   SLOT_DURATION_MS := 12000
   SECONDS_PER_ETH1_BLOCK := 14
   MIN_VALIDATOR_WITHDRAWABILITY_DELAY := 2 ^ 8
@@ -572,6 +582,7 @@ def minimal : Config :=
     FULU_FORK_EPOCH := FAR_FUTURE_EPOCH
     GLOAS_FORK_VERSION := #v[0x07, 0x00, 0x00, 0x01]
     GLOAS_FORK_EPOCH := FAR_FUTURE_EPOCH
+    HEZE_FORK_VERSION := #v[0x08, 0x00, 0x00, 0x01]
     SLOT_DURATION_MS := 6000
     ATTESTER_SLASHINGS_DISABLED_EPOCH := FAR_FUTURE_EPOCH
     MIN_BUILDER_WITHDRAWABILITY_DELAY := 2
@@ -596,9 +607,9 @@ def minimal : Config :=
 
 Every value that differs from mainnet is set below.
 
-The file sets no lower gas bound of a transaction and no confirmation threshold.
+The file sets no Heze values, no lower gas bound of a transaction and no confirmation threshold.
 
-Those keep their mainnet values.
+Those keep their mainnet values, so Heze never starts on Sepolia.
 
 The file sets the epoch of the EIP-8560 pause.
 
@@ -655,7 +666,9 @@ def sepolia : Config :=
 
 Every value that differs from mainnet is set below.
 
-The file sets no confirmation threshold, which keeps its mainnet value.
+The file sets no Heze values and no confirmation threshold.
+
+Those keep their mainnet values, so Heze never starts on Hoodi.
 
 The file sets the epoch of the EIP-8560 pause.
 
