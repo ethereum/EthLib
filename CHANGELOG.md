@@ -14,13 +14,7 @@ Not yet released.
   Unlike the rebuild of the whole state from that list, it makes no assumption on codes, delegations or wipes.
   `stateTransition_accessList_burnedWei` (new, same file) takes the accounts with a balance change in that list: their last balances plus the burned fees equal their balances before plus the created wei.
   `AccessListBuilder.FieldTracks.balance_build` (new), `AccessListBuilder.FieldTracks.begin` and `AccessListBuilder.FieldTracks.write` (now public, `Execution/Proofs/Blocks/AccessListFollow.lean`) and `AccessListBuilder.nodup_map_address_build` (new, `Execution/Proofs/Blocks/AccessListBuilder.lean`) support them.
-- In Lean, recover the burned fees of a block from the balance changes in its EIP-7928 access list ([#7800](https://github.com/ethereum/EthLib/pull/7800)).
-  `accessList_burnedWei_of_stateTransition` (new, `Execution/Proofs/Blocks/AccessListBurn.lean`) takes a block that passes its transition, from Glamsterdam.
-  Take the accounts with a balance change in the built list: their last balances plus the burned fees equal their balances before plus the created wei.
-  It makes no assumption on codes, delegations or wipes, unlike the rebuild of the state from that list.
-  `AccessListBuilder.FieldTracks.begin` and `AccessListBuilder.FieldTracks.write` (`Execution/Proofs/Blocks/AccessListFollow.lean`) are now public.
-- In Lean, recover burned fees from the balance changes in an EIP-7928 block access list.
-  Its closing balance changes in the built access list plus its burned fees equal the opening balances of those accounts plus the wei created by the block.
+
 - In Lean, derive the committee size bound at the end of a pre-Electra run from the count path from its start ([#7799](https://github.com/ethereum/EthLib/pull/7799)).
   `activeCountPath_scaled_le` (new, `Consensus/Proofs/DirectSafety/CountPath.lean`) bounds the count path in closed form, for the churn limit quotient `q` and the minimum churn `m`.
   The count path plus `m * q` grows by at most the factor `(q + 1) / q` per epoch.
