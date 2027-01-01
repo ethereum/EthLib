@@ -192,7 +192,7 @@ private theorem header_clash {hash : Hash32} {b c : KnownBlock}
   refine .inl ⟨x, y, encB, encC, fun hxy => ?_, kB.trans kC.symm⟩
   simp only at hxy
   subst hxy
-  exact hn (number_time encB encC).1
+  exact hn (Header.number_timestamp_parentHash_of_encode_eq encB encC).1
 
 /-! ## The node that knows this chain and nothing else -/
 

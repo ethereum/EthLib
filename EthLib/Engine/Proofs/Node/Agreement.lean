@@ -485,18 +485,6 @@ private theorem checked_shape {config : ChainConfig} {checked : CheckedBlock ver
     fun hf => ?_⟩
   exact mapError_ok_iff.mp (Since.sequence_eq_ok_iff.mp hW hf)
 
-/-- Two headers with one encoding have the same number and the same time. -/
-private theorem number_time {f g : Fork} {a : Header f} {b : Header g} {bytes : ByteArray}
-    (ha : Codec.encode a = .ok bytes) (hb : Codec.encode b = .ok bytes) :
-    a.number = b.number ∧ a.timestamp = b.timestamp := by
-  have same : Codec.toItem a = Codec.toItem b :=
-    EthLib.Serialization.Rlp.encode_injective _ _ bytes ha hb
-  rw [Header.toItem_eq, Header.toItem_eq] at same
-  injection same with same
-  simp only [List.cons_append, List.cons.injEq] at same
-  exact ⟨Codec.toItem_injective same.2.2.2.2.2.2.2.2.1,
-    Codec.toItem_injective same.2.2.2.2.2.2.2.2.2.2.2.1⟩
-
 /-- The headers, transactions or withdrawals of two blocks give a Keccak-256 collision. -/
 def BlockCollision (b c : KnownBlock) : Prop :=
   -- The encodings of the two headers collide under Keccak-256,
@@ -550,7 +538,7 @@ private theorem same_or_clash {config : ChainConfig} {v w : Nat} {p q : Lean.Jso
   obtain ⟨y, encB, kB⟩ := Header.hash_eq_ok_iff.mp hashB
   by_cases hxy : x = y
   · subst hxy
-    obtain ⟨number, time⟩ := number_time encA encB
+    obtain ⟨number, time, -⟩ := Header.number_timestamp_parentHash_of_encode_eq encA encB
     rw [number, time, activeB] at activeA
     obtain ⟨f, acc, ⟨header, txs, ommers, ws⟩⟩ := a
     obtain ⟨g, acc', ⟨header', txs', ommers', ws'⟩⟩ := b

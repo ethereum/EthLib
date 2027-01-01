@@ -269,6 +269,17 @@ theorem hash_binding {h₁ h₂ : Header fork} {digest : Hash32}
     refine .inr ⟨(b₁, b₂), ?_, hb₁, hb₂, hne, hk⟩
     simp [findCollision, hb₁, hb₂, hne, hk]
 
+/-- Two headers with one encoding, even at two forks, have one number, time and parent hash. -/
+theorem number_timestamp_parentHash_of_encode_eq {f g : Fork} {a : Header f} {b : Header g}
+    {bytes : ByteArray} (ha : Codec.encode a = .ok bytes) (hb : Codec.encode b = .ok bytes) :
+    a.number = b.number ∧ a.timestamp = b.timestamp ∧ a.parentHash = b.parentHash := by
+  have same : Codec.toItem a = Codec.toItem b := encode_injective _ _ bytes ha hb
+  rw [toItem_eq, toItem_eq] at same
+  injection same with same
+  simp only [List.cons_append, List.cons.injEq] at same
+  exact ⟨Codec.toItem_injective same.2.2.2.2.2.2.2.2.1,
+    Codec.toItem_injective same.2.2.2.2.2.2.2.2.2.2.2.1, Codec.toItem_injective same.1⟩
+
 /-- The number read from the item of a header is the number of the header. -/
 theorem numberOfItem_toItem {f : Fork} (h : Header f) :
     numberOfItem (Codec.toItem h) = .ok h.number := by
