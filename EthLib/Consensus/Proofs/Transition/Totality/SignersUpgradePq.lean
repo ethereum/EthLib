@@ -15,9 +15,7 @@ The upgrade to PQ makes each validator without a PQ registration inactive from i
 
 In that epoch, no validator exits at the boundary only if each one active before is registered.
 
-Past that epoch, a boundary exit is a registered exit from before the upgrade.
-
-Otherwise a step of the run set it more than the lookahead earlier.
+Past that epoch, a boundary exit is a registered exit from before the upgrade, or set by a step.
 
 Signers of the previous epoch without a registration can break the bound on the signers.
 
@@ -66,8 +64,8 @@ private theorem isActiveAt_of_upgradeToPq {pre : BeaconState preset .hegota}
     (run : Run config checks ⟨.pq, after⟩ last)
     -- The upgrade succeeds.
     (computed : upgradeToPq config pre = .ok after)
-    -- The epoch is at most the lookahead past the epoch of the upgrade.
     {epoch : Epoch}
+    -- The epoch is at most the lookahead past the epoch of the upgrade.
     (near : epoch.toNat ≤ (getCurrentEpoch pre).toNat + preset.MAX_SEED_LOOKAHEAD.toNat)
     (position : Nat) :
     -- Activity before the upgrade, cut from its epoch on to the registered validators.
@@ -217,8 +215,9 @@ private theorem slashed_eq_false_of_persistence {f h : Fork} {s : BeaconState pr
     {t : BeaconState preset h}
     -- Each slashed validator of `s` stays slashed in `t`.
     (persists : SlashedPersistence s t) {position : Nat} {old new : Validator}
-    -- The validator at that position in each state.
+    -- The validator at that position at the start.
     (oldFound : s.validators.data[position]? = some old)
+    -- The validator at that position at the end.
     (newFound : t.validators.data[position]? = some new)
     -- It is unslashed at the end.
     (clean : new.slashed = false) :
@@ -241,8 +240,8 @@ theorem exitEpoch_origin_of_upgradeToPq {pre : BeaconState preset .hegota}
     (computed : upgradeToPq config pre = .ok after)
     -- The run ends strictly after the epoch of the upgrade.
     (past : getCurrentEpoch pre < getCurrentEpoch last.state)
-    -- A validator and its position in the last state.
     (position : Nat) (validator : Validator)
+    -- The validator is at that position in the last state.
     (found : last.state.validators.data[position]? = some validator)
     -- It was active in the epoch before the last one.
     (active : isActiveValidator validator (getPreviousEpoch last.state) = true)
