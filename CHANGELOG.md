@@ -14,11 +14,7 @@ Not yet released.
   `replacementMinimumGas` (new, same file) is the least gas limit of that call: its intrinsic gas and, from Pectra, the floor of EIP-7623, with the terms of the new list.
   With the list of the transaction itself, it is `minimumGas` (`replacementMinimumGas_accesses`).
   `createAccessList_intrinsicGasTooLow_iff` (new, same file) shows that, when the call as requested runs, `eth_createAccessList` fails with code 800 exactly when the fork of the call is Berlin or later and the call with the collected list does not fit its gas limit.
-  `createAccessList_intrinsicGasTooLow_iff` (new, same file) shows that `eth_createAccessList` fails with code 800 exactly when the fork of the call is Berlin or later and the call with the collected list does not fit its gas limit.
-- In Lean, characterize when `eth_createAccessList` fails with code 800 and bound its byte size.
-  `replacementMinimumGas` and `prepareCall_with_accessList` (new, `Execution/Proofs/Rpc/Estimate.lean`) characterize replacing the access list of a prepared call from Berlin.
-  `createAccessList_intrinsicGasTooLow_iff` and `replacementMinimumGas_createAccessList_le` (new, same file) show that `eth_createAccessList` returns code 800 exactly when the collected list exceeds the call gas limit.
-  `accessListBytes_createAccessList_le_of_glamsterdam` and `accessListBytes_createAccessList_le_of_lt_glamsterdam` (new, same file) bound the raw address and storage-key bytes of any returned list from the call gas limit.
+
 - In Lean, show that a later sender nonce inside an EIP-7702 self-authorization range forces a failed receipt at full execution gas ([#7792](https://github.com/ethereum/EthLib/pull/7792)).
   `glamsterdam_le_of_selfAuthorization_nonce_gap` and `receipt_of_selfAuthorization_nonce_gap` (new, `Execution/Proofs/Blocks/SelfAuthorizationReceipt.lean`) take two transactions of one sender in an accepted block.
   The later nonce is below the sender nonce once the earlier transaction's own authorizations apply.
