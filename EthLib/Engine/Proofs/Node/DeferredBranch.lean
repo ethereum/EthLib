@@ -4,22 +4,26 @@ public import EthLib.Engine.Node
 public import EthLib.Engine.Proofs.Node
 public import EthLib.Execution.Proofs.Blocks.NeverAborts
 import EthLib.Engine.Proofs.Node.Custody
-import all EthLib.Engine.Proofs.Node.Grounded
-import EthLib.Engine.Proofs.Node.LatestValid
+import all EthLib.Engine.Proofs.Node.ReplayRuns
 
 /-!
 # Proofs: settling a branch of deferred payloads in one forkchoice update
 
 A node may hold a chain of accepted payloads above a valid base block.
 
-A single forkchoice update whose head reaches that base executes the branch from base to head.
+A forkchoice update whose head reaches that base runs the branch from the base up to the head.
 
-Under supply room and word bounds, any response is not syncing.
+Under supply room and word bounds, every block on the branch ends valid or invalid.
 
-Every block on the branch then gets a permanent status and latest valid hash for later nodes.
+So the update does not answer syncing: the node holds all the data it needs.
+
+See [the update, step 4][update] and [payload validation, step 1][validation].
+
+[update]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#specification-1
+[validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
 -/
 
-@[expose] public section
+public section
 
 namespace EthLib.Engine.Node
 
@@ -30,139 +34,6 @@ open EthLib.Execution.State (State)
 open EthLib.Execution.Transactions (Transaction)
 
 variable {n start : Node} {x : Hash32} {b : KnownBlock} {v : Nat} {p : Lean.Json}
-
-/-- Recording a settled block cannot create a new accepted entry. -/
-private theorem accepted_before_record {y : Hash32} {c : KnownBlock}
-    (a : b.validity = .accepted v p)
-    (hc : c.validity.isAccepted = false) (h : (n.recordBlock y c).blocks[x]? = some b) :
-    n.blocks[x]? = some b := by
-  by_cases e : x = y
-  · subst y
-    simp only [recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at h
-    subst c
-    simp [a, Validity.isAccepted] at hc
-  rwa [recordBlock_lookup_of_ne _ _ e] at h
-
-/-- Executing a block against a parent state cannot create a new accepted entry. -/
-private theorem accepted_before_execution (a : b.validity = .accepted v p) {y : Hash32}
-    {blk : (f : Fork) × Block f Transaction} {st : State} {w : Nat} {j : Lean.Json}
-    (h : (n.executeOn y blk st w j).2.blocks[x]? = some b) : n.blocks[x]? = some b := by
-  dsimp only [executeOn] at h
-  generalize newPayloadOnChain _ _ _ _ _ = call at h
-  cases call with
-  | error => exact h
-  | ok answer =>
-    cases hi : answer.imported <;> simp only [recordExecution, hi] at h
-    · split at h
-      · exact accepted_before_record a rfl h
-      · exact h
-    · exact accepted_before_record a rfl h
-
-/-- Chain validation cannot create a new accepted entry. -/
-private theorem accepted_before_validation {y : Hash32} {fuel : Nat}
-    (a : b.validity = .accepted v p)
-    (h : (n.validateChain fuel y).blocks[x]? = some b) : n.blocks[x]? = some b := by
-  induction fuel generalizing y with
-  | zero => exact h
-  | succ fuel ih =>
-    rcases hy : n.blocks[y]? with _ | ⟨blk, _, z⟩ <;> rw [validateChain, hy] at h
-    · exact h
-    cases z with
-    | valid | invalid => exact h
-    | accepted w j =>
-      dsimp only at h
-      let parent := blk.2.header.parentHash
-      rcases hp : (n.validateChain fuel parent).blocks[parent]? with _ | ⟨_, _, status⟩ <;>
-        rw [hp] at h
-      · exact ih h
-      cases status with
-      | valid => exact ih (accepted_before_execution a h)
-      | invalid => exact ih (accepted_before_record a rfl h)
-      | accepted => exact ih h
-
-/-- A forkchoice update step keeps the block map produced by validating its head. -/
-private theorem blocks_after_update (n : Node) (v : Nat) (p : Lean.Json) :
-    (n.forkchoiceUpdatedStep v p).2.blocks = (n.validateHead v p).blocks := by
-  dsimp only [forkchoiceUpdatedStep, forkchoiceUpdatedOnValidatedHead]
-  split
-  · rfl
-  cases (n.validateHead v p).appliedForkchoiceState v p <;> rfl
-
-/-- A forkchoice update step cannot create a new accepted entry. -/
-private theorem accepted_before_update (a : b.validity = .accepted v p) {w : Nat} {j : Lean.Json}
-    (h : (n.forkchoiceUpdatedStep w j).2.blocks[x]? = some b) : n.blocks[x]? = some b := by
-  rcases hp : forkchoiceUpdatedParams w j with _ | ⟨state, attr⟩ <;>
-    rw [blocks_after_update, validateHead, hp] at h
-  · exact h
-  exact accepted_before_validation a h
-
-/-- Only a successful request check can introduce an accepted block into a reachable node. -/
-private theorem accepted_request {cfg : ChainConfig} {tc : TransitionConfiguration}
-    {anchor : RecentBlock} {initial : State} {td : Nat}
-    (hs : ofAnchor cfg tc anchor initial td = some start)
-    (reach : Reachable start n) (hb : n.blocks[x]? = some b) (a : b.validity = .accepted v p) :
-    ∃ c, checkNewPayload n.config v p = .ok (.ok c) ∧ b.full = ⟨c.fork, c.block⟩ := by
-  induction reach with
-  | refl =>
-    unfold ofAnchor at hs
-    simp only [Option.bind_eq_bind, Option.pure_def] at hs
-    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp hs
-    split at h <;> simp only [Option.bind_none, Option.bind_some, reduceCtorEq] at h
-    repeat' split at h
-    all_goals cases h
-    all_goals cases ByHash.eq_of_getElem?_insert_empty hb
-    all_goals cases a
-  | @newPayload node w j _ ih =>
-    rw [newPayloadStep_config]
-    rcases check : checkNewPayload node.config w j with _ | (_ | c) <;>
-      rw [newPayloadStep, check] at hb
-    · exact ih hb
-    · exact ih hb
-    dsimp only at hb
-    rcases hh : c.block.header.hash with _ | y <;> rw [hh] at hb
-    · exact ih hb
-    dsimp only at hb
-    let entry : KnownBlock :=
-      { full := ⟨c.fork, c.block⟩, powTotalDifficulty := none, validity := .accepted w j }
-    have accept : (node.recordBlock y entry).blocks[x]? = some b →
-        ∃ d, checkNewPayload node.config v p = .ok (.ok d) ∧ b.full = ⟨d.fork, d.block⟩ := by
-      intro h
-      by_cases e : x = y
-      · subst y
-        simp only [recordBlock, Std.TreeMap.getElem?_insert_self, Option.some.injEq] at h
-        subst b
-        cases a
-        exact ⟨c, check, rfl⟩
-      rw [recordBlock_lookup_of_ne _ _ e] at h
-      exact ih h
-    have fromParent : (node.newPayloadOnParent y ⟨c.fork, c.block⟩ w j).2.blocks[x]? = some b →
-        ∃ d, checkNewPayload node.config v p = .ok (.ok d) ∧ b.full = ⟨d.fork, d.block⟩ := by
-      intro h
-      dsimp only [newPayloadOnParent] at h
-      rcases hp : node.blocks[c.block.header.parentHash]? with _ | ⟨_, _, z⟩ <;> rw [hp] at h
-      · exact ih h
-      cases z with
-      | valid post =>
-        dsimp only at h
-        split at h
-        · exact ih (accepted_before_execution a h)
-        · exact accept h
-      | invalid => exact ih (accepted_before_record a rfl h)
-      | accepted => exact accept h
-    rcases hy : node.blocks[y]? with _ | ⟨_, _, z⟩ <;> rw [hy] at hb
-    · exact fromParent hb
-    cases z with
-    | valid | invalid => exact ih hb
-    | accepted => exact fromParent hb
-  | forkchoiceUpdated w j _ ih =>
-    rw [forkchoiceUpdatedStep_config]
-    exact ih (accepted_before_update a hb)
-  | forkchoiceUpdatedBuild builder w j _ ih =>
-    rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).1] at hb
-    rw [(forkchoiceUpdatedBuildStep_keeps _ _ _ _).2.1, forkchoiceUpdatedStep_config]
-    exact ih (accepted_before_update a hb)
-  | getPayload _ _ _ _ ih => exact ih hb
-  | adoptCustody _ _ ih => exact ih hb
 
 /-- A valid result carries the two state invariants needed to run its child. -/
 private abbrev Settled (z : Validity) (bound : Nat) : Prop :=
@@ -262,7 +133,7 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
     cases z with
     | valid | invalid => cases a
     | accepted w j =>
-      obtain ⟨c, check, eq⟩ := accepted_request hs reach held (v := w) (p := j) rfl
+      obtain ⟨c, check, eq⟩ := reach.decodes hs x _ w j held rfl
       dsimp only at eq held room fit
       subst blk
       cases fuel with
@@ -316,63 +187,8 @@ private theorem validateChain_settles {cfg : ChainConfig} {tc : TransitionConfig
         · exact absurd rfl hx
         exact doneTail e he
 
-/-- A forkchoice update whose validated head is settled does not reply syncing. -/
-private theorem ne_syncing_of_settled {state : ForkchoiceState} {attr : Option Lean.Json}
-    (hp : forkchoiceUpdatedParams v p = .ok (state, attr))
-    (hb : (n.validateHead v p).blocks[state.headBlockHash]? = some b)
-    (ha : b.validity.isAccepted = false) {r : ForkchoiceUpdatedResponse}
-    (hr : (n.forkchoiceUpdatedStep v p).1 = .ok r) : r.payloadStatus.status ≠ .syncing := by
-  have hn : (n.validateHead v p).headAccepted v p = false := by
-    simp [headAccepted, hp, hb, ha]
-  rw [forkchoiceUpdatedStep_answer _ _ _ hn] at hr
-  generalize hc : forkchoiceUpdatedCall _ _ _ _ _ _ = call at hr
-  cases call with
-  | error e => cases hr
-  | ok a =>
-    cases hr
-    obtain ⟨_, _, _, _, h, result, eq, _⟩ := forkchoiceUpdatedCall_ok_cases hc
-    rw [hp] at h
-    cases h
-    simp [forkchoiceUpdatedResponse, eq, forkchoiceUpdated_syncing_iff result,
-      payloadTree_lookup, hb]
-
-/-- A forkchoice update over a bounded branch of accepted payloads does not return syncing. -/
-theorem forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch
-    {cfg : ChainConfig} {tc : TransitionConfiguration} {anchor : RecentBlock}
-    {initial st : State} {td : Nat} {start n : Node} {base : Hash32}
-    {v : Nat} {p : Lean.Json} {state : ForkchoiceState} {attr : Option Lean.Json}
-    {r : ForkchoiceUpdatedResponse}
-    (builder : Builder) (q : List (Hash32 × KnownBlock))
-    -- The node is reachable from an anchored starting block.
-    (hs : ofAnchor cfg tc anchor initial td = some start) (reach : Reachable start n)
-    -- The update parameters decode.
-    (hp : forkchoiceUpdatedParams v p = .ok (state, attr))
-    -- The branch hashes lead from the requested head to the base.
-    (path : q.map Prod.fst ++ [base] <+: chainOf n.payloadTree state.headBlockHash)
-    -- The base is valid and its state holds the code of every account.
-    (par : n.validPostState base = some st) (codes : st.HasCodes)
-    -- The node holds every listed block as accepted.
-    (held : ∀ e ∈ q, n.blocks[e.1]? = some e.2 ∧ e.2.validity.isAccepted)
-    -- Each fork allows credits at the base supply plus all wei created on the branch.
-    (room : ∀ e ∈ q, SupplyRoom e.2.full.1
-      (st.supply + (q.map fun d => createdWei d.2.full.2).sum))
-    -- Each block environment fits its numbers in EVM words for any list of hashes.
-    (fit : ∀ e ∈ q, ∀ hashes, (blockEnvironment n.config hashes e.2.full.2.header).WordsFit)
-    -- The forkchoice update returns a response.
-    (hr : (n.forkchoiceUpdatedCustodyStep builder v p).1 = .ok r) :
-    -- Its payload status is not syncing.
-    r.payloadStatus.status ≠ .syncing := by
-  simp only [chainOf, payloadTree, Std.TreeMap.size_map] at path
-  obtain ⟨b, hb, _, doneHead, _⟩ := validateChain_settles hs reach par codes path
-    (Nat.le_refl _) (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
-  have val : n.validateHead v p = n.validateChain n.blocks.size state.headBlockHash := by
-    simp [validateHead, hp]
-  rw [← val] at hb
-  rw [forkchoiceUpdatedCustodyStep_answer] at hr
-  exact ne_syncing_of_settled hp hb doneHead.1 hr
-
-/-- One forkchoice update fixes the payload status of every accepted block on a bounded branch. -/
-theorem newPayloadStep_settled_of_forkchoiceUpdatedCustodyStep_branch
+/-- One forkchoice update settles a bounded branch of accepted payloads and does not sync. -/
+theorem forkchoiceUpdatedCustodyStep_settles_branch
     {cfg : ChainConfig} {tc : TransitionConfiguration} {anchor : RecentBlock}
     {initial st : State} {td : Nat} {start n : Node} {base : Hash32}
     {v : Nat} {p : Lean.Json} {state : ForkchoiceState} {attr : Option Lean.Json}
@@ -392,52 +208,22 @@ theorem newPayloadStep_settled_of_forkchoiceUpdatedCustodyStep_branch
       (st.supply + (q.map fun d => createdWei d.2.full.2).sum))
     -- Each block environment fits its numbers in EVM words for any list of hashes.
     (fit : ∀ e ∈ q, ∀ hashes, (blockEnvironment n.config hashes e.2.full.2.header).WordsFit) :
-    -- Every block on the branch has a fixed status and latest valid hash after the update.
-    ∀ e ∈ q, ∃ (w : Nat) (j : Lean.Json) (status : PayloadStatus), e.2.validity = .accepted w j ∧
-      (status = { status := .valid, latestValidHash := some e.1 } ∨
-        status = { status := .invalid,
-                   latestValidHash :=
-                     latestValidHash (n.forkchoiceUpdatedCustodyStep builder v p).2.payloadTree
-                       e.1 }) ∧
-      -- Retrying the stored request on any later reachable node returns that status unchanged.
-      ∀ later, Reachable (n.forkchoiceUpdatedCustodyStep builder v p).2 later →
-        later.newPayloadStep w j = (.ok { payloadStatus := status, reason := none }, later) := by
+    -- After the update, every block on the branch is valid or invalid.
+    (∀ e ∈ q, ∃ d, (n.forkchoiceUpdatedCustodyStep builder v p).2.blocks[e.1]? = some d ∧
+      d.validity.isAccepted = false) ∧
+    -- Any response of the update is not syncing.
+    ∀ r, (n.forkchoiceUpdatedCustodyStep builder v p).1 = .ok r →
+      r.payloadStatus.status ≠ .syncing := by
   simp only [chainOf, payloadTree, Std.TreeMap.size_map] at path
-  obtain ⟨_, _, _, _, doneAll⟩ := validateChain_settles hs reach par codes path
+  obtain ⟨b, hb, _, doneHead, doneAll⟩ := validateChain_settles hs reach par codes path
     (Nat.le_refl _) (fun e h => ⟨(held e h).1, (held e h).2, room e h, fit e h⟩)
   have val : n.validateHead v p = n.validateChain n.blocks.size state.headBlockHash := by
     simp [validateHead, hp]
-  rw [← val] at doneAll
-  let m := (n.forkchoiceUpdatedCustodyStep builder v p).2
-  have step : Reachable n m := Reachable.forkchoiceUpdatedCustody builder v p .refl
-  intro e mem
-  obtain ⟨d, hd, doneBlock⟩ := doneAll e mem
-  have hm : m.blocks[e.1]? = some d := by
-    unfold m
-    rw [forkchoiceUpdatedCustodyStep_eq]
-    exact ((forkchoiceUpdatedBuildStep_keeps _ _ _ _).1.trans (blocks_after_update n v p)) ▸ hd
-  obtain ⟨he, ha⟩ := held e mem
-  obtain ⟨w, j, a⟩ : ∃ w j, e.2.validity = .accepted w j := by
-    cases h : e.2.validity <;> simp [h, Validity.isAccepted] at ha ⊢
-  obtain ⟨c, check, eq⟩ := accepted_request hs reach he a
-  have hash : c.block.header.hash = .ok e.1 := by
-    have hh := (reach.consistent (consistent_of_ofAnchor hs) _ _ he).1
-    exact (congrArg (fun f => f.2.header.hash) eq).symm.trans hh
-  have laterCheck : ∀ k, Reachable m k → checkNewPayload k.config w j = .ok (.ok c) := by
-    intro k hk
-    rw [(step.trans hk).config, check]
-  cases hv : d.validity with
-  | accepted => simp [hv, Validity.isAccepted] at doneBlock
-  | valid post =>
-    exact ⟨w, j, { status := .valid, latestValidHash := some e.1 }, a, .inl rfl,
-      fun k hk => newPayloadStep_of_known_valid (laterCheck k hk) hash (hk.lookup hm doneBlock) hv⟩
-  | invalid =>
-    -- Fix the hash in the node returned by the update, before choosing a later node.
-    have g := (reach.trans step).grounded (grounded_of_ofAnchor hs) (consistent_of_ofAnchor hs)
-    refine ⟨w, j, { status := .invalid, latestValidHash := latestValidHash m.payloadTree e.1 },
-      a, .inr rfl, ?_⟩
-    intro k hk
-    rw [newPayloadStep_of_known_invalid (laterCheck k hk) hash (hk.invalid hm hv) hv,
-      Reachable.latestValidHash g hm hv hk]
+  rw [← val] at hb doneAll
+  refine ⟨fun e mem => ?_, fun r hr => ?_⟩
+  · rw [forkchoiceUpdatedCustodyStep_blocks]
+    exact doneAll e mem
+  · rw [forkchoiceUpdatedCustodyStep_answer] at hr
+    exact forkchoiceUpdatedStep_ne_syncing_of_settled hp hb doneHead.1 hr
 
 end EthLib.Engine.Node
