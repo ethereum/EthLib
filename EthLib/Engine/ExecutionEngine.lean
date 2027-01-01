@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Consensus.ForkChoice.OptimisticSync
 public import EthLib.Consensus.Transition.Execution
 public import EthLib.Engine.NewPayload
 
@@ -240,5 +241,24 @@ def executionEngine (chain : BlockChain) : Consensus.ExecutionEngine preset fork
     -- The seal of proof of work is left out, as the block validity of EIP-3675 removes it.
     | some ⟨_, block⟩ => (stateTransition chain block (checkSeal := false)).toBool
     | none => false
+
+/-- From Bellatrix: the validation status of the optimistic sync that an Engine API status names.
+
+The Bellatrix optimistic sync guide gives these aliases, §Helpers. -/
+def Status.validationStatus : Status → Consensus.PayloadValidationStatus
+  -- `VALID` is the valid status itself.
+  | .valid => Consensus.PAYLOAD_STATUS_VALID
+  -- The guide, §Helpers: `INVALID` and `INVALID_BLOCK_HASH` are `INVALIDATED`.
+  | .invalid | .invalidBlockHash => Consensus.PAYLOAD_STATUS_INVALIDATED
+  -- The guide, §Helpers: `SYNCING` and `ACCEPTED` are `NOT_VALIDATED`.
+  | .syncing | .accepted => Consensus.PAYLOAD_STATUS_NOT_VALIDATED
+
+/-- From Bellatrix: the answer that a payload status gives the optimistic sync.
+
+It keeps the latest valid hash of the status.
+
+A caller maps an error of the method, or no answer, to the failure answer. -/
+def PayloadStatus.toAnswer (payloadStatus : PayloadStatus) : Consensus.PayloadAnswer :=
+  .status payloadStatus.status.validationStatus payloadStatus.latestValidHash
 
 end EthLib.Engine

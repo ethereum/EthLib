@@ -934,4 +934,27 @@ theorem verifyAndNotifyNewPayload_ne_of_envelopeBlockHash_eq_none
     cases hr
   | ok r => intro _ hsome; exact absurd (hsome ⟨⟨r, rfl⟩, hempty⟩) (by simp)
 
+/-- The import action of an Engine API payload status, per status and latest valid hash. -/
+theorem importAction_toAnswer (payloadStatus : PayloadStatus) :
+    -- The import action of the answer is chosen by the status and the latest valid hash.
+    Consensus.importAction payloadStatus.toAnswer =
+      match payloadStatus.status, payloadStatus.latestValidHash with
+      -- `VALID`, `SYNCING` and `ACCEPTED` accept the unit.
+      | .valid, _ | .syncing, _ | .accepted, _ => .accept
+      -- An invalid status invalidates from its latest valid hash.
+      | .invalid, some hash | .invalidBlockHash, some hash => .invalidate hash
+      -- Without that hash it rejects the unit only.
+      | .invalid, none | .invalidBlockHash, none => .reject := by
+  obtain ⟨status, latestValidHash⟩ := payloadStatus
+  cases status <;> cases latestValidHash <;>
+    simp [PayloadStatus.toAnswer, Status.validationStatus, Consensus.importAction,
+      Consensus.PAYLOAD_STATUS_VALID, Consensus.PAYLOAD_STATUS_NOT_VALIDATED,
+      Consensus.PAYLOAD_STATUS_INVALIDATED]
+
+/-- No Engine API payload status defers the import. -/
+theorem importAction_toAnswer_ne_defer (payloadStatus : PayloadStatus) :
+    Consensus.importAction payloadStatus.toAnswer ≠ .defer := by
+  rw [importAction_toAnswer]
+  split <;> simp
+
 end EthLib.Engine
