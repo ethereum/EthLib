@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that a fresh libp2p QUIC TLS client accepts the Finished of a server that answers with its whole flight.
+- In Lean, prove that a fresh libp2p QUIC TLS client accepts the Finished of a server that answers with its whole flight ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   `serverFinished_accepted_of_start` (new, `Networking/Proofs/Quic/Tls/ClientFlight.lean`) has the hypotheses of `serverFlight_accepted_of_start`, and that the client's certificate fits the length field of Certificate.
   These facts fix the client's Certificate, and so the digest that the client signs.
   If a nonce of RFC 6979 gives a signature of it, the client accepts Finished and sends exactly Certificate, CertificateVerify and Finished.
@@ -9734,7 +9734,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) no longer assumes that the client accepts the server's Finished.
+- In Lean, `clientFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ClientFlight.lean`) no longer assumes that the client accepts the server's Finished ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   It drops the hypothesis `finAccepted` and the implicit argument `clientFinal`.
   The hypothesis `clientCertificate_fit` (new) takes the place of `finAccepted`, and bounds the client's certificate.
   `clientOutput_small` now holds for every result of the client's step on Finished.
@@ -9743,7 +9743,7 @@ Not yet released.
   Migration: pass the bound on the certificate for `finAccepted`, and `fun _ accepted => …` for `clientOutput_small`.
   Your own step excludes the first case, and matches the new witness by `Except.ok.inj`.
 
-- In Lean, `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) also gives that the client saves a CertificateRequest that offers the server's signature schemes.
+- In Lean, `serverFlight_accepted_of_start` (`Networking/Proofs/Quic/Tls/ServerFlight.lean`) also gives that the client saves a CertificateRequest that offers the server's signature schemes ([#7797](https://github.com/ethereum/EthLib/pull/7797)).
   The new conjunct comes last.
   Migration: a caller that destructures the whole conclusion adds one pattern at the end.
 
