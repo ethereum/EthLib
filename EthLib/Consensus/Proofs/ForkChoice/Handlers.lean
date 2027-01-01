@@ -3068,7 +3068,9 @@ theorem validateOnAttestation_ok {attestation : Attestation preset fork} {isFrom
 
 /-- From Gloas, an attestation that passes its checks names a valid payload vote. -/
 theorem validatePayloadVote_of_validateOnAttestation {attestation : Attestation preset fork}
-    {isFromBlock : Bool} {voted : ForkedBeaconBlock preset} (gloas : .glamsterdam ≤ fork)
+    {isFromBlock : Bool} {voted : ForkedBeaconBlock preset}
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
     -- The checks of the attestation pass.
     (valid : store.validateOnAttestation config attestation isFromBlock = .ok ())
     -- The store holds the voted block `voted`.
@@ -3084,7 +3086,7 @@ theorem validatePayloadVote_of_validateOnAttestation {attestation : Attestation 
   · obtain ⟨-, -, -, _, votedOk, -, _, payloadOk, -⟩ := valid
     rwa [Option.some.inj ((block_ok_iff.mp votedOk).symm.trans votedKnown)] at payloadOk
 
-/-- Known blocks, a checkpoint read and a past slot discharge the checks of a carried attestation.
+/-- A store passes the checks of a carried attestation from the facts that those checks read.
 
 A carried attestation skips the check of its target epoch against the clock. -/
 theorem validateOnAttestation_fromBlock_of_facts {attestation : Attestation preset fork}

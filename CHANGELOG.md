@@ -11,8 +11,10 @@ Not yet released.
 
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
-  One delay after the sender saw the block and after the network stabilized, an up-to-date honest peer holding the block and the voted block replays the vote without change.
-  Both read one target state, unless the two stores hold different blocks at one root.
+  One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.
+  The peer must be up to date and hold the block and the voted block.
+  The replay leaves its store unchanged, and both stores read one target state.
+  The only exception is two stores that hold different blocks at one root.
   `Execution.latestMessages_of_onAttestation_carried_fixed` (new) shows that such a vote keeps its signers' rank at every later event.
   Only dishonest equivocators are left out, and an honest signer's vote stays this one or gets a later target epoch.
   `Store.validateOnAttestation_fromBlock_of_facts` and `Store.validatePayloadVote_of_validateOnAttestation` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) state the checks of a carried vote.
