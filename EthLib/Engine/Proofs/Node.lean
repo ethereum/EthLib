@@ -1008,6 +1008,16 @@ theorem storeBuild_keeps (node : Node) (builder : Builder) (version : Nat) (para
   repeat' split
   all_goals exact ⟨rfl, rfl, rfl⟩
 
+/-- Storing a build either leaves the node unchanged or prepends one entry under the payload ID. -/
+theorem storeBuild_eq_self_or_cons (node : Node) (builder : Builder) (version : Nat)
+    (params : Lean.Json) (pid : PayloadId) :
+    node.storeBuild builder version params pid = node ∨
+    ∃ stored, node.storeBuild builder version params pid =
+      { node with builds := (pid, stored) :: node.builds } := by
+  simp only [storeBuild]
+  repeat' split
+  all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
 /-- If the update that builds succeeds, it gives the response of the update before building. -/
 theorem forkchoiceUpdatedBuildStep_answer {builder : Builder} {answer : ForkchoiceUpdatedResponse}
     (h : (node.forkchoiceUpdatedBuildStep builder version params).1 = .ok answer) :
@@ -1020,6 +1030,34 @@ theorem forkchoiceUpdatedBuildStep_answer {builder : Builder} {answer : Forkchoi
     · exact h
     · contradiction
   · exact h
+
+/-- An update that builds answers as the update, or `-32603` with no build under a fresh ID.
+
+In that case the node is the node of the update. -/
+theorem forkchoiceUpdatedBuildStep_fst_eq_or_internalError (builder : Builder) :
+    -- The update that builds answers as the update before building.
+    (node.forkchoiceUpdatedBuildStep builder version params).1 =
+        (node.forkchoiceUpdatedStep version params).1 ∨
+      -- Or it answers `-32603`, internal error, and keeps the node of the update.
+      (node.forkchoiceUpdatedBuildStep builder version params).1 = .error .internalError ∧
+        (node.forkchoiceUpdatedBuildStep builder version params).2 =
+          (node.forkchoiceUpdatedStep version params).2 ∧
+        -- The update answered an ID under which that node holds no build.
+        ∃ status pid, (node.forkchoiceUpdatedStep version params).1 =
+            .ok { payloadStatus := status, payloadId := some pid } ∧
+          (node.forkchoiceUpdatedStep version params).2.payloadStore pid = none := by
+  simp only [forkchoiceUpdatedBuildStep]
+  split
+  · rename_i status id next step
+    rw [step]
+    split
+    · exact .inl rfl
+    · rename_i missing
+      rcases storeBuild_eq_self_or_cons next builder version params id with same | ⟨stored, cons⟩
+      · rw [same] at missing ⊢
+        exact .inr ⟨rfl, rfl, status, id, rfl, by simpa using missing⟩
+      · simp [cons, payloadStore] at missing
+  · exact .inl rfl
 
 /-- Every ID returned by an update that builds has a stored build, even on a repeat request. -/
 theorem exists_payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder}

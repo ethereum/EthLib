@@ -13238,16 +13238,17 @@ For a fresh ID, `payloadStore_of_forkchoiceUpdatedBuildStep` shows which attempt
 So the theorems on builds on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, apply to either result.
 A repeat request keeps the first build under the ID, as step 6 recommends (`forkchoiceUpdatedBuildStep_payloadStore_of_some`).
 
-Both attempts can fail, for example when the builder supplies 33 bytes of extra data.
+Both attempts can fail, for example when the builder supplies 33 bytes of extra data, above the 32 bytes that [EIP-3675](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure) allows.
 [Steps 7 to 10 of `engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) separate the forkchoice update from the start of the build.
-The node keeps the applied forkchoice state and returns an error.
+The method sets its error when an exception happens while it starts the build, and step 10 asks for an error object when a step fails outside the normal flow of the method.
+The node keeps the applied forkchoice state and returns that error (`forkchoiceUpdatedBuildStep_fst_eq_or_internalError`, `Proofs/Node.lean`).
 EthLib chooses [`-32603`, internal error](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors), since the attributes passed and the node failed to build.
-The step before building (`forkchoiceUpdatedStep`) alone gives no storage guarantee.
+The update before building (`forkchoiceUpdatedStep`) can return an ID with nothing stored under it.
 
 `exists_payloadStore_of_forkchoiceUpdatedBuildStep` (`Proofs/Node.lean`) gives a stored build for every ID the update returns.
 The same holds after the node adopts custody columns (`exists_payloadStore_of_forkchoiceUpdatedCustodyStep`, `Proofs/Node/Custody.lean`).
 No request for that ID at the resulting node or any reachable node answers `-38001`, unknown payload (`getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep`, `Proofs/Node/Proposal.lean`).
-The version and bundle checks still apply.
+The request can still fail its version check, or from version 3 its bundle check.
 
 From Glamsterdam, a build also gives its block access list: the RLP form of the list that the run of its body records.
 `blockAccessList_of_buildPayload` (`Proofs/BuildPayload.lean`) shows that the header of the built block commits to that list.

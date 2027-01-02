@@ -395,7 +395,9 @@ def Builder.empty (builder : Builder) : Builder :=
   fun attributes =>
     ({ (builder attributes).1 with bundle := { blobs := [], commitments := [], proofs := [] } }, [])
 
-/-- Keep the first build under the ID, or leave the node unchanged if neither build succeeds. -/
+/-- Store the build of a fresh ID: with the builder's transactions, else with no transaction.
+
+A build already held under the ID stays, and the node is unchanged when no build succeeds. -/
 def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
     (id : PayloadId) : Node :=
   -- Payload building, step 6: a node that already holds a build under that ID keeps it.
@@ -443,7 +445,7 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
 
 /-- A forkchoice update returns a payload ID only when the node holds a build under it.
 
-If both builds fail for a new ID, the node returns an error and keeps the applied update. -/
+With no build stored under a fresh ID, the node returns an error and keeps the applied update. -/
 def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat) (params : Json) :
     Except EngineError ForkchoiceUpdatedResponse × Node :=
   match node.forkchoiceUpdatedStep version params with
@@ -451,9 +453,11 @@ def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat)
     let stored := next.storeBuild builder version params id
     -- `engine_forkchoiceUpdatedV1`, step 9 permits an ID only after building has begun.
     --
-    -- Step 10 requires an error if the node cannot start the build.
+    -- The method's error is set when an exception happens while it starts the build.
     --
-    -- EthLib chooses `-32603` for this internal failure after the attributes passed.
+    -- Step 10 asks for an error object when a step fails outside the normal flow of the method.
+    --
+    -- EthLib answers `-32603`, internal error, of the table of errors in `common.md`.
     (if (stored.payloadStore id).isSome then .ok { payloadStatus, payloadId := some id }
      else .error .internalError, stored)
   | other => other
@@ -490,7 +494,7 @@ def forkchoiceUpdatedCustodyStep (node : Node) (builder : Builder) (version : Na
   --
   -- Step 3.4 says only that the adoption never changes the answer.
   --
-  -- It does not say that an answer of `-38002`, `-38003` or `-38005` cancels the adoption.
+  -- It does not say that an answer of `-38002`, `-38003`, `-38005` or `-32603` cancels it.
   --
   -- EthLib's choice: the node adopts the columns whatever the answer.
   --

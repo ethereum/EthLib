@@ -252,7 +252,7 @@ theorem forkchoiceUpdatedCustodyStep_answer {node : Node} {builder : Builder} {v
   rw [forkchoiceUpdatedCustodyStep_eq] at h
   exact forkchoiceUpdatedBuildStep_answer h
 
-/-- Adopting custody columns leaves a stored build under every ID the update returns. -/
+/-- An update with custody columns holds a stored build under every ID that it returns. -/
 theorem exists_payloadStore_of_forkchoiceUpdatedCustodyStep {node : Node} {builder : Builder}
     {version : Nat} {params : Lean.Json} {status : PayloadStatus} {pid : PayloadId} {next : Node}
     (step : node.forkchoiceUpdatedCustodyStep builder version params =
