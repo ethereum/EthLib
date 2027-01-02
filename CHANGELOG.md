@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound how long a blob fee cap derived from `eth_feeHistory` lasts.
+  `Valid.blobFeeCap` (new, `Execution/Proofs/Rpc/BlobFeeCap.lean`) shows that a one-block fee history at the head yields a cap covering eight later blocks from Pectra (five on Dencun).
+  Transactions meeting that cap pass the blob fee check in `checkInclusion`.
 - In Lean, prove that the proposer numerator of a current-epoch attestation fits with no cap on any balance ([#7891](https://github.com/ethereum/EthLib/pull/7891)).
   `getBaseReward_sum_le_of_active` (new, `Consensus/Proofs/Transition/CurrentAttestationRewards.lean`) bounds the sum of the base rewards of distinct validators active in the current epoch by the factor times (root + 2), for the root of the total active balance.
   `foldlM_addAttesterFlags_ok_iff_of_baseRewards` (new, same file) states when the flag fold succeeds, given the base reward of every attester: every attester has an entry and the exact numerator fits.
