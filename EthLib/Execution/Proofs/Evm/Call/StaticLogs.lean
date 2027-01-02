@@ -37,7 +37,7 @@ private theorem KeepsMessageAndLogs.of_static {a b : Evm fork Meter} (h : Static
     KeepsMessageAndLogs a b :=
   ⟨h.message, h.logs⟩
 
-/-- A static message whose nonzero value moves only from an account to itself, from Glamsterdam. -/
+/-- A static message that, from Glamsterdam, moves a nonzero value only to itself. -/
 private def SelfValueStatic (message : Message fork) : Prop :=
   message.isStatic = true ∧ (.glamsterdam ≤ fork → message.shouldTransferValue = true →
     message.value ≠ 0 → message.caller = message.currentTarget)
@@ -135,7 +135,7 @@ theorem processMessage_logs_static [LawfulGasMeter Meter]
     {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is static.
     (static : message.isStatic = true)
-    -- From Glamsterdam, a nonzero value that it moves goes from its caller to its own account.
+    -- From Glamsterdam, a message that moves a nonzero value has its own account as caller.
     (selfValue : .glamsterdam ≤ fork → message.shouldTransferValue = true →
       message.value ≠ 0 → message.caller = message.currentTarget) {ended}
     -- The message runs to the frame `ended`, which may have failed.

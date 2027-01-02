@@ -11,7 +11,7 @@ Not yet released.
 
 - In Lean, prove that a static call writes no logs, however deep its calls ([#7878](https://github.com/ethereum/EthLib/pull/7878)).
   `processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that a static message ends with the logs it started from, at every fork, whether it succeeds or fails.
-  From Glamsterdam it assumes that a nonzero value the message moves goes from its caller to its own account, as with CALLCODE.
+  From Glamsterdam it assumes that a message moving a nonzero value is sent by its own account, as with CALLCODE.
   CALLCODE is the only call that can move value in a static frame.
   The result then includes the transfer logs of EIP-7708, since a move from an account to itself writes none.
   From Glamsterdam the result includes the transfer logs of EIP-7708, since a move from an account to itself writes none.
