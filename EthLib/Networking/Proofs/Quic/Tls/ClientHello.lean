@@ -13,9 +13,7 @@ The server then answers the ClientHello with its flight of RFC 9846 §2, ServerH
 
 The server's P-256 ephemeral key is in range, and its configured sizes fit the input bound.
 
-When each side authenticates the other, both complete.
-
-A step then fails only when no nonce of RFC 6979 gives its signature.
+When each side authenticates the other, both complete, unless no nonce of RFC 6979 signs.
 
 A HelloRetryRequest and an active attacker are out of scope.
 -/
@@ -160,9 +158,7 @@ Its block is `extensions<0..2^16-1>`, RFC 9846 §4.4.2.
 
 The other 6 bytes are the header of the extension, 4, and the length of the list, 2.
 
-The message also has its header, 4, the empty context, 1, and the block length, 2.
-
-So 13 bytes in all are not the signature schemes. -/
+The message also has its header, 4, the context length, 1, and the block length, 2: 13 in all. -/
 private theorem certificateRequest_encodes {schemes : List CodePoint} (nonempty : schemes ≠ [])
     (fit : 6 + 2 * schemes.length ≤ 65535) :
     ∃ extensions data,
@@ -360,7 +356,7 @@ theorem clientHello_accepted_of_start
 
 /-! ## The whole handshake -/
 
-/-- Two honest endpoints complete the handshake with each other's peer ID and one key schedule. -/
+/-- Two honest endpoints complete the handshake together, unless a side's signing finds no nonce. -/
 theorem handshake_completes_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray} {clientStarted : Step}
     {serverState : State} {clientHello : FlightMessage} {group : CodePoint}
