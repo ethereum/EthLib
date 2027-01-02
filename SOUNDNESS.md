@@ -47,7 +47,7 @@ Gap D asks whether the use of EthLib holds together.
 | B6 | The build or the published wheel differs from the source | Fresh build per wheel in CI, with a pinned elan. Each wheel runs the vector suites, and carries a build provenance attestation | B |
 | C1 | The Lean kernel or its axioms are unsound | None: `lake exe check-decls` checks which axioms a theorem uses, not that the kernel or the axioms are sound | P |
 | C2 | A proof trusts compiled code | `lake exe check-decls` fails on any new use; the remaining ones are listed in C2 | P |
-| C3 | A declaration reached the environment unchecked | leanchecker replays every declaration into the kernel every week, and on pushes to `master` and `pq` | P |
+| C3 | A declaration reached the environment unchecked | leanchecker replays every declaration into the kernel weekly on `master` and on pushes to `master`, `pq` and `heze` | P |
 | D1 | A client misuses an operation | Docstrings in Lean | R B |
 | D2 | A dependency changes | Pinned in `lake-manifest.json` | P R B |
 | D3 | The KZG trusted setup is not what it should be | `bindings/python/tests/kzg/test_trusted_setup.py` checks that the bytes match the pinned consensus-specs setup file | P R B V |
@@ -19517,11 +19517,15 @@ leanchecker replays every declaration of EthLib into Lean's kernel, proof bodies
 First, the workflow checks that leanchecker rejects a fixture theorem of `False` that the kernel never checked.
 The replay uses Lean's own kernel, so it does not protect against a bug in that kernel (C1).
 
-The workflow runs on x86-64 every Monday and on each push to `master` or `pq`.
-Every Monday, and on a manual run, it also builds and replays EthLib on arm64.
+Each push to `master`, `pq` or `heze` triggers a replay on x86-64.
+GitHub reads the workflow from the pushed commit.
+So automatic replay on `heze` requires a sync from `master` that includes the push trigger.
+The Monday run on `master` and manual runs build and replay EthLib on both x86-64 and arm64.
 So the check does not rest on one CPU architecture.
-On `master` and `pq` a running replay finishes, and a newer push replaces only a run that has not started.
-So a replay can skip a commit, but the latest commit on each of the two branches is always replayed.
+
+Each of the three branches has its own queue for pushes.
+A new push lets the running replay finish and replaces only the pending replay.
+GitHub then starts the latest pending replay, so it can skip intermediate commits.
 
 Two commits were also built from source and replayed with `scripts/replay.sh` outside the `replay` workflow.
 Each ran on x86-64 and on arm64 (Fujitsu A64FX).

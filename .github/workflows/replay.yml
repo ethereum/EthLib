@@ -1,24 +1,24 @@
 # Replay every declaration of EthLib into Lean's kernel, after the build.
 #
 # The replay repeats the kernel work of the proofs, so it does not run on pull requests.
-# It runs on x86-64 on each push to master or pq, and every Monday.
-# GitHub runs a scheduled workflow on the default branch only, so pq gets its replays from its pushes.
+# It runs on x86-64 on each push to master, pq or heze, and every Monday.
+# GitHub runs the Monday replay only on the default branch, so pq and heze need the push trigger.
 # It runs on arm64 every Monday and on a manual run, so that the build and the replay also pass on another CPU architecture.
 
 name: replay
 
 on:
   push:
-    branches: [master, pq]
+    branches: [master, pq, heze]
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
 
 # A push does not cancel a scheduled run, which has its own group.
-# On master and pq the running replay finishes, and a newer pending run replaces the older one.
+# On master, pq and heze a new push replaces only the pending replay on that branch.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/pq' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && github.ref != 'refs/heads/pq' && github.ref != 'refs/heads/heze' }}
 
 permissions:
   contents: read
