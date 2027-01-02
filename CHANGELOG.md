@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, derive the price of an access from earlier EIP-8141 frames.
+  `processFrameTransaction_accessAt` (new, `Execution/Proofs/Transactions/FrameWarmPrefix.lean`) connects each settled receipt to the warm addresses and slots before and after its frame.
+  `FrameAccessAt.charge_after_failure` (new) gives the entry charge of the next zero-value `DEFAULT` call from the checkpoint, even when the failed batch recorded a read.
+  `executeFrame_warmth` and `frame_sload_charge` (new, `Execution/Proofs/Transactions/FrameWarm.lean`) cover the shared sets and the gas a successful SLOAD spends.
+  For a zero-value `DEFAULT` call to a target with empty code outside precompiles and protocol verifiers, the entry price alone suffices.
+  `executeFrame_empty_default` (new) proves that the call spends exactly that much.
+  `checkFrameInclusion_twoSlotApprovals` (new, `Execution/Proofs/Transactions/FrameKeyApprovals.lean`) gives the charges for a keyed sender with a matching two-slot key after an accepted proof.
+  Execution approval costs 4300 gas and payment approval costs 300.
+  `ReceiptsRelate`, `ReceiptsRelate.after` and `applyRefunds_forall₂` (`Execution/Proofs/Transactions/FrameReceiptTransport.lean`) are now public.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

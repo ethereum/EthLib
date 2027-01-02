@@ -2850,6 +2850,30 @@ The check records the slots it paid to read, even when it cannot afford the next
 After entry, a failed verification leaves the account values, approvals and warm sets unchanged (`executeFrame_keyedVerify_failure`).
 An account without code uses its address and the secp256k1 verifier instead.
 
+Suppose a transaction passes inclusion and starts with an accepted proof and two native `VERIFY` frames at its keyed sender.
+The first requests execution alone and the second payment alone.
+Both have empty data and lie outside atomic batches.
+The sender can cover the maximum fee and a claim matches its stored key of 32 to 43 bytes.
+With at least 4300 execution gas in the first verification, it spends 100 on the sender and 2100 on each of two cold slots.
+Payment spends 100 on the sender and 100 on each slot.
+A payment limit below 300 invalidates the transaction at index 2 (`checkFrameInclusion_twoSlotApprovals`, `Proofs/Transactions/FrameKeyApprovals.lean`).
+The remaining frames can still fail after both approvals.
+
+For a transaction that runs through settlement, each receipt identifies the prefixes before and after its frame (`processFrameTransaction_accessAt`, `Proofs/Transactions/FrameWarmPrefix.lean`).
+A proof keeps its [access sets][warm8141] separate.
+A successful ordinary frame keeps the earlier warm addresses and slots and adds its target (`executeFrame_warmth`, `Proofs/Transactions/FrameWarm.lean`).
+A successful SLOAD spends 100 gas for a warm slot at the current address and 2100 otherwise (`frame_sload_charge`).
+
+A failure restores both sets to their values before the frame or, in an atomic batch, before the batch.
+A skipped frame leaves both unchanged and spends no gas.
+The reads for the block access list survive.
+Suppose the next frame runs a zero-value `DEFAULT` call.
+Entry costs 3000 for a target warm only inside the failed batch and 100 for one already warm before it (`FrameAccessAt.charge_after_failure`).
+A lower limit exhausts the frame at entry.
+Code and delegation can add further charges after entry.
+For a target with empty code outside precompiles and protocol verifiers, paying for entry suffices.
+The call succeeds and spends exactly the entry price (`executeFrame_empty_default`).
+
 The leanSPHINCS verifier requires a 40-byte message, so the 32-byte hash is too short.
 This length check precedes the scheme, so the result holds for whatever leanSPHINCS check the block uses.
 Suppose a transaction passes inclusion and runs through settlement.
@@ -2912,6 +2936,7 @@ The intrinsic gas, the calldata floor, the prefix receipts and the limits of the
 Settlement adds to the coinbase at least the tip these bounds imply at the fees of the block.
 The bound also counts the payer refund when the coinbase is the payer.
 
+[warm8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#cross-frame-interactions
 [refill8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills
 [setkey8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code

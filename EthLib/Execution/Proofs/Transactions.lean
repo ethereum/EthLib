@@ -30,6 +30,7 @@ public import EthLib.Execution.Proofs.Transactions.FrameGasBound
 public import EthLib.Execution.Proofs.Transactions.FrameHashBinding
 public import EthLib.Execution.Proofs.Transactions.FrameInclusion
 public import EthLib.Execution.Proofs.Transactions.FrameKey
+public import EthLib.Execution.Proofs.Transactions.FrameKeyApprovals
 public import EthLib.Execution.Proofs.Transactions.FrameNoAccount
 public import EthLib.Execution.Proofs.Transactions.FrameOverflow
 public import EthLib.Execution.Proofs.Transactions.FramePaid
@@ -46,6 +47,8 @@ public import EthLib.Execution.Proofs.Transactions.FrameStorageInvariant
 public import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
 public import EthLib.Execution.Proofs.Transactions.FrameVerify
+public import EthLib.Execution.Proofs.Transactions.FrameWarm
+public import EthLib.Execution.Proofs.Transactions.FrameWarmPrefix
 public import EthLib.Execution.Proofs.Transactions.FrameWitness
 public import EthLib.Execution.Proofs.Transactions.FrameViewMap
 public import EthLib.Execution.Proofs.Transactions.FirstFrameView

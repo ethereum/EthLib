@@ -34,7 +34,7 @@ variable {α : Type} {P : FrameReceipt → α → Prop}
 /-- The receipts of the loop, and of the point it can roll back to, relate to their references.
 
 The loop runs the frame at `index` next. -/
-private def ReceiptsRelate (P : FrameReceipt → α → Prop) (refs : List α)
+def ReceiptsRelate (P : FrameReceipt → α → Prop) (refs : List α)
     (index : Nat) (loop : FrameLoop) : Prop :=
   List.Forall₂ P loop.run.receipts (refs.take index) ∧
     ∀ point, loop.batch = some point → point.first ≤ index ∧
@@ -60,7 +60,7 @@ private theorem rollback_forall₂ {refs : List α} {index : Nat} {run : FrameRu
   | cons h _ ih => exact .cons (unrolled _ _ h) ih
 
 /-- The loop after a frame, whose receipts relate, keeps the receipts of the loop related. -/
-private theorem ReceiptsRelate.after {refs : List α} {index : Nat} {loop : FrameLoop}
+theorem ReceiptsRelate.after {refs : List α} {index : Nat} {loop : FrameLoop}
     {run : FrameRun}
     -- The rollback of an atomic batch keeps the relation.
     (unrolled : ∀ receipt ref, P receipt ref → P (FrameReceipt.unrolled receipt) ref)
@@ -98,7 +98,7 @@ private theorem ReceiptsRelate.after {refs : List α} {index : Nat} {loop : Fram
   · exact ⟨related, carry⟩
 
 /-- Taking the refills off the receipts keeps them related. -/
-private theorem applyRefunds_forall₂ {receipts : List FrameReceipt} {refs : List α}
+theorem applyRefunds_forall₂ {receipts : List FrameReceipt} {refs : List α}
     (refunded : ∀ receipt ref n, P receipt ref →
       P { receipt with gasUsed := { receipt.gasUsed with state := receipt.gasUsed.state - n } }
         ref)
