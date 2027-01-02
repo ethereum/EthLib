@@ -262,7 +262,9 @@ The parent of the block carries it when that parent is from before Gloas, by its
 
 A parent from Gloas whose bid builds on the same payload leads to the same block.
 
-It is none when the walk reaches a block that it does not know, or any other block. -/
+It is none at an unknown parent, or at a parent from Gloas at no lower slot or on another payload.
+
+It trusts the bid to name the payload of that block, as a valid block's bid does. -/
 def preGloasPayloadRoot? (config : Config) (gloas : .glamsterdam ≤ fork)
     (block : BeaconBlock preset fork) : Option Root :=
   match store.blocks[block.parentRoot]? with
@@ -289,7 +291,7 @@ It is none when neither gives the payload. -/
 def parentPayloadOptimistic? (config : Config) (gloas : .glamsterdam ≤ fork)
     (block : BeaconBlock preset fork) : Option Bool :=
   let hash := (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-  -- The carrier comes first: a bid of Gloas may name the same hash without holding the payload.
+  -- The carrier comes first: the bid of a block before Gloas in the store may name the same hash.
   match store.preGloasPayloadRoot? config gloas block with
   | some root => some (store.isOptimistic root)
   | none =>
@@ -410,6 +412,8 @@ An optimistic node reads next as the pending node of its block.
 
 An optimistic pending node climbs to its parent, full when it builds on the payload of the parent.
 
+A parent before Gloas reads as pending, a choice of EthLib.
+
 The walk stops at a node that is not optimistic, or at a node of the genesis block.
 
 A node of a block before Gloas, by its epoch, walks on by root and keeps its status.
@@ -475,21 +479,29 @@ def latestVerifiedAncestor (config : Config) (node : ForkChoiceNode) :
   -- Before Gloas, the walk of the chain of the block.
   else return { root := ← store.latestVerifiedBlock node.root, payloadStatus := node.payloadStatus }
 
+/-- Whether a root names a known block before Gloas, by its epoch. -/
+def isBlockBeforeGloas (config : Config) (root : Root) : Bool :=
+  (store.blocks[root]?).any (blockFork config · < .glamsterdam)
+
 /-- The roots of a known block and of the known blocks whose payloads its payload builds on.
 
 Before Gloas, and for a block before Gloas by its epoch, those are all its known ancestors.
 
-From Gloas it is the payload chain of the block, then the blocks before Gloas below it.
+From Gloas it is the payload chain of the blocks from Gloas at the top of its chain.
 
-The earliest block of that chain may build on the payload of such a block.
+The blocks before Gloas below follow when the earliest of that chain builds on their payload.
+
+It reads no bid of a block before Gloas.
 
 It fails as the chain of the block, or of that block before Gloas, does. -/
 def validPayloadChain (config : Config) (root : Root) : Except ForkChoiceError (List Root) := do
   if gloas : .glamsterdam ≤ fork then
     -- A block before Gloas carries its payload, and builds on the payloads of all its ancestors.
-    if (store.blocks[root]?).any (blockFork config · < .glamsterdam) then store.chain root
+    if store.isBlockBeforeGloas config root then store.chain root
     else
-      let roots ← store.payloadChain root
+      -- The blocks from Gloas at the top of the chain, linked by the block hashes of their bids.
+      let roots := store.payloadsOnChain gloas none
+        ((← store.chain root).takeWhile (!store.isBlockBeforeGloas config ·))
       -- The block before Gloas whose payload the earliest block of the chain builds on, if any.
       let below := (roots.getLast? >>= (store.blocks[·]?)).bind
         (store.preGloasPayloadRoot? config gloas)

@@ -895,7 +895,9 @@ theorem latestVerifiedNode_of_blockFork_lt {config : Config} (gloas : .glamsterd
 
 For a block from Gloas it reads its node; of genesis it is pending or builds on a verified payload.
 
-Else the walk by root ended at it: its root is not optimistic, or its parent root is zero. -/
+Else the walk by root from a block before Gloas ended at it.
+
+Its root is then not optimistic, or its parent root is zero. -/
 theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork)
     {node ancestor : ForkChoiceNode}
     -- The walk from the node ends at the ancestor.
@@ -906,8 +908,13 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
         (store.isNodeOptimistic config gloas ancestor = .ok false ∨
           block.parentRoot = Vector.replicate 32 0 ∧ (ancestor.payloadStatus = .pending ∨
             (store.parentPayloadOptimistic? config gloas block).getD false = false))) ∨
-      -- Or the walk by root from a block before Gloas ended at the block.
-      store.isOptimistic ancestor.root = false ∨ block.parentRoot = Vector.replicate 32 0) := by
+      -- Or the walk by root from a known block before Gloas, by its epoch, ended at the block.
+      (∃ start before, store.blocks[start]? = some before ∧
+        blockFork config before < .glamsterdam ∧
+        store.latestVerifiedBlock start = .ok ancestor.root ∧
+        -- The block is then not optimistic, or its parent root is zero.
+        (store.isOptimistic ancestor.root = false ∨
+          block.parentRoot = Vector.replicate 32 0))) := by
   induction node using latestVerifiedNode.induct (store := store) (config := config)
     (gloas := gloas) generalizing ancestor with
   | case1 node nf =>
@@ -921,7 +928,7 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
       simp only [walked, Except.map, Except.ok.injEq] at found
       subst found
       obtain ⟨-, reached, known, ends⟩ := latestVerifiedBlock_spec store walked
-      exact ⟨reached, known, Or.inr ends⟩
+      exact ⟨reached, known, Or.inr ⟨node.root, block, nf, early, walked, ends⟩⟩
   | case3 node block nf notEarly bid h =>
     rw [latestVerifiedNode] at found
     split at found
@@ -1356,28 +1363,37 @@ theorem payloadChain_nodup {root : Root} {roots : List Root}
 
 /-- From Gloas, the chain of valid payloads of a block from Gloas crosses into the blocks before.
 
-The earliest block of its payload chain builds on the payload of a block before Gloas.
+It keeps the payload chain of the blocks from Gloas at the top of the chain of the block.
+
+The earliest of them builds on the payload of a block before Gloas.
 
 The chain then ends with that block and its known ancestors, whose payloads it builds on too. -/
 theorem validPayloadChain_of_preGloasPayloadRoot {config : Config} (gloas : .glamsterdam ≤ fork)
-    {root carrier : Root} {block earliest : BeaconBlock preset fork}
-    {roots below : List Root} {last : Root}
+    {root carrier last : Root} {block earliest : BeaconBlock preset fork}
+    {all below : List Root}
     -- The block is known.
     (found : store.blocks[root]? = some block)
     -- The block is from Gloas, by its epoch.
     (late : .glamsterdam ≤ blockFork config block)
-    -- Its payload chain ends at a root.
-    (chained : store.payloadChain root = .ok roots) (ends : roots.getLast? = some last)
+    -- The chain of the block.
+    (chained : store.chain root = .ok all)
+    -- The payload chain of the blocks from Gloas at its top ends at a root.
+    (ends : (store.payloadsOnChain gloas none
+      (all.takeWhile (!store.isBlockBeforeGloas config ·))).getLast? = some last)
     -- That root names a known block.
     (earliestFound : store.blocks[last]? = some earliest)
     -- That block builds on the payload of a block before Gloas.
     (carried : store.preGloasPayloadRoot? config gloas earliest = some carrier)
     -- The chain of that block before Gloas.
     (beneath : store.chain carrier = .ok below) :
-    -- The valid chain is the payload chain, then that chain.
-    store.validPayloadChain config root = .ok (roots ++ below) := by
-  have notEarly : ¬ blockFork config block < .glamsterdam := Nat.not_lt.mpr late
-  simp [validPayloadChain, gloas, found, notEarly, chained, ends, earliestFound, carried, beneath,
+    -- The valid chain is that payload chain, then the chain of the block before Gloas.
+    store.validPayloadChain config root =
+      .ok (store.payloadsOnChain gloas none
+        (all.takeWhile (!store.isBlockBeforeGloas config ·)) ++ below) := by
+  have notEarly : store.isBlockBeforeGloas config root = false := by
+    have notLower : ¬ blockFork config block < .glamsterdam := Nat.not_lt.mpr late
+    simp [isBlockBeforeGloas, found, notLower]
+  simp [validPayloadChain, gloas, notEarly, chained, ends, earliestFound, carried, beneath,
     bind, Except.bind, pure, Except.pure]
 
 /-- A valid payload removes exactly the roots of its chain of valid payloads from the set.

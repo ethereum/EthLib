@@ -10878,8 +10878,10 @@ Before Gloas the walk returns an optimistic genesis block, and from Gloas a node
 Away from genesis, the walk fails with `payloadNotVerified` where the store cannot tell the payload a node builds on, as the head rule does.
 A node of a block before Gloas, by its epoch, walks on by root and keeps its status (`latestVerifiedNode_of_blockFork_lt`), so the walk never reads the bid of a block before Gloas that it visits; a lookup of a payload by its hash still scans every bid of the store.
 The climb from a block of Gloas to a parent before Gloas reaches the pending node of that parent, a choice of EthLib: the source reads the bid of that parent, which it does not have.
-A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on, as the source's rule for ancestors requires (`validPayloadChain_of_preGloasPayloadRoot`).
+A valid payload from Gloas also clears the blocks before Gloas below the earliest block of its payload chain from Gloas, when that block builds on their payload (`validPayloadChain_of_preGloasPayloadRoot`), as the source's rule for ancestors requires.
+That chain reads no bid of a block before Gloas; when the parents from Gloas do not lead to such a block, those blocks stay optimistic, the cautious side.
 An invalid payload before Gloas does not clear the payloads from Gloas built on it, unlike the source; the removal from the store of the fork choice reads the bids of a store of one fork.
+That is not the cautious side: those payloads stay optimistic where the source drops them.
 The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, the fork at which they decode it.
 The Gloas guide says that the full node of an invalid payload and every node built on it are not viable and carry no weight.
 EthLib defines the removal from its store as follows, a reading of its own that follows the fork choice of Gloas.
