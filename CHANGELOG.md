@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, derive the consolidation backlog bound for `ChainHolds.of_run` from the requests accepted before PQ.
+  `Run.prePqConsolidationCalls` (new, `Consensus/Proofs/Transition/ConsolidationDemand.lean`) lists those calls in order, including requests from parent payloads.
+  For a run from Electra or later that ends before PQ, `Run.consolidationTrace` and `Run.consolidationRequestSteps` (new, same file) match the calls to requests and link the queues.
+  `Run.consolidationBacklogBounded_of_churnDemandFits` (new, same file) also covers runs that cross PQ.
+  Demand must fit by the deadline at a lower bound on the churn of each call.
+  The minimum withdrawal delay must fit within the PQ fork epoch plus the delay for unregistered validators.
+  From Gloas until PQ, the input registry of each block must have 64-bit indices.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

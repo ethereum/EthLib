@@ -15521,11 +15521,28 @@ The hypothesis reads the earliest consolidation epoch of that one state, so it d
 [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251#specification) moves the earliest consolidation epoch to at least the activation exit epoch, and beyond it by the balance of each consolidation over the consolidation churn of an epoch at that fork.
 With the mainnet delays of 256 and `2^14` epochs, the backlog then fits unless the consolidations queued at the crossing reach more than 16,124 epochs past the activation exit epoch of the state before it, about 72 days.
 `SlotBacklogsBounded.of_lt_pq` gives it for a run whose last slot is before PQ, `SlotBacklogsBounded.of_fork_lt_pq` for a run that ends before PQ, and `SlotBacklogsBounded.mainnet` for the mainnet configuration, which sets no PQ fork epoch.
-No theorem derives it for a run that crosses PQ; it stays a hypothesis.
+The totality theorems for a sequence of slots still take `SlotBacklogsBounded` when the sequence crosses PQ.
+
 `consolidationBacklogBounded_of_churnDemandFits` (`Proofs/Transition/ConsolidationDeadlines.lean`) gives the backlog bound at one state after accepted consolidation requests, at any forks from Electra, when their balances fit by the deadline at a lower bound on their churn.
 `churnDemandFits_of_consolidationBacklogBounded` (same file) shows that before PQ they must fit at an upper bound on their churn, so before PQ the condition is exact when the churn stays fixed, the queue starts with at most that churn left, and the minimum delay is at most the PQ fork epoch plus the delay for unregistered validators.
-Both take as a hypothesis that the requests are the only steps that move the consolidation queue between the first state and that state.
-A slot step that does not cross into PQ keeps the queue across its upgrades (`advanceSlotAcross_consolidationQueue`); to apply them to a run, the other steps of each block must keep it too.
+Both take `ConsolidationRequestSteps`, which requires the queue after each accepted request to be the input queue of the next.
+
+For a run from Electra or later that ends before PQ, `Run.consolidationRequestSteps` (`Proofs/Transition/ConsolidationDemand.lean`) supplies those steps and both endpoint queues.
+`Run.consolidationTrace` (same file) pairs each call with the request and the state it read, in run order.
+Rejected requests and switches to compounding add no call.
+From Gloas a full parent supplies the requests, which run at the child's slot after settlement, deposits and withdrawals.
+An empty parent supplies none.
+The other parts of the block keep the consolidation churn queue, as do slot steps before PQ (`advanceSlotAcross_consolidationQueue`).
+
+For a run starting at or after Electra, `Run.consolidationBacklogBounded_of_churnDemandFits` (same file) gives the backlog premise of `ChainHolds.of_run` even when the run crosses PQ.
+The run proofs require each registry position at the input of a block from Gloas until PQ to fit in 64 bits.
+The minimum withdrawal delay must be at most the PQ fork epoch plus the delay for unregistered validators.
+`ChurnDemandFits` must hold for `Run.prePqConsolidationCalls` at a lower bound on each call's churn.
+The initial queue and each call must open by the deadline.
+The total must fit the initial carry plus the churn of each later epoch through the deadline.
+Each nonempty suffix must fit the churn from its first call's activation exit epoch through the deadline, since a later opening discards the carry.
+The slot that reaches PQ and all subsequent steps add no demand to this bound.
+
 Justification and finalization need two slots an epoch and a buffer of block roots that reaches the epoch before (`Preset.RootsReachPreviousEpoch`).
 With one slot an epoch the specification itself can fail there.
 Before Altair they also assume that the committees of the pending attestations can be computed (`PendingResolved`), which a block checked when it included them.

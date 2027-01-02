@@ -1,7 +1,9 @@
 module
 
+public import EthLib.Base.Proofs.Forall2
 public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Charges
 public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Trace
+public import EthLib.Consensus.Proofs.Transition.Requests
 -- The proofs use the private trace bounds and the rules for composing them.
 import all EthLib.Consensus.Proofs.Transition.DepartureQueue.Trace
 -- The proofs use the private queue frames, including registry coverage and the site prefix.
@@ -362,25 +364,54 @@ private theorem queueConsolidation_charge {fork : Fork} {s t : BeaconState prese
   subst later
   exact ⟨rfl, call, amount, epoch.symm, earliest, available, placed, left, rate⟩
 
+/-- A consolidation request that appended an entry, with the state it read. -/
+structure ConsolidationSite (preset : Preset) where
+  input : ForkedBeaconState preset
+  request : ConsolidationRequest
+
+/-- Match one indexed call to its accepted request, including both queue boundaries. -/
+def ConsolidationSite.Matches (called : IndexedDepartureCall preset config)
+    (site : ConsolidationSite preset) : Prop :=
+  let s := site.input.state
+  ∃ (electra : .pectra ≤ site.input.fork) (t : BeaconState preset site.input.fork)
+    (i : ValidatorIndex) (source : Validator) (j : ValidatorIndex) (target : Validator),
+    ConsolidationAccepted config s electra site.request i source j target ∧
+    processConsolidationRequest config s electra site.request = .ok t ∧
+    computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first ∧
+    getConsolidationChurnLimit config s = .ok called.call.rate ∧
+    called.index = some i.toNat ∧ called.call.amount = source.effectiveBalance ∧
+    s.earliestConsolidationEpoch electra = called.call.earliest ∧
+    s.consolidationBalanceToConsume electra = called.call.available ∧
+    t.earliestConsolidationEpoch electra = called.call.epoch ∧
+    t.consolidationBalanceToConsume electra = called.call.left
+
+/-- The ordered pairing supplies the site of each call. -/
+private theorem consolidationCallSites_of_matches
+    {calls : List (IndexedDepartureCall preset config)} {sites : List (ConsolidationSite preset)}
+    (paired : List.Forall₂ ConsolidationSite.Matches calls sites) :
+    ConsolidationCallSites preset config calls (sites.map (·.input)) := by
+  intro called member
+  obtain ⟨site, present, _, _, _, _, _, _, _, _, first, rate, -⟩ :=
+    exists_mem_of_forall₂ paired member
+  exact ⟨site.input, List.mem_map_of_mem present, first, rate⟩
+
 private theorem queueConsolidation_indexedTrace_site {fork : Fork} {s t : BeaconState preset fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork) {sourceIndex targetIndex : ValidatorIndex} {source : Validator}
-    -- The validator at `sourceIndex` of `s` is `source`.
-    (sourceFound : getValidator s sourceIndex = .ok source)
-    -- Queueing the consolidation of `source` into the target takes `s` to `t`.
-    (ok : queueConsolidation config s electra sourceIndex source targetIndex = .ok t) :
+    {target : Validator} {request : ConsolidationRequest}
+    -- The request passes each check.
+    (accepted : ConsolidationAccepted config s electra request sourceIndex source
+      targetIndex target)
+    -- Processing the request gives `t`.
+    (stepped : processConsolidationRequest config s electra request = .ok t) :
     -- Some indexed call of the balance queue matches the step.
     ∃ called : IndexedDepartureCall preset config,
-      -- The first epoch of the call is past the seed lookahead of the current epoch of `s`.
-      (getCurrentEpoch s).toNat + 1 + preset.MAX_SEED_LOOKAHEAD.toNat ≤ called.call.first.toNat ∧
+      -- The indexed call charges the source of this request at this site.
+      ConsolidationSite.Matches called { input := ⟨fork, s⟩, request := request } ∧
       -- The call takes the consolidation queue of `s` to that of `t`.
       DepartureQueueTrace (s.earliestConsolidationEpoch electra)
         (s.consolidationBalanceToConsume electra) [called.call]
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
-      -- The rate of the call is the consolidation churn limit of `s`.
-      getConsolidationChurnLimit config s = .ok called.call.rate ∧
-      -- The first epoch of the call is the activation exit epoch of the current epoch of `s`.
-      computeActivationExitEpoch preset (getCurrentEpoch s) = .ok called.call.first ∧
       -- The call appends no partial withdrawal.
       called.entry = none ∧
       -- Each validator with an exit newly assigned from `s` to `t` matches the call.
@@ -392,12 +423,13 @@ private theorem queueConsolidation_indexedTrace_site {fork : Fork} {s t : Beacon
           called.call.epoch = next.exitEpoch ∧
           -- The effective balance of the validator in `s` is the amount of the call.
           called.call.amount = old.effectiveBalance := by
+  have ok := (processConsolidationRequest_eq_queueConsolidation accepted).symm.trans stepped
   obtain ⟨call, amount, earliest, available, placed, left, rate, firstOk, later, read, epoch⟩ :=
     queueConsolidation_call electra ok
-  refine ⟨⟨some sourceIndex.toNat, call, none, by simp, nofun⟩, ?_, ?_, rate, firstOk, rfl, ?_⟩
-  · have first := (computeActivationExitEpoch_ok_iff.mp firstOk).2
-    dsimp only
-    omega
+  have sourceFound := getValidator_eq_ok_iff.mpr accepted.sourceAt
+  refine ⟨⟨some sourceIndex.toNat, call, none, by simp, nofun⟩, ?_, ?_, rfl, ?_⟩
+  · exact ⟨electra, t, sourceIndex, source, targetIndex, target, accepted, stepped, firstOk,
+      rate, rfl, amount, earliest.symm, available.symm, placed.symm, left.symm⟩
   · change DepartureQueueTrace _ _ [call] _ _
     rw [← earliest, ← available, ← placed, ← left]
     exact .cons call (.nil _ _)
@@ -997,9 +1029,12 @@ private theorem slot_indexedTrace {fork : Fork} {s t : BeaconState preset fork}
 
 /-- Record the input of a request that appended a pending consolidation. -/
 private def consolidationRequestSites {fork : Fork} (electra : .pectra ≤ fork)
-    (state after : BeaconState preset fork) : List (ForkedBeaconState preset) :=
+    (state after : BeaconState preset fork) (request : ConsolidationRequest) :
+    List (ConsolidationSite preset) :=
   if (after.pendingConsolidations electra).data.size ≠
-      (state.pendingConsolidations electra).data.size then [⟨fork, state⟩] else []
+      (state.pendingConsolidations electra).data.size then
+    [{ input := ⟨fork, state⟩, request := request }]
+  else []
 
 /-- Consolidation requests never spend the separate exit queue. -/
 private theorem consolidationRequest_exitFrame {fork : Fork} {s t : BeaconState preset fork}
@@ -1055,20 +1090,18 @@ private theorem consolidationRequest_sites_cases {fork : Fork} {s t : BeaconStat
     -- The consolidation request takes `s` to `t`.
     (ok : processConsolidationRequest config s electra request = .ok t) :
     -- The request records no site.
-    (consolidationRequestSites electra s t = [] ∧
+    (consolidationRequestSites electra s t request = [] ∧
       -- The request keeps the departure queues and the partial withdrawals.
       departureQueues electra t = departureQueues electra s ∧
       -- The request assigns no new exit.
       DepartureCoverage (config := config) s t []) ∨
     -- Or the request records `s` as its one site.
-    ∃ sourceIndex source targetIndex,
-      consolidationRequestSites electra s t = [⟨fork, s⟩] ∧
-      -- The validator at `sourceIndex` of `s` is `source`.
-      getValidator s sourceIndex = .ok source ∧
-      -- Queueing the consolidation of `source` into the target takes `s` to `t`.
-      queueConsolidation config s electra sourceIndex source targetIndex = .ok t := by
+    ∃ sourceIndex source targetIndex target,
+      consolidationRequestSites electra s t request = [{ input := ⟨fork, s⟩, request := request }] ∧
+      -- The request passes the consolidation checks at the recorded input.
+      ConsolidationAccepted config s electra request sourceIndex source targetIndex target := by
   rcases consolidationRequest_cases ok with rfl | ⟨_, _, _, switched⟩ |
-    ⟨sourceIndex, source, targetIndex, _, accepted, queued⟩
+    ⟨sourceIndex, source, targetIndex, target, accepted, queued⟩
   · exact .inl ⟨by simp [consolidationRequestSites], rfl, .of_data rfl⟩
   · have size := congrArg Array.size (switchToCompounding_pendingConsolidations electra switched)
     exact .inl ⟨by simp [consolidationRequestSites, size],
@@ -1081,18 +1114,18 @@ private theorem consolidationRequest_sites_cases {fork : Fork} {s t : BeaconStat
       change run.pending.data.size ≠ (s.pendingConsolidations electra).data.size
       rw [appendWithinLimit_data run.pendingOk, Array.size_push, written]
       exact Nat.succ_ne_self _
-    exact .inr ⟨sourceIndex, source, targetIndex, by simp [consolidationRequestSites, grew],
-      getValidator_eq_ok_iff.mpr accepted.sourceAt, queued⟩
+    exact .inr ⟨sourceIndex, source, targetIndex, target, by simp [consolidationRequestSites, grew],
+      accepted⟩
 
 /-- Replay requests in order, retaining each actual consolidation queue input. -/
 private def consolidationRequestsSites {fork : Fork} (config : Config) (electra : .pectra ≤ fork)
     (state : BeaconState preset fork) : List ConsolidationRequest →
-      Except TransitionError (BeaconState preset fork × List (ForkedBeaconState preset))
+      Except TransitionError (BeaconState preset fork × List (ConsolidationSite preset))
   | [] => pure (state, [])
   | request :: rest => do
     let next ← processConsolidationRequest config state electra request
     let (last, later) ← consolidationRequestsSites config electra next rest
-    return (last, consolidationRequestSites electra state next ++ later)
+    return (last, consolidationRequestSites electra state next request ++ later)
 
 private theorem consolidationRequestsSites_result {fork : Fork}
     {electra : .pectra ≤ fork} {s t : BeaconState preset fork}
@@ -1104,24 +1137,25 @@ private theorem consolidationRequestsSites_result {fork : Fork}
   | cons request rest ih =>
     obtain ⟨next, stepped, remaining⟩ := bind_ok_iff.mp ok
     obtain ⟨sites, replayed⟩ := ih remaining
-    exact ⟨consolidationRequestSites electra s next ++ sites, by
+    exact ⟨consolidationRequestSites electra s next request ++ sites, by
       simp only [consolidationRequestsSites, stepped, replayed, bind, Except.bind, pure,
         Except.pure]⟩
 
 private theorem consolidationRequestSites_input {fork : Fork}
-    {s t : BeaconState preset fork} {electra : .pectra ≤ fork}
-    (site : ForkedBeaconState preset) (member : site ∈ consolidationRequestSites electra s t) :
+    {s t : BeaconState preset fork} {electra : .pectra ≤ fork} {request : ConsolidationRequest}
+    (site : ForkedBeaconState preset)
+    (member : site ∈ (consolidationRequestSites electra s t request).map (·.input)) :
     site = ⟨fork, s⟩ := by
   unfold consolidationRequestSites at member
   split at member
-  · exact List.mem_singleton.mp member
+  · simpa using member
   · simp at member
 
 private theorem consolidationRequestsSites_prefix {fork : Fork}
     {electra : .pectra ≤ fork} {s t : BeaconState preset fork}
-    {sites : List (ForkedBeaconState preset)} {requests : List ConsolidationRequest}
+    {sites : List (ConsolidationSite preset)} {requests : List ConsolidationRequest}
     (ok : consolidationRequestsSites config electra s requests = .ok (t, sites))
-    (site : ForkedBeaconState preset) (member : site ∈ sites) :
+    (site : ForkedBeaconState preset) (member : site ∈ sites.map (·.input)) :
     ∃ u : BeaconState preset fork, site = ⟨fork, u⟩ ∧ SitePrefix s u := by
   induction requests generalizing s sites with
   | nil => cases ok; simp at member
@@ -1129,6 +1163,7 @@ private theorem consolidationRequestsSites_prefix {fork : Fork}
     simp only [consolidationRequestsSites, bind_ok_iff, pure, Except.pure,
       Except.ok.injEq, Prod.mk.injEq] at ok
     obtain ⟨next, stepped, ⟨last, later⟩, replayed, rfl, rfl⟩ := ok
+    rw [List.map_append] at member
     rcases List.mem_append.mp member with first | tail
     · exact ⟨s, consolidationRequestSites_input site first, .refl s⟩
     · obtain ⟨u, same, kept⟩ := ih replayed tail
@@ -1142,7 +1177,7 @@ private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
     (electra : .pectra ≤ fork) {s t : BeaconState preset fork}
     -- Each position of the registry of `s` fits a 64-bit validator index.
     (indexable : s.RegistryIndexable)
-    {sites : List (ForkedBeaconState preset)} {requests : List ConsolidationRequest}
+    {sites : List (ConsolidationSite preset)} {requests : List ConsolidationRequest}
     -- The replay of the consolidation requests from `s` gives `t` and the sites `sites`.
     (ok : consolidationRequestsSites config electra s requests = .ok (t, sites))
     -- The consolidation requests take `s` to `t`.
@@ -1155,14 +1190,14 @@ private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
         (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra) ∧
       -- The calls cover every newly assigned exit from `s` to `t`.
       DepartureCoverage s t calls ∧
-      -- Each call takes its first epoch and its rate from a state of `sites`.
-      ConsolidationCallSites preset config calls sites ∧
+      -- The calls match the accepted requests in order.
+      List.Forall₂ ConsolidationSite.Matches calls sites ∧
       -- No call appends a partial withdrawal.
       ∀ called ∈ calls, called.entry = none := by
   induction requests generalizing s sites with
   | nil =>
     cases ok
-    exact ⟨[], .nil _ _, DepartureCoverage.of_data rfl, by simp [ConsolidationCallSites], by simp⟩
+    exact ⟨[], .nil _ _, DepartureCoverage.of_data rfl, .nil, by simp⟩
   | cons request rest ih =>
     simp only [consolidationRequestsSites, bind_ok_iff, pure, Except.pure,
       Except.ok.injEq, Prod.mk.injEq] at ok
@@ -1175,7 +1210,7 @@ private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
     have tailLifecycle := RegistryLifecycle.foldlM
       (fun _ _ _ computed => registryLifecycle_processConsolidationRequest computed) foldedRest
     rcases consolidationRequest_sites_cases electra stepped with ⟨recorded, frame, coverage⟩ |
-      ⟨sourceIndex, source, targetIndex, recorded, found, scheduled⟩
+      ⟨sourceIndex, source, targetIndex, target, recorded, accepted⟩
     · rw [recorded, List.nil_append]
       have epoch := congrArg (fun q => q.2.2.1) frame
       have balance := congrArg (fun q => q.2.2.2.1) frame
@@ -1188,8 +1223,8 @@ private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
         (registryLifecycle_processConsolidationRequest stepped) tailLifecycle
         (effectiveKept_consolidationRequest stepped), tailSites, tailEntries⟩
     · rw [recorded]
-      obtain ⟨call, _, head, rate, firstOk, entry, covered⟩ :=
-        queueConsolidation_indexedTrace_site electra found scheduled
+      obtain ⟨call, paired, head, entry, covered⟩ :=
+        queueConsolidation_indexedTrace_site electra accepted stepped
       have coverage : DepartureCoverage s middle [call] :=
         DepartureCoverage.of_accessor indexable (by
           intro other old next before after unset assigned
@@ -1199,11 +1234,7 @@ private theorem consolidationRequestsSites_indexedTrace_sites {fork : Fork}
       · exact coverage.append_of_effectiveKept tailCoverage
           (registryLifecycle_processConsolidationRequest stepped) tailLifecycle
           (effectiveKept_consolidationRequest stepped)
-      · intro called member
-        rcases List.mem_cons.mp member with rfl | member
-        · exact ⟨⟨fork, s⟩, by simp, firstOk, rate⟩
-        · obtain ⟨site, present, paired⟩ := tailSites called member
-          exact ⟨site, List.mem_append_right _ present, paired⟩
+      · exact .cons paired tailSites
       · intro called member
         exact (List.mem_cons.mp member).elim (fun same => same ▸ entry) (tailEntries called)
 
@@ -1276,7 +1307,7 @@ private theorem executionRequests_sites {fork : Fork}
     (indexable : s.RegistryIndexable)
     -- The lists `deposits`, `withdrawals`, `consolidations` of requests, and the list `sites`.
     {deposits : List DepositRequest} {withdrawals : List WithdrawalRequest}
-    {consolidations : List ConsolidationRequest} {sites : List (ForkedBeaconState preset)}
+    {consolidations : List ConsolidationRequest} {sites : List (ConsolidationSite preset)}
     -- The deposit requests take `s` to `deposited`.
     (depositedOk : deposits.foldlM (processDepositRequest · electra ·) s = .ok deposited)
     -- The withdrawal requests take `deposited` to `withdrawn`.
@@ -1304,8 +1335,8 @@ private theorem executionRequests_sites {fork : Fork}
       PartialsAppended electra s t exits ∧
       -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
-      -- Each consolidation call takes its first epoch and its rate from a state of `sites`.
-      ConsolidationCallSites preset config cons sites ∧
+      -- The calls match the accepted requests in order.
+      List.Forall₂ ConsolidationSite.Matches cons sites ∧
       -- Up to `withdrawn`, the registry never shrinks, and activity and effective balances stay.
       SitePrefix s withdrawn ∧
       -- Each exit call reads a state `site`.
@@ -1505,7 +1536,7 @@ An empty parent runs no request.
 It skips the checks of the payload, which change no state. -/
 private def parentConsolidationSites {fork : Fork} (config : Config) (gloas : .glamsterdam ≤ fork)
     (state : BeaconState preset fork) (body : BeaconBlockBody preset fork) :
-    Except TransitionError (List (ForkedBeaconState preset)) := do
+    Except TransitionError (List (ConsolidationSite preset)) := do
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   if (body.signedExecutionPayloadBid gloas).message.parentBlockHash ≠
       (state.latestExecutionPayloadBid gloas).blockHash then
@@ -1523,7 +1554,7 @@ From Gloas the requests are those of the parent payload, before the header. -/
 private def blockConsolidationSites {fork : Fork} (config : Config) (checks : SignatureChecks)
     (engine : ExecutionEngine preset fork) (state : BeaconState preset fork)
     (block : BeaconBlock preset fork) :
-    Except TransitionError (List (ForkedBeaconState preset)) := do
+    Except TransitionError (List (ConsolidationSite preset)) := do
   if electra : .pectra ≤ fork ∧ fork < .glamsterdam then
     have before : fork < .hegota := Nat.lt_trans electra.2 (by decide)
     let parentSlot := state.latestBlockHeader.slot
@@ -1560,7 +1591,7 @@ private theorem blockConsolidationSites_ok {fork : Fork}
     -- The states after each stage of the block, up to `last` after the consolidation requests.
     {input proposed slashed attested deposited exited changed requested withdrawn last :
       BeaconState preset fork}
-    {sites : List (ForkedBeaconState preset)}
+    {sites : List (ConsolidationSite preset)}
     -- The input stage takes `s` to `input`.
     (started : OperationsInput config checks engine s block input)
     -- The state `input` expects `expected` deposits.
@@ -1741,9 +1772,9 @@ private theorem settle_sitePrefix {fork : Fork} {gloas : .glamsterdam ≤ fork}
 Each of them keeps the activity and the effective balances of the state before the payload. -/
 private theorem parentConsolidationSites_prefix {fork : Fork} {gloas : .glamsterdam ≤ fork}
     {s : BeaconState preset fork} {body : BeaconBlockBody preset fork}
-    {sites : List (ForkedBeaconState preset)}
+    {sites : List (ConsolidationSite preset)}
     (ok : parentConsolidationSites config gloas s body = .ok sites)
-    (site : ForkedBeaconState preset) (member : site ∈ sites) :
+    (site : ForkedBeaconState preset) (member : site ∈ sites.map (·.input)) :
     ∃ u : BeaconState preset fork, site = ⟨fork, u⟩ ∧ SitePrefix s u := by
   have electra : .pectra ≤ fork := Nat.le_trans (by decide) gloas
   unfold parentConsolidationSites at ok
@@ -1835,10 +1866,10 @@ private theorem parentPayload_sites {fork : Fork}
       PartialsAppended electra s parented exits ∧
       -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ cons, called.entry = none) ∧
-      -- Each consolidation call takes its first epoch and its rate from a state of `sites`.
-      ConsolidationCallSites preset config cons sites ∧
+      -- The calls match the accepted requests in order.
+      List.Forall₂ ConsolidationSite.Matches cons sites ∧
       -- Each site is a state `source` of the fork.
-      (∀ site ∈ sites, ∃ source : BeaconState preset fork, site = ⟨fork, source⟩ ∧
+      (∀ site ∈ sites.map (·.input), ∃ source : BeaconState preset fork, site = ⟨fork, source⟩ ∧
         -- Up to `source`, the registry never shrinks, and activity and effective balances stay.
         SitePrefix s source) ∧
       -- Each exit call reads a state `site`.
@@ -1855,7 +1886,7 @@ private theorem parentPayload_sites {fork : Fork}
       -, requestedOk, -, parentedEq⟩
   -- An empty parent runs no request.
   · refine ⟨[], ?_, [], [], .of_data rfl, .nil _ _, .nil _ _, .of_kept rfl, by simp,
-      by simp [ConsolidationCallSites], by simp, by simp⟩
+      .nil, by simp, by simp⟩
     simp only [parentConsolidationSites, ne_eq, empty, not_false_eq_true, ↓reduceIte, pure,
       Except.pure]
   obtain ⟨settledPrefix, settledData, settledQueues⟩ := settle_sitePrefix electra settledOk
@@ -2020,7 +2051,7 @@ private theorem take_le_length_of_late {α : Type} {l₁ l₂ : List α} {n : Na
 
 private structure BlockDepartureSites {fork : Fork} (electra : .pectra ≤ fork)
     (engine : ExecutionEngine preset fork) (s t : BeaconState preset fork)
-    (block : BeaconBlock preset fork) (sites : List (ForkedBeaconState preset))
+    (block : BeaconBlock preset fork) (sites : List (ConsolidationSite preset))
     (exits consolidations : List (IndexedDepartureCall preset config)) : Prop where
   recorded : blockConsolidationSites config checks engine s block = .ok sites
   coverage : DepartureCoverage s t (exits ++ consolidations)
@@ -2029,7 +2060,7 @@ private structure BlockDepartureSites {fork : Fork} (electra : .pectra ≤ fork)
   consolidationTrace : DepartureQueueTrace (s.earliestConsolidationEpoch electra)
     (s.consolidationBalanceToConsume electra) (consolidations.map (·.call))
     (t.earliestConsolidationEpoch electra) (t.consolidationBalanceToConsume electra)
-  consolidationSites : ConsolidationCallSites preset config consolidations sites
+  matchesRequests : List.Forall₂ ConsolidationSite.Matches consolidations sites
   consolidationEntries : ∀ called ∈ consolidations, called.entry = none
   partialCount : blockPartialsTaken config checks s block ≤
     (s.pendingPartialWithdrawals electra).data.size
@@ -2037,18 +2068,27 @@ private structure BlockDepartureSites {fork : Fork} (electra : .pectra ≤ fork)
     (s.pendingPartialWithdrawals electra).data.toList.drop
         (blockPartialsTaken config checks s block) ++
       exits.filterMap (·.entry)
-  consolidationPrefixes : ∀ site ∈ sites,
+  consolidationPrefixes : ∀ site ∈ sites.map (·.input),
     ∃ source : BeaconState preset fork, site = ⟨fork, source⟩ ∧ SitePrefix s source
   exitSources : ∀ called ∈ exits, ∃ site : BeaconState preset fork,
     SitePrefix s site ∧ site.slot = s.slot ∧ exitChurnLimitAtFork config site
       = .ok called.call.rate ∧
     computeActivationExitEpoch preset (getCurrentEpoch site) = .ok called.call.first
 
+private theorem BlockDepartureSites.consolidationSites {fork : Fork}
+    {electra : .pectra ≤ fork} {engine : ExecutionEngine preset fork}
+    {s t : BeaconState preset fork} {block : BeaconBlock preset fork}
+    {sites : List (ConsolidationSite preset)}
+    {exits cons : List (IndexedDepartureCall preset config)}
+    (witnessed : BlockDepartureSites (checks := checks) electra engine s t block sites exits cons) :
+    ConsolidationCallSites preset config cons (sites.map (·.input)) :=
+  consolidationCallSites_of_matches witnessed.matchesRequests
+
 private theorem BlockDepartureSites.consolidationSources {fork : Fork}
     -- The fork is Electra or later.
     {electra : .pectra ≤ fork}
     {engine : ExecutionEngine preset fork} {s t : BeaconState preset fork}
-    {block : BeaconBlock preset fork} {sites : List (ForkedBeaconState preset)}
+    {block : BeaconBlock preset fork} {sites : List (ConsolidationSite preset)}
     {exits consolidations : List (IndexedDepartureCall preset config)}
     -- The block from `s` to `t` has the sites `sites`, the exit calls and the consolidation calls.
     (witnessed : BlockDepartureSites (checks := checks) electra engine s t block sites exits
@@ -2384,7 +2424,7 @@ private theorem block_indexedTrace_sites {fork : Fork}
     (below : ExitRateBelow config exitCap s)
     -- The consolidation churn limit of each consolidation site of the block is at most `cap`.
     (rates : ∀ sites, blockConsolidationSites config checks engine s block = .ok sites →
-      ∀ site ∈ sites, ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
+      ∀ site ∈ sites.map (·.input), ∀ (_h : .pectra ≤ site.fork) (rate : Gwei),
         getConsolidationChurnLimit config site.state = .ok rate → rate.toNat ≤ cap) :
     -- The consolidation sites of the block are some `sites`.
     ∃ sites, blockConsolidationSites config checks engine s block = .ok sites ∧
@@ -2408,7 +2448,7 @@ private theorem block_indexedTrace_sites {fork : Fork}
       -- The rate of every consolidation call is at most `cap`.
       (∀ called ∈ consolidations, called.call.rate.toNat ≤ cap) ∧
       -- Each consolidation call takes its first epoch and its rate from a state of `sites`.
-      ConsolidationCallSites preset config consolidations sites ∧
+      ConsolidationCallSites preset config consolidations (sites.map (·.input)) ∧
       -- No consolidation call appends a partial withdrawal.
       (∀ called ∈ consolidations, called.entry = none) ∧
       -- The block reads at most as many partial withdrawals as `s` queues.
@@ -2433,15 +2473,21 @@ private theorem block_indexedTrace_sites {fork : Fork}
   obtain ⟨source, rfl, _⟩ := witnessed.consolidationPrefixes site present
   exact rates _ witnessed.recorded _ present electra _ rate
 
-/-- The input states of requests that queue a consolidation, in block order.
-
-From Gloas they are the input states of the parent payload's requests that queue one. -/
-@[no_expose] def _root_.EthLib.Consensus.Step.consolidationSites {x y : ForkedBeaconState preset}
-    (step : Step config checks x y) : List (ForkedBeaconState preset) :=
+/-- The accepted requests of the block, from its parent payload from Gloas on. -/
+@[no_expose] def _root_.EthLib.Consensus.Step.acceptedConsolidations
+    {x y : ForkedBeaconState preset} (step : Step config checks x y) :
+    List (ConsolidationSite preset) :=
   match step with
   | .slot _ => []
   | .block engine signed _ _ =>
     ((blockConsolidationSites config checks engine x.state signed.message).toOption).getD []
+
+/-- The input states of requests that queue a consolidation, in block order.
+
+From Gloas they are the input states of the parent payload's requests that queue one. -/
+def _root_.EthLib.Consensus.Step.consolidationSites {x y : ForkedBeaconState preset}
+    (step : Step config checks x y) : List (ForkedBeaconState preset) :=
+  step.acceptedConsolidations.map (·.input)
 
 /-- The input states of requests that queue a consolidation, in run order. -/
 def _root_.EthLib.Consensus.Run.consolidationSites {x : ForkedBeaconState preset} :
@@ -2490,7 +2536,7 @@ theorem _root_.EthLib.Consensus.Run.consolidationSites_append
 private theorem consolidationRequestsSites_mem {fork : Fork}
     -- The fork is Electra or later.
     (electra : .pectra ≤ fork)
-    {s mid next last : BeaconState preset fork} {sites : List (ForkedBeaconState preset)}
+    {s mid next last : BeaconState preset fork} {sites : List (ConsolidationSite preset)}
     {pre rest : List ConsolidationRequest} {request : ConsolidationRequest}
     -- The replay of the requests `pre`, then `request`, then `rest`, gives `last` and `sites`.
     (ok : consolidationRequestsSites config electra s (pre ++ request :: rest) =
@@ -2503,7 +2549,7 @@ private theorem consolidationRequestsSites_mem {fork : Fork}
     (grows : (next.pendingConsolidations electra).data.size ≠
       (mid.pendingConsolidations electra).data.size) :
     -- The state `mid` is one of the sites.
-    (⟨fork, mid⟩ : ForkedBeaconState preset) ∈ sites := by
+    (⟨fork, mid⟩ : ForkedBeaconState preset) ∈ sites.map (·.input) := by
   induction pre generalizing s sites last with
   | nil =>
     cases reached
@@ -2518,6 +2564,7 @@ private theorem consolidationRequestsSites_mem {fork : Fork}
       Except.ok.injEq, Prod.mk.injEq] at ok
     obtain ⟨middle, headOk, ⟨_, later⟩, replayed, _, rfl⟩ := ok
     simp only [List.foldlM_cons, headOk, bind, Except.bind] at reached
+    rw [List.map_append]
     exact List.mem_append_right _ (ih replayed reached)
 
 /-- Only a consolidation request that sets its source's exit epoch moves the consolidation queue. -/
@@ -2713,8 +2760,8 @@ theorem Step.consolidationSites_of_request {fork : Fork}
   rw [← Array.foldlM_toList] at requestedOk withdrawnOk
   have recorded := blockConsolidationSites_ok electra early inputOk expectedOk count proposedOk
     attestedOk votedOk depositedOk exitedOk changedOk requestedOk withdrawnOk replayed
-  change _ ∈ ((blockConsolidationSites config checks engine s signed.message).toOption).getD []
-  rw [recorded]
+  simp only [Step.consolidationSites, Step.acceptedConsolidations, recorded, Except.toOption,
+    Option.getD_some]
   rw [split] at replayed
   exact consolidationRequestsSites_mem electra replayed reached stepped grows
 
@@ -2772,8 +2819,8 @@ theorem Step.consolidationSites_of_parent_request {fork : Fork}
     simp only [blockConsolidationSites, notEarly, gloas, ↓reduceDIte, parentConsolidationSites,
       full, ne_eq, not_true_eq_false, ↓reduceIte, settledOk, depositedOk, withdrawnOk, replayed,
       bind, Except.bind, pure, Except.pure]
-  change _ ∈ ((blockConsolidationSites config checks engine s signed.message).toOption).getD []
-  rw [recorded]
+  simp only [Step.consolidationSites, Step.acceptedConsolidations, recorded, Except.toOption,
+    Option.getD_some]
   rw [split] at replayed
   exact consolidationRequestsSites_mem _ replayed reached stepped grows
 
@@ -2871,10 +2918,10 @@ private theorem step_indexedTrace_sites_cap {x y : ForkedBeaconState preset}
       (by
         intro sites recorded site member h rate computed
         apply rates site ?_ h rate computed
-        simpa only [Step.consolidationSites, recorded, Except.toOption, Option.getD_some] using
-          member)
-    simpa only [Step.consolidationSites, Step.partialsTaken, recorded, Except.toOption,
-      Option.getD_some] using traced
+        simpa only [Step.consolidationSites, Step.acceptedConsolidations, recorded,
+          Except.toOption, Option.getD_some] using member)
+    simpa only [Step.consolidationSites, Step.acceptedConsolidations, Step.partialsTaken, recorded,
+      Except.toOption, Option.getD_some] using traced
 
 private theorem step_indexedTrace_sites {x y : ForkedBeaconState preset}
     -- A step takes `x` to `y`.
@@ -3196,9 +3243,9 @@ theorem Run.departureCharges_epoch_ge_start_of_lt_glamsterdam {x y : ForkedBeaco
 
 private theorem blockConsolidationSites_prefix {fork : Fork}
     {engine : ExecutionEngine preset fork} {s : BeaconState preset fork}
-    {block : BeaconBlock preset fork} {sites : List (ForkedBeaconState preset)}
+    {block : BeaconBlock preset fork} {sites : List (ConsolidationSite preset)}
     (ok : blockConsolidationSites config checks engine s block = .ok sites)
-    (site : ForkedBeaconState preset) (member : site ∈ sites) :
+    (site : ForkedBeaconState preset) (member : site ∈ sites.map (·.input)) :
     ∃ u : BeaconState preset fork, site = ⟨fork, u⟩ ∧ SitePrefix s u := by
   unfold blockConsolidationSites at ok
   split at ok
@@ -3250,9 +3297,9 @@ theorem consolidationSite_epoch_total_any_fork {x y : ForkedBeaconState preset}
     · obtain ⟨siteElectra, siteFork, rest⟩ := ih middleWithin previous
       exact ⟨siteElectra, Nat.le_trans siteFork stepFork, rest⟩
     · cases step with
-      | slot ok => simp [Step.consolidationSites] at current
+      | slot ok => simp [Step.consolidationSites, Step.acceptedConsolidations] at current
       | @block fork before after engine signed due applied =>
-        unfold Step.consolidationSites at current
+        unfold Step.consolidationSites Step.acceptedConsolidations at current
         cases replay : blockConsolidationSites config checks engine before signed.message with
         | error err => simp [replay, Except.toOption] at current
         | ok sites =>
@@ -3311,9 +3358,9 @@ theorem consolidationSite_rate_any_fork {x y : ForkedBeaconState preset}
     · obtain ⟨u, w, found, contained, forks, rate⟩ := ih previous
       exact ⟨u, w, found, .earlier contained step, forks, rate⟩
     · cases step with
-      | slot ok => simp [Step.consolidationSites] at current
+      | slot ok => simp [Step.consolidationSites, Step.acceptedConsolidations] at current
       | @block fork before after engine signed due applied =>
-        unfold Step.consolidationSites at current
+        unfold Step.consolidationSites Step.acceptedConsolidations at current
         cases replay : blockConsolidationSites config checks engine before signed.message with
         | error err => simp [replay, Except.toOption] at current
         | ok sites =>
