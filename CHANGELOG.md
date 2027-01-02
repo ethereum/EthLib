@@ -9,7 +9,7 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that two honest libp2p QUIC TLS endpoints complete the handshake with each other's peer ID and the same key schedule.
+- In Lean, prove that two honest libp2p QUIC TLS endpoints complete the handshake with each other's peer ID and the same key schedule ([#7863](https://github.com/ethereum/EthLib/pull/7863)).
   `handshake_completes_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) composes the theorems on each message, from fresh starts and without a HelloRetryRequest.
   It assumes no step of either endpoint.
   Each side's policy authenticates the other's chain, and sizes in the two configurations bound every message after the ClientHello.
