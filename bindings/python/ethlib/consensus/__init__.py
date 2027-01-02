@@ -1075,6 +1075,11 @@ def fork_choice(
     An admitted block gives its outcome, then those of its attestations and attester slashings.
     A rejected block gives only its rejection, and its carried operations do not run.
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
+
+    Use ("standalone_attester_slashing", data) for a slashing received outside a block.
+    From Fulu it gives [None] and keeps the store during the EIP-8560 pause.
+    The fixture step ("attester_slashing", data) always calls the handler.
+    Both steps take SSZ bytes and also work in Beacon API replays.
     """
     # A step starts with its kind, then its data, which is one of these:
     # - the tick in seconds

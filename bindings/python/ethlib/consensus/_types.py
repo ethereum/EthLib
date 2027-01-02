@@ -7,6 +7,8 @@ from typing import Literal, TypeAlias, TypedDict
 # A step of a fork choice case: its kind, then its data.
 # A block may come alone, or with the blobs and proofs that the node holds.
 # It may also come with the columns that the node holds.
+# A standalone_attester_slashing step observes the EIP-8560 pause from Fulu.
+# An attester_slashing step calls the handler directly.
 # A Gloas envelope may come alone or with the columns that the node holds.
 # A read is one bool, or the three parts that it asks for.
 # A payload verdict is the Engine API status and the latest valid hash, or None.
@@ -19,6 +21,7 @@ ForkChoiceStep: TypeAlias = (
         Literal[
             "attestation",
             "attester_slashing",
+            "standalone_attester_slashing",
             "pow_block",
             "execution_payload",
             "payload_attestation_message",

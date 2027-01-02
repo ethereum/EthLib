@@ -10246,6 +10246,12 @@ Not yet released.
   In `consensus.gossip_validation` and `consensus.api_post`, the outcome of a message can change against the later checkpoints.
   The optional `finalized` argument still overrides the finalized checkpoint after all imports.
 
+- In Lean, exhaustive matches on `ForkChoiceStep` (`Consensus/Exports/ForkChoiceValues.lean`) need a case for `standaloneAttesterSlashing`.
+  In Python, use `("standalone_attester_slashing", data)` for a slashing received outside a block in fork choice and Beacon API replays.
+  From Fulu, the step checks the store epoch against `ATTESTER_SLASHINGS_DISABLED_EPOCH` without the gossip clock allowance.
+  During the EIP-8560 pause it gives `[None]` and counts as one step without changing the store.
+  The fixture step `("attester_slashing", data)` still calls the handler directly.
+
 - In Python, `consensus.fork_choice_with_sampling` now accepts every fork from Fulu on, Gloas included ([#7645](https://github.com/ethereum/EthLib/pull/7645)).
   Use `("execution_payload_with_columns", envelope, columns)` to supply a signed envelope and its column sidecars in SSZ.
   For a bid with blobs, a missing sampling column gives error 32.

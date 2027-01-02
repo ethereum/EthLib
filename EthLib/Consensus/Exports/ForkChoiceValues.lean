@@ -132,8 +132,10 @@ inductive ForkChoiceStep where
   | block (input : BlockInput)
   /-- An attestation arrives, in SSZ. -/
   | attestation (data : ByteArray)
-  /-- An attester slashing arrives, in SSZ. -/
+  /-- Run the attester slashing handler directly on the SSZ input of a fixture. -/
   | attesterSlashing (data : ByteArray)
+  /-- An attester slashing arrives outside a block, in SSZ. -/
+  | standaloneAttesterSlashing (data : ByteArray)
   /-- The store is read. -/
   | checks (read : ReadRequest)
   /-- A block of proof of work becomes known, in SSZ, for the merge check of later blocks. -/

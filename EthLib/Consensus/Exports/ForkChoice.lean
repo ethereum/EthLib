@@ -125,6 +125,17 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
   | .attesterSlashing data => do
     let slashing ← decodeInput (AttesterSlashing preset fork) data
     return (·, none) <$> store.onAttesterSlashing config checks slashing
+  | .standaloneAttesterSlashing data => do
+    let slashing ← decodeInput (AttesterSlashing preset fork) data
+    return do
+      -- EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End.
+      --
+      -- From Fulu, use the store epoch without the gossip clock allowance.
+      if .fusaka ≤ fork then
+        let epoch ← store.getCurrentStoreEpoch config
+        -- §Attester Slashings Outside Blocks forbids the handler during the pause.
+        if config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch then return (store, none)
+      return (← store.onAttesterSlashing config checks slashing, none)
   | .checks read => return (fun r => (store, some (.store r))) <$> storeRead config store read
   | .executionPayload data | .executionPayloadWithColumns data _ => do
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data

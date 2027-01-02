@@ -12399,9 +12399,17 @@ A block from before activation can still carry an attester slashing when it arri
 A block whose root the store already holds passes `onBlock` without being validated again, so the check covers only new blocks.
 
 The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, before any other check (`validateAttesterSlashing_of_closed`, `Consensus/Proofs/Gossip/Operations.lean`).
-The raw handler `Store.onAttesterSlashing` still marks the validators common to both attestations of a valid slashing.
-The replay step `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) still calls this handler directly.
-A caller that enforces the pause must exclude standalone slashings from replay during the pause.
+The raw handler `Store.onAttesterSlashing` marks the validators common to both attestations of a valid slashing.
+The fixture step `attester_slashing` calls this handler directly, even during the pause.
+
+For a slashing received outside a block, fork choice and Beacon API replays take the step `standalone_attester_slashing`.
+After decoding the slashing, `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) reads the store epoch from Fulu on, without the gossip allowance.
+If the read fails, the step gives the error.
+During the pause the step skips the handler and leaves the store unchanged, including any earlier exclusions.
+It still counts as one step for store reads and chain events.
+Before Fulu or before activation the handler runs as usual.
+An admitted block supplies its own slashings even when the store clock has reached activation.
+To disable enforcement for a replay that accepts configuration changes, set `ATTESTER_SLASHINGS_DISABLED_EPOCH` to `FAR_FUTURE_EPOCH` (EIP-8560, §Configuration).
 
 From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End and §Attester Slashings Outside Blocks).
 This check uses the store clock without the gossip allowance.
