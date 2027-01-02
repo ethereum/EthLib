@@ -10,9 +10,15 @@ import EthLib.Consensus.Proofs.Transition.Totality.EpochBeforeAltair
 /-!
 # An honest proposer slashes a double voter
 
-At Electra and Fulu, an honest proposer can put an attester slashing into its block.
+At Electra and Fulu, a block of an honest proposer with one attester slashing passes the transition.
 
-The block passes the state transition, and slashes the offender alone.
+It slashes the offender alone.
+
+From Fulu, fork choice rejects such a block at `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later.
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Blocks, sets this rule.
+
+So from that epoch an honest proposer includes none, although the state transition accepts it.
 -/
 
 @[expose] public section
@@ -118,11 +124,13 @@ private theorem slashValidator_exists_of_budget [NeZero preset.EPOCHS_PER_SLASHI
       balance := ⟨_, getBalance_eq_ok_iff.mpr
         (Array.getElem?_eq_getElem (sizes ▸ inside))⟩ }
 
-/-- At Electra and Fulu, the proposer of the slot can punish a double or surround vote.
+/-- At Electra and Fulu, a block that punishes a double or surround vote passes the transition.
 
-Its block carries the two signed votes as one attester slashing.
+It carries the two signed votes as one attester slashing, and slashes the offender alone.
 
-The block passes, and slashes the offender alone. -/
+From Fulu, fork choice rejects it at the epoch `ATTESTER_SLASHINGS_DISABLED_EPOCH` or later.
+
+EIP-8560, §Blocks. -/
 theorem HonestBlock.applySignedBlock_withAttesterSlashing
     [LawfulSszType (BeaconBlockBody preset fork)] [LawfulSszType (BeaconState preset fork)]
     [NeZero preset.SYNC_COMMITTEE_SIZE.toNat] [NeZero preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat]
