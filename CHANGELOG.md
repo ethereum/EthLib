@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove the exact reward numerator and 64-bit bound for current-epoch attestations.
+  `getBaseReward_sum_of_active`, `foldlM_addAttesterFlags_ok_iff_of_baseRewards`, and `foldlM_addAttesterFlags_of_current` (new, `Consensus/Proofs/Transition/CurrentAttestationRewards.lean`) characterize attester flag accumulation.
+  The main theorem proves the exact reward numerator and its 64-bit bound on the mainnet and minimal presets.
 - In Lean, compute the total active balance after an epoch boundary from the old registry and the new balances ([#7889](https://github.com/ethereum/EthLib/pull/7889)).
   `getTotalActiveBalance_advanceSlot_of_boundary` (new, `Consensus/Proofs/Transition/ActiveBalanceBoundary.lean`) gives the new total as the old raw total minus the losses plus the gains.
   It needs a seed lookahead of at least one epoch.
