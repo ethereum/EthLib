@@ -3245,6 +3245,7 @@ From every frame of `P`, the steps of `StepBy` reach a stopped frame of `Q`, or 
 So `SpecUnder.runFrame` concludes that `runFrame` returns a stopped frame of `Q`, or fails with an error that aborts.
 `hoareUnder_iff_triple` states each triple under an assumption as a `Triple` over `StepBy` under each runner that meets it, so the two share their rules.
 `SpecUnder.iff_independent_runners` states the same triple with a runner chosen at each step, so it does not rest on one runner for the whole run.
+`SpecUnder.iff_derivable` proves that four rules (`HoareUnder.of_hoare`, `HoareUnder.of_child`, `HoareUnder.seq` and `HoareUnder.of_exists`) derive every valid `SpecUnder` contract, with no loop rule.
 The code that a message runs is arbitrary and may call the caller again.
 So the assumption is all that a triple says about a frame that ends a message, and about the state after it.
 `Logic.callWith` (`Logic/Call.lean`) is the rule for CALL with no value, a range of input and a range of output.
