@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove from Pectra that a gas floor read from the transaction alone bounds block and receipt gas ([#7853](https://github.com/ethereum/EthLib/pull/7853)).
+  `transactionGasFloor` (new, `Execution/Proofs/Blocks/GasFloors.lean`) is the call data floor of a transaction as if its recipient sent it.
+  `transactionGasFloor_le_calldataFloor` (new, same file) shows that it is at most the call data floor from any sender.
+  `stateTransition_sum_transactionGasFloor_le_gasUsed` (new, same file) shows that the header gas used of an accepted block covers the sum of the floors.
+  `runBody_executionCapacity_le` (new, same file) shows that, in a body that runs, the gas each transaction reserves fits in the block gas limit after the floors before it.
+  That reserved gas is the gas limit of the transaction, capped at `2^24` from Glamsterdam by EIP-8037.
+  `runBody_cumulativeGasUsed_bounds` (new, same file) shows that each receipt adds at least the floor and at most the gas limit of its transaction to the cumulative gas.
+
 - In Lean, prove that from Gloas a block fails when it carries a voluntary exit for a validator that is already exiting after its parent payload ([#7861](https://github.com/ethereum/EthLib/pull/7861)).
   `processBlock_ne_ok_of_exiting_after_parent` (new, `Consensus/Proofs/Transition/ExitAfterParentPayload.lean`) covers an exit that a full withdrawal request or a consolidation request of the parent payload starts.
   `processVoluntaryExit_ne_ok_of_exiting` (new, same file) rejects a voluntary exit for a validator whose exit epoch is set.
