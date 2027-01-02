@@ -10,10 +10,19 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove minimum lock times for staked ether across all forks ([#7864](https://github.com/ethereum/EthLib/pull/7864)).
+  `StakeLocked` (new, `Consensus/Proofs/Transition/StakeLock.lean`) says that a validator is not yet withdrawable at the end of a run, and that no block of the run pays it below the activation balance.
+  `EjectedInRun` (new) says that a slot of the run ends an epoch and starts with the validator ejectable.
+  `Preset.StakeLockFits` (new) names the preset bounds the proofs need; both presets meet them.
+  `Run.stakeLocked_of_unactivated` (new) shows that a validator with no activation at a state stays locked for the activation, exit and withdrawal delays (266 epochs with the mainnet values).
+  When no slot of the run can eject it, the lock also covers its service period (522 epochs with the mainnet values).
+  That longer lock is capped by the larger of the short lock and the slashings vector.
+  `Run.stakeLocked_of_withdrawable_gt` (new) shows that a validator not yet withdrawable at the end of a run from genesis is locked along it.
+  `Run.stakeLocked_of_active` and `Run.slashed_or_slashable_of_active` (new) show that a validator active at a state stays locked, and slashed or slashable, for the minimum withdrawability delay.
+  `Run.exit_gt_activation_add_service_of_not_ejected` (new) covers a run from genesis where no slot can eject a validator and the validator ends unslashed.
+  It shows that an exit assigned to the validator comes after its activation, the service period and the seed lookahead.
   `EjectedInRun` (new, `Consensus/Proofs/Transition/StakeLock.lean`) records when a run can eject a validator.
   `StakeLocked` (new) says it cannot withdraw and no block pays it below 32 ETH.
   `Run.stakeLocked_of_unactivated` (new) shows that a validator without an activation epoch stays locked for the activation, exit, and withdrawability delays (266 epochs on mainnet if ejected, 522 epochs otherwise).
-  `Run.stakeLocked_of_active` and `Run.slashed_or_slashable_of_active` (new) show that an active validator stays locked and remains slashed or slashable for at least the minimum withdrawability delay (256 epochs on mainnet).
   `Run.exit_gt_activation_add_service_of_not_ejected` (new) shows that every non-slashing, non-ejection exit occurs strictly after the shard committee period and the seed lookahead.
 - In Lean, prove that a static call writes no logs, however deep its calls ([#7878](https://github.com/ethereum/EthLib/pull/7878)).
   `processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that a static message ends with the logs it started from, at every fork, whether it succeeds or fails.
@@ -40,7 +49,6 @@ Not yet released.
   In each, some digest has no usable nonce with that side's key, and that side fails with the nonce error.
   No public statement changes; two private encoding lemmas of the same file also give the message size.
 
-
 - In Lean, prove that QUIC TLS 1.3 transcripts bind the handshake messages, HelloRetryRequest included ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
   `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/RunTranscript.lean`) show that the transcript of a dialer or listener run is `transcript` of the messages it received and sent, in order.
   `clientRun` and `serverRun` (new, same file) run the steps and record those messages.
@@ -61,7 +69,6 @@ Not yet released.
   `runBody_executionCapacity_le` (new, same file) shows that, in a body that runs, the gas each transaction reserves fits in the block gas limit after the floors before it.
   That reserved gas is the gas limit of the transaction, capped at `2^24` from Glamsterdam by EIP-8037.
   `runBody_cumulativeGasUsed_bounds` (new, same file) shows that each receipt adds at least the floor and at most the gas limit of its transaction to the cumulative gas.
-
 
 - In Lean, prove that from Gloas a block fails when it carries a voluntary exit for a validator that is already exiting after its parent payload ([#7861](https://github.com/ethereum/EthLib/pull/7861)).
   `processBlock_ne_ok_of_exiting_after_parent` (new, `Consensus/Proofs/Transition/ExitAfterParentPayload.lean`) covers an exit that a full withdrawal request or a consolidation request of the parent payload starts.

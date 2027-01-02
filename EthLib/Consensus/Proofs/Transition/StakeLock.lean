@@ -1,34 +1,52 @@
 module
 
-public import EthLib.Consensus.Proofs.Transition.BlockStep
-public import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
+public import EthLib.Consensus.Proofs.Transition.Totality.Bound
 public import EthLib.Consensus.Proofs.Transition.WithdrawalRun
 import EthLib.Consensus.Proofs.Containers.State
-import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 import EthLib.Consensus.Proofs.Transition.ChainRoots
-import EthLib.Consensus.Proofs.Transition.ActiveKept
-import EthLib.Consensus.Proofs.Transition.Committees
-import EthLib.Consensus.Proofs.Transition.EpochDecomposition
-import EthLib.Consensus.Proofs.Transition.EpochUpdates
-import EthLib.Consensus.Proofs.Transition.PayloadInputs
 import EthLib.Consensus.Proofs.Transition.RegistryLifecycle
-import EthLib.Consensus.Proofs.Transition.Requests
 import EthLib.Consensus.Proofs.Transition.RetiredValidator
 import EthLib.Consensus.Proofs.Transition.SlashedExit
-import EthLib.Consensus.Proofs.Transition.ValidatorStep
+import EthLib.Consensus.Proofs.Transition.WithdrawalAmounts
 
 /-!
 # Minimum lock time of staked ether
 
-Staked ether stays locked for a fixed number of epochs after joining.
+A validator cannot withdraw in full for a minimum number of epochs after a given state.
 
-Until the lock ends, no block pays the validator below the 32 ETH activation floor.
+Until then, no block pays it below the activation balance.
+
+An exit that no slashing and no ejection starts comes after activation, service and lookahead.
 -/
 
 @[expose] public section
 
 namespace EthLib.Consensus
 
+/-- The bounds of a preset that the lock of staked ether needs. -/
+structure Preset.StakeLockFits (preset : Preset) : Prop where
+  /-- The caps on effective balances are in order. -/
+  caps : CapOrder preset
+  /-- The cap before Electra is at least the activation balance, so with the order it is equal. -/
+  activationCap : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE
+  /-- Each validator index of the registry is below the builder index flag `2^40`. -/
+  registryFits : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40
+  /-- An epoch has at least two slots, so the next epoch is still before the far future. -/
+  twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat
+
+/-- The mainnet preset meets the bounds of the lock. -/
+theorem Preset.mainnet_stakeLockFits : Preset.mainnet.StakeLockFits :=
+  { caps := CapOrder.mainnet
+    activationCap := by decide
+    registryFits := by decide
+    twoSlots := by decide }
+
+/-- The minimal preset meets the bounds of the lock. -/
+theorem Preset.minimal_stakeLockFits : Preset.minimal.StakeLockFits :=
+  { caps := CapOrder.minimal
+    activationCap := by decide
+    registryFits := by decide
+    twoSlots := by decide }
 
 section
 open EthLib EthLib.Base EthLib.Base.Uint64 EthLib.Consensus
@@ -56,6 +74,11 @@ private theorem Keeps.trans {f g h : Base.Fork} {s : BeaconState preset f}
     {u : BeaconState preset h} (one : Keeps config E s t) (two : Keeps config E t u) :
     Keeps config E s u :=
   fun i w found out held => two i w found out fun m read => one i m read out held
+
+private theorem Keeps.mono {F : Nat → Prop} {f g : Base.Fork} {s : BeaconState preset f}
+    {t : BeaconState preset g} (kept : Keeps config E s t) (weaker : ∀ i, E i → F i) :
+    Keeps config F s t :=
+  fun i w read out held => kept i w read (fun h => out (weaker i h)) held
 
 private theorem keeps_same {f g : Base.Fork} {s : BeaconState preset f} {t : BeaconState preset g}
     (same : t.validators.data = s.validators.data := by rfl) : Keeps config E s t :=
@@ -104,7 +127,7 @@ private theorem keeps_decreaseBalance {index : ValidatorIndex} {delta : Gwei}
     (ok : decreaseBalance state index delta = .ok after) : Keeps config E state after :=
   keeps_same (by rw [decreaseBalance_validators ok])
 
-/-- Starting an exit is fine when the validator served, or when it is let out. -/
+/-- Starting an exit keeps the invariant when the validator has served, or is excused. -/
 private theorem keeps_initiateValidatorExit {index : ValidatorIndex}
     (allowed : ¬E index.toNat → ∀ v, getValidator state index = .ok v →
       v.activationEpoch.toNat + config.SHARD_COMMITTEE_PERIOD.toNat ≤
@@ -122,7 +145,7 @@ private theorem keeps_initiateValidatorExit {index : ValidatorIndex}
   dsimp only
   omega
 
-/-- A validator that ends the step slashed needs no excuse. -/
+/-- A validator slashed at the end of the step meets the invariant. -/
 private theorem Keeps.drop {f g : Base.Fork} {s : BeaconState preset f}
     {t : BeaconState preset g} {j : Nat}
     (kept : Keeps config (fun i => E i ∨ i = j) s t)
@@ -287,6 +310,10 @@ private def Ejectable (config : Config) (s : BeaconState preset fork) (i : Nat) 
   ∃ v, s.validators.data[i]? = some v ∧ v.exitEpoch = FAR_FUTURE_EPOCH ∧
     isActiveValidator v (getCurrentEpoch s) = true ∧ v.effectiveBalance ≤ config.EJECTION_BALANCE
 
+/-- The slot ends an epoch, and the validator is ejectable at its start. -/
+private def EjectableAtBoundary (config : Config) (s : BeaconState preset fork) (i : Nat) : Prop :=
+  (s.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧ Ejectable config s i
+
 /-- A pass writes an exit only for a validator that is ejectable at its start. -/
 private def Pass (config : Config) (s t : BeaconState preset fork) : Prop :=
   t.slot = s.slot ∧ ∀ (i : Nat) (w : Validator), t.validators.data[i]? = some w →
@@ -372,100 +399,25 @@ private theorem pass_initiateValidatorExit {index : ValidatorIndex} {v : Validat
     (.inr ⟨v, readQ, far, ?_, low⟩) set)
   simpa only [getCurrentEpoch, slot] using active
 
-private theorem pass_updateRegistryEntry {index : Nat}
-    (ok : updateRegistryEntry config state index = .ok after) : Pass config state after := by
-  simp only [updateRegistryEntry, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, queued, queuedOk, marked, markedOk, ok⟩ := ok
-  obtain ⟨_, rfl, -⟩ := queueForActivation_ok queuedOk
-  have first := pass_setValidatorAt (config := config) (getValidatorAt_eq_ok_iff.mp found)
-    (by rfl) (.inl (by rfl)) (by rfl) (.inl (by rfl)) markedOk
-  split at ok
-  · rename_i active
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨i, converted, exited⟩ := ok
-    have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
-    have set := markedOk
-    rw [← indexEq, ← setValidator_eq_setValidatorAt] at set
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at active
-    exact first.trans (pass_initiateValidatorExit (getValidator_setValidator_self set)
-      active.1 active.2 exited)
-  · cases ok
-    exact first
-
-private theorem pass_updateRegistryEntryElectra {A : Epoch} {index : Nat}
-    (late : getCurrentEpoch state < A)
-    (ok : updateRegistryEntryElectra config A state index = .ok after) :
-    Pass config state after := by
-  simp only [updateRegistryEntryElectra, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨v, found, ok⟩ := ok
-  have read := getValidatorAt_eq_ok_iff.mp found
-  split at ok
-  · simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨_, _, set⟩ := ok
-    exact pass_setValidatorAt read (by rfl) (.inl (by rfl)) (by rfl) (.inl (by rfl)) set
-  split at ok
-  · rename_i active
-    simp only [bind_ok_iff, liftAccessor_ok] at ok
-    obtain ⟨i, converted, exited⟩ := ok
-    have indexEq : i.toNat = index := (ofNatChecked_ok_iff.mp (mapError_ok_iff.mp converted)).2
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at active
-    exact pass_initiateValidatorExit (getValidator_eq_ok_iff.mpr (by rwa [indexEq]))
-      active.1 active.2 exited
-  split at ok
-  · exact pass_setValidatorAt read (by rfl) (.inr late) (by rfl) (.inl (by rfl))
-      (liftAccessor_ok.mp ok)
-  · cases ok
-    exact .refl _
-
-/-- An activation keeps every exit epoch and slashed flag. -/
-private def SameExits (s t : BeaconState preset fork) : Prop :=
-  ∀ (i : Nat) (w : Validator), t.validators.data[i]? = some w →
-    ∃ v, s.validators.data[i]? = some v ∧ w.exitEpoch = v.exitEpoch ∧ w.slashed = v.slashed
-
-private theorem sameExits_activateValidator {index : ValidatorIndex}
-    (ok : activateValidator state index = .ok after) : SameExits state after := by
-  simp only [activateValidator, bind_ok_iff, liftAccessor_ok] at ok
-  obtain ⟨old, found, _, _, set⟩ := ok
-  rw [setValidator_eq_setValidatorAt] at set
-  obtain ⟨inside, rfl⟩ := setValidatorAt_ok set
-  intro i w read
-  simp only [BeaconState.putValidator, Serialization.Ssz.RootedForkList.data_set] at read
-  by_cases at_ : i = index.toNat
-  · subst at_
-    rw [Array.getElem?_set_self inside, Option.some.injEq] at read
-    subst read
-    exact ⟨old, getValidator_eq_ok_iff.mp found, rfl, rfl⟩
-  · rw [Array.getElem?_set_ne inside (Ne.symm at_)] at read
-    exact ⟨w, read, rfl, rfl⟩
-
 /-- The registry updates start an exit only for a validator that is ejectable at their start. -/
 private theorem registry_exits (ok : processRegistryUpdates config state = .ok after) (i : Nat)
     (w : Validator) (read : after.validators.data[i]? = some w) :
     ∃ v, state.validators.data[i]? = some v ∧ (v.slashed = true → w.slashed = true) ∧
       (w.exitEpoch = v.exitEpoch ∨ Ejectable config state i) := by
-  by_cases electra : .pectra ≤ fork
-  · have pass := processRegistryUpdates_invariant_of_electra electra (Pass config state)
-      (fun A epochOk current index next before step => before.trans
-        (pass_updateRegistryEntryElectra (by
-          have late := (computeActivationExitEpoch_ok_iff.mp epochOk).2
-          simp only [UInt64.lt_iff_toNat_lt, getCurrentEpoch, before.1] at late ⊢
-          omega) step)) (.refl state) ok
-    obtain ⟨v, readV, -, -, slashed, exit⟩ := pass.2 i w read
-    exact ⟨v, readV, slashed, exit⟩
-  obtain ⟨updated, _, first, _, activated⟩ :=
-    processRegistryUpdates_ok_of_lt_electra (Nat.lt_of_not_le electra) ok
-  have pass := foldlM_ok_rel (Pass config) .refl (fun one two => one.trans two)
-    (fun _ _ _ ok => pass_updateRegistryEntry ok) first
-  have same := foldlM_ok_rel (SameExits (preset := preset) (fork := fork))
-    (fun _ _ w at_ => ⟨w, at_, rfl, rfl⟩)
-    (fun one two i w at_ => by
-      obtain ⟨m, readM, a, b⟩ := two i w at_
-      obtain ⟨v, readV, c, d⟩ := one i m readM
-      exact ⟨v, readV, a.trans c, b.trans d⟩)
-    (fun _ _ _ ok => sameExits_activateValidator ok) activated
-  obtain ⟨m, readM, exit, slashed⟩ := same i w read
-  obtain ⟨v, readV, -, -, slashed', exit'⟩ := pass.2 i m readM
-  exact ⟨v, readV, fun h => slashed.trans (slashed' h), exit'.imp exit.trans id⟩
+  have pass := processRegistryUpdates_induction ok (Pass config) Pass.refl
+    (fun one two => one.trans two)
+    (fun found set _ _ => pass_setValidatorAt (getValidatorAt_eq_ok_iff.mp found) (by rfl)
+      (.inl (by rfl)) (by rfl) (.inl (by rfl)) set)
+    (fun found set _ _ epochOk => pass_setValidatorAt (getValidatorAt_eq_ok_iff.mp found) (by rfl)
+      (.inr (by
+        have late := (computeActivationExitEpoch_ok_iff.mp epochOk).2
+        simp only [UInt64.lt_iff_toNat_lt] at late ⊢
+        omega)) (by rfl) (.inl (by rfl)) set)
+    (fun found active exited => by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at active
+      exact pass_initiateValidatorExit found active.1 active.2 exited)
+  obtain ⟨v, readV, -, -, slashed, exit⟩ := pass.2 i w read
+  exact ⟨v, readV, slashed, exit⟩
 
 private theorem keeps_processRegistryUpdates
     (ok : processRegistryUpdates config state = .ok after) :
@@ -539,9 +491,10 @@ private theorem keeps_processEpoch
     fun _ member _ _ ok => keeps_otherStage (ne_of_mem_of_not_mem member (by decide))
       (EpochStage.action_cases.mp ok)
 
+/-- A slot starts an exit only by ejecting a validator, and only when it ends an epoch. -/
 private theorem keeps_advanceSlot
     (ok : advanceSlot config checks state = .ok after) :
-    Keeps config (Ejectable config state) state after := by
+    Keeps config (EjectableAtBoundary config state) state after := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨_, cachedEq⟩ := processSlot_ok run.cachedOk
   have cached : run.cached.validators = state.validators ∧ run.cached.slot = state.slot := by
@@ -550,9 +503,12 @@ private theorem keeps_advanceSlot
   have out : Ejectable config run.cached = Ejectable config state := by
     funext i
     simp only [Ejectable, cached.1, getCurrentEpoch, cached.2]
-  have epoched : Keeps config (Ejectable config state) run.cached run.epoched := by
-    obtain ⟨_, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
-    · exact out ▸ keeps_processEpoch epochedOk
+  have epoched : Keeps config (EjectableAtBoundary config state) run.cached run.epoched := by
+    obtain ⟨last, epochedOk⟩ | ⟨_, same⟩ := processEpochIfLastSlot_cases run.epochedOk
+    · have boundary : (state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 := by
+        have := congrArg UInt64.toNat last
+        rwa [UInt64.toNat_mod, run.next_toNat] at this
+      exact (out ▸ keeps_processEpoch epochedOk).mono fun _ ejectable => ⟨boundary, ejectable⟩
     · rw [same]
       exact .refl _
   rw [AdvanceSlotRun.result]
@@ -579,10 +535,10 @@ private theorem keeps_upgradeNext {pre : ForkedBeaconState preset}
 
 private theorem keeps_slot {x y : ForkedBeaconState preset}
     (ok : advanceSlotAcross config checks x = .ok y) :
-    Keeps config (Ejectable config x.state) x.state y.state := by
+    Keeps config (EjectableAtBoundary config x.state) x.state y.state := by
   obtain ⟨advanced, slotOk, upgrades⟩ := bind_ok_iff.mp ok
   exact processUpgrades_induction (forked := ⟨x.fork, advanced⟩)
-    (property := fun post => Keeps config (Ejectable config x.state) x.state post.state)
+    (property := fun post => Keeps config (EjectableAtBoundary config x.state) x.state post.state)
     (fun before more => before.trans (keeps_upgradeNext more))
     (keeps_advanceSlot slotOk) upgrades
 
@@ -670,7 +626,7 @@ private theorem leaves_all {index : ValidatorIndex} {floor balance : Nat}
       · rwa [ite_eq_right named, Nat.add_zero]
   simpa using each xs.size (Nat.le_refl _)
 
-/-- A payload leaves a validator that may not withdraw at least the activation balance. -/
+/-- The expected withdrawals pay nothing to a validator not yet withdrawable, or leave the floor. -/
 private theorem payment_floor {capella : .shapella ≤ fork} {expected : ExpectedWithdrawals}
     -- The minimum activation balance fits within the pre-Electra cap.
     (early : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE)
@@ -912,13 +868,13 @@ private theorem chargedWithdrawals_block {signed : SignedBeaconBlock preset fork
     simp only [Step.chargedWithdrawals, capella, gloas, ↓reduceDIte]
     exact congrArg Array.toList same
 
-/-- A block takes from a validator that may not withdraw only what lies above the floor. -/
+/-- A block takes from a validator that cannot yet withdraw only what lies above the floor. -/
 private theorem block_floor {signed : SignedBeaconBlock preset fork}
     -- The minimum activation balance fits within the pre-Electra cap.
     (early : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE)
     -- The minimum activation balance fits within the Electra cap.
     (electra : preset.MIN_ACTIVATION_BALANCE ≤ preset.MAX_EFFECTIVE_BALANCE_ELECTRA)
-    -- The preset registry limit fits below the builder-index flag.
+    -- Each validator index of the registry is below the builder index flag `2^40`.
     (limit : preset.VALIDATOR_REGISTRY_LIMIT.toNat ≤ 2 ^ 40)
     -- The validator registry stays within the spec limit.
     (within : state.RegistryWithinLimit)
@@ -967,25 +923,27 @@ variable {preset : Preset} {fork : Base.Fork} {config : Config} {checks : Signat
   {engine : ExecutionEngine preset fork} {state after : BeaconState preset fork}
   {E : Nat → Prop}
 
-/-- A slot of the run starts with this validator ejectable. -/
-private def EjectedIn {x y : ForkedBeaconState preset} (run : Run config checks x y)
-    (i : Nat) : Prop :=
+/-- A slot of the run ends an epoch and starts with the validator ejectable. -/
+def EjectedInRun {x y : ForkedBeaconState preset} (run : Run config checks x y) (index : Nat) :
+    Prop :=
   ∃ (m n : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok n),
-    run.Contains (.slot ok) ∧ Ejectable config m.state i
-
-private theorem Keeps.mono {F : Nat → Prop} {f g : Base.Fork} {s : BeaconState preset f}
-    {t : BeaconState preset g} (kept : Keeps config E s t) (weaker : ∀ i, E i → F i) :
-    Keeps config F s t :=
-  fun i w read out held => kept i w read (fun h => out (weaker i h)) held
+    run.Contains (.slot ok) ∧
+    -- The slot ends an epoch, so its registry updates run.
+    (m.state.slot.toNat + 1) % preset.SLOTS_PER_EPOCH.toNat = 0 ∧
+    -- The validator is active, has no exit, and its effective balance is at most the ejection one.
+    ∃ u, m.state.validators.data[index]? = some u ∧
+      u.exitEpoch = FAR_FUTURE_EPOCH ∧
+      isActiveValidator u (getCurrentEpoch m.state) = true ∧
+      u.effectiveBalance ≤ config.EJECTION_BALANCE
 
 /-- A run starts an exit only after service, by a slashing or by an ejection. -/
 private theorem keeps_run {x y : ForkedBeaconState preset} (run : Run config checks x y) :
-    Keeps config (EjectedIn run) x.state y.state := by
+    Keeps config (EjectedInRun run) x.state y.state := by
   induction run with
   | nil => exact .refl _
   | @snoc m y pre step ih =>
     have first := ih.mono
-      (F := EjectedIn (.snoc pre step))
+      (F := EjectedInRun (.snoc pre step))
       fun i ⟨a, b, ok, member, out⟩ => ⟨a, b, ok, .earlier member step, out⟩
     refine first.trans ?_
     cases step with
@@ -1029,22 +987,6 @@ private theorem genesis_served {g : ForkedBeaconState preset}
   rw [equal] at read
   exact kept i v read id fun u none => by simp [emptyGenesisState] at none
 
-private theorem contains_split {x y a b : ForkedBeaconState preset} {run : Run config checks x y}
-    {step : Step config checks a b} (member : run.Contains step) :
-    ∃ (_ : Run config checks x a) (_ : Run config checks a y), True := by
-  induction member with
-  | last pre step => exact ⟨pre, .snoc .nil step, trivial⟩
-  | earlier _ next ih =>
-    obtain ⟨pre, post, -⟩ := ih
-    exact ⟨pre, .snoc post next, trivial⟩
-
-private theorem epoch_lt_far (s : BeaconState .mainnet fork) :
-    (getCurrentEpoch s).toNat < 2 ^ 64 - 1 := by
-  have bound := s.slot.toNat_lt
-  have slots : Preset.mainnet.SLOTS_PER_EPOCH.toNat = 32 := by decide
-  simp only [getCurrentEpoch, computeEpochAtSlot, UInt64.toNat_div, slots]
-  omega
-
 /-- A validator with no activation at `x` activates only after the seed lookahead. -/
 private theorem activates_later {x y : ForkedBeaconState preset} (run : Run config checks x y)
     {i : Nat} {v : Validator}
@@ -1067,7 +1009,7 @@ private theorem activates_later {x y : ForkedBeaconState preset} (run : Run conf
   rw [waiting u readU] at start
   exact absurd (UInt64.lt_of_le_of_lt start open_) (UInt64.not_lt.mpr (le_farFuture _))
 
-/-- A validator slashed on a run may not withdraw for the length of the slashings vector. -/
+/-- A validator slashed on a run cannot yet withdraw for the length of the slashings vector. -/
 private theorem slashed_waits {g x y : ForkedBeaconState preset}
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
@@ -1111,7 +1053,7 @@ private theorem slashed_waits {g x y : ForkedBeaconState preset}
         rw [(one.slashed_withdrawable_eq caps i u v found read flag assigned).2]
         exact ih found flag
 
-/-- A validator that may not withdraw at the end of a run could not withdraw on its way. -/
+/-- A validator that cannot yet withdraw at the end of a run could not withdraw on its way. -/
 private theorem stays_back {g a y : ForkedBeaconState preset}
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
@@ -1148,8 +1090,10 @@ private theorem stays_back {g a y : ForkedBeaconState preset}
         omega
   exact absurd (UInt64.le_trans (same ▸ open_) later) (UInt64.not_le.mpr stays)
 
-/-- While a validator may not withdraw, no block of the run pays it below the floor. -/
-private theorem run_floor {g x y : ForkedBeaconState .mainnet}
+/-- While a validator cannot yet withdraw, no block of the run pays it below the floor. -/
+private theorem run_floor {g x y : ForkedBeaconState preset}
+    -- The preset meets the bounds of the lock.
+    (fits : preset.StakeLockFits)
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
     -- The chain reaches `x` from genesis.
@@ -1160,12 +1104,11 @@ private theorem run_floor {g x y : ForkedBeaconState .mainnet}
     (delay : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
     -- From Gloas, the validator registry stays within the spec limit.
     (size : .glamsterdam ≤ y.fork → y.state.RegistryWithinLimit) {index : ValidatorIndex}
-    -- The validator is present at `y`.
-    {v : Validator} (found : y.state.validators.data[index.toNat]? = some v)
-    -- The validator cannot withdraw at `y`.
-    (stays : getCurrentEpoch y.state < v.withdrawableEpoch)
-    {f : Base.Fork} {a b : BeaconState .mainnet f} {engine : ExecutionEngine .mainnet f}
-    {signed : SignedBeaconBlock .mainnet f}
+    -- The validator is not yet withdrawable at `y`.
+    (stays : ∀ v, y.state.validators.data[index.toNat]? = some v →
+      getCurrentEpoch y.state < v.withdrawableEpoch)
+    {f : Base.Fork} {a b : BeaconState preset f} {engine : ExecutionEngine preset f}
+    {signed : SignedBeaconBlock preset f}
     -- No upgrade is due at `a`.
     {due : upgradeDue config ⟨f, a⟩ = false}
     -- Applying the signed block succeeds.
@@ -1177,10 +1120,11 @@ private theorem run_floor {g x y : ForkedBeaconState .mainnet}
     -- The validator holds `balance` after the header step.
     (held : input.headed.balances.data[index.toNat]? = some balance) :
     -- The block's charged withdrawals leave at least the activation floor.
-    Leaves index Preset.mainnet.MIN_ACTIVATION_BALANCE.toNat balance.toNat
+    Leaves index preset.MIN_ACTIVATION_BALANCE.toNat balance.toNat
       (Step.block (config := config) (checks := checks) engine signed due ok
         ).chargedWithdrawals.toArray := by
-  obtain ⟨pre, post, -⟩ := contains_split member
+  obtain ⟨pre, post, -⟩ := run.contains_split _ member
+  replace post := (Run.nil.snoc (.block engine signed due ok)).append post
   have full := before.append pre
   have within : a.RegistryWithinLimit := by
     by_cases late : .glamsterdam ≤ y.fork
@@ -1202,33 +1146,27 @@ private theorem run_floor {g x y : ForkedBeaconState .mainnet}
     have := (Array.getElem?_eq_some_iff.mp held).1
     unfold BalancesMatch at matched
     omega
-  refine block_floor (by decide) (by decide) (by decide) within input inside held fun u read => ?_
-  exact stays_back genesis full ⟨by decide, by decide⟩ delay post read found
-    (UInt64.lt_iff_toNat_lt.mpr (epoch_lt_far a)) stays
+  refine block_floor fits.activationCap fits.caps.compounding fits.registryFits within input inside
+    held fun u read => ?_
+  have finite := getCurrentEpoch_succ_lt_farFuture fits.twoSlots a
+  obtain ⟨v, found, -⟩ := post.registryLifecycle.validators _ u read
+  exact stays_back genesis full fits.caps delay post read found
+    (UInt64.lt_iff_toNat_lt.mpr (by dsimp only; omega)) (stays v found)
 end
 
 section
 open EthLib EthLib.Base EthLib.Consensus
 
-/-- A slot of the run starts with the validator active, not exiting, and ejectable. -/
-def EjectedInRun {preset : Preset} {config : Config} {checks : SignatureChecks}
-    {a b : ForkedBeaconState preset} (run : Run config checks a b) (index : ValidatorIndex) :
-    Prop :=
-  ∃ (m n : ForkedBeaconState preset) (ok : advanceSlotAcross config checks m = .ok n),
-    run.Contains (.slot ok) ∧ ∃ u, m.state.validators.data[index.toNat]? = some u ∧
-      u.exitEpoch = FAR_FUTURE_EPOCH ∧
-      isActiveValidator u (getCurrentEpoch m.state) = true ∧
-      u.effectiveBalance ≤ config.EJECTION_BALANCE
-
-/-- A validator's stake is locked while it cannot withdraw and no block pays it below 32 ETH. -/
-def StakeLocked {config : Config} {checks : SignatureChecks}
-    {x y : ForkedBeaconState .mainnet} (run : Run config checks x y)
-    (index : ValidatorIndex) (v : Validator) : Prop :=
+/-- The validator is not yet withdrawable, and no block pays it below the activation balance. -/
+def StakeLocked {preset : Preset} {config : Config} {checks : SignatureChecks}
+    {x y : ForkedBeaconState preset} (run : Run config checks x y)
+    (index : ValidatorIndex) : Prop :=
   -- The validator cannot withdraw at the final state.
-  getCurrentEpoch y.state < v.withdrawableEpoch ∧
-  -- Every block of the run that withdraws from the validator leaves at least 32 ETH.
-  ∀ {f : Base.Fork} {a b : BeaconState .mainnet f} {engine : ExecutionEngine .mainnet f}
-    {signed : SignedBeaconBlock .mainnet f}
+  (∀ v, y.state.validators.data[index.toNat]? = some v →
+    getCurrentEpoch y.state < v.withdrawableEpoch) ∧
+  -- Each block of the run takes nothing from the validator, or leaves it the activation balance.
+  ∀ {f : Base.Fork} {a b : BeaconState preset f} {engine : ExecutionEngine preset f}
+    {signed : SignedBeaconBlock preset f}
     -- No upgrade is due at `a`.
     {due : upgradeDue config ⟨f, a⟩ = false}
     -- Applying the signed block succeeds.
@@ -1238,10 +1176,37 @@ def StakeLocked {config : Config} {checks : SignatureChecks}
       input.headed.balances.data[index.toNat]? = some balance →
       let paid := withdrawnFrom (Step.block (config := config) (checks := checks)
         engine signed due ok).chargedWithdrawals.toArray index
-      paid = 0 ∨ paid + 32 * 10 ^ 9 ≤ balance.toNat
+      paid = 0 ∨ paid + preset.MIN_ACTIVATION_BALANCE.toNat ≤ balance.toNat
 
-private theorem withdrawable_open_or_delayed {config : Config} {checks : SignatureChecks}
-    {g y : ForkedBeaconState .mainnet}
+/-- A validator not yet withdrawable at the end of a run from genesis is locked along it. -/
+theorem Run.stakeLocked_of_withdrawable_gt {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+    -- The preset meets the bounds of the lock.
+    (fits : preset.StakeLockFits)
+    -- The run starts from genesis.
+    (genesis : Genesis config checks g)
+    -- The chain reaches `x` from genesis.
+    (before : Run config checks g x)
+    -- The chain continues from `x` to `y`.
+    (run : Run config checks x y)
+    -- The minimum withdrawability delay is positive.
+    (positive : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+    -- Assumes that, from Gloas, the registry stays within its limit.
+    (size : .glamsterdam ≤ y.fork → y.state.RegistryWithinLimit)
+    -- The validator index.
+    (index : ValidatorIndex)
+    -- The validator is not yet withdrawable at `y`.
+    (stays : ∀ v, y.state.validators.data[index.toNat]? = some v →
+      getCurrentEpoch y.state < v.withdrawableEpoch) :
+    -- The validator is locked through the run.
+    StakeLocked run index :=
+  ⟨stays, fun member input _ held =>
+    run_floor fits genesis before run positive size stays member input held⟩
+
+private theorem withdrawable_open_or_delayed {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g y : ForkedBeaconState preset}
+    -- The caps on effective balances are in order.
+    (caps : CapOrder preset)
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
     -- The chain reaches `y` from genesis.
@@ -1258,7 +1223,6 @@ private theorem withdrawable_open_or_delayed {config : Config} {checks : Signatu
         v.exitEpoch.toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat ≤
           v.withdrawableEpoch.toNat) := by
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  have caps : CapOrder Preset.mainnet := ⟨by decide, by decide⟩
   by_cases open_ : v.exitEpoch = FAR_FUTURE_EPOCH
   · cases flag : v.slashed with
     | true =>
@@ -1271,11 +1235,13 @@ private theorem withdrawable_open_or_delayed {config : Config} {checks : Signatu
         omega
   · exact .inr ⟨open_, full.exit_withdrawable_delay genesis _ v found open_⟩
 
-/-- An unactivated validator stays locked for the activation, exit, and withdrawability delays.
+/-- A validator with no activation yet stays locked for its activation, exit and withdrawal delays.
 
-On mainnet this lock is 266 epochs if ejected and 522 epochs otherwise. -/
-theorem Run.stakeLocked_of_unactivated {config : Config} {checks : SignatureChecks}
-    {g x y : ForkedBeaconState .mainnet}
+With the mainnet preset and configuration, that is 266 epochs, or 522 if no slot can eject it. -/
+theorem Run.stakeLocked_of_unactivated {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+    -- The preset meets the bounds of the lock.
+    (fits : preset.StakeLockFits)
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
     -- The chain reaches `x` from genesis.
@@ -1284,74 +1250,78 @@ theorem Run.stakeLocked_of_unactivated {config : Config} {checks : SignatureChec
     (run : Run config checks x y)
     -- The minimum withdrawability delay is positive.
     (positive : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- From Gloas, the validator registry stays within the spec limit.
+    -- Assumes that, from Gloas, the registry stays within its limit.
     (size : .glamsterdam ≤ y.fork → y.state.RegistryWithinLimit)
-    -- The validator index at `y`.
-    (index : ValidatorIndex) {v : Validator}
-    -- The validator entry present at `y`.
-    (found : y.state.validators.data[index.toNat]? = some v)
+    -- The validator index.
+    (index : ValidatorIndex)
     -- At `x`, the validator has not yet been assigned an activation epoch.
     (waiting : ∀ u, x.state.validators.data[index.toNat]? = some u →
       u.activationEpoch = FAR_FUTURE_EPOCH)
-    -- The final epoch lies within the short lock (or the long lock if not ejected in the run).
+    -- The final epoch is within the activation, exit and withdrawal delays after `x`,
     (soon :
       (getCurrentEpoch y.state).toNat <
         (getCurrentEpoch x.state).toNat +
-          (Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat + 1 +
-            (Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat + 1) +
+          (preset.MAX_SEED_LOOKAHEAD.toNat + 1 +
+            (preset.MAX_SEED_LOOKAHEAD.toNat + 1) +
             config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) ∨
-      ¬EjectedInRun run index ∧
+      -- or no slot of the run can eject the validator,
+      ¬EjectedInRun run index.toNat ∧
+        -- and within the long bound, with the service period, capped at max(short, slashings).
         (getCurrentEpoch y.state).toNat <
           (getCurrentEpoch x.state).toNat +
-            min (Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat + 1 +
+            min (preset.MAX_SEED_LOOKAHEAD.toNat + 1 +
                   config.SHARD_COMMITTEE_PERIOD.toNat +
-                  (Preset.mainnet.MAX_SEED_LOOKAHEAD.toNat + 1) +
+                  (preset.MAX_SEED_LOOKAHEAD.toNat + 1) +
                   config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-              Preset.mainnet.EPOCHS_PER_SLASHINGS_VECTOR.toNat) :
+              (max (preset.MAX_SEED_LOOKAHEAD.toNat + 1 + (preset.MAX_SEED_LOOKAHEAD.toNat + 1) +
+                  config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
+                preset.EPOCHS_PER_SLASHINGS_VECTOR.toNat)) :
     -- The validator's stake stays locked through the run.
-    StakeLocked run index v := by
+    StakeLocked run index := by
+  refine Run.stakeLocked_of_withdrawable_gt fits genesis before run positive size index
+    fun v found => UInt64.lt_iff_toNat_lt.mpr ?_
   have full := before.append run
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  have last := epoch_lt_far y.state
-  have caps : CapOrder Preset.mainnet := ⟨by decide, by decide⟩
-  have waits := withdrawable_open_or_delayed genesis full positive found
-  have stays : (getCurrentEpoch y.state).toNat < v.withdrawableEpoch.toNat := by
-    rcases waits with open_ | ⟨exited, delayed⟩
-    · rw [open_, far]
-      exact last
-    have gap := full.exit_activation_gap genesis _ v found exited
-    have activates := activates_later run found waiting (by
-      rw [UInt64.lt_iff_toNat_lt]
-      omega)
-    rcases soon with soon | ⟨stays, soon⟩
+  have last := getCurrentEpoch_succ_lt_farFuture fits.twoSlots y.state
+  have caps := fits.caps
+  have waits := withdrawable_open_or_delayed caps genesis full positive found
+  rcases waits with open_ | ⟨exited, delayed⟩
+  · rw [open_, far]
+    omega
+  have gap := full.exit_activation_gap genesis _ v found exited
+  have activates := activates_later run found waiting (by
+    rw [UInt64.lt_iff_toNat_lt]
+    omega)
+  rcases soon with soon | ⟨stays, soon⟩
+  · omega
+  have untouched : ∀ u, x.state.validators.data[index.toNat]? = some u →
+      u.exitEpoch = FAR_FUTURE_EPOCH := fun u read => by
+    refine Classical.byContradiction fun assigned => ?_
+    have gap := before.exit_activation_gap genesis _ u read assigned
+    have := u.exitEpoch.toNat_lt
+    rw [waiting u read, far] at gap
+    omega
+  cases flag : v.slashed with
+  | true =>
+    have := slashed_waits genesis before caps positive run (fun u read => by
+      by_contra marked
+      exact run_slashed_exit_assigned before genesis caps positive _ u read
+        (by simpa using marked) (untouched u read)) found flag
+    omega
+  | false =>
+    rcases keeps_run run _ v found stays fun u read => .inl (untouched u read) with
+      open_ | marked | served
+    · exact absurd open_ exited
+    · rw [flag] at marked
+      cases marked
     · omega
-    have untouched : ∀ u, x.state.validators.data[index.toNat]? = some u →
-        u.exitEpoch = FAR_FUTURE_EPOCH := fun u read => by
-      refine Classical.byContradiction fun assigned => ?_
-      have gap := before.exit_activation_gap genesis _ u read assigned
-      have := u.exitEpoch.toNat_lt
-      rw [waiting u read, far] at gap
-      omega
-    cases flag : v.slashed with
-    | true =>
-      have := slashed_waits genesis before caps positive run (fun u read => by
-        by_contra marked
-        exact run_slashed_exit_assigned before genesis caps positive _ u read
-          (by simpa using marked) (untouched u read)) found flag
-      omega
-    | false =>
-      rcases keeps_run run _ v found stays fun u read => .inl (untouched u read) with
-        open_ | marked | served
-      · exact absurd open_ exited
-      · rw [flag] at marked
-        cases marked
-      · omega
-  have staysU := UInt64.lt_iff_toNat_lt.mpr stays
-  exact ⟨staysU, fun member input _ held =>
-    run_floor genesis before run positive size found staysU member input held⟩
 
-private theorem active_withdrawable_gt {config : Config} {checks : SignatureChecks}
-    {g x y : ForkedBeaconState .mainnet}
+private theorem active_withdrawable_gt {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+    -- The caps on effective balances are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
     -- The chain reaches `x` from genesis.
@@ -1365,7 +1335,7 @@ private theorem active_withdrawable_gt {config : Config} {checks : SignatureChec
     (found : y.state.validators.data[index.toNat]? = some v)
     -- The validator is active at `x`.
     (active : isActiveAt x.state (getCurrentEpoch x.state) index.toNat = true)
-    -- The final epoch lies within the withdrawability delay from `x`.
+    -- The final epoch lies within the minimum withdrawability delay from `x`.
     (soon : (getCurrentEpoch y.state).toNat ≤
       (getCurrentEpoch x.state).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     -- The validator was already activated by `x`,
@@ -1374,8 +1344,8 @@ private theorem active_withdrawable_gt {config : Config} {checks : SignatureChec
       getCurrentEpoch y.state < v.withdrawableEpoch := by
   have full := before.append run
   have far : FAR_FUTURE_EPOCH.toNat = 2 ^ 64 - 1 := rfl
-  have last := epoch_lt_far y.state
-  have waits := withdrawable_open_or_delayed genesis full positive found
+  have last := getCurrentEpoch_succ_lt_farFuture twoSlots y.state
+  have waits := withdrawable_open_or_delayed caps genesis full positive found
   have same := activeKept_of_chainSteps run.chainSteps _
     (getCurrentEpoch_le_activityFixedEpoch x.state) index.toNat
   rw [active] at same
@@ -1387,13 +1357,15 @@ private theorem active_withdrawable_gt {config : Config} {checks : SignatureChec
   have stays : (getCurrentEpoch y.state).toNat < v.withdrawableEpoch.toNat := by
     rcases waits with open_ | ⟨-, delayed⟩
     · rw [open_, far]
-      exact last
+      omega
     · omega
   exact ⟨now_.1, UInt64.lt_iff_toNat_lt.mpr stays⟩
 
 /-- An active validator stays locked for the minimum withdrawability delay. -/
-theorem Run.stakeLocked_of_active {config : Config} {checks : SignatureChecks}
-    {g x y : ForkedBeaconState .mainnet}
+theorem Run.stakeLocked_of_active {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+    -- The preset meets the bounds of the lock.
+    (fits : preset.StakeLockFits)
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
     -- The chain reaches `x` from genesis.
@@ -1402,26 +1374,29 @@ theorem Run.stakeLocked_of_active {config : Config} {checks : SignatureChecks}
     (run : Run config checks x y)
     -- The minimum withdrawability delay is positive.
     (positive : 0 < config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat)
-    -- From Gloas, the validator registry stays within the spec limit.
+    -- Assumes that, from Gloas, the registry stays within its limit.
     (size : .glamsterdam ≤ y.fork → y.state.RegistryWithinLimit)
-    -- The validator index at `y`.
-    (index : ValidatorIndex) {v : Validator}
-    -- The validator entry present at `y`.
-    (found : y.state.validators.data[index.toNat]? = some v)
+    -- The validator index.
+    (index : ValidatorIndex)
     -- The validator is active at `x`.
     (active : isActiveAt x.state (getCurrentEpoch x.state) index.toNat = true)
     -- The final epoch lies within the minimum withdrawability delay from `x`.
     (soon : (getCurrentEpoch y.state).toNat ≤
       (getCurrentEpoch x.state).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     -- The validator's stake stays locked through the run.
-    StakeLocked run index v := by
-  have stays := (active_withdrawable_gt genesis before run positive found active soon).2
-  exact ⟨stays, fun member input _ held =>
-    run_floor genesis before run positive size found stays member input held⟩
+    StakeLocked run index := by
+  refine Run.stakeLocked_of_withdrawable_gt fits genesis before run positive size index
+    fun v found => ?_
+  exact (active_withdrawable_gt fits.caps fits.twoSlots genesis before run positive found
+    active soon).2
 
 /-- An active validator remains slashed or slashable for the minimum withdrawability delay. -/
-theorem Run.slashed_or_slashable_of_active {config : Config} {checks : SignatureChecks}
-    {g x y : ForkedBeaconState .mainnet}
+theorem Run.slashed_or_slashable_of_active {preset : Preset} {config : Config}
+    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+    -- The caps on effective balances are in order.
+    (caps : CapOrder preset)
+    -- An epoch has at least two slots.
+    (twoSlots : 2 ≤ preset.SLOTS_PER_EPOCH.toNat)
     -- The run starts from genesis.
     (genesis : Genesis config checks g)
     -- The chain reaches `x` from genesis.
@@ -1441,7 +1416,8 @@ theorem Run.slashed_or_slashable_of_active {config : Config} {checks : Signature
       (getCurrentEpoch x.state).toNat + config.MIN_VALIDATOR_WITHDRAWABILITY_DELAY.toNat) :
     -- At `y`, the validator is either already slashed or still slashable.
     v.slashed = true ∨ isSlashableValidator v (getCurrentEpoch y.state) = true := by
-  have ⟨actLe, stays⟩ := active_withdrawable_gt genesis before run positive found active soon
+  have ⟨actLe, stays⟩ :=
+    active_withdrawable_gt caps twoSlots genesis before run positive found active soon
   have later := currentEpoch_le_of_chainSteps run.chainSteps
   cases flag : v.slashed with
   | true => exact .inl rfl
@@ -1451,7 +1427,7 @@ theorem Run.slashed_or_slashable_of_active {config : Config} {checks : Signature
       decide_eq_true_eq]
     exact ⟨UInt64.le_trans actLe later, stays⟩
 
-/-- Every non-slashing, non-ejection exit occurs after the service period and seed lookahead. -/
+/-- With no ejecting slot, an unslashed validator exits after activation, service and lookahead. -/
 theorem Run.exit_gt_activation_add_service_of_not_ejected {preset : Preset} {config : Config}
     {checks : SignatureChecks} {g y : ForkedBeaconState preset}
     -- The run starts from genesis.
@@ -1463,8 +1439,8 @@ theorem Run.exit_gt_activation_add_service_of_not_ejected {preset : Preset} {con
     -- The validator entry present at `y`.
     (found : y.state.validators.data[index.toNat]? = some v)
     -- No slot of the run could eject the validator.
-    (notEjected : ¬EjectedInRun run index)
-    -- The validator was not slashed.
+    (notEjected : ¬EjectedInRun run index.toNat)
+    -- The validator is not slashed at `y`.
     (unslashed : v.slashed = false)
     -- The validator has an assigned exit epoch.
     (exited : v.exitEpoch ≠ FAR_FUTURE_EPOCH) :
