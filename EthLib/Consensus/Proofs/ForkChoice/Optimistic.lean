@@ -730,7 +730,9 @@ theorem onInvalidPayload_of_gloas_unnamed
     unnamed, ↓reduceIte, bind_pure_comp, bind_map_left]
   rfl
 
-/-- From Gloas, the payload of the block is the first invalid one if the block builds on the hash.
+/-- From Gloas, the payload at the root is the first invalid one if the block builds on the hash.
+
+That payload is the one of the block the store holds at the root, else of the reported block.
 
 The parent of the block need not be known, so this covers a block on the anchor of the store. -/
 theorem onInvalidPayload_of_gloas_parent {hash : Hash32} {block : BeaconBlock preset fork}

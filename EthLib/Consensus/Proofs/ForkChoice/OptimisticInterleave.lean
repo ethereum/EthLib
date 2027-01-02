@@ -474,6 +474,63 @@ private theorem held_of_firstInvalidPayload {store : Store preset fork}
     rw [Store.firstInvalidPayload_of_not_lower unnamed found notLower] at walk
     cases walk
 
+/-- From Gloas, both stores remove at each root of a list, and the stores stay interleaved. -/
+private theorem Interleaved.foldlM_removals
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    -- The two stores come from the anchor through the steps, in any order.
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Assume that the anchor state names hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      -- The latest block hash of the state is the block hash or the parent block hash of the bid.
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      -- The latest bid of the state has the block hash or the parent block hash of the bid.
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
+    -- Any list of roots.
+    (firsts : List Root) :
+    -- Both runs of removals succeed.
+    ∃ kept after, firsts.foldlM onInvalidatedPayload optimistic = .ok kept ∧
+      firsts.foldlM (fun acc r => acc.removeFullDescendants gloas r) store = .ok after ∧
+      -- An optimistic root stays exactly when its block stays and it is not in the list.
+      (∀ r, r ∈ kept.optimisticRoots ↔
+        r ∈ optimistic.optimisticRoots ∧ r ∉ firsts ∧ after.blocks.contains r) ∧
+      -- The two resulting stores can take further steps together.
+      Interleaved config anchorState anchorBlock kept after := by
+  obtain ⟨closed, linked, below, tracked⟩ := interleaved.premises anchorSlot anchorHashes
+  -- Each pair of successful removals gives the interleaving needed for the next pair.
+  have runs : ∀ (roots : List Root) {o : OptimisticStore preset fork} {s : Store preset fork},
+      Interleaved config anchorState anchorBlock o s →
+      ∃ kept after, roots.foldlM onInvalidatedPayload o = .ok kept ∧
+        roots.foldlM (fun acc r => acc.removeFullDescendants gloas r) s = .ok after ∧
+        Interleaved config anchorState anchorBlock kept after := by
+    intro roots
+    induction roots with
+    | nil => exact fun run => ⟨_, _, rfl, rfl, run⟩
+    | cons r rest ih =>
+      intro o s run
+      obtain ⟨next, middle, clear, drop⟩ := run.removals_ok gloas anchorSlot anchorHashes r
+      obtain ⟨kept, after, clears, drops, done⟩ := ih (.invalidated gloas run clear drop)
+      refine ⟨kept, after, ?_, ?_, done⟩
+      · rw [List.foldlM_cons, clear]
+        exact clears
+      · rw [List.foldlM_cons, drop]
+        exact drops
+  obtain ⟨kept, after, clears, drops, done⟩ := runs firsts interleaved
+  obtain ⟨otherKept, also, -, -, -, stays⟩ :=
+    closed.foldlM_onInvalidatedPayload_removeFullDescendants gloas below linked tracked drops
+  rw [clears, Except.ok.injEq] at also
+  subst otherKept
+  exact ⟨kept, after, clears, drops, stays, done⟩
+
 /-- From Gloas, both stores remove every occurrence of the first invalid payload. -/
 theorem Interleaved.removals_of_invalid_reply
     -- The fork is Gloas or later.
@@ -523,7 +580,7 @@ theorem Interleaved.removals_of_invalid_reply
             r ∈ optimistic.optimisticRoots ∧ r ∉ firsts ∧ after.blocks.contains r) ∧
           -- The two resulting stores can take further steps together.
           Interleaved config anchorState anchorBlock kept after := by
-  obtain ⟨closed, linked, below, tracked⟩ := interleaved.premises anchorSlot anchorHashes
+  obtain ⟨closed, linked, below, -⟩ := interleaved.premises anchorSlot anchorHashes
   obtain ⟨older, chain, walk⟩ :=
     closed.firstInvalidPayload_eq_find?_payloadChain gloas linked below known hash
   refine ⟨older, chain, ?_⟩
@@ -547,34 +604,65 @@ theorem Interleaved.removals_of_invalid_reply
       pure, Except.pure]
     change Except.ok (store.rootsOfPayload gloas first block) = _
     simp only [Store.rootsOfPayload, found, firsts]
-  -- Each pair of successful removals gives the interleaving needed for the next pair.
-  have runs : ∀ (roots : List Root) {o : OptimisticStore preset fork} {s : Store preset fork},
-      Interleaved config anchorState anchorBlock o s →
-      ∃ kept after, roots.foldlM onInvalidatedPayload o = .ok kept ∧
-        roots.foldlM (fun acc r => acc.removeFullDescendants gloas r) s = .ok after ∧
-        Interleaved config anchorState anchorBlock kept after := by
-    intro roots
-    induction roots with
-    | nil => exact fun run => ⟨_, _, rfl, rfl, run⟩
-    | cons r rest ih =>
-      intro o s run
-      obtain ⟨next, middle, clear, drop⟩ := run.removals_ok gloas anchorSlot anchorHashes r
-      obtain ⟨kept, after, clears, drops, done⟩ := ih (.invalidated gloas run clear drop)
-      refine ⟨kept, after, ?_, ?_, done⟩
-      · rw [List.foldlM_cons, clear]
-        exact clears
-      · rw [List.foldlM_cons, drop]
-        exact drops
-  obtain ⟨kept, after, clears, drops, done⟩ := runs firsts interleaved
-  obtain ⟨otherKept, also, -, -, -, stays⟩ :=
-    closed.foldlM_onInvalidatedPayload_removeFullDescendants gloas below linked tracked drops
-  rw [clears, Except.ok.injEq] at also
-  subst otherKept
+  obtain ⟨kept, after, clears, drops, stays, done⟩ :=
+    interleaved.foldlM_removals gloas anchorSlot anchorHashes firsts
   refine ⟨selectRoots, kept, after, ?_, ?_, drops, stays, done⟩
   · simp [onInvalidReply, interleaved.root known, Except.mapError, bind, Except.bind, selectRoots,
       clears]
   · simp [Store.onInvalidPayload, gloas, interleaved.root known, Except.mapError, bind, Except.bind,
       selectRoots, drops]
+
+/-- From Gloas, a later verdict without a hash removes every occurrence of the reported payload.
+
+Both stores take the removals, and they stay interleaved. -/
+theorem Interleaved.removals_of_null_invalid_reply
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    {optimistic : OptimisticStore preset fork} {store : Store preset fork}
+    -- The two stores come from the anchor through the steps, in any order.
+    (interleaved : Interleaved config anchorState anchorBlock optimistic store)
+    -- Assume that the anchor block sits at or before the slot of the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- Assume that the anchor state names hashes of the bid of the anchor block.
+    (anchorHashes : ∀ gloas : .glamsterdam ≤ fork,
+      -- The latest block hash of the state is the block hash or the parent block hash of the bid.
+      (anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        anchorState.latestBlockHash gloas =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash) ∧
+      -- The latest bid of the state has the block hash or the parent block hash of the bid.
+      ((anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.blockHash ∨
+        (anchorState.latestExecutionPayloadBid gloas).blockHash =
+          (anchorBlock.body.signedExecutionPayloadBid gloas).message.parentBlockHash))
+    -- The reply concerns the payload of a block, held or not.
+    {root : Root} {block : BeaconBlock preset fork}
+    -- The block hashes to this root.
+    (rooted : SszType.hashTreeRoot block = .ok root) :
+    -- The selection holds every held root whose bid names the reported payload.
+    let firsts := payloadRoots gloas store.blocks
+      (block.body.signedExecutionPayloadBid gloas).message.blockHash
+    -- The verdict selects exactly those roots before either removal.
+    store.invalidPayloadRoots gloas root block none = .ok firsts ∧
+      -- The optimistic update succeeds.
+      ∃ kept after, optimistic.onInvalidReply gloas store block none = .ok kept ∧
+        -- The same verdict gives the fork choice store after removal.
+        store.onInvalidPayload block none = .ok after ∧
+        -- The fork choice store removes each matching full node with its descendants.
+        firsts.foldlM (fun acc r => acc.removeFullDescendants gloas r) store = .ok after ∧
+        -- An optimistic root stays exactly when its block stays and its bid does not match.
+        (∀ r, r ∈ kept.optimisticRoots ↔
+          r ∈ optimistic.optimisticRoots ∧ r ∉ firsts ∧ after.blocks.contains r) ∧
+        -- The two resulting stores can take further steps together.
+        Interleaved config anchorState anchorBlock kept after := by
+  intro firsts
+  have selectRoots : store.invalidPayloadRoots gloas root block none = .ok firsts := rfl
+  obtain ⟨kept, after, clears, drops, stays, done⟩ :=
+    interleaved.foldlM_removals gloas anchorSlot anchorHashes firsts
+  refine ⟨selectRoots, kept, after, ?_, ?_, drops, stays, done⟩
+  · simp [onInvalidReply, rooted, Except.mapError, bind, Except.bind, selectRoots, clears]
+  · simp [Store.onInvalidPayload, gloas, rooted, Except.mapError, bind, Except.bind, selectRoots,
+      drops]
 
 /-- Before Gloas, after any steps, the two removals of an invalid payload stay related. -/
 theorem Interleaved.onInvalidatedPayload_removeDescendants

@@ -10826,7 +10826,8 @@ The caller identifies the reported block and supplies no list of roots.
 Both updates succeed and the stores stay interleaved.
 An optimistic root stays exactly when its block stays and its bid names a different payload.
 The theorem takes the execution verdict as given.
-It covers a verdict with a latest valid hash only: no theorem relates the two updates for a later verdict without one.
+`OptimisticStore.Interleaved.removals_of_null_invalid_reply` covers a later verdict without a hash, for a reported block held or not.
+Both updates then start at every held root whose bid names the reported payload, and the stores stay interleaved.
 At envelope import a null latest valid hash runs neither removal, even when the node already holds the payload, a reading of EthLib.
 The caller makes that decision; the fork choice replay of the Python bindings makes it with `importAction`.
 

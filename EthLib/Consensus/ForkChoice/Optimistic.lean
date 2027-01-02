@@ -185,7 +185,9 @@ def removeFullDescendants (gloas : .glamsterdam ≤ fork) (first : Root) :
       !(message.root == first && message.payloadPresent gloas)
     payloads := fun _ => (kept.payloads gloas).filter fun root _ => root != first }
 
-/-- The roots that commit to the first invalid payload, even if the reported block is new. -/
+/-- The held roots whose bids name the first invalid payload.
+
+A reported block that the store lacks supplies only the hash of its payload. -/
 def rootsOfPayload (gloas : .glamsterdam ≤ fork) (first : Root)
     (reported : BeaconBlock preset fork) : List Root :=
   -- Only the reported block can be a candidate outside the store.
@@ -211,9 +213,11 @@ def invalidPayloadRoots (gloas : .glamsterdam ≤ fork) (root : Root)
   let first := (← store.firstInvalidPayload gloas hash root block).getD root
   return store.rootsOfPayload gloas first block
 
-/-- An invalid verdict removes the first invalid payload, at every block that commits to it.
+/-- The store after the execution layer finds a payload invalid.
 
-Its descendants leave too, and from Gloas the empty nodes of those blocks stay.
+Before Gloas the first invalid block leaves with its descendants.
+
+From Gloas every held full node of the first invalid payload leaves with its descendants.
 
 If the justified block leaves, the head fails. -/
 def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :

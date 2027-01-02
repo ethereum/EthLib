@@ -9986,12 +9986,13 @@ Not yet released.
   In Lean, `Store.onInvalidPayload` removes the full nodes, their descendants and the votes that support them.
   Call `OptimisticStore.onInvalidReply` (new, `Consensus/ForkChoice/OptimisticSync.lean`) with the fork choice store before removal, the same block and the same latest valid hash to update the optimistic roots.
   Both handlers use `Store.invalidPayloadRoots` (new, `Consensus/ForkChoice/Optimistic.lean`) to find the matching bids, through `payloadRoots` and `Store.rootsOfPayload` (new, same file).
-  In Python, `on_invalidated_payload` still takes one first invalid root, and from Gloas now clears all occurrences of its payload and the payloads that build on them.
+  In Python, `on_invalidated_payload` still takes one first invalid root, and from Gloas, when the supplied blocks include that root, now clears all occurrences of its payload and the payloads that build on them.
   In the fork choice replay, a null latest valid hash at envelope import rejects only the envelope, even on a repeated import.
 
   In Lean, `Store.onInvalidPayload_eq` now gives, in the Gloas case, the roots that `Store.invalidPayloadRoots` selects and a fold over them.
   The conclusions of `Store.onInvalidPayload_of_gloas_none`, `Store.onInvalidPayload_of_gloas_unnamed`, `Store.onInvalidPayload_of_gloas_parent` and `Store.onInvalidPayload_of_gloas_full_parent` also use a fold.
   `OptimisticStore.Interleaved.removals_of_invalid_reply` now gives the first invalid block, the matching roots, both updates, the fold, the surviving optimistic roots and the next interleaving.
+  `OptimisticStore.Interleaved.removals_of_null_invalid_reply` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) gives the same for a later verdict without a hash.
   To migrate a proof, use `mem_payloadRoots_iff` to match a bid by hash.
   Apply `Store.contains_foldlM_removeFullDescendants_iff` for the surviving blocks and `Store.foldlM_removeFullDescendants_kept` for payloads, votes and the proposer boost root.
   `Store.isAncestor_full_self` is now public and rules out a block descending from its own full node.
