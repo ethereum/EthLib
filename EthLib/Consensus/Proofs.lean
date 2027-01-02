@@ -351,6 +351,7 @@ public import EthLib.Consensus.Proofs.ReqResp.ColumnJoin
 public import EthLib.Consensus.Proofs.ReqResp.ColumnServing
 public import EthLib.Consensus.Proofs.ReqResp.ColumnServingReachable
 public import EthLib.Consensus.Proofs.ReqResp.Concurrency
+public import EthLib.Consensus.Proofs.ReqResp.CustodyReplies
 public import EthLib.Consensus.Proofs.ReqResp.EnvelopeServing
 public import EthLib.Consensus.Proofs.ReqResp.EnvelopeServingReachable
 public import EthLib.Consensus.Proofs.ReqResp.Handshake

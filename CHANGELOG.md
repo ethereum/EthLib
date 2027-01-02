@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a Fulu node can answer every requested custody column in its advertised window from retained samples ([#7854](https://github.com/ethereum/EthLib/pull/7854)).
+  `exists_valid_dataColumnSidecarsByRootResponse_of_advertiseCustody` (new, `Consensus/Proofs/ReqResp/CustodyReplies.lean`) serves the final custody columns in request order with verified inclusion, shape, and KZG proofs.
+  It also covers older accepted blocks when sampling already covers the final custody count.
 - In Lean, prove from Pectra that a gas floor read from the transaction alone bounds block and receipt gas ([#7853](https://github.com/ethereum/EthLib/pull/7853)).
   `transactionGasFloor` (new, `Execution/Proofs/Blocks/GasFloors.lean`) is the call data floor of a transaction as if its recipient sent it.
   `transactionGasFloor_le_calldataFloor` (new, same file) shows that it is at most the call data floor from any sender.
