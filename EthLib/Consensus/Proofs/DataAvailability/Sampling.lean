@@ -19,6 +19,8 @@ On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 co
 The Fulu data availability sampling core specification sets 4 and 8, §Configs, Custody setting.
 
 On mainnet, a node that custodies every group samples every column, whatever its ID and its fuel.
+
+With one column per group, the sampled columns are the indices of the sampled groups.
 -/
 
 @[expose] public section
@@ -167,6 +169,22 @@ theorem getSamplingColumns_eq_error_iff {preset : Preset} {nodeId : NodeID}
       getCustodyGroups config nodeId (samplingSize config custodyGroupCount) fuel =
         .error e :=
   getCustodyColumns_eq_error_iff
+
+/-- With one column per custody group, the sampled columns are the sampled groups, in order. -/
+theorem getSamplingColumns_eq_getCustodyGroups {preset : Preset}
+    -- Each custody group holds one column.
+    (width : (preset.NUMBER_OF_COLUMNS / config.NUMBER_OF_CUSTODY_GROUPS).toNat = 1)
+    -- The node, its custody group count and the fuel of the search for groups.
+    (nodeId : NodeID) (custodyGroupCount : UInt64) (fuel : Nat) :
+    -- Sampling gives the result of the search for groups at the sampling size.
+    getSamplingColumns config preset nodeId custodyGroupCount fuel =
+      getCustodyGroups config nodeId (samplingSize config custodyGroupCount) fuel := by
+  cases chosen : getCustodyGroups config nodeId (samplingSize config custodyGroupCount) fuel with
+  | error e => exact getSamplingColumns_eq_error_iff.mpr chosen
+  | ok groups =>
+    obtain ⟨columns, made⟩ := getCustodyColumns_exists_ok (preset := preset) chosen
+    rw [getSamplingColumns, made, getCustodyColumns_eq made chosen, width, ← List.flatMap_def]
+    simp [List.range_one]
 
 /-- Sampling succeeds exactly in two cases, where `s` is the sampling size.
 
