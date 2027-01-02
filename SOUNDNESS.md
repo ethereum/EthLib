@@ -12486,7 +12486,29 @@ The voter need not be on either list of equivocators.
 With the agreement on latest messages, D is empty and E counts only validators on exactly one list.
 So this bound is never weaker than the one above, but it gives no equation like `M + A(y) + B(x) = A(x) + B(y)`.
 
-Both bounds stop before Gloas.
+A network version of this bound holds for two honest nodes before Gloas, for instance Fulu nodes during the pause.
+`Execution.headSplit_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`) starts with two successful head reads by up-to-date honest nodes.
+It keeps the common anchor, timing, block admission, block quietness, clock, checkpoint, ancestry and boost premises of `Execution.getHead_eq_of_partiallySynchronous` (same file).
+It drops agreement on exclusions and allows dishonest voters to sign conflicting votes.
+
+Take an event since which neither node added a block; both reads come at least one network delay after it and after GST.
+Consider an active unslashed voter in the justified state that neither store excludes.
+If the latest messages differ, each node must have seen, by that event, a standalone attestation for each latest message it holds for that voter.
+The other store must accept the attestation and read the voter among its signers.
+
+The heads agree, `HonestCollision` holds by the last admission time, or the walks choose different children at a common parent (`Store.HeadSplit`, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`).
+In the last case the proof derives a common filtered tree and justified state.
+Outside the shared tree, which lies above the first slot of the finalized epoch, the two block maps can differ.
+
+For each active unslashed voter that neither node excludes, delivery in both directions gives agreement on whether a vote is present and on its rank.
+So E is at most the stake X of the active unslashed voters that exactly one node excludes (`Store.disputedVoters`, `Consensus/Proofs/ForkChoice/Supporters.lean`).
+For each voter whose stake D counts, the proof finds a statement in each view that gives the corresponding latest vote.
+The two statements name different block roots for the same target epoch, and the voter is outside the honest set.
+This evidence does not imply an automatic penalty.
+
+The split satisfies `0 < M <= X + 2D`.
+
+These bounds stop before Gloas.
 From Gloas, the boost test of a weak head counts listed equivocators.
 So one disputed voter can decide the whole boost, which its stake does not bound.
 

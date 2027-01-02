@@ -2,6 +2,7 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.BlockAgreement
 public import EthLib.Consensus.Proofs.ForkChoice.HonestVotes
+public import EthLib.Consensus.Proofs.ForkChoice.SlashingPivot
 public import EthLib.Consensus.Proofs.ForkChoice.VoteDelivery
 import EthLib.Base.Proofs.MapM
 import EthLib.Consensus.Proofs.ForkChoice.BlockStates
@@ -10,11 +11,12 @@ import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation.HistoricalTransport
 import EthLib.Consensus.Proofs.ForkChoice.Head
 import EthLib.Consensus.Proofs.ForkChoice.HeadTotality
 import EthLib.Consensus.Proofs.ForkChoice.ProposerHead
+import all EthLib.Consensus.Proofs.ForkChoice.SlashingPivot
 import EthLib.Consensus.Proofs.ForkChoice.StoreEntries
 import EthLib.Consensus.Proofs.ForkChoice.VoteOrder
 
 /-!
-# Proofs: two reachable stores choose the same fork-choice head
+# Proofs: agreement and disagreement of fork-choice heads
 
 Two stores of one anchor choose one head when they agree on what the head rule reads.
 
@@ -22,7 +24,7 @@ From Gloas, it also needs the same verified payloads and agreement on what decid
 
 With no boosted block, the payload committee votes do not change the head.
 
-Before Gloas, two quiet up-to-date honest nodes choose one head a delay past GST, or collide.
+Before Gloas, disputed stake bounds how far two quiet honest nodes can disagree on the head.
 -/
 
 @[expose] public section
@@ -661,63 +663,30 @@ private theorem read_child {store : Store preset fork}
     Store.getCheckpointBlock_of_isAncestor (node := { root := next }) parentHeld
       (Store.isAncestor_pending_parent_of_slot_lt held parentHeld lower) startOk above read⟩
 
-/-- Two honest nodes whose votes of one validator bound each other in rank hold one vote. -/
-private theorem vote_same
-    -- A slot lasts a positive time.
-    (slots : 0 < config.SLOT_DURATION_MS)
-    -- The fork is before Gloas.
-    (before : fork < .glamsterdam) {anchor : Store preset fork}
-    -- The shared anchor store is built from the anchor state and block.
-    (anchored : getForkchoiceStore config anchorState anchorBlock = .ok anchor)
-    -- Every honest node starts from the anchor store.
-    (start : ∀ w ∈ J, e.start w = anchor) {v u : ValidatorIndex}
-    -- The first node is honest.
-    (hv : v ∈ J)
-    -- The second node is honest.
-    (hu : u ∈ J) {n k : ℕ} {i : ValidatorIndex}
-    -- Any vote of `i` at `v` is dominated in rank by one at `u`.
-    (toU : ∀ message, ((e.world n).state v).latestMessages[i]? = some message →
-      ∃ m' : LatestMessage fork, ((e.world k).state u).latestMessages[i]? = some m' ∧
-        message.rank ≤ m'.rank)
-    -- Any vote of `i` at `u` is dominated in rank by one at `v`.
-    (toV : ∀ message, ((e.world k).state u).latestMessages[i]? = some message →
-      ∃ m' : LatestMessage fork, ((e.world n).state v).latestMessages[i]? = some m' ∧
-        message.rank ≤ m'.rank)
-    -- If `i` is not honest, it signed at most one attestation data per target epoch across views.
-    (single : i ∉ J → ∀ one ∈ (e.world n).view v, ∀ two ∈ (e.world k).view u,
-      ∀ first second : AttestationData,
-        (i, first) ∈ statements config checks anchorState anchorBlock one →
-        (i, second) ∈ statements config checks anchorState anchorBlock two →
-        first.target.epoch = second.target.epoch → first = second) :
-    -- Both stores hold the same latest message for validator `i`.
-    ((e.world n).state v).latestMessages[i]? = ((e.world k).state u).latestMessages[i]? := by
-  cases left : ((e.world n).state v).latestMessages[i]? with
+/-- Latest messages that bound each other in rank have equal rank, or are both absent. -/
+private theorem vote_rank_eq {i : ValidatorIndex}
+    -- Each vote at the first node has a counterpart of at least its rank at the second.
+    (toB : ∀ message, a.latestMessages[i]? = some message →
+      ∃ other : LatestMessage fork, b.latestMessages[i]? = some other ∧ message.rank ≤ other.rank)
+    -- The same holds in the other direction.
+    (toA : ∀ message, b.latestMessages[i]? = some message →
+      ∃ other : LatestMessage fork, a.latestMessages[i]? = some other ∧ message.rank ≤ other.rank) :
+    -- The two votes have equal rank, or both are absent.
+    a.latestMessages[i]?.map LatestMessage.rank = b.latestMessages[i]?.map LatestMessage.rank := by
+  cases left : a.latestMessages[i]? with
   | none =>
-    cases right : ((e.world k).state u).latestMessages[i]? with
+    cases right : b.latestMessages[i]? with
     | none => rfl
     | some message =>
-      obtain ⟨_, held, -⟩ := toV message right
+      obtain ⟨_, held, -⟩ := toA message right
       rw [left] at held
       cases held
   | some message =>
-    obtain ⟨second, right, le⟩ := toU message left
-    obtain ⟨first, held, ge⟩ := toV _ right
+    obtain ⟨second, right, le⟩ := toB message left
+    obtain ⟨first, held, ge⟩ := toA _ right
     rw [left, Option.some.injEq] at held
     subst held
-    have rank : message.rank = second.rank := UInt64.le_antisymm le ge
-    rw [right, Option.some.injEq]
-    by_cases honest : i ∈ J
-    · exact Execution.latest_eq_of_rank_eq slots anchored start hv hu honest left right rank
-    · obtain ⟨x, one, seenOne, sameOne, signedOne, -⟩ :=
-        e.exists_signed_origin_of_latestMessages anchored start hv left
-      obtain ⟨y, two, seenTwo, sameTwo, signedTwo, -⟩ :=
-        e.exists_signed_origin_of_latestMessages anchored start hu right
-      subst sameOne sameTwo
-      have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-      have epoch : x.data.target.epoch = y.data.target.epoch := by
-        simpa [LatestMessage.rank, LatestMessage.ofAttestation, later] using rank
-      have same := single honest one seenOne two seenTwo _ _ signedOne signedTwo epoch
-      simp only [LatestMessage.ofAttestation, same]
+    rw [right, Option.map_some, Option.map_some, UInt64.le_antisymm le ge]
 
 end
 
@@ -971,29 +940,24 @@ variable
     (bases : ∀ x y, a.checkpointState a.justifiedCheckpoint = .ok x →
       b.checkpointState a.justifiedCheckpoint = .ok y → x = y)
 
-include left right anchorSlot absentA absentB agree states toB toA clock justified finalized
-  boost chain room same bases
+include left right anchorSlot absentA absentB states toB toA clock justified finalized
+  chain room
 
-/-- Compare the successful reads of the two stores along their common walk. -/
-private theorem shared_head
-    -- From Gloas a nonzero boost needs evidence about the boosted block and its parent.
-    (boostAgreement : ∀ g, a.proposerBoostRoot ≠ Vector.replicate 32 0 →
-      ∀ {child parent}, a.blocks[a.proposerBoostRoot]? = some child →
-        a.blocks[child.parentRoot]? = some parent → Store.BoostAgreement config g a b child parent)
+/-- Delivery above finality gives a shared tree containing the justified root. -/
+private theorem shared_tree
     -- From Gloas the stores agree on local payload verification above finality.
     (verified : ∀ (g : .glamsterdam ≤ fork) {root : Root} {block : BeaconBlock preset fork}
       {first : Slot}, a.blocks[root]? = some block → b.blocks[root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
       first ≤ block.slot →
       a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root →
-      a.isPayloadVerified g root = b.isPayloadVerified g root)
-    {headA headB : ForkChoiceNode}
-    -- The first store chooses `headA`.
-    (chosenA : a.getHead config = .ok headA)
-    -- The second store chooses `headB`.
-    (chosenB : b.getHead config = .ok headB) :
-    -- Both stores choose the same head.
-    headA = headB := by
+      a.isPayloadVerified g root = b.isPayloadVerified g root) :
+    -- Use the first slot of the finalized epoch as the lower bound on the tree.
+    ∃ first, computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first ∧
+      -- The stores agree on the children of each tree node and on which leaves survive the filter.
+      Shared config fork (Tree fork a b first) a b ∧
+      -- The walk starts in the tree.
+      Tree fork a b first a.justifiedCheckpoint.root := by
   have epochs : a.getCurrentStoreEpoch config = b.getCurrentStoreEpoch config := by
     simp only [Store.getCurrentStoreEpoch, clock]
   obtain ⟨first, base, startOk, walk, -⟩ :=
@@ -1033,6 +997,32 @@ private theorem shared_head
     have moved := toB justifiedHeld (finalized ▸ chain)
     exact ⟨justifiedBlock, justifiedHeld, moved.1, room _ _ justifiedHeld startOk, chain, by
       rw [finalized]; exact moved.2⟩
+  exact ⟨first, startOk, shared, inside⟩
+
+include agree boost same bases
+
+/-- Compare the successful reads of the two stores along their common walk. -/
+private theorem shared_head
+    -- From Gloas a nonzero boost needs evidence about the boosted block and its parent.
+    (boostAgreement : ∀ g, a.proposerBoostRoot ≠ Vector.replicate 32 0 →
+      ∀ {child parent}, a.blocks[a.proposerBoostRoot]? = some child →
+        a.blocks[child.parentRoot]? = some parent → Store.BoostAgreement config g a b child parent)
+    -- From Gloas the stores agree on local payload verification above finality.
+    (verified : ∀ (g : .glamsterdam ≤ fork) {root : Root} {block : BeaconBlock preset fork}
+      {first : Slot}, a.blocks[root]? = some block → b.blocks[root]? = some block →
+      computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
+      first ≤ block.slot →
+      a.getCheckpointBlock root a.finalizedCheckpoint.epoch = .ok a.finalizedCheckpoint.root →
+      a.isPayloadVerified g root = b.isPayloadVerified g root)
+    {headA headB : ForkChoiceNode}
+    -- The first store chooses `headA`.
+    (chosenA : a.getHead config = .ok headA)
+    -- The second store chooses `headB`.
+    (chosenB : b.getHead config = .ok headB) :
+    -- Both stores choose the same head.
+    headA = headB := by
+  obtain ⟨first, startOk, shared, inside⟩ := shared_tree left right anchorSlot absentA absentB
+    states toB toA clock justified finalized chain room verified
   have trees : a.getFilteredNodeTree config = b.getFilteredNodeTree config := by
     rw [Store.getFilteredNodeTree, Store.getFilteredNodeTree, ← justified]
     exact filter_eq shared _ inside
@@ -1255,8 +1245,31 @@ private theorem delivered {GST Δ last : ℕ}
     (start u hu) late bounded ready known (quiet ▸ found) moved).resolve_right none
   exact ⟨arrived.1, arrived.2 _ _ (UInt64.le_refl _) moved⟩
 
-/-- Two quiet up-to-date honest nodes that agree on checkpoints choose one head, or collide. -/
-theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
+/-- A counted vote is a latest message of a validator outside the store's exclusion list. -/
+private theorem counted_vote {s : Store preset fork} {i : ValidatorIndex}
+    -- The store counts a vote of the validator.
+    (present : (s.latestVote i).isSome) :
+    -- The validator is not excluded and has a latest message.
+    s.equivocatingIndices.contains i = false ∧ ∃ m, s.latestMessages[i]? = some m := by
+  unfold Store.latestVote at present
+  split at present
+  · contradiction
+  next counted =>
+    rw [Option.isSome_map] at present
+    exact ⟨Bool.eq_false_iff.mpr counted, Option.isSome_iff_exists.mp present⟩
+
+/-! ## Two quiet honest nodes before Gloas
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Security Considerations.
+
+An old exclusion can persist at just one node.
+
+A voter that neither node excludes can still send them different votes for one target epoch.
+-/
+
+open EthLib.Consensus.Models (stake)
+
+variable
     -- The fork is before Gloas.
     (before : fork < .glamsterdam) {GST Δ last : ℕ}
     -- After GST the network delivers every message within Δ.
@@ -1328,6 +1341,189 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
       first ≤ block.slot)
+    -- An assumption: for a voter neither excludes, the latest messages agree or were seen by `m`.
+    --
+    -- In the latter case the other store accepts each vote and reads the voter among its signers.
+    (quietVotes : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
+      ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 = false →
+      b.equivocatingIndices.contains voter.1 = false →
+      a.latestMessages[voter.1]? = b.latestMessages[voter.1]? ∨
+      ∀ x y w, (x = a ∧ y = b ∧ w = v ∨ x = b ∧ y = a ∧ w = u) →
+        ∀ message, x.latestMessages[voter.1]? = some message →
+          ∃ attestation indexed after, .attestation attestation ∈ wm.view w ∧
+            message = LatestMessage.ofAttestation attestation ∧
+            y.onAttestation config checks attestation false = .ok after ∧
+            ReadsAttestation config checks y attestation indexed ∧
+            voter.1 ∈ indexed.attestingIndices.data.toList)
+
+include before sync admitted anchored start sound anchorSlot nonzero positive slots window hv hu
+  atM atN atK late bound atV atU readyV readyU quietV quietU absentV absentU clock justified
+  finalized boost chain room
+
+include quietVotes in
+/-- If two quiet honest nodes disagree without a collision, disputed stake bounds the margins. -/
+theorem Models.Network.Execution.headSplit_of_partiallySynchronous
+    {headV headU : ForkChoiceNode}
+    -- The first node chooses `headV`.
+    (chosenV : a.getHead config = .ok headV)
+    -- The second node chooses `headU`.
+    (chosenU : b.getHead config = .ok headU) :
+    -- The reads agree, or two honest stores hold different blocks at one root.
+    headV = headU ∨ HonestCollision (e := e) last ∨
+    -- Otherwise both stores use the same justified state.
+    ∃ base, a.checkpointState a.justifiedCheckpoint = .ok base ∧
+      b.checkpointState b.justifiedCheckpoint = .ok base ∧
+      -- Each voter counted for different roots is dishonest and has a statement in each view.
+      (∀ i ∈ a.differentRootVoters b base, i ∉ J ∧
+        ∃ x y : Attestation preset fork, ∃ one ∈ wn.view v, ∃ two ∈ wk.view u,
+          -- These attestations give the two latest messages.
+          a.latestMessages[i]? = some (LatestMessage.ofAttestation x) ∧
+          b.latestMessages[i]? = some (LatestMessage.ofAttestation y) ∧
+          -- Each view witnesses its own statement by the voter.
+          (i, x.data) ∈ statements config checks anchorState anchorBlock one ∧
+          (i, y.data) ∈ statements config checks anchorState anchorBlock two ∧
+          -- The statements name different heads for the same target epoch.
+          x.data.target.epoch = y.data.target.epoch ∧
+          x.data.beaconBlockRoot ≠ y.data.beaconBlockRoot) ∧
+      -- At a common parent the walks choose different children with a positive margin sum.
+      ∃ swing, a.HeadSplit b config headV headU swing ∧ 0 < swing ∧
+        -- An asymmetric exclusion counts once and a conflicting vote at most twice.
+        swing ≤ stake (fun i => balanceAt base i.toNat) (a.disputedVoters b base) +
+          2 * stake (fun i => balanceAt base i.toNat) (a.differentRootVoters b base) := by
+  by_cases same : headV = headU
+  · exact .inl same
+  by_cases none : HonestCollision (e := e) last
+  · exact .inr (.inl none)
+  refine .inr (.inr ?_)
+  subst atM atN atK atV atU
+  obtain ⟨lateV, lateU⟩ := le_min_iff.mp late
+  obtain ⟨boundV, boundU⟩ := max_le_iff.mp bound
+  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
+  have agree := (e.blocksAgree_or_collision last).resolve_right none v hv u hu n k boundV boundU
+  have reachV := e.reachable_of_start (start v hv ▸ Store.Reachable.anchor anchored) n
+  have reachU := e.reachable_of_start (start u hu ▸ Store.Reachable.anchor anchored) k
+  -- Delivery in both directions gives the shared part of the block maps.
+  obtain ⟨first, -, shared, inside⟩ := shared_tree reachV reachU anchorSlot absentV absentU
+    (fun _ _ _ x y => e.blockStates_eq anchored (start v hv) (start u hu) agree x y)
+    (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
+      positive window hv hu quietV lateU boundU readyU none found read)
+    (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
+      positive window hu hv quietU lateV boundV readyV none found read) clock justified
+    finalized chain room (fun g => absurd g later)
+  -- Storing a checkpoint state that the store already holds leaves the store unchanged.
+  have stored : ∀ {s : Store preset fork} {target : Checkpoint} {x : BeaconState preset fork},
+      s.checkpointState target = .ok x →
+        s.storeTargetCheckpointState config checks target = .ok s := by
+    intro s target x read
+    have entry := Store.checkpointState_ok_iff.mp read
+    simp [Store.storeTargetCheckpointState, Std.TreeMap.contains_eq_isSome_getElem?, entry, pure,
+      Except.pure]
+  -- At a split, weighing a child forces both walks to read their justified states.
+  have split := Store.exists_pivot_on_tree before inside
+    (fun _ kept => children_eq shared kept)
+    (fun _ kept _ read => children_tree shared kept read)
+    (by
+      intro node kept i x y one two root
+      obtain ⟨_, left, right⟩ := shared.held _ kept
+      obtain ⟨_, ha⟩ := reachV.votes_held one
+      obtain ⟨_, hb⟩ := reachU.votes_held two
+      rw [root] at hb
+      exact ancestor_same reachV reachU anchorSlot absentV agree ha hb left right)
+    (by
+      intro node kept boosted
+      obtain ⟨_, left, right⟩ := shared.held _ kept
+      obtain ⟨_, -, ha, -⟩ := reachV.proposerBoostRoot_held.resolve_left boosted
+      obtain ⟨_, -, hb, -⟩ := reachU.proposerBoostRoot_held.resolve_left (boost ▸ boosted)
+      exact ancestor_same reachV reachU anchorSlot absentV agree ha (boost ▸ hb) left right)
+    (by
+      rw [Store.getFilteredNodeTree, Store.getFilteredNodeTree, ← justified]
+      exact filter_eq shared _ inside)
+    (congrArg Checkpoint.root justified)
+    (by
+      intro node w z wx zx
+      obtain ⟨x, left⟩ := state_of_weight (fun g => absurd g later) wx
+      obtain ⟨y, right⟩ := state_of_weight (fun g => absurd g later) zx
+      refine ⟨x, left, ?_⟩
+      rw [← justified] at right ⊢
+      have eq := (e.targetStates_eq_or_collision anchored start hv hu boundV boundU
+        (stored left) left (stored right) right).resolve_right none
+      exact eq ▸ right)
+    boost chosenV chosenU same
+  obtain ⟨base, baseOk, otherOk, swing, pivot, pos, limit⟩ := split
+  -- Each vote seen by the cutoff reaches the other view by its observation.
+  have crossU : ∀ {x}, x ∈ (e.world m).view v → x ∈ (e.world k).view u := fun seen =>
+    sync.2.2 m k (by
+      by_contra! back
+      have : (e.world k).time ≤ (e.world m).time := e.monotone_time (Nat.le_of_lt back)
+      have := sync.1
+      have := le_max_left (e.world m).time GST
+      omega) v hv u hu _ seen lateU
+  have crossV : ∀ {x}, x ∈ (e.world m).view u → x ∈ (e.world n).view v := fun seen =>
+    sync.2.2 m n (by
+      by_contra! back
+      have : (e.world n).time ≤ (e.world m).time := e.monotone_time (Nat.le_of_lt back)
+      have := sync.1
+      have := le_max_left (e.world m).time GST
+      omega) u hu v hv _ seen lateV
+  -- For a jointly counted voter each node records at least the other node's rank.
+  let s := (e.world n).state v
+  let t := (e.world k).state u
+  have ranks : ∀ i ∈ (unslashedActiveBalances base).map (·.1),
+      s.equivocatingIndices.contains i = false → t.equivocatingIndices.contains i = false →
+      s.latestMessages[i]?.map LatestMessage.rank =
+        t.latestMessages[i]?.map LatestMessage.rank := by
+    intro i active counted countedU
+    obtain ⟨voter, member, rfl⟩ := List.mem_map.mp active
+    rcases quietVotes base baseOk voter member counted countedU with old | both
+    · exact congrArg (Option.map LatestMessage.rank) old
+    have toU := both _ _ _ (.inl ⟨rfl, rfl, rfl⟩)
+    have toV := both _ _ _ (.inr ⟨rfl, rfl, rfl⟩)
+    refine vote_rank_eq ?_ ?_
+    · intro message held
+      obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toU message held
+      exact readyU.recorded (crossU seen) taken reads voter (by simpa using countedU)
+    · intro message held
+      obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toV message held
+      exact readyV.recorded (crossV seen) taken reads voter (by simpa using counted)
+  -- Thus absence on just one side requires an asymmetric exclusion.
+  have subset : s.oneSidedVoters t base ⊆ s.disputedVoters t base := by
+    intro i mem
+    obtain ⟨active, diff⟩ := Finset.mem_filter.mp mem
+    refine Finset.mem_filter.mpr ⟨active, fun same => diff ?_⟩
+    change s.equivocatingIndices.contains i = t.equivocatingIndices.contains i at same
+    cases aFlag : s.equivocatingIndices.contains i with
+    | true => rw [Store.latestVote, Store.latestVote, ← same, aFlag]; rfl
+    | false =>
+      have eq := ranks i (List.mem_toFinset.mp active) aFlag (same.symm.trans aFlag)
+      simpa only [Store.latestVote, ← same, aFlag, Bool.false_eq_true, ↓reduceIte,
+        Option.isSome_map] using congrArg Option.isSome eq
+  refine ⟨base, baseOk, otherOk, ?_, swing, pivot, pos,
+    limit.trans (Nat.add_le_add_right (Models.stake_mono subset) _)⟩
+  -- Trace both latest messages to statements of the two views.
+  intro i mem
+  change i ∈ s.differentRootVoters t base at mem
+  obtain ⟨active, one, two, diff⟩ := Finset.mem_filter.mp mem
+  obtain ⟨aFlag, m1, left⟩ := counted_vote one
+  obtain ⟨bFlag, m2, right⟩ := counted_vote two
+  have rank := ranks i (List.mem_toFinset.mp active) aFlag bFlag
+  simp only [left, right, Option.map_some, Option.some.injEq] at rank
+  have roots : m1.root ≠ m2.root := by
+    intro eq
+    apply diff
+    rw [Store.latestVote, Store.latestVote, aFlag, bFlag, left, right]
+    simp only [Bool.false_eq_true, ↓reduceIte, Option.map_some, eq]
+  refine ⟨fun honest => roots ?_, ?_⟩
+  · exact congrArg LatestMessage.root
+      (Execution.latest_eq_of_rank_eq slots anchored start hv hu honest left right rank)
+  obtain ⟨x, msg, seen, rfl, signed, -⟩ :=
+    e.exists_signed_origin_of_latestMessages anchored start hv left
+  obtain ⟨y, msg', seen', rfl, signed', -⟩ :=
+    e.exists_signed_origin_of_latestMessages anchored start hu right
+  refine ⟨x, y, msg, seen, msg', seen', left, right, signed, signed', ?_, roots⟩
+  simpa [LatestMessage.rank, LatestMessage.ofAttestation, later] using rank
+
+/-- Two quiet up-to-date honest nodes that agree on checkpoints choose one head, or collide. -/
+theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     -- Both stores agree on which voters of the justified checkpoint state equivocate.
     (slashed : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
       ∀ voter ∈ unslashedActiveBalances base, a.equivocatingIndices.contains voter.1 =
@@ -1360,69 +1556,30 @@ theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous
     (chosenU : b.getHead config = .ok headU) :
     -- Both nodes choose the same head, or two honest stores collide on a block root.
     headV = headU ∨ HonestCollision (e := e) last := by
-  subst atM atN atK atV atU
-  obtain ⟨lateV, lateU⟩ := le_min_iff.mp late
-  obtain ⟨boundV, boundU⟩ := max_le_iff.mp bound
-  replace votes := fun base baseOk voter member known =>
-    (votes base baseOk voter member known).imp_right fun both =>
-      And.intro (both _ _ _ (.inl ⟨rfl, rfl, rfl⟩)) (both _ _ _ (.inr ⟨rfl, rfl, rfl⟩))
-  by_cases none : HonestCollision (e := e) last
-  · exact .inr none
-  refine .inl ?_
-  have later : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt before
-  have agree := (e.blocksAgree_or_collision last).resolve_right none v hv u hu n k boundV boundU
-  have reachV := e.reachable_of_start (start v hv ▸ Store.Reachable.anchor anchored) n
-  have reachU := e.reachable_of_start (start u hu ▸ Store.Reachable.anchor anchored) k
-  -- The vote messages of the two views reach each other.
-  have crossU : ∀ {x}, x ∈ (e.world m).view v → x ∈ (e.world k).view u := fun seen =>
-    sync.2.2 m k (by
-      by_contra! back
-      have : (e.world k).time ≤ (e.world m).time := e.monotone_time (Nat.le_of_lt back)
-      have := sync.1
-      have := le_max_left (e.world m).time GST
-      omega) v hv u hu _ seen lateU
-  have crossV : ∀ {x}, x ∈ (e.world m).view u → x ∈ (e.world n).view v := fun seen =>
-    sync.2.2 m n (by
-      by_contra! back
-      have : (e.world n).time ≤ (e.world m).time := e.monotone_time (Nat.le_of_lt back)
-      have := sync.1
-      have := le_max_left (e.world m).time GST
-      omega) u hu v hv _ seen lateV
-  have same : ∀ base, ((e.world n).state v).checkpointState
-      ((e.world n).state v).justifiedCheckpoint = .ok base → ∀ voter ∈ unslashedActiveBalances base,
-        Store.SameVote ((e.world n).state v) ((e.world k).state u) voter.1 := by
-    intro base baseOk voter member
-    refine ⟨slashed base baseOk voter member, fun counted => ?_⟩
-    rcases votes base baseOk voter member counted with old | ⟨toU, toV⟩
-    · exact old
-    have countedU := (slashed base baseOk voter member).symm.trans counted
-    refine vote_same slots before anchored start hv hu ?_ ?_
-      (fun outside => single voter.1 outside counted)
-    · intro message held
-      obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toU message held
-      exact readyU.recorded (crossU seen) taken reads voter (by simpa using countedU)
-    · intro message held
-      obtain ⟨x, indexed, after, seen, rfl, taken, reads, voter⟩ := toV message held
-      exact readyV.recorded (crossV seen) taken reads voter (by simpa using counted)
-  have stored : ∀ {s : Store preset fork} {target : Checkpoint} {x : BeaconState preset fork},
-      s.checkpointState target = .ok x →
-        s.storeTargetCheckpointState config checks target = .ok s := by
-    intro s target x read
-    have entry := Store.checkpointState_ok_iff.mp read
-    simp [Store.storeTargetCheckpointState, Std.TreeMap.contains_eq_isSome_getElem?, entry, pure,
-      Except.pure]
-  refine Store.getHead_eq_of_shared_finalized before reachV reachU anchorSlot absentV absentU
-    agree ?_
-    (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
-      positive window hv hu quietV lateU boundU readyU none found read)
-    (fun found read => delivered (e := e) sync admitted anchored start sound anchorSlot nonzero
-      positive window hu hv quietU lateV boundV readyV none found read) clock justified
-    finalized boost chain room same ?_ chosenV chosenU
-  · intro root x y first second
-    exact e.blockStates_eq anchored (start v hv) (start u hu) agree first second
-  · intro x y first second
-    exact (e.targetStates_eq_or_collision anchored start hv hu boundV boundU (stored first) first
-      (stored second) second).resolve_right none
+  rcases Execution.headSplit_of_partiallySynchronous
+    before sync admitted anchored start sound anchorSlot nonzero positive slots window hv hu
+    atM atN atK late bound atV atU readyV readyU quietV quietU absentV absentU clock justified
+    finalized boost chain room
+    (fun base read voter mem counted _ => votes base read voter mem counted)
+    chosenV chosenU with eq | collision | ⟨base, read, -, witnesses, _, -, pos, bound⟩
+  · exact .inl eq
+  · exact .inr collision
+  -- Equal exclusions leave no asymmetric stake.
+  have empty : a.disputedVoters b base = ∅ := by
+    refine Finset.eq_empty_of_forall_notMem fun i mem => ?_
+    obtain ⟨active, diff⟩ := Finset.mem_filter.mp mem
+    obtain ⟨voter, member, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp active)
+    exact diff (slashed base read voter member)
+  -- A different root would contradict the single statement for this target epoch.
+  have agree : a.differentRootVoters b base = ∅ := by
+    refine Finset.eq_empty_of_forall_notMem fun i mem => ?_
+    obtain ⟨outside, x, y, one, seen, two, seen', -, -, signed, signed', epoch, diff⟩ :=
+      witnesses i mem
+    have counted := (counted_vote (Finset.mem_filter.mp mem).2.1).1
+    exact diff (congrArg AttestationData.beaconBlockRoot
+      (single i outside counted one seen two seen' _ _ signed signed' epoch))
+  simp only [empty, agree, Models.stake_empty, Nat.mul_zero, Nat.add_zero] at bound
+  exact absurd bound (Nat.not_le_of_gt pos)
 
 end
 

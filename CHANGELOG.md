@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound the winning margins when two quiet honest nodes disagree on the head before Gloas, including during the EIP-8560 pause ([#7882](https://github.com/ethereum/EthLib/pull/7882)).
+  Under partial synchrony, `Execution.headSplit_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equal heads, a block collision or a split in the walks.
+  The nodes must be up to date, agree on the clock, checkpoints and boost, and meet the delivery and ancestry conditions.
+  At a split, `Store.HeadSplit` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) gives the parent, both choices and all four weights.
+  The bound on the margin sum counts only active unslashed voters in the justified state.
+  It counts a voter's stake once if exactly one node excludes it and twice if both count votes for different roots.
+  In the second case the voter is outside the honest set.
+  The proof then gives its two statements for different roots in the same target epoch.
+
 - In Lean, prove minimum lock times for staked ether across all forks ([#7864](https://github.com/ethereum/EthLib/pull/7864)).
   `StakeLocked` (new, `Consensus/Proofs/Transition/StakeLock.lean`) says that a validator is not yet withdrawable at the end of a run, and that no block of the run pays it below the activation balance.
   `EjectedInRun` (new) says that a slot of the run ends an epoch and starts with the validator ejectable.

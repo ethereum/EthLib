@@ -286,8 +286,13 @@ private theorem heaviestChild_wins
 
 /-- Two walks on the same tree that reach different heads split at some pivot node. -/
 private theorem exists_pivot_of_getHeadFrom_ne
-    -- Both walks see the same children.
-    (same : ∀ n, s.getNodeChildren n = t.getNodeChildren n)
+    -- Both walks start in the shared tree.
+    {inside : Root → Prop} (initial : inside parent.root)
+    -- Both walks see the same children there.
+    (same : ∀ n : ForkChoiceNode, inside n.root → s.getNodeChildren n = t.getNodeChildren n)
+    -- Each child of a shared node also belongs to the shared tree.
+    (step : ∀ n : ForkChoiceNode, inside n.root → ∀ cs, s.getNodeChildren n = .ok cs →
+      ∀ child ∈ cs, inside child.root)
     -- The starting node is viable whenever the tree is nonempty.
     (start : nodes ≠ [] → parent ∈ nodes)
     -- The first walk reaches its head from the parent.
@@ -296,8 +301,8 @@ private theorem exists_pivot_of_getHeadFrom_ne
     (right : t.getHeadFrom c b nodes parent = .ok h')
     -- The two heads differ.
     (moved : h ≠ h') :
-    -- From some node the two walks reach those heads,
-    ∃ q x y, q ∈ nodes ∧
+    -- From some node of the shared tree the two walks reach those heads,
+    ∃ q x y, inside q.root ∧ q ∈ nodes ∧
       s.getHeadFrom c a nodes q = .ok h ∧ t.getHeadFrom c b nodes q = .ok h' ∧
       -- but choose different children there.
       s.heaviestChild c a nodes q = .ok (some x) ∧
@@ -306,7 +311,7 @@ private theorem exists_pivot_of_getHeadFrom_ne
   | _ q ih =>
     obtain ⟨l, hl, stepL⟩ := getHeadFrom_step left
     obtain ⟨r, hr, stepR⟩ := getHeadFrom_step right
-    have iff := heaviestChild_eq_none_iff_of_children_eq (same q) hl hr
+    have iff := heaviestChild_eq_none_iff_of_children_eq (same q initial) hl hr
     cases l with
     | none =>
       cases iff.mp rfl
@@ -319,8 +324,11 @@ private theorem exists_pivot_of_getHeadFrom_ne
         by_cases eq : x = y
         next =>
           subst y
-          exact ih _ stepL.1 (fun _ => mem) stepL.2 stepR.2
-        next => exact ⟨q, x, y, start (List.ne_nil_of_mem mem), left, right, hl, hr, eq⟩
+          obtain ⟨cs, _, read, -⟩ := heaviestChild_eq hl
+          have kept := step q initial cs read x (mem_children_of_heaviestChild read hl)
+          exact ih _ stepL.1 kept (fun _ => mem) stepL.2 stepR.2
+        next =>
+          exact ⟨q, x, y, initial, start (List.ne_nil_of_mem mem), left, right, hl, hr, eq⟩
 
 /-- Empty and full payload children of the same block have distinct tie breakers. -/
 private theorem tiebreaker_empty_ne_full {r : Root} {tx ty : UInt8} (gl : .glamsterdam ≤ f)
@@ -493,8 +501,9 @@ theorem getHead_change_of_onAttesterSlashing {p : Preset} {f : Base.Fork}
       exact (moved (Except.ok.inj (before.symm.trans after))).elim
     next ne =>
       rw [ite_eq_right ne] at after
-      obtain ⟨q, x, y, mem, left, right, win, newWin, diff⟩ :=
-        exists_pivot_of_getHeadFrom_ne (s := s) (t := s.addEquivocators d) (fun _ => rfl)
+      obtain ⟨q, x, y, -, mem, left, right, win, newWin, diff⟩ :=
+        exists_pivot_of_getHeadFrom_ne (s := s) (t := s.addEquivocators d)
+          (inside := fun _ => True) trivial (fun _ _ => rfl) (by intros; trivial)
           (filterNodeTree_self tree) before after moved
       obtain ⟨cs, _, children, _⟩ := heaviestChild_eq win
       obtain ⟨mx, high⟩ := heaviestChild_wins children win
@@ -585,8 +594,10 @@ theorem supportersOf_sdiff_equivocatingIndices_eq
 private theorem getWeight_add_nodeSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     -- The fork precedes Gloas, so the boost decision uses only the boost root.
     (before : f < .glamsterdam)
-    -- Both stores see the same ancestry.
-    (blocks : s.blocks = t.blocks)
+    -- If a block is boosted, both stores agree on whether it descends from this node.
+    (above : s.proposerBoostRoot ≠ Vector.replicate 32 0 →
+      s.isAncestor { root := s.proposerBoostRoot } n =
+        t.isAncestor { root := s.proposerBoostRoot } n)
     -- The same block receives the boost, if any.
     (boost : s.proposerBoostRoot = t.proposerBoostRoot)
     -- The first store reads the justified state.
@@ -603,7 +614,9 @@ private theorem getWeight_add_nodeSupport_eq {n : ForkChoiceNode} {w u : Gwei}
   have fits : J.RegistryIndexable := BeaconState.RegistryWithinLimit.indexable
     (J.validators.size_le before)
   have bonus : boostBonus s c n = boostBonus t c n := by
-    simp only [boostBonus, early, ↓reduceDIte, boostScore, boost, isAncestor_congr_blocks blocks,
+    by_cases zero : s.proposerBoostRoot = Vector.replicate 32 0
+    · simp [boostBonus, early, boostScore, ← boost, zero]
+    simp only [boostBonus, early, ↓reduceDIte, boostScore, ← boost, above zero,
       getProposerScore, stateS, stateT]
   rw [getWeight_eq_support_add_bonus stateS fits (fun g => (early g).elim) first,
     getWeight_eq_support_add_bonus stateT fits (fun g => (early g).elim) second, bonus]
@@ -631,7 +644,8 @@ theorem getWeight_add_excludedSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     (second : t.getWeight c t.justifiedTally n = .ok u) :
     -- Restoring the support that only the other store counts makes the weights equal.
     w.toNat + t.excludedSupport s J n = u.toNat + s.excludedSupport t J n := by
-  have eq := getWeight_add_nodeSupport_eq before blocks boost stateS stateT first second
+  have eq := getWeight_add_nodeSupport_eq before (fun _ => isAncestor_congr_blocks blocks _ _)
+    boost stateS stateT first second
   -- Split both supporter sets into the excluded part and the same remaining set.
   have split (a b : Store p f) :
       stake (fun i => balanceAt J i.toNat)
@@ -677,14 +691,17 @@ def differentRootVoters (a b : Store p f) (state : BeaconState p f) : Finset Val
   ((unslashedActiveBalances state).map (·.1)).toFinset.filter fun i =>
     (a.latestVote i).isSome ∧ (b.latestVote i).isSome ∧ a.latestVote i ≠ b.latestVote i
 
+/-- A root named by both latest messages has the same ancestry at the given node. -/
+private def SameVoteAncestry (s t : Store p f) (n : ForkChoiceNode) : Prop :=
+  ∀ {i : ValidatorIndex} {m k}, s.latestMessages[i]? = some m → t.latestMessages[i]? = some k →
+    k.root = m.root → s.isAncestor { root := m.root } n = t.isAncestor { root := m.root } n
+
 /-- A voter can add support on both sides only by voting for different roots. -/
 private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
     -- The fork precedes Gloas.
     (before : f < .glamsterdam)
-    -- Both stores see the same ancestry.
-    (blocks : s.blocks = t.blocks)
-    -- Compare support for any two nodes.
-    (x y : ForkChoiceNode) :
+    -- The stores agree on the ancestry of shared votes at x and at y.
+    {x y : ForkChoiceNode} (left : SameVoteAncestry s t x) (right : SameVoteAncestry t s y) :
     -- Each voter weighs its effective balance in the given state.
     let bal := fun i : ValidatorIndex => balanceAt state i.toNat
     -- Count the support unique to the first store for x and to the second for y.
@@ -695,7 +712,7 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
   intro bal
   -- Equal vote roots give the same ancestry test even if the message epochs differ.
   have side {a b : Store p f} {n : ForkChoiceNode} {i : ValidatorIndex}
-      (same : a.blocks = b.blocks)
+      (same : SameVoteAncestry a b n)
       (mem : i ∈ a.supportersOf state n \ b.supportersOf state n) :
       i ∈ (unslashedActiveBalances state).map (·.1) ∧
         (a.latestVote i).isSome = true ∧ a.latestVote i ≠ b.latestVote i := by
@@ -713,7 +730,7 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
     next excluded =>
       obtain ⟨m', msg', root⟩ := Option.map_eq_some_iff.mp other
       refine ⟨active, Bool.eq_false_iff.mpr excluded, m', msg', ?_⟩
-      rwa [Option.some.inj root, ← isAncestor_congr_blocks same]
+      rwa [Option.some.inj root, ← same msg msg' (Option.some.inj root)]
   let A := s.supportersOf state x \ t.supportersOf state x
   let B := t.supportersOf state y \ s.supportersOf state y
   -- The union counts each voter once.
@@ -722,23 +739,142 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
     simp only [Finset.mem_union, oneSidedVoters, differentRootVoters, Finset.mem_filter,
       List.mem_toFinset]
     rcases Finset.mem_union.mp mem with l | r
-    · have := side blocks l
+    · have := side left l
       grind
-    · have := side blocks.symm r
+    · have := side right r
       grind
   -- The intersection accounts for the second copy of a balance.
   have both : A ∩ B ⊆ s.differentRootVoters t state := by
     intro i mem
     obtain ⟨l, r⟩ := Finset.mem_inter.mp mem
-    obtain ⟨active, present, diff⟩ := side blocks l
+    obtain ⟨active, present, diff⟩ := side left l
     exact Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr active, present,
-      (side blocks.symm r).2.1, diff⟩
+      (side right r).2.1, diff⟩
   have union := (Models.stake_mono (w := bal) either).trans (Models.stake_union_le _ _)
   have inter := Models.stake_mono (w := bal) both
   have total : stake bal (A ∪ B) + stake bal (A ∩ B) = stake bal A + stake bal B :=
     Finset.sum_union_inter
   change stake bal A + stake bal B ≤ _
   omega
+
+/-- Two walks choose different children at a common parent, with the given margin sum. -/
+def HeadSplit (s t : Store p f) (c : Config) (h h' : ForkChoiceNode) (swing : ℕ) : Prop :=
+  ∃ (nodes : List ForkChoiceNode) (q x y : ForkChoiceNode) (w z u v : Gwei),
+    -- Each margin compares the winner to the other store's choice.
+    swing = (w.toNat - z.toNat) + (v.toNat - u.toNat) ∧
+    -- Both walks use the same viable nodes.
+    s.getFilteredNodeTree c = .ok nodes ∧ t.getFilteredNodeTree c = .ok nodes ∧
+    -- The pivot belongs to that tree.
+    q ∈ nodes ∧
+    -- The walks from the pivot reach the given heads.
+    s.getHeadFrom c s.justifiedTally nodes q = .ok h ∧
+    t.getHeadFrom c t.justifiedTally nodes q = .ok h' ∧
+    -- The first store picks x and the second picks y.
+    s.heaviestChild c s.justifiedTally nodes q = .ok (some x) ∧
+    t.heaviestChild c t.justifiedTally nodes q = .ok (some y) ∧
+    -- The children have distinct roots.
+    x.root ≠ y.root ∧
+    -- The first tally gives the weights of x and y.
+    s.getWeight c s.justifiedTally x = .ok w ∧ s.getWeight c s.justifiedTally y = .ok z ∧
+    -- The second tally gives their weights in the same order.
+    t.getWeight c t.justifiedTally x = .ok u ∧ t.getWeight c t.justifiedTally y = .ok v ∧
+    -- Each winner weighs at least as much as its rival.
+    z ≤ w ∧ u ≤ v ∧
+    -- A tie goes to the greater root in either store.
+    (w = z → rootValue (some y.root) < rootValue (some x.root)) ∧
+    (u = v → rootValue (some x.root) < rootValue (some y.root))
+
+/-- A shared tree and common ancestry tests suffice to bound the margins before Gloas. -/
+private theorem exists_pivot_on_tree
+    -- The fork precedes Gloas.
+    (before : f < .glamsterdam)
+    -- The justified root belongs to the shared tree.
+    {inside : Root → Prop} (initial : inside s.justifiedCheckpoint.root)
+    -- The stores list the same children there.
+    (children : ∀ n : ForkChoiceNode, inside n.root → s.getNodeChildren n = t.getNodeChildren n)
+    -- Each child stays in the tree.
+    (step : ∀ n : ForkChoiceNode, inside n.root → ∀ cs, s.getNodeChildren n = .ok cs →
+      ∀ child ∈ cs, inside child.root)
+    -- Both stores see each shared vote on the same branch.
+    (votes : ∀ n : ForkChoiceNode, inside n.root → SameVoteAncestry s t n)
+    -- The boosted block descends from the same nodes in both stores.
+    (above : ∀ n : ForkChoiceNode, inside n.root → s.proposerBoostRoot ≠ Vector.replicate 32 0 →
+      s.isAncestor { root := s.proposerBoostRoot } n =
+        t.isAncestor { root := s.proposerBoostRoot } n)
+    -- Both stores use the same viable tree.
+    (tree : s.getFilteredNodeTree c = t.getFilteredNodeTree c)
+    -- They start from the same justified root.
+    (justified : s.justifiedCheckpoint.root = t.justifiedCheckpoint.root)
+    -- Weighing a node in both stores gives a shared justified state.
+    (states : ∀ {n w u}, s.getWeight c s.justifiedTally n = .ok w →
+      t.getWeight c t.justifiedTally n = .ok u →
+      ∃ J, s.checkpointState s.justifiedCheckpoint = .ok J ∧
+        t.checkpointState t.justifiedCheckpoint = .ok J)
+    -- Both stores name the same boost root.
+    (boost : s.proposerBoostRoot = t.proposerBoostRoot)
+    -- The first walk succeeds.
+    (first : s.getHead c = .ok h)
+    -- The second walk succeeds.
+    (second : t.getHead c = .ok h')
+    -- The heads differ.
+    (diff : h ≠ h') :
+    -- Both stores read the same justified state.
+    ∃ J, s.checkpointState s.justifiedCheckpoint = .ok J ∧
+      t.checkpointState t.justifiedCheckpoint = .ok J ∧
+      -- The two margins sum to a positive amount.
+      ∃ swing, s.HeadSplit t c h h' swing ∧ 0 < swing ∧
+        -- A one-sided vote can count once and a vote for different roots twice.
+        swing ≤ stake (fun i => balanceAt J i.toNat) (s.oneSidedVoters t J) +
+          2 * stake (fun i => balanceAt J i.toNat) (s.differentRootVoters t J) := by
+  have early : ¬ .glamsterdam ≤ f := Nat.not_le_of_lt before
+  -- Recover both walks from the successful head reads.
+  simp only [getHead, early, false_and, ↓reduceIte, bind_ok_iff] at first second
+  obtain ⟨nodes, read, walk⟩ := first
+  obtain ⟨other, read', walk'⟩ := second
+  cases Except.ok.inj (read.symm.trans (tree.trans read'))
+  rw [← justified] at walk'
+  obtain ⟨q, x, y, kept, mem, left, right, pickX, pickY, ne⟩ :=
+    exists_pivot_of_getHeadFrom_ne initial children step (filterNodeTree_self read) walk walk' diff
+  -- Compare the two children under each store's own tally.
+  obtain ⟨cs, _, kids, _⟩ := heaviestChild_eq pickX
+  obtain ⟨mx, high⟩ := heaviestChild_wins kids pickX
+  obtain ⟨my, high'⟩ := heaviestChild_wins ((children q kept).symm.trans kids) pickY
+  obtain ⟨w, z, _, _, wx, wy, hx, hy, ge⟩ := high y my
+  obtain ⟨v, u, _, _, vy, vx, _, _, ge'⟩ := high' x mx
+  -- Both payload tiebreakers are zero, so distinct siblings have distinct roots.
+  have keys := (tiebreaker_ne_of_siblings kids (List.mem_filter.mp mx).1
+    (List.mem_filter.mp my).1 ne hx hy).1
+  simp only [tiebreaker, early, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at hx hy
+  have roots : x.root ≠ y.root := fun eq => keys eq (hx.symm.trans hy)
+  have ordered := toLex_le_of_compareWeighted ge
+  have ordered' := toLex_le_of_compareWeighted ge'
+  simp only [Prod.Lex.toLex_le_toLex] at ordered ordered'
+  have distinct := mt rootValue_some_injective roots
+  have winsS : z.toNat ≤ w.toNat := by omega
+  have winsT : u.toNat ≤ v.toNat := by omega
+  obtain ⟨J, stateS, stateT⟩ := states wx vx
+  refine ⟨J, stateS, stateT, (w.toNat - z.toNat) + (v.toNat - u.toNat), ?_, by omega, ?_⟩
+  · refine ⟨nodes, q, x, y, w, z, u, v, rfl, read, read', mem, left, right, pickX, pickY,
+      roots, wx, wy, vx, vy, UInt64.le_iff_toNat_le.mpr winsS, UInt64.le_iff_toNat_le.mpr winsT,
+      ?_, ?_⟩
+    · intro eq; subst z; omega
+    · intro eq; subst u; omega
+  · -- Cancel the boost on each child, then cancel the supporters common to both stores.
+    have ix := step q kept cs kids x (List.mem_filter.mp mx).1
+    have iy := step q kept cs kids y (List.mem_filter.mp my).1
+    have ex := getWeight_add_nodeSupport_eq before (above x ix) boost stateS stateT wx vx
+    have ey := getWeight_add_nodeSupport_eq before (above y iy) boost stateS stateT wy vy
+    unfold nodeSupport at ex ey
+    let bal := fun i : ValidatorIndex => balanceAt J i.toNat
+    have sx := Models.stake_add_stake_sdiff (w := bal) (s.supportersOf J x) (t.supportersOf J x)
+    have sy := Models.stake_add_stake_sdiff (w := bal) (t.supportersOf J y) (s.supportersOf J y)
+    have reverse : SameVoteAncestry t s y := by
+      intro i m k first second same
+      rw [← same]
+      exact (votes y iy second first same.symm).symm
+    have bound := stake_supportersOf_sdiff_add_le J before (votes x ix) reverse
+    dsimp only [bal] at sx sy bound
+    omega
 
 /-- Before Gloas, one-sided votes and votes for different roots bound the winning margins. -/
 theorem exists_pivot_with_vote_bound_of_getHead_ne
@@ -795,51 +931,15 @@ theorem exists_pivot_with_vote_bound_of_getHead_ne
   have early : ¬ .glamsterdam ≤ f := Nat.not_le_of_lt before
   have children (n : ForkChoiceNode) : s.getNodeChildren n = t.getNodeChildren n := by
     simp only [getNodeChildren, early, false_and, ↓reduceDIte, ↓reduceIte, blocks]
-  -- Recover both walks from the successful head reads.
-  simp only [getHead, early, false_and, ↓reduceIte, bind_ok_iff] at first second
-  obtain ⟨nodes, read, walk⟩ := first
-  obtain ⟨other, read', walk'⟩ := second
-  cases Except.ok.inj (read.symm.trans (tree.trans read'))
-  rw [← justified] at walk'
-  obtain ⟨q, x, y, mem, left, right, pickX, pickY, ne⟩ :=
-    exists_pivot_of_getHeadFrom_ne children (filterNodeTree_self read) walk walk' diff
-  -- Compare the two children under each store's own tally.
-  obtain ⟨cs, _, kids, _⟩ := heaviestChild_eq pickX
-  obtain ⟨mx, high⟩ := heaviestChild_wins kids pickX
-  obtain ⟨my, high'⟩ := heaviestChild_wins ((children q).symm.trans kids) pickY
-  obtain ⟨w, z, _, _, wx, wy, hx, hy, ge⟩ := high y my
-  obtain ⟨v, u, _, _, vy, vx, _, _, ge'⟩ := high' x mx
-  -- Both payload tiebreakers are zero, so distinct siblings have distinct roots.
-  have keys := (tiebreaker_ne_of_siblings kids (List.mem_filter.mp mx).1
-    (List.mem_filter.mp my).1 ne hx hy).1
-  simp only [tiebreaker, early, ↓reduceDIte, pure, Except.pure, Except.ok.injEq] at hx hy
-  have roots : x.root ≠ y.root := fun eq => keys eq (hx.symm.trans hy)
-  have ordered := toLex_le_of_compareWeighted ge
-  have ordered' := toLex_le_of_compareWeighted ge'
-  simp only [Prod.Lex.toLex_le_toLex] at ordered ordered'
-  have distinct := mt rootValue_some_injective roots
-  have winsS : z.toNat ≤ w.toNat := by omega
-  have winsT : u.toNat ≤ v.toNat := by omega
-  refine ⟨nodes, q, x, y, w, z, u, v, ?_, ?_, read, read', mem, left, right, pickX, pickY,
-    roots, wx, wy, vx, vy, UInt64.le_iff_toNat_le.mpr winsS, UInt64.le_iff_toNat_le.mpr winsT,
-    ?_, ?_⟩
-  · omega
-  · -- Cancel the boost on each child, then cancel the supporters common to both stores.
-    have ex := getWeight_add_nodeSupport_eq before blocks boost stateS stateT wx vx
-    have ey := getWeight_add_nodeSupport_eq before blocks boost stateS stateT wy vy
-    unfold nodeSupport at ex ey
-    let bal := fun i : ValidatorIndex => balanceAt J i.toNat
-    have sx := Models.stake_add_stake_sdiff (w := bal) (s.supportersOf J x) (t.supportersOf J x)
-    have sy := Models.stake_add_stake_sdiff (w := bal) (t.supportersOf J y) (s.supportersOf J y)
-    have bound := stake_supportersOf_sdiff_add_le J before blocks x y
-    dsimp only [bal] at sx sy bound
-    omega
-  · intro eq
-    subst z
-    omega
-  · intro eq
-    subst u
-    omega
+  obtain ⟨base, read, -, swing, split, pos, bound⟩ :=
+    exists_pivot_on_tree (inside := fun _ => True) before trivial (fun n _ => children n)
+      (by intros; trivial)
+      (fun _ _ {_ _ _} _ _ _ => isAncestor_congr_blocks blocks _ _)
+      (fun _ _ _ => isAncestor_congr_blocks blocks _ _) tree justified
+      (fun _ _ => ⟨J, stateS, stateT⟩) boost first second diff
+  cases Except.ok.inj (read.symm.trans stateS)
+  obtain ⟨nodes, q, x, y, w, z, u, v, rfl, rest⟩ := split
+  exact ⟨nodes, q, x, y, w, z, u, v, pos, bound, rest⟩
 
 /-- Before Gloas, one-sided exclusions account for the winning margins at a split in the walk. -/
 theorem exists_pivot_of_getHead_ne
