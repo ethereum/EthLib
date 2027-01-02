@@ -225,12 +225,12 @@ theorem prEvent_blobWins_le
         -- A win is one index, one body root, different commitments, both proofs reaching it.
         BlobWins z.1] ≤
       -- The bound is `Q * Q` over the number of possible digests.
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- A win exposes two different queried messages with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractBlobSidecars queryHash preset fork) BlobWins
     collision_of_extractBlobSidecars adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
+/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_blobWins_le_two_pow (preset : Preset) (fork : Fork)
     -- The adversary outputs two blob sidecars, with oracle calls and private sampling.
     (adversary : OracleComp (unifSpec + HashOracle) (BlobSidecar preset × BlobSidecar preset))
@@ -243,8 +243,8 @@ theorem prEvent_blobWins_le_two_pow (preset : Preset) (fork : Fork)
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
         -- A win is one index, one body root, different commitments, both proofs reaching it.
         BlobWins z.1] ≤
-      -- The bound is `Q * Q` over the `2 ^ 256` digests of 32 bytes.
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      -- The bound is `Q^2 / (2 * 2^256)` over the `2 ^ 256` digests of 32 bytes.
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_blobWins_le preset fork adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
@@ -260,14 +260,13 @@ theorem prEvent_blobWins_le_of_adversary (preset : Preset) (fork : Fork)
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
         -- A win is one index, one body root, different commitments, both proofs reaching it.
         BlobWins z.1] ≤
-      -- The bound is `(q + 2 + 2 * depth)^2 / 2^256`, with `depth` that of the proofs.
-      (q + 2 + 2 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat : Nat) *
-        (((q + 2 + 2 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) /
-          2 ^ 256) :=
+      -- The bound is `(q + 2 + 2 * depth)^2 / (2 * 2^256)`, with `depth` that of the proofs.
+      ((q + 2 + 2 * preset.KZG_COMMITMENT_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) ^ 2 /
+        (2 * 2 ^ 256) :=
   prEvent_blobWins_le_two_pow preset fork adversary
     (experimentWith_extractBlobSidecars_queryBound preset fork hq)
 
-/-- At the mainnet depth of 17, a win has probability at most `(q + 36)^2 / 2^256`.
+/-- At the mainnet depth of 17, a win has probability at most `(q + 36)^2 / (2 * 2^256)`.
 
 The Deneb networking specification sets the depth 17, §Presets.
 
@@ -278,7 +277,7 @@ theorem prEvent_blobWins_le_mainnet (fork : Fork)
     {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractBlobSidecars queryHash .mainnet fork) adversary)).run ∅}[
-        BlobWins z.1] ≤ (q + 36 : Nat) * (((q + 36 : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+        BlobWins z.1] ≤ ((q + 36 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_blobWins_le_of_adversary .mainnet fork adversary hq
 
 /-- An adversary that outputs two sidecars wins with probability zero when the body has no list.

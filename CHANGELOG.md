@@ -9953,6 +9953,10 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, halve the random-oracle birthday collision bound from `q^2 / N` to `q^2 / (2N)` ([#7855](https://github.com/ethereum/EthLib/pull/7855)).
+  `prEvent_collision_le`, `prEvent_experimentWith_le`, `prEvent_collision_le_total`, `prEvent_findCollision_queryNode_le`, `prEvent_findCollision_le`, `prEvent_findSecondPreimage_le`, and `prEvent_findSecondPreimage_queryNode_le` (changed, `Cryptography/Proofs/Merkle/RandomOracle/Collision.lean`) now bound the win probability by `(q : ℝ≥0∞) ^ 2 / (2 * Nat.card R)`, and all downstream random-oracle binding theorems halve accordingly.
+  Migration: update callers expecting `Q * ((Q : ℝ≥0∞) / N)` to `(Q : ℝ≥0∞) ^ 2 / (2 * N)`.
+
 - In Lean, the hash that BLOCKHASH reads moves to the block environment, under new names ([#7828](https://github.com/ethereum/EthLib/pull/7828)).
   `Evm.blockHash` is now `Evm.ancestorHash`, and `Evm.hashKnown` is now `Evm.ancestorHashKnown`, both in `Execution/Evm/Environment.lean`; they compute the same values.
   `InAncestorWindow` (new, same file) is the window of the 256 blocks before the current one, and `recentHash?` (new, same file) is the lookup in the list of hashes.

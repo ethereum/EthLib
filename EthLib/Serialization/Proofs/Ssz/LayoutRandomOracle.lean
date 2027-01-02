@@ -169,16 +169,16 @@ theorem prEvent_layoutWins_le [SampleableType Hash32]
       -- The extraction roots each output whole and to its last hash, then queries each such input.
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
       -- The probability is at most `Q * Q / N`, where `N` is the number of digests.
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   prEvent_experimentWith_le extractLayouts LayoutWins collision_of_extractLayouts adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
+/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_layoutWins_le_two_pow
     (adversary : OracleComp (unifSpec + HashOracle) ((Desc × Value) × (Desc × Value))) {Q : Nat}
     (hQ : IsQueryBoundP (experimentWith extractLayouts adversary) (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_layoutWins_le adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound

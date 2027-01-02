@@ -259,7 +259,7 @@ theorem prEvent_multiproofWins_le [SampleableType Hash32]
       (experimentWith (extractMultiproofs queryHash size) adversary)).run ∅}[
         MultiproofWins z.1] ≤
       -- A win has probability at most `Q^2 / N`, with `N` digests.
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractMultiproofs queryHash size) MultiproofWins
     collision_of_extractMultiproofs adversary hQ
@@ -275,7 +275,7 @@ theorem prEvent_multiproofWins_le_of_adversary (size : Nat)
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractMultiproofs queryHash size) adversary)).run ∅}[
         MultiproofWins z.1] ≤
-      (q + 2 * (size - 1) : Nat) * (((q + 2 * (size - 1) : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      ((q + 2 * (size - 1) : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_multiproofWins_le size adversary
     (experimentWith_extractMultiproofs_queryBound size hq)
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound

@@ -452,8 +452,8 @@ theorem prEvent_escapesExtraction_le [SampleableType R] [DecidableEq R] {σ : Ty
     (hopening : ∀ st, IsQueryBoundP (opening st) (fun t => t.isRight = true) q₂) :
     -- In the commit-then-open game, an escape has probability at most the sum below.
     Pr{let w ← commitOpen h commit opening}[EscapesExtraction h w] ≤
-      -- The term `Q^2 / N`, for `Q = q_1 + q_2 + n h` and `N` the number of possible answers.
-      ((q₁ + q₂ + n * h : Nat) : ℝ≥0∞) * ((q₁ + q₂ + n * h : Nat) / (Nat.card R : ℝ≥0∞)) +
+      -- The term `Q^2 / (2N)`, for `Q = q_1 + q_2 + n h` and `N` the number of possible answers.
+      ((q₁ + q₂ + n * h : Nat) : ℝ≥0∞) ^ 2 / (2 * Nat.card R) +
         -- The term `(q_2 + n h)(2 q_1 + 1) / N`.
         ((q₂ + n * h : Nat) : ℝ≥0∞) * ((2 * q₁ + 1 : Nat) / (Nat.card R : ℝ≥0∞)) := by
   have hN : (Nat.card R : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Nat.card_pos.ne' : Nat.card R ≠ 0)

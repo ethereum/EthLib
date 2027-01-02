@@ -88,7 +88,7 @@ The oracle assigns independent uniform answers to distinct `(level, position, le
 The bounds exclude position-ignoring hashes, including that of SSZ.
 They make no security claim about a concrete hash or quantum queries.
 
-With an empty initial cache and `N` possible answers, `prEvent_collision_le` bounds the probability of a collision among queried inputs by `q^2 / N` for at most `q` classical hash calls.
+With an empty initial cache and `N` possible answers, `prEvent_collision_le` bounds the probability of a collision among queried inputs by `q^2 / (2N)` for at most `q` classical hash calls.
 This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `2q / (q - 1)`: at most 4 for `q >= 2`, and close to 2 for large `q`.
 For one fixed tree of height `t`, `Proofs/Merkle/RandomOracle/SecondPreimage.lean` bounds a second preimage by `(q + t) / N` for a forger with `q` hash calls.
 The forger sees the root and all honest paths.

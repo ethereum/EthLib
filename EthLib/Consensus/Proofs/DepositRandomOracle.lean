@@ -239,18 +239,18 @@ theorem prEvent_depositWins_le [SampleableType Hash32]
       (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractDeposits queryHash) adversary)).run ∅}[DepositWins z.1] ≤
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   prEvent_experimentWith_le (extractDeposits queryHash) DepositWins collision_of_extractDeposits
     adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
+/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_depositWins_le_two_pow
     (adversary : OracleComp (unifSpec + HashOracle) DepositClaim) {Q : Nat}
     (hQ : IsQueryBoundP (experimentWith (extractDeposits queryHash) adversary)
       (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractDeposits queryHash) adversary)).run ∅}[DepositWins z.1] ≤
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_depositWins_le adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
@@ -269,7 +269,7 @@ theorem prEvent_depositWins_le_of_adversary
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractDeposits queryHash) adversary)).run ∅}[DepositWins z.1] ≤
-      (q + 80 : Nat) * (((q + 80 : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+      ((q + 80 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_depositWins_le_two_pow adversary (experimentWith_extractDeposits_queryBound hq)
 
 /-- With SHA-256, the extraction roots the data of each deposit as the spec does. -/

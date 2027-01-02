@@ -288,7 +288,7 @@ theorem prEvent_syncCommitteeWins_le [SampleableType Hash32] (preset : Preset) (
       (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractSyncCommittees queryHash preset gindex) adversary)).run ∅}[
-        SyncCommitteeWins gindex z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+        SyncCommitteeWins gindex z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractSyncCommittees queryHash preset gindex)
     (SyncCommitteeWins gindex) collision_of_extractSyncCommittees adversary hQ
@@ -303,20 +303,18 @@ theorem prEvent_syncCommitteeWins_le_of_adversary (preset : Preset) (gindex : Na
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractSyncCommittees queryHash preset gindex) adversary)).run ∅}[
-        -- A win has probability at most `Q^2 / 2^256`.
+        -- A win has probability at most `Q^2 / (2 * 2^256)`.
         SyncCommitteeWins gindex z.1] ≤
       -- Here `Q = q + 2 * (size + width + 1) + 2 * depth`, with `depth` the depth of the index.
-      (q + 2 * (preset.SYNC_COMMITTEE_SIZE.toNat +
-        2 ^ depthFor preset.SYNC_COMMITTEE_SIZE.toNat + 1) + 2 * Nat.log2 gindex : Nat) *
-        (((q + 2 * (preset.SYNC_COMMITTEE_SIZE.toNat +
-          2 ^ depthFor preset.SYNC_COMMITTEE_SIZE.toNat + 1) + 2 * Nat.log2 gindex : Nat) :
-            ℝ≥0∞) / 2 ^ 256) := by
+      ((q + 2 * (preset.SYNC_COMMITTEE_SIZE.toNat +
+        2 ^ depthFor preset.SYNC_COMMITTEE_SIZE.toNat + 1) + 2 * Nat.log2 gindex : Nat) :
+          ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_syncCommitteeWins_le preset gindex adversary
     (experimentWith_extractSyncCommittees_queryBound preset gindex hq)
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- At mainnet, a win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`.
+/-- At mainnet, a win has probability at most `(q + 2050 + 2 * depth)^2 / (2 * 2^256)`.
 
 The Altair, Electra and Gloas light client sync protocols set the committee nodes, §Constants.
 
@@ -336,11 +334,10 @@ theorem prEvent_syncCommitteeWins_le_mainnet
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractSyncCommittees queryHash .mainnet gindex) adversary)).run ∅}[
-        -- A win has probability at most `(q + 2050 + 2 * depth)^2 / 2^256`.
+        -- A win has probability at most `(q + 2050 + 2 * depth)^2 / (2 * 2^256)`.
         SyncCommitteeWins gindex z.1] ≤
       -- Here the depth is log2(gindex).
-      (q + 2050 + 2 * Nat.log2 gindex : Nat) *
-        (((q + 2050 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      ((q + 2050 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have count : 2 * (Preset.mainnet.SYNC_COMMITTEE_SIZE.toNat +
       2 ^ depthFor Preset.mainnet.SYNC_COMMITTEE_SIZE.toNat + 1) = 2050 := by
     rw [show Preset.mainnet.SYNC_COMMITTEE_SIZE.toNat = 2 ^ 9 from rfl, depthFor_pow]

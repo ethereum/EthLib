@@ -330,7 +330,7 @@ theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
         -- The event is that the adversary wins, in the sense of the finality game.
         FinalityWins gindex z.1] ≤
       -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractFinality queryHash gindex) (FinalityWins gindex)
     collision_of_extractFinality adversary hQ
@@ -353,8 +353,7 @@ theorem prEvent_finalityWins_le_of_adversary
         -- A win has probability at most `(q + 14 + 2 * depth)^2 / 2^256`.
         FinalityWins gindex z.1] ≤
       -- Here the depth is log2(gindex).
-      (q + 14 + 2 * Nat.log2 gindex : Nat) *
-        (((q + 14 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      ((q + 14 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_finalityWins_le gindex adversary
     (experimentWith_extractFinality_queryBound gindex hq)
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound

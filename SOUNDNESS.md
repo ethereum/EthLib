@@ -125,10 +125,10 @@ They open the same values, or `findMultiproofCollision` returns a collision of t
 That search walks both rebuilds down from the root, and returns nothing on one rebuild compared with itself (`findMultiproofCollision_self`).
 
 `Proofs/Merkle/RandomOracle/Collision.lean` bounds classical searches against an ideal random oracle with `N` outputs and an empty initial cache.
-`prEvent_collision_le` bounds a collision among queried inputs by `q^2 / N` for at most `q` hash calls, and private uniform sampling is not counted.
-This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `2q / (q - 1)`: at most 4 for `q >= 2`, and close to 2 for large `q`.
+`prEvent_collision_le` bounds a collision among queried inputs by `q^2 / (2N)` for at most `q` hash calls, and private uniform sampling is not counted.
+This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `q / (q - 1)`, close to 1 for large `q`.
 `prEvent_experimentWith_le` applies it to an experiment where the adversary outputs a claim and an extraction then runs on it with the oracle alone.
-It bounds a win by `q^2 / N` when every replayed win of the extraction leaves a collision in the cache.
+It bounds a win by `q^2 / (2N)` when every replayed win of the extraction leaves a collision in the cache.
 `prEvent_experimentWith_eq_zero` gives a win probability of zero when no replay of the extraction wins, with no count of oracle calls.
 
 `prEvent_secondPreimageGame_le` bounds a second preimage of one fixed tree of height `h` by `(Q_f + h) / N`, for a forger with `Q_f` hash calls.
@@ -453,7 +453,7 @@ The headers keep their fork, and the claim of the experiment, `capellaClaim`, ho
 The cuts differ because the check accepts such a header only with both blob gas fields zero, and `isValidLightClientHeader_eq_upgrade_toCapella` (`Proofs/LightClient/Execution.lean`) then rebuilds each execution payload header from its cut.
 That win is the fixed SHA-256 one.
 In the random oracle model, `prEvent_executionWins_capellaClaim_le` bounds the probability of a win of `capellaClaim`.
-It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / 2^256`, with `Q = q + 4 * n + 8`.
+It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / (2 * 2^256)`, with `Q = q + 4 * n + 8`.
 Here `n` is the `headerHashBound` at Capella, an upper bound on the hashes per root of a Capella header.
 On the mainnet preset the count of 23 above makes `Q = q + 100`, and `prEvent_executionWins_capellaClaim_le_mainnet` states the bound with that value.
 No theorem covers two headers of which one is at a slot from Capella and before Deneb and the other at a slot from Deneb, in either order: their leaves are the roots of two different header types.
@@ -4487,7 +4487,7 @@ So the state root binds no storage at an address without an account, does not se
 The storage and state searches are proved to return only collisions, and none for an input compared with itself.
 `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages or two states with one root that differ, with the hash a random oracle.
 The storage and state roots take their hash in any monad, so the experiments run the roots of the specification with a hash that queries the oracle.
-`prEvent_storageWins_le` bounds by `Q^2 / 2^256` the probability that an adversary outputs two storages with one root that give a key two words.
+`prEvent_storageWins_le` bounds by `Q^2 / (2 * 2^256)` the probability that an adversary outputs two storages with one root that give a key two words.
 `prEvent_stateWins_le` gives the same bound for two states with one root that differ at an address, in its account or in a word of its storage.
 Each experiment then queries the inputs of the binding search at every key of either storage, or at every address of either state.
 So the pair that `findStorageCollision` or `findStateCollision` returns, run with a table that agrees with the cache, is a collision of the oracle.
@@ -4510,7 +4510,7 @@ The path searches return nothing there, since the trie is not secured.
 It is the Keccak-256 case of `indexedRootM_binding`, which states the same for any plain hash.
 Two transactions, or two withdrawals, with the same bytes are equal, so `transactionsRoot_binding` and `withdrawalsRoot_binding` conclude the same for the lists themselves.
 `receiptsRoot_binding` does so for receipts, since the byte of every transaction type is below `0x80` and a list starts at `0xc0`.
-`prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
+`prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / (2 * 2^256)` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
 The root of a list takes its hash in any monad, so the experiment runs it with a hash that queries the oracle.
 It then queries the inputs of the binding search at the key of every index below the longer length.
 Such lists then leave a collision of the oracle among the queried proof nodes.
@@ -4559,7 +4559,7 @@ It is not a claim about the trie.
 `prEvent_rangeWins_le` (`Execution/Proofs/Trie/RangeRandomOracle.lean`) bounds the probability that `findCrossCollision` finds a pair, with the hash a random oracle.
 The adversary chooses the trie, the ends of the range and the sent proof.
 The experiment builds the honest proof of each end with a hash that queries the oracle, then queries every honest and every sent node.
-The search, run with the recorded answers, finds a pair with probability at most `Q^2 / 2^256`, where `Q` counts every hash call of the experiment.
+The search, run with the recorded answers, finds a pair with probability at most `Q^2 / (2 * 2^256)`, where `Q` counts every hash call of the experiment.
 Building a proof hashes the subtrees on its path, so `Q` grows with the size of the trie.
 The adversary chooses the 32-byte keys freely, so the bound covers the hashed keys of a secured trie too.
 Two keys with one hash stay outside it, since the completeness theorems assume increasing hashed keys.
@@ -6106,7 +6106,7 @@ The step loses no valid block: `checkBody_complete` covers it.
 The proof of `checkBody_complete` uses `stateTransition_type_since_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
 They show that each transaction of a block that passes has a type of its fork, and a gas limit at most the block's.
 `checkBody_tooManyOmmers` and `checkBody_tooManyOmmers_shapella` show that a body with three ommers is rejected once the earlier checks pass.
-`prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
+`prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / (2 * 2^256)` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
 The experiment runs the check of the specification with a hash that queries the oracle.
 It then queries the binding inputs of the tries of the transactions and of the withdrawals, and both encodings of the ommers.
 Two such bodies then leave a collision of the oracle among the queried inputs.
@@ -10398,7 +10398,7 @@ The collision theorems above compute the signing roots with SHA-256, while this 
 Its adversary outputs two objects of one type, each with a domain, and the two domains may differ.
 `computeSigningRoot_eq_hashTreeRoot` (`Consensus/Proofs/Signing.lean`) shows that the signing root of an object of a lawful type is the root of one value.
 That value is the signing data with the object in place of its root.
-So the experiment of the SSZ root bound runs on that value, and `prEvent_wins_le_two_pow` bounds a win by `Q^2 / 2^256`.
+So the experiment of the SSZ root bound runs on that value, and `prEvent_wins_le_two_pow` bounds a win by `Q^2 / (2 * 2^256)`.
 By `wins_signingValue_iff`, a win is two different pairs of an object and a domain whose objects fit one well-formed type, whose variable-size counts fit their 256-bit words, and whose signing values have one root.
 `wins_of_computeSigningRoot_eq` shows that two such pairs of a lawful type with one signing root are a win, with SHA-256 roots.
 It needs every variable-size count in them to fit its 256-bit word, which `BeaconBlockHeader.commitmentSized` and `AttestationData.commitmentSized` give for headers and votes.
