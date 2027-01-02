@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that an `INVALID` forkchoice update with a nonzero latest valid hash removes no block known as valid at an execution node, from Capella through Fulu ([#7901](https://github.com/ethereum/EthLib/pull/7901)).
+  `Node.invalidDescent_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) traces invalid blocks from the requested head to the named valid ancestor, with no repeated hash.
+  When the requested head is the payload hash of a held block, `Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives the same removal as for an `INVALID` submission, even if every submission was answered `ACCEPTED`.
+  `Node.InvalidPayloadRemoval` (new, same file) records that removal: the root both stores remove from, the blocks that leave, the optimistic roots that stay and the blocks valid at either execution node that stay.
+  Otherwise the two execution nodes hold two blocks under one hash that give a `BlockCollision`.
+  It assumes the anchor conditions of `Node.onInvalidPayload_keeps_valid`, and that neither execution node knows a block under the parent hash of the starting block.
+  Before the update the answering node must hold a block under each held payload hash with the parent hash that the payload names.
+  `marksLatestValid_blockHash` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that, from Bellatrix to Fulu, a hash names only blocks whose payload has that hash.
+
 - In Lean, explain why two successful Gloas head reads differ, even when the heads have the same root ([#7902](https://github.com/ethereum/EthLib/pull/7902)).
   `Store.exists_pivot_with_vote_bound_of_getHead_ne_of_gloas` (new, `Consensus/Proofs/ForkChoice/GloasPivot.lean`) gives a common parent, the two chosen children and all four weights.
   The stores must share their blocks, viable nodes, current slot, justified root and state, verified payloads and boost root.
@@ -616,7 +625,7 @@ Not yet released.
   It assumes an anchor block at or before the slot of the anchor state, which holds the hash of the anchor payload, so a genesis anchor of default body does not qualify.
   It assumes that the answering node knows the payload of every held block, from Paris on, with a nonzero hash and the parent hash of the beacon payload, so a node still syncing is not covered.
   That parent hash is an assumption that the block of the node under each held payload hash has the parent that the payload names, not a collision condition: the steps take any execution layer at import, and the beacon node never recomputes a payload hash.
-  A new block whose payload is answered `INVALID`, and an `INVALID` answer to an update, are not covered.
+  This theorem requires a submission under the hash of a held payload.
   It assumes that neither execution node knows a block under the parent hash of the starting block.
   `Reachable.full_eq_or_collision` and `Reachable.validPostState_eq_none_or_collision` (new, `Engine/Proofs/Node/Agreement.lean`) give one block per hash, and no valid state for a block invalid in the other node.
   `OptimisticStore.Interleaved.payload_parentHash` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) proves that each held payload builds on that of its held parent.
@@ -10101,6 +10110,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `Node.onInvalidPayload_keeps_valid` (`Engine/Proofs/Node/InvalidPayloadUndo.lean`) now concludes with `Node.InvalidPayloadRemoval` ([#7901](https://github.com/ethereum/EthLib/pull/7901)).
+  It names the latest valid hash of the answer, and adds that the first invalid block leaves and that each optimistic root stays exactly when its block stays.
+  Read the other facts from the fields of the structure instead of the conjunction.
 
 - In Lean, `Store.onExecutionPayloadEnvelope_of_missing` becomes `Store.onExecutionPayloadEnvelope_eq_columnsUnavailable_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
   For a bid with blobs, the handler fails with unavailable columns exactly when a sampled index has no returned column.

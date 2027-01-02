@@ -13361,10 +13361,29 @@ The parent hash is an assumption that the block of the node under each held payl
 It is not a collision condition: the steps take any execution layer at import, and the beacon node never recomputes a payload hash.
 So a held payload may name the hash of a known block and another parent, with no second header to collide.
 A node answers `SYNCING` without recording the payload, and EthLib models no other sync, so a node still behind the beacon node is not covered.
-A new block whose payload is answered `INVALID`, and an `INVALID` answer to an update, are not covered either.
+The payload hash must belong to a held block, so this theorem excludes a new payload with no such block.
 "Valid" here means valid at an execution node, not the status that the optimistic store keeps.
 It assumes, as the theorems above do, that neither execution node knows a block under the parent hash of the starting block.
 Along the way, `OptimisticStore.Interleaved.payload_parentHash` shows that, from Capella to Fulu, the payload of each held block builds on the payload of its held parent.
+
+An `INVALID` answer to `engine_forkchoiceUpdated` can be the first verdict on a branch of `ACCEPTED` payloads.
+For a reachable execution node, suppose the reply names a nonzero latest valid hash.
+`Node.invalidDescent_of_forkchoiceUpdatedCustodyStep` (`Engine/Proofs/Node/InvalidForkchoiceView.lean`) traces the path in the node after the update.
+The requested head and every block between it and the named valid ancestor are invalid, and no hash repeats.
+A zero hash can also mean a failed terminal check or a valid ancestor before Paris, so this result excludes it.
+
+From Capella to Fulu, suppose the requested head hash equals the payload hash of a held beacon block.
+`Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (`Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives the same preservation and collision alternative as for a submission.
+The same beacon anchor, interleaved stores and common execution start are required.
+Before the update the answering node must hold a block under each held payload hash with the parent hash the payload names.
+Neither execution node may hold a block under the parent hash of the starting block.
+Unlike for a submission, held payload hashes need not be nonzero or from Paris on; only the returned latest valid hash must be nonzero.
+A zero hash is excluded because, after a failed terminal check, the node answers it even for a head that it holds as valid.
+`Node.InvalidPayloadRemoval` records the removal root: the reported root, or the child of a held block with the named payload.
+Both removals succeed and the stores stay interleaved.
+Fork choice drops the selected block and its descendants.
+The optimistic store drops the optimistic roots of the removed blocks.
+Another held block with the same payload, such as an equivocating twin, stays unless it descends from the removal root: before Gloas, the rule removes only that root and its descendants (`Store.blocks_removeDescendants_eq_none_iff`).
 
 A node that gets the payloads of a valid chain from its starting block recovers on that chain, whatever calls it got before (`Node.validChain_recovery`, `Engine/Proofs/Node/ChainRecovery.lean`).
 It answers each payload `VALID` or `ACCEPTED`, with any other calls in between.
