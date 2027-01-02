@@ -8,11 +8,9 @@ public import EthLib.Execution.Proofs.Blocks.Withdrawal
 
 After the transactions, [EIP-4895] credits each withdrawal to its recipient.
 
-From Paris, [EIP-7523] allows no empty account, so a payment that leaves one deletes it at once.
+From Paris, a payment that leaves an account empty deletes it and its storage ([EIP-7523]).
 
-Its storage goes with it.
-
-So a zero first payment to an empty account clears its storage; other payments keep it.
+So only a zero first payment to an empty account changes its storage, which it clears.
 
 When no empty account holds storage, the withdrawals keep every storage word.
 
@@ -122,7 +120,7 @@ private theorem storage_after_fold {ws : List Withdrawal}
 
 variable {block after : BlockState} {ws : List Withdrawal}
 
-/-- The first withdrawal naming an address determines every storage word at that address. -/
+/-- From Paris, a zero first withdrawal to an empty account clears its storage; all else stays. -/
 theorem getStorage_processWithdrawals
     -- The withdrawal list succeeds from `block`.
     (done : processWithdrawals fork block ws = .ok after)
@@ -130,7 +128,7 @@ theorem getStorage_processWithdrawals
     (address : Address)
     -- Any storage slot.
     (key : Bytes32) :
-    -- From Paris, a zero first payment to an empty or absent account clears it; else it stays.
+    -- From Paris, a zero first payment to an empty or absent account clears the slot, else kept.
     (TransactionState.ofBlock after).getStorage address key =
       if fork ≥ .paris ∧ (TransactionState.ofBlock block).getAccount address = EMPTY_ACCOUNT ∧
         (ws.find? (·.address = address)).map (·.amount) = some 0 then 0
@@ -173,7 +171,7 @@ theorem ApplyBodyRun.getStorage_withdrawn {config : ChainConfig} {env : BlockEnv
     -- A completed block body run without overrides.
     (run : ApplyBodyRun config env payload start {})
     -- Empty or absent accounts hold no nonzero storage word at the start of the block.
-    (empty : EmptyAccountsHoldNoStorage start) :
+    (clean : EmptyAccountsHoldNoStorage start) :
     -- Every storage word keeps its value from after the transactions.
     (TransactionState.ofBlock run.withdrawn.blockState).getStorage =
       (TransactionState.ofBlock run.txs.body.blockState).getStorage := by
@@ -181,8 +179,8 @@ theorem ApplyBodyRun.getStorage_withdrawn {config : ChainConfig} {env : BlockEnv
   · have paris : .paris ≤ fork := Nat.le_trans (by decide) shapella
     let inv := bodyInvariant_emptyAccountsHoldNoStorage paris
     -- The DAO transfer, the opening calls and each transaction keep the premise.
-    have clean : EmptyAccountsHoldNoStorage run.txs.body.blockState := inv.applyTransactions
-      (inv.startSystemCalls (inv.daoTransfer empty run.transferredOk) run.startedOk) run.txsOk
+    have afterTxs : EmptyAccountsHoldNoStorage run.txs.body.blockState := inv.applyTransactions
+      (inv.startSystemCalls (inv.daoTransfer clean run.transferredOk) run.startedOk) run.txsOk
     -- The withdrawal stage runs the block withdrawals on the state after the transactions.
     obtain ⟨tx, paid, joined⟩ := run.withdrawnOk shapella
     obtain ⟨_, _, state⟩ := BodyState.joinCall_eq_ok joined
@@ -190,7 +188,7 @@ theorem ApplyBodyRun.getStorage_withdrawn {config : ChainConfig} {env : BlockEnv
         .ok run.withdrawn.blockState := by
       rw [state, processWithdrawals, paid]
       rfl
-    exact getStorage_processWithdrawals_of_emptyAccountsHoldNoStorage done clean
+    exact getStorage_processWithdrawals_of_emptyAccountsHoldNoStorage done afterTxs
   · -- Before Shapella, no withdrawal runs.
     rw [run.withdrawnBefore shapella]
     rfl
