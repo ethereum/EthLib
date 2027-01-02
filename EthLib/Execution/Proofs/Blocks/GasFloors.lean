@@ -13,11 +13,9 @@ import EthLib.Execution.Proofs.Transactions.Validity
 
 From Pectra, [EIP-7623][e7623] charges each transaction at least its call data floor.
 
-From Glamsterdam, [EIP-2780][e2780] makes the base of that floor depend on the sender.
+From Glamsterdam, [EIP-2780][e2780] makes its base least when a transaction calls its own sender.
 
-A call from its own recipient has the least base, so its floor bounds the floor of every sender.
-
-So these floors bound the gas a block uses, the gas left for each transaction, and each receipt.
+That least floor needs no sender, and it is a lower bound on the gas of a block and of each receipt.
 
 [e7623]: https://eips.ethereum.org/EIPS/eip-7623#specification
 [e2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#intrinsic-gas-costs
@@ -37,6 +35,8 @@ variable {fork : Fork}
 /-- The call data floor of a transaction as if its recipient sent it.
 
 A creation has no recipient, and its floor is the same for every sender.
+
+It is the floor of the real sender before Glamsterdam, and for a creation or a call to the sender.
 
 It bounds the gas that the transaction uses only from Pectra, where the floor applies. -/
 def transactionGasFloor (fork : Fork) (tx : Transaction) : Nat :=
@@ -71,7 +71,7 @@ private theorem transactionGasFloor_le_charges {env : BlockEnvironment fork}
     rw [counts, used]
     exact ⟨Nat.le_trans bound (Nat.le_max_right _ _), Nat.le_trans bound (Nat.le_max_right _ _)⟩
 
-/-- One transaction fits its reservation and adds at least its floor to both gas counters. -/
+/-- A reservation fits in the gas left, and its run adds at least its floor to both counters. -/
 private theorem applyTransaction_floor_bounds {env : BlockEnvironment fork} {index : Nat}
     {before after : BodyOutput fork} {tx : Transaction}
     (pectra : .pectra ≤ fork) (step : applyTransaction env index before tx = .ok after) :
@@ -85,7 +85,9 @@ private theorem applyTransaction_floor_bounds {env : BlockEnvironment fork} {ind
   have limit := (validateTransaction_ok (checkInclusion_validateTransaction run.includedOk)).2.1
   have cap := processTransaction_gasUsed_le_gas limit run.outOk
   have fits := checks.gasOk
-  -- The floor is at least 12000, so the reservation is positive and the gas before is in bounds.
+  -- The floor is at least the base, which is at least 12000 by EIP-2780.
+  --
+  -- So the reservation is positive, and the gas check cannot pass by a truncated subtraction.
   have base := TX_BASE_COST_le_baseCost fork (tx.to.getD default) tx
   have positive : 0 < executionCapacity fork tx := by
     simp only [transactionGasFloor, calldataFloor] at charged
@@ -114,7 +116,7 @@ private theorem reservationsFit_cons {limit start next : Nat} {tx : Transaction}
     simp only [List.map_cons, List.take_succ_cons, List.sum_cons, List.getElem_cons_succ]
     omega
 
-/-- Each receipt cumulative gas increment lies between its floor and transaction gas limit. -/
+/-- Each receipt adds between the floor and the gas limit of its transaction to the total. -/
 private def ReceiptsWithinFloors (fork : Fork) (start : Nat) (cs : List Nat)
     (txs : List Transaction) : Prop :=
   ∀ i (hi : i < txs.length), ∃ prev curr,
@@ -145,7 +147,7 @@ private theorem foldlM_floor_facts {env : BlockEnvironment fork} {txs : List Tra
     before.gas.execution + (txs.map (transactionGasFloor fork)).sum ≤ out.gas.execution ∧
       -- Every transaction reservation fits after the preceding floors.
       ReservationsFit fork env.gasLimit before.gas.execution txs ∧
-      -- The added receipt gas totals satisfy the per-transaction floor and cap.
+      -- Each added receipt adds between the floor and the gas limit of its transaction.
       ∃ cs, out.receipts.map (·.2.cumulativeGasUsed) =
         before.receipts.map (·.2.cumulativeGasUsed) ++ cs ∧
         ReceiptsWithinFloors fork before.cumulativeGasUsed cs txs := by
@@ -167,7 +169,7 @@ private theorem foldlM_floor_facts {env : BlockEnvironment fork} {txs : List Tra
     rw [counters, added, List.map_append, List.append_assoc]
     rfl
 
-/-- The gas-floor facts of a successful transaction fold from Pectra. -/
+/-- From Pectra, a fold that runs covers the floors, fits each reservation and bounds receipts. -/
 private theorem applyTransactions_floor_facts {env : BlockEnvironment fork} {body : BodyState}
     {txs : List Transaction} {out : BodyOutput fork}
     -- The fork is Pectra or later.
@@ -187,8 +189,8 @@ private theorem applyTransactions_floor_facts {env : BlockEnvironment fork} {bod
   exact ⟨execution, fits, billed⟩
 
 /-- From Pectra, the gas used of an accepted block covers the floors of its transactions. -/
-theorem stateTransition_sum_transactionGasFloor_le_gasUsed {chain : BlockChain} {block : Block fork Transaction}
-    {checkSeal : Bool} {post : State.State}
+theorem stateTransition_sum_transactionGasFloor_le_gasUsed {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State.State}
     -- The call data floor applies from Pectra.
     (pectra : .pectra ≤ fork)
     -- The block passes its state transition.
@@ -205,7 +207,7 @@ theorem stateTransition_sum_transactionGasFloor_le_gasUsed {chain : BlockChain} 
   rw [← gas]
   exact Nat.le_trans execution (Nat.le_max_left _ _)
 
-/-- From Pectra, each transaction reservation of a body that runs fits after the earlier floors. -/
+/-- From Pectra, each reservation in a body that runs fits in the gas limit after earlier floors. -/
 theorem runBody_executionCapacity_le {chain : BlockChain} {block : Block fork Transaction}
     {result : BodyResult fork}
     -- The call data floor applies from Pectra.
