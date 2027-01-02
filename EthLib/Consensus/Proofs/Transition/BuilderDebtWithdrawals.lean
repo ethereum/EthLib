@@ -123,7 +123,7 @@ private theorem getBuilderWithdrawals_loop_paid {prior : Array Withdrawal} {limi
       omega
 
 /-- Each withdrawal of the loop of the sweep of validators names a validator of the registry. -/
-private theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withdrawal}
+theorem getValidatorsSweepWithdrawals_loop_registry {prior : Array Withdrawal}
     {epoch : Epoch} {count limit : Nat} :
     -- The `visits` left, the `withdrawals` so far, `next`, `index` and the count `processed`.
     ∀ (visits : Nat) (withdrawals : Array Withdrawal) (next : WithdrawalIndex)
@@ -365,7 +365,7 @@ theorem getExpectedWithdrawals_builder
 /-! ## What the step keeps -/
 
 /-- What a step keeps of the builders: all of each but its balance. -/
-private def BuildersKept (gloas : .glamsterdam ≤ fork) (state after : BeaconState preset fork) :
+def BuildersKept (gloas : .glamsterdam ≤ fork) (state after : BeaconState preset fork) :
     Prop :=
   (after.builders gloas).data.map (fun builder => { builder with balance := 0 }) =
     (state.builders gloas).data.map (fun builder => { builder with balance := 0 })

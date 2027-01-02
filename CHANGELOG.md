@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove where the addresses and payouts of Gloas builders come from ([#7865](https://github.com/ethereum/EthLib/pull/7865)).
+  `Run.builderNamed_of_getBuilder` (new, `Consensus/Proofs/Transition/BuilderPayouts.lean`) shows that, on a run from before Gloas, a deposit that passed its signature check named each builder address.
+  `BuilderPlaced` (new, same file) states that a step placed an address and a key at a builder position for good.
+  `BuilderNamed` (new, same file) states that a checked deposit did so.
+  `Step.builder_balance_le_add_withdrawnFrom` (new, same file) bounds the drop of the balance at a builder position in one step by the withdrawals that the step charges there.
+  `Step.builderNamed_or_signedBid_of_mem_chargedWithdrawals` (new, same file) covers each nonzero withdrawal past the validators.
+  It pays the address that a checked deposit placed at its builder position, or the fee recipient of an earlier signed bid for that position.
+  `BuilderCoverageAssumptions` (new, same file) names the assumptions under which the builder of that bid still holds the position.
+  They are a positive payment quorum, at least two slots per epoch, and at most `2^40` entries in each registry.
+  `getValidatorsSweepWithdrawals_loop_registry` and `BuildersKept` (`Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) are now public.
+
 - In Lean, prove that two honest libp2p QUIC TLS endpoints complete the handshake with each other's peer ID and the same key schedule ([#7863](https://github.com/ethereum/EthLib/pull/7863)).
   `handshake_completes_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) composes the theorems on each message, from fresh starts and without a HelloRetryRequest.
   It assumes no step of either endpoint.
