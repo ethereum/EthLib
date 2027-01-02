@@ -2892,6 +2892,22 @@ In a frame transaction, SSTORE and set-key share the [slot refill rule][refill81
 A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
 Every refill keeps the payer and sender approval, and credits the current frame either nothing or the whole amount (`FrameTxState.refillSlot_facts`).
 
+For successive native set-key operations at Hegotá, `processFrameTransaction_key_charges` in `Proofs/Transactions/KeySettlement.lean` gives the exact state gas of every settled receipt and the final key words.
+The transaction runs proof frames, one native verification at the sender and then only zero-value set-key requests to the sender.
+All frames are outside atomic batches.
+The sender must be live, with no code, outside the precompiles and protocol verifiers.
+All three key slots must be zero both at transaction start and at entry to the run.
+The proof assumes that the default indicator and empty code have different Keccak-256 hashes.
+
+The proof uses the returned statuses to identify the successful writes.
+The first installation pays for the indicator.
+Each slot that goes from zero to nonzero costs its writer 97,920 state gas.
+A nonzero rewrite keeps the owner, and a short key leaves the third slot alone.
+A clear returns the full slot charge to its owner, even when one frame clears several words.
+`KeyCharges.Payment.refund` shows that each earlier receipt covers its refund plus its surviving charges, so subtraction never truncates.
+The clearing frame must pay for every new word from its own pool.
+A failure leaves the earlier receipts, words and owners unchanged and costs zero state gas.
+
 Suppose a prefix of a frame transaction succeeds and sets a payer.
 The replay theorems in `Proofs/Transactions/FrameReservation.lean` allow protocol proofs and native `VERIFY` frames outside atomic batches.
 A verification can target a keyed account or an account without code, outside the protocol verifiers and the precompiles of both runs.

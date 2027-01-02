@@ -56,6 +56,7 @@ public import EthLib.Execution.Proofs.Transactions.HasClaim
 public import EthLib.Execution.Proofs.Transactions.IndicatorsKept
 public import EthLib.Execution.Proofs.Transactions.Inclusion
 public import EthLib.Execution.Proofs.Transactions.KeepsNonceOrCode
+public import EthLib.Execution.Proofs.Transactions.KeySettlement
 public import EthLib.Execution.Proofs.Transactions.LeanSphincsApproval
 public import EthLib.Execution.Proofs.Transactions.LeanSphincsFloorCapacity
 public import EthLib.Execution.Proofs.Transactions.LoggedMoves

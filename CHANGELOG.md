@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, derive the settled state gas of each receipt after successive native EIP-8141 set-key operations.
+  `processFrameTransaction_key_charges` (new, `Execution/Proofs/Transactions/KeySettlement.lean`) takes a completed transaction with proof frames, one native sender approval and unbatched set-key requests without value.
+  The sender must be live, have no code and start with empty key slots.
+  The proof assumes that the default indicator and empty code have different hashes.
+  `KeyCharges.settled` (new, same file) uses the requests and receipt statuses to identify the frame that still pays for each word and the indicator.
+  A clear reduces the original owner's receipt without giving the clearing frame gas to spend.
+  A failed rewrite leaves all earlier charges and key words intact.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.
