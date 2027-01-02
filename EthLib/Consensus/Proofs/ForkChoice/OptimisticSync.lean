@@ -176,7 +176,8 @@ theorem latestVerifiedAncestor_of_lt_glamsterdam (config : Config) (before : for
 
 Its block is known, and it is not optimistic or its parent root is zero. -/
 theorem latestVerifiedAncestor_spec {config : Config} {node ancestor : ForkChoiceNode}
-    (before : fork < .glamsterdam) (found : store.latestVerifiedAncestor config node = .ok ancestor) :
+    (before : fork < .glamsterdam)
+    (found : store.latestVerifiedAncestor config node = .ok ancestor) :
     store.OptimisticWalk node.root ancestor.root ∧ ancestor.payloadStatus = node.payloadStatus ∧
       ∃ block, store.blocks[ancestor.root]? = some block ∧
         (store.isOptimistic ancestor.root = false ∨ block.parentRoot = Vector.replicate 32 0) := by
@@ -890,17 +891,14 @@ theorem latestVerifiedNode_of_blockFork_lt {config : Config} (gloas : .glamsterd
     simp only [early, ↓reduceIte]
     cases store.latestVerifiedBlock node.root <;> rfl
 
-/-- From Gloas, the latest verified node has a known block.
+/-- From Gloas, the latest verified node has a known block, and is verified or of genesis.
 
-For a block from Gloas, the node is not optimistic, or the block is of genesis.
+For a block from Gloas it reads its node; of genesis it is pending or builds on a verified payload.
 
-A node of genesis has a block whose parent root is zero.
-
-It is pending, or builds on a payload that is not optimistic.
-
-Otherwise the walk reached a block before Gloas and walked on by root from there. -/
+Else the walk by root ended at it: its root is not optimistic, or its parent root is zero. -/
 theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork)
     {node ancestor : ForkChoiceNode}
+    -- The walk from the node ends at the ancestor.
     (found : store.latestVerifiedNode config gloas node = .ok ancestor) :
     ∃ block, store.blocks[ancestor.root]? = some block ∧
       -- The block is from Gloas, by its epoch, and its node ends the walk.
@@ -908,9 +906,8 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
         (store.isNodeOptimistic config gloas ancestor = .ok false ∨
           block.parentRoot = Vector.replicate 32 0 ∧ (ancestor.payloadStatus = .pending ∨
             (store.parentPayloadOptimistic? config gloas block).getD false = false))) ∨
-      -- Or the walk by root from a known block before Gloas gives the block.
-      ∃ start, (store.blocks[start]?).any (blockFork config · < .glamsterdam) ∧
-        store.latestVerifiedBlock start = .ok ancestor.root) := by
+      -- Or the walk by root from a block before Gloas ended at the block.
+      store.isOptimistic ancestor.root = false ∨ block.parentRoot = Vector.replicate 32 0) := by
   induction node using latestVerifiedNode.induct (store := store) (config := config)
     (gloas := gloas) generalizing ancestor with
   | case1 node nf =>
@@ -923,8 +920,8 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
     | ok root =>
       simp only [walked, Except.map, Except.ok.injEq] at found
       subst found
-      obtain ⟨-, reached, known, -⟩ := latestVerifiedBlock_spec store walked
-      exact ⟨reached, known, Or.inr ⟨node.root, by simp [nf, early], walked⟩⟩
+      obtain ⟨-, reached, known, ends⟩ := latestVerifiedBlock_spec store walked
+      exact ⟨reached, known, Or.inr ends⟩
   | case3 node block nf notEarly bid h =>
     rw [latestVerifiedNode] at found
     split at found
@@ -1061,10 +1058,16 @@ theorem latestVerifiedNode_of_not_optimistic {config : Config} (gloas : .glamste
 /-- From Gloas, an optimistic full node of a block from Gloas walks on as its pending node. -/
 theorem latestVerifiedNode_of_full_optimistic {config : Config} (gloas : .glamsterdam ≤ fork)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork}
-    (found : store.blocks[node.root]? = some block) (late : .glamsterdam ≤ blockFork config block)
+    -- The block of the node is known.
+    (found : store.blocks[node.root]? = some block)
+    -- The block is from Gloas, by its epoch.
+    (late : .glamsterdam ≤ blockFork config block)
+    -- The node is full.
     (full : node.payloadStatus = .full)
+    -- The payload of the block is optimistic.
     (optimistic : store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.blockHash = true) :
+    -- The walk goes on from the pending node of the block.
     store.latestVerifiedNode config gloas node =
       store.latestVerifiedNode config gloas { root := node.root } := by
   have notEarly : ¬ blockFork config block < .glamsterdam := Nat.not_lt.mpr late
@@ -1159,49 +1162,74 @@ theorem isNodeOptimisticAtFork_of_gloas {config : Config} (gloas : .glamsterdam 
   simp only [isNodeOptimisticAtFork, gloas, ↓reduceDIte, found, Option.any_some, notEarly,
     decide_false, Bool.false_eq_true, ↓reduceIte]
 
-/-- From Gloas, a payload that a known block names reads by the bids. -/
+/-- From Gloas, a parent from Gloas built on without its payload leads to the same carrier.
+
+Its bid builds on the same payload as the bid of the block, and it sits at a lower slot. -/
+theorem preGloasPayloadRoot?_of_gloas_parent {config : Config} (gloas : .glamsterdam ≤ fork)
+    {block parent : BeaconBlock preset fork}
+    -- The parent is known.
+    (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent is from Gloas, by its epoch.
+    (late : .glamsterdam ≤ blockFork config parent)
+    -- The parent sits at a lower slot.
+    (lower : parent.slot < block.slot)
+    -- The bid of the parent builds on the same payload.
+    (same : (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) :
+    -- The walk goes on from the parent.
+    store.preGloasPayloadRoot? config gloas block =
+      store.preGloasPayloadRoot? config gloas parent := by
+  have notEarly : ¬ blockFork config parent < .glamsterdam := Nat.not_lt.mpr late
+  rw [preGloasPayloadRoot?]
+  simp [parentFound, notEarly, lower, same]
+
+/-- From Gloas, a payload that no block before Gloas carries, but a bid names, reads by the bids. -/
 theorem parentPayloadOptimistic?_of_knowsPayload {config : Config} (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork}
+    -- No block before Gloas carries the payload.
+    (uncarried : store.preGloasPayloadRoot? config gloas block = none)
+    -- A known block names it.
     (known : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true) :
+    -- The status is that of the payload by its hash.
     store.parentPayloadOptimistic? config gloas block = some (store.isOptimisticPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
-  simp [parentPayloadOptimistic?, known]
+  simp [parentPayloadOptimistic?, uncarried, known]
 
-/-- From Gloas, a payload that no known block names, under a parent before Gloas, is that parent's.
+/-- From Gloas, the payload that a block builds on, under a parent before Gloas, is that parent's.
 
 Its status is whether the root of the parent is optimistic. -/
 theorem parentPayloadOptimistic?_of_blockFork_lt {config : Config} (gloas : .glamsterdam ≤ fork)
     {block parent : BeaconBlock preset fork}
-    (unknown : store.knowsPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false)
+    -- The parent is known.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent is from before Gloas, by its epoch.
     (early : blockFork config parent < .glamsterdam) :
-    store.parentPayloadOptimistic? config gloas block = some (store.isOptimistic block.parentRoot) := by
+    -- The status is that of the root of the parent.
+    store.parentPayloadOptimistic? config gloas block =
+      some (store.isOptimistic block.parentRoot) := by
   rw [parentPayloadOptimistic?, preGloasPayloadRoot?]
-  simp [unknown, parentFound, early]
+  simp [parentFound, early]
 
-/-- From Gloas, a node of a block from Gloas reads the status of a parent before Gloas.
+/-- From Gloas, an empty or pending node of a block from Gloas reads a parent before Gloas.
 
-That holds for an empty or pending node whose payload no known block names.
-
-The parent carries that payload, so its root gives the status. -/
+The parent carries the payload that the block builds on, so its root gives the status. -/
 theorem isNodeOptimisticAtFork_of_preGloasParent {config : Config} (gloas : .glamsterdam ≤ fork)
     {node : ForkChoiceNode} {block parent : BeaconBlock preset fork}
     -- The node is pending or empty.
     (notFull : node.payloadStatus ≠ .full)
-    -- Its block is known and from Gloas, by its epoch.
-    (found : store.blocks[node.root]? = some block) (late : .glamsterdam ≤ blockFork config block)
-    -- No known block names the payload that the block builds on.
-    (unknown : store.knowsPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false)
-    -- The parent is known and from before Gloas, by its epoch.
+    -- Its block is known.
+    (found : store.blocks[node.root]? = some block)
+    -- The block is from Gloas, by its epoch.
+    (late : .glamsterdam ≤ blockFork config block)
+    -- The parent is known.
     (parentFound : store.blocks[block.parentRoot]? = some parent)
+    -- The parent is from before Gloas, by its epoch.
     (early : blockFork config parent < .glamsterdam) :
     -- The node is optimistic exactly when the root of the parent is.
     store.isNodeOptimisticAtFork config node = .ok (store.isOptimistic block.parentRoot) := by
   rw [store.isNodeOptimisticAtFork_of_gloas gloas found late]
-  have read := store.parentPayloadOptimistic?_of_blockFork_lt gloas unknown parentFound early
+  have read := store.parentPayloadOptimistic?_of_blockFork_lt gloas parentFound early
   cases status : node.payloadStatus <;>
     simp_all [isNodeOptimistic, pure, Except.pure]
 
@@ -1248,19 +1276,16 @@ theorem isHeadOptimistic_of_not_full
     (gloas : .glamsterdam ≤ fork)
     -- The head is not full, so it is empty or pending.
     (notFull : store.head.payloadStatus ≠ .full)
-    {block : BeaconBlock preset fork}
+    {block : BeaconBlock preset fork} {optimistic : Bool}
     -- The block of the head is known.
     (found : store.blocks[store.head.root]? = some block)
     -- The head block is from Gloas, by the epoch of its slot.
     (late : .glamsterdam ≤ blockFork config block)
-    -- A known block names the payload that the head builds on, by the parent block hash of its bid.
-    (known : store.knowsPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true) :
-    -- The check of the head gives whether that payload is optimistic.
-    store.isHeadOptimistic config = .ok (store.isOptimisticPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash) := by
+    -- The store tells the status of the payload that the head builds on.
+    (read : store.parentPayloadOptimistic? config gloas block = some optimistic) :
+    -- The check of the head gives that status.
+    store.isHeadOptimistic config = .ok optimistic := by
   rw [isHeadOptimistic, store.isNodeOptimisticAtFork_of_gloas gloas found late]
-  have read := store.parentPayloadOptimistic?_of_knowsPayload (config := config) gloas known
   simp only [isNodeOptimistic, found]
   cases status : store.head.payloadStatus
   · simp [read]
@@ -1271,28 +1296,26 @@ theorem isHeadOptimistic_of_not_full
 
 /-- From Gloas, an empty or pending head fails when the store cannot tell its parent payload.
 
-No known block names that payload, and no block before Gloas below the head carries it.
-
 That happens at an empty anchor, whose parent payload the store does not hold.
 
 The store and the head block, by the epoch of its slot, are from Gloas. -/
 theorem isHeadOptimistic_of_not_full_of_unknown_payload {config : Config}
+    -- The store is from Gloas, and the head is not full.
     (gloas : .glamsterdam ≤ fork) (notFull : store.head.payloadStatus ≠ .full)
+    -- The head block is known and from Gloas, by its epoch.
     {block : BeaconBlock preset fork} (found : store.blocks[store.head.root]? = some block)
     (late : .glamsterdam ≤ blockFork config block)
-    (unknown : store.knowsPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false)
-    (uncarried : store.preGloasPayloadRoot? config gloas block = none) :
+    -- The store cannot tell the status of the payload that the head builds on.
+    (unknown : store.parentPayloadOptimistic? config gloas block = none) :
+    -- The check of the head fails.
     store.isHeadOptimistic config = .error (.payloadNotVerified store.head.root) := by
   rw [isHeadOptimistic, store.isNodeOptimisticAtFork_of_gloas gloas found late]
-  have read : store.parentPayloadOptimistic? config gloas block = none := by
-    simp [parentPayloadOptimistic?, unknown, uncarried]
   simp only [isNodeOptimistic, found]
   cases status : store.head.payloadStatus
-  · simp [read]
+  · simp [unknown]
     rfl
   · exact absurd status notFull
-  · simp [read]
+  · simp [unknown]
     rfl
 
 /-- From Gloas, the head rule fails at a head block that the store does not know. -/
@@ -1330,6 +1353,32 @@ theorem payloadChain_nodup {root : Root} {roots : List Root}
     (walked : store.payloadChain root = .ok roots) : roots.Nodup := by
   obtain ⟨all, chained, sublist⟩ := payloadChain_sublist store walked
   exact sublist.nodup (chain_nodup store chained)
+
+/-- From Gloas, the chain of valid payloads of a block from Gloas crosses into the blocks before.
+
+The earliest block of its payload chain builds on the payload of a block before Gloas.
+
+The chain then ends with that block and its known ancestors, whose payloads it builds on too. -/
+theorem validPayloadChain_of_preGloasPayloadRoot {config : Config} (gloas : .glamsterdam ≤ fork)
+    {root carrier : Root} {block earliest : BeaconBlock preset fork}
+    {roots below : List Root} {last : Root}
+    -- The block is known.
+    (found : store.blocks[root]? = some block)
+    -- The block is from Gloas, by its epoch.
+    (late : .glamsterdam ≤ blockFork config block)
+    -- Its payload chain ends at a root.
+    (chained : store.payloadChain root = .ok roots) (ends : roots.getLast? = some last)
+    -- That root names a known block.
+    (earliestFound : store.blocks[last]? = some earliest)
+    -- That block builds on the payload of a block before Gloas.
+    (carried : store.preGloasPayloadRoot? config gloas earliest = some carrier)
+    -- The chain of that block before Gloas.
+    (beneath : store.chain carrier = .ok below) :
+    -- The valid chain is the payload chain, then that chain.
+    store.validPayloadChain config root = .ok (roots ++ below) := by
+  have notEarly : ¬ blockFork config block < .glamsterdam := Nat.not_lt.mpr late
+  simp [validPayloadChain, gloas, found, notEarly, chained, ends, earliestFound, carried, beneath,
+    bind, Except.bind, pure, Except.pure]
 
 /-- A valid payload removes exactly the roots of its chain of valid payloads from the set.
 

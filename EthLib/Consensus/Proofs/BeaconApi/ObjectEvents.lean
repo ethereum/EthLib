@@ -221,9 +221,7 @@ theorem isNodeExecutionOptimistic_of_blockFork_lt {node : ForkChoiceNode}
 
 /-- A block event of a first block of Gloas reads whether its parent before Gloas is optimistic.
 
-That holds when no block of the optimistic store names the payload that the block builds on.
-
-The parent carries that payload, so its root gives the flag. -/
+The parent carries the payload that the block builds on, so its root gives the flag. -/
 theorem blockEvent_of_preGloasParent {signed : SignedBeaconBlock preset fork}
     {events : List (ObjectEvent preset fork)} {event : BlockEvent}
     {parent : BeaconBlock preset fork}
@@ -234,11 +232,9 @@ theorem blockEvent_of_preGloasParent {signed : SignedBeaconBlock preset fork}
     (emitted : .block event ∈ events)
     -- The store and the block are from Gloas, the block by the epoch of its slot.
     (gloas : .glamsterdam ≤ fork) (late : .glamsterdam ≤ blockFork config signed.message)
-    -- No block of the optimistic store names the payload that the bid builds on.
-    (unknown : optimistic.knowsPayload gloas
-      (signed.message.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false)
-    -- The parent is known and from before Gloas, by the epoch of its slot.
+    -- The parent is known.
     (parentFound : optimistic.blocks[signed.message.parentRoot]? = some parent)
+    -- The parent is from before Gloas, by the epoch of its slot.
     (early : blockFork config parent < .glamsterdam) :
     -- The event reports whether the root of the parent is optimistic.
     event.executionOptimistic = optimistic.isOptimistic signed.message.parentRoot := by
@@ -248,7 +244,7 @@ theorem blockEvent_of_preGloasParent {signed : SignedBeaconBlock preset fork}
   · simp only [List.mem_singleton, ObjectEvent.block.injEq] at emitted
     subst event
     simp [OptimisticStore.isPendingOptimistic, gloas, late,
-      optimistic.parentPayloadOptimistic?_of_blockFork_lt gloas unknown parentFound early]
+      optimistic.parentPayloadOptimistic?_of_blockFork_lt gloas parentFound early]
 
 /-- A block event of a block from Gloas names the builder and the block hash of its bid. -/
 theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}

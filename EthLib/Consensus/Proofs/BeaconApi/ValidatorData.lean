@@ -64,28 +64,29 @@ theorem checkNodeVerified_of_blockFork_lt {optimistic : OptimisticStore preset f
 
 /-- A pending or empty node of a first block of Gloas on an optimistic parent is refused with 503.
 
-No known block names the payload that the block builds on, and the parent is from before Gloas.
+The parent is from before Gloas and carries the payload that the block builds on.
 
-The parent carries that payload, so its optimistic root makes the node optimistic. -/
+So its optimistic root makes the node optimistic. -/
 theorem checkNodeVerified_of_preGloasParent {optimistic : OptimisticStore preset fork}
     {node : ForkChoiceNode} {block parent : BeaconBlock preset fork}
-    -- The store is from Gloas, and its block of the node is from Gloas by its epoch.
+    -- The store is from Gloas, and holds the block of the node.
     (gloas : .glamsterdam ≤ fork) (found : optimistic.blocks[node.root]? = some block)
+    -- The block is from Gloas, by its epoch.
     (late : .glamsterdam ≤ blockFork config block)
     -- The node is pending or empty.
     (notFull : node.payloadStatus ≠ .full)
-    -- No known block names the payload that the bid builds on.
-    (unknown : optimistic.knowsPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false)
-    -- The parent is known, from before Gloas by its epoch, and optimistic.
+    -- The parent is known.
     (parentFound : optimistic.blocks[block.parentRoot]? = some parent)
+    -- The parent is from before Gloas, by its epoch.
     (early : blockFork config parent < .glamsterdam)
+    -- The root of the parent is optimistic.
     (rooted : optimistic.isOptimistic block.parentRoot = true) :
     -- The validator cannot use the data.
     ∃ error, checkNodeVerified config optimistic node = .error error ∧ error.code = 503 := by
   refine ⟨optimisticBlockError node.root, ?_, rfl⟩
-  rw [checkNodeVerified, isNodeExecutionOptimistic, optimistic.isNodeOptimisticAtFork_of_preGloasParent
-    gloas notFull found late unknown parentFound early, rooted]
+  rw [checkNodeVerified, isNodeExecutionOptimistic,
+    optimistic.isNodeOptimisticAtFork_of_preGloasParent gloas notFull found late parentFound early,
+    rooted]
   rfl
 
 /-- The check of a block reads whether the block is optimistic. -/

@@ -83,9 +83,9 @@ It stops at the genesis block, whose node is the last one of the walk.
 
 From Gloas the store may lack the payload that a block builds on.
 
-A payload that no bid names, under a first block of Gloas, is the payload of its parent of Fulu.
+A first block of Gloas builds on the payload that its parent of Fulu carries.
 
-That parent carries its payload, so the store reads its status by the root of that parent.
+The store reads the status of that payload by the root of that parent.
 
 A node without its own payload is otherwise neither optimistic nor not, and the rules fail.
 
@@ -101,7 +101,7 @@ Its node without the payload can then keep a branch viable.
 
 A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on.
 
-An invalid payload before Gloas does not clear the payloads from Gloas built on it, unlike the source.
+An invalid payload before Gloas keeps the payloads from Gloas built on it, unlike the source.
 -/
 
 @[expose] public section
@@ -281,16 +281,19 @@ decreasing_by exact UInt64.lt_iff_toNat_lt.mp _lower.1
 
 /-- From Gloas: whether the payload that a block from Gloas builds on is optimistic, if known.
 
-A payload that a known block names reads by the bids.
+A block before Gloas that carries it reads by its root, as before Gloas.
 
-Else the block before Gloas that carries it reads by its root, as before Gloas.
+Else a payload that a known block names reads by the bids.
 
 It is none when neither gives the payload. -/
 def parentPayloadOptimistic? (config : Config) (gloas : .glamsterdam ≤ fork)
     (block : BeaconBlock preset fork) : Option Bool :=
   let hash := (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-  if store.knowsPayload gloas hash then some (store.isOptimisticPayload gloas hash)
-  else (store.preGloasPayloadRoot? config gloas block).map store.isOptimistic
+  -- The carrier comes first: a bid of Gloas may name the same hash without holding the payload.
+  match store.preGloasPayloadRoot? config gloas block with
+  | some root => some (store.isOptimistic root)
+  | none =>
+    if store.knowsPayload gloas hash then some (store.isOptimisticPayload gloas hash) else none
 
 /-- From Gloas: whether a node of a block from Gloas is optimistic.
 
@@ -451,7 +454,7 @@ def latestVerifiedNode (config : Config) (gloas : .glamsterdam ≤ fork) (node :
         | some parent =>
           if _lower : parent.slot < block.slot then
             latestVerifiedNode config gloas
-              -- A parent before Gloas has no bid, so the walk reads its pending node.
+              -- EthLib's choice: a parent before Gloas has no bid, so the walk reads it pending.
               { root := block.parentRoot,
                 payloadStatus := if blockFork config parent < .glamsterdam then .pending
                   else Store.parentPayloadStatus block parent }
@@ -478,7 +481,7 @@ Before Gloas, and for a block before Gloas by its epoch, those are all its known
 
 From Gloas it is the payload chain of the block, then the blocks before Gloas below it.
 
-The earliest block of that chain builds on the payload of such a block, when no known bid names it.
+The earliest block of that chain may build on the payload of such a block.
 
 It fails as the chain of the block, or of that block before Gloas, does. -/
 def validPayloadChain (config : Config) (root : Root) : Except ForkChoiceError (List Root) := do
@@ -488,10 +491,8 @@ def validPayloadChain (config : Config) (root : Root) : Except ForkChoiceError (
     else
       let roots ← store.payloadChain root
       -- The block before Gloas whose payload the earliest block of the chain builds on, if any.
-      let below := (roots.getLast? >>= (store.blocks[·]?)).bind fun earliest =>
-        if store.knowsPayload gloas
-            (earliest.body.signedExecutionPayloadBid gloas).message.parentBlockHash then none
-        else store.preGloasPayloadRoot? config gloas earliest
+      let below := (roots.getLast? >>= (store.blocks[·]?)).bind
+        (store.preGloasPayloadRoot? config gloas)
       match below with
       | some carrier => return roots ++ (← store.chain carrier)
       | none => return roots
