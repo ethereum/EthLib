@@ -2888,6 +2888,21 @@ The price includes the third slot only for a new key longer than 43 bytes, even 
 One gas short, either check returns `none` even with a matching claim.
 These results concern the state before any intervening write or rollback.
 
+Suppose a transaction joins the block and its final frame runs native set-key outside a batch.
+The last receipt must also report success, since a failed sender frame can still leave a valid transaction.
+Then `committedKey_of_applyFrameTransaction` in `Proofs/Blocks/CommittedKey.lean` gives the verifier and key in the block from that frame's data.
+The same hash assumption applies only on first installation.
+Both fee credits preserve the indicator and storage even when the sender is the payer or the coinbase (`FramePaid.code_storage`).
+A replacement of 44 bytes by 43 leaves the third word as it was just before set-key.
+
+Let the next frame transaction pass inclusion on that block and verify this account after only proof frames, with the same precompile map.
+Once those proofs succeed, the key slots are cold.
+With nonzero approval scope, empty data and enough gas for entry and the reads, `CommittedKey.verify` gives the exact check.
+It reads two slots for a 43-byte key and three for a 44-byte key.
+Without a matching claim in this transaction, it fails with `verifyFailed` at that frame, even if the transaction proves the old key.
+A match still needs approval.
+If this transaction joins the block, `CommittedKey.provesKey_of_applyFrameTransaction` recovers the successful verification and the matching claim.
+
 In a frame transaction, SSTORE and set-key share the [slot refill rule][refill8141].
 A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
 Every refill keeps the payer and sender approval, and credits the current frame either nothing or the whole amount (`FrameTxState.refillSlot_facts`).

@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove which key the next EIP-8141 transaction verifies after a successful native set-key.
+  `Blocks.committedKey_of_applyFrameTransaction` (new, `Execution/Proofs/Blocks/CommittedKey.lean`) takes a successful application that ends with this operation outside a batch and a successful last frame receipt.
+  A first installation assumes that the default indicator and empty code have different Keccak-256 hashes.
+  Suppose the next transaction uses the same precompile map and verifies this account after only proof frames.
+  `CommittedKey.verify` (new, same file) gives the exact slots and claim check once those proofs succeed.
+  With enough gas, empty data and a nonzero scope, a claim for only the old key fails at `VERIFY`.
+  `CommittedKey.provesKey_of_applyFrameTransaction` (new, same file) shows that a successful next transaction proves the written key under the written verifier.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

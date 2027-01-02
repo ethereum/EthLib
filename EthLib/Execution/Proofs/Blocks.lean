@@ -22,6 +22,7 @@ public import EthLib.Execution.Proofs.Blocks.BodyFollow
 public import EthLib.Execution.Proofs.Blocks.BodyGas
 public import EthLib.Execution.Proofs.Blocks.BodyInvariant
 public import EthLib.Execution.Proofs.Blocks.BodyRequests
+public import EthLib.Execution.Proofs.Blocks.CommittedKey
 public import EthLib.Execution.Proofs.Blocks.ExcessBlobGas
 public import EthLib.Execution.Proofs.Blocks.Bloom
 public import EthLib.Execution.Proofs.Blocks.Burn

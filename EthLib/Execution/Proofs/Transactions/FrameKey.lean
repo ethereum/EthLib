@@ -458,23 +458,28 @@ variable {env : FrameTxEnv} {sender : Address}
 private theorem writeKeyWords_reads {state written : TransactionState}
     -- The sender committed a sequence of storage writes.
     {words : List (Bytes32 × U256)} (ok : writeKeyWords sender state words = .ok written) :
-    -- Storage writes leave the account's code hash alone.
+    -- The sender keeps its code hash.
     (written.getAccount sender).codeHash = (state.getAccount sender).codeHash ∧
+    -- Looking up any code hash gives the same result.
+    (∀ hash, written.getCode hash = state.getCode hash) ∧
     -- Each slot holds its last write or, if untouched, its original value.
     ∀ slot, written.getStorage sender slot = words.foldl
       (fun value item => if slot = item.1 then item.2 else value)
         (state.getStorage sender slot) := by
   induction words generalizing state with
-  | nil => cases ok; exact ⟨rfl, fun _ => rfl⟩
+  | nil => cases ok; exact ⟨rfl, fun _ => rfl, fun _ => rfl⟩
   | cons item rest ih =>
     obtain ⟨key, value⟩ := item
     rw [writeKeyWords] at ok
     split at ok
     · cases ok
     · rename_i next hset
-      obtain ⟨code, storage⟩ := ih ok
+      obtain ⟨code, codes, storage⟩ := ih ok
       constructor
       · rw [code, TransactionState.getAccount, TransactionState.getAccountOptional_setStorage hset]
+        rfl
+      refine ⟨fun hash => ?_, ?_⟩
+      · rw [codes, TransactionState.getCode_setStorage hset]
         rfl
       intro slot
       rw [storage, List.foldl_cons]
@@ -511,7 +516,7 @@ private theorem getStorage_of_writeKeyWords
       else if 43 < key.size ∧ slot = (KEY_SLOT + 2).toBeBytes then keyWord data 64
       else state.getStorage sender slot := by
   dsimp only
-  rw [(writeKeyWords_reads ok).2]
+  rw [(writeKeyWords_reads ok).2.2]
   by_cases long : 43 < key.size <;>
     simp only [keyWords, long, ↓reduceIte, List.foldl_cons, List.foldl_nil, true_and, false_and]
   all_goals
@@ -520,6 +525,53 @@ private theorem getStorage_of_writeKeyWords
     · rw [ite_eq_right h0, ite_eq_right h0] <;>
         by_cases h1 : slot = (KEY_SLOT + 1).toBeBytes <;>
         simp only [h1, keySlot_add_one_ne_add_two, ↓reduceIte]
+
+open EthLib.Cryptography.Hash.Keccak in
+/-- Set-key leaves the default indicator and preserves the third word for a short key. -/
+theorem storeKey_keyed {state written : TransactionState} {verifier : Address} {key : ByteArray}
+    -- The sender runs the default code at a fork with frame transactions.
+    (since : .hegota ≤ fork)
+    -- The sender has either no code or the keyed indicator.
+    (code : (state.getAccount sender).codeHash = EMPTY_CODE_HASH ∨
+      isKeyedAccount fork state sender = true)
+    -- Assumed only on installation, the indicator and empty code have distinct hashes.
+    (install : (state.getAccount sender).codeHash = EMPTY_CODE_HASH →
+      keccak256 (ecdsaDisabledIndicator DEFAULT_ACCOUNT) ≠ EMPTY_CODE_HASH)
+    -- The sender committed the key.
+    (stored : storeKey fork state sender (keyWords verifier key) = .ok written) :
+    -- The sender holds the default indicator.
+    isKeyedAccount fork written sender = true ∧
+    -- A shorter replacement leaves any old third word in place.
+    (key.size ≤ 43 → written.getStorage sender (KEY_SLOT + 2).toBeBytes =
+      state.getStorage sender (KEY_SLOT + 2).toBeBytes) := by
+  -- Separate the indicator write from the storage writes.
+  obtain ⟨base, keyed, third, writes⟩ : ∃ base : TransactionState,
+      isKeyedAccount fork base sender = true ∧
+      base.getStorage sender (KEY_SLOT + 2).toBeBytes =
+        state.getStorage sender (KEY_SLOT + 2).toBeBytes ∧
+      writeKeyWords sender base (keyWords verifier key) = .ok written := by
+    unfold storeKey at stored
+    split at stored
+    · rename_i empty
+      split at stored
+      · cases stored
+      · rename_i next set
+        have hash := (TransactionState.getAccount_setCode set).1
+        refine ⟨next, ?_, TransactionState.getStorage_setCode_self set (.inr ?_) _, stored⟩
+        · rw [isKeyedAccount, TransactionState.getAccountCode, hash,
+            TransactionState.getCode_setCode_self set (install empty)]
+          simp [Except.toOption, isKeyedCode, since]
+        · rw [hash]
+          exact fun eq => install empty (congrArg Account.codeHash eq)
+    · exact ⟨state, code.resolve_left (by assumption), rfl, stored⟩
+  obtain ⟨hash, codes, -⟩ := writeKeyWords_reads writes
+  constructor
+  · rw [isKeyedAccount, TransactionState.getAccountCode, hash, codes]
+    exact keyed
+  · intro short
+    rw [getStorage_of_writeKeyWords writes]
+    simp only [Ne.symm keySlot_ne_add_two, Ne.symm keySlot_add_one_ne_add_two,
+      Nat.not_lt.mpr short, false_and, ↓reduceIte, third]
 
 /-- Set-key replaces the first two words and replaces the third only for a key over 43 bytes. -/
 theorem storeKey_storage {state written : TransactionState} {verifier : Address} {key : ByteArray}

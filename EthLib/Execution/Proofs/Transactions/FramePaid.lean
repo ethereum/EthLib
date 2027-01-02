@@ -60,6 +60,36 @@ theorem FramePaid.facts {out : FrameTxOutput} {payer : Address} {state paid : Tr
   · rw [TransactionState.createdAccounts_modifyState hpaid,
       TransactionState.createdAccounts_modifyState hmid]
 
+/-- The credits preserve code and all storage at an address with a nonempty code hash. -/
+theorem FramePaid.code_storage {out : FrameTxOutput} {payer : Address}
+    {state paid : TransactionState} {address : Address}
+    (h : FramePaid fork blockEnv env baseFee blobBaseFee out payer state paid)
+    (code : (state.getAccount address).codeHash ≠ EMPTY_CODE_HASH) :
+    paid.getAccountCode address = state.getAccountCode address ∧
+      ∀ slot, paid.getStorage address slot = state.getStorage address slot := by
+  -- Even a credit to this very account cannot empty it and wipe its storage.
+  have keep {s t : TransactionState} {who : Address} {amount : U256}
+      (credit : s.createEther fork who amount = .ok t)
+      (ne : (s.getAccount address).codeHash ≠ EMPTY_CODE_HASH) (slot : Bytes32) :
+      t.getStorage address slot = s.getStorage address slot := by
+    rw [TransactionState.getStorage_modifyState credit]
+    refine ite_eq_right ?_
+    rintro ⟨rfl, gone⟩
+    apply ne
+    rw [← (TransactionState.getAccount_createEther credit _).2.2,
+      TransactionState.getAccount, gone]
+    rfl
+  have hash := (h.facts.2.1 address).2
+  obtain ⟨mid, refund, tip⟩ := h
+  constructor
+  · rw [TransactionState.getAccountCode, hash, TransactionState.getCode_modifyState tip,
+      TransactionState.getCode_modifyState refund]
+    rfl
+  · intro slot
+    have same := (TransactionState.getAccount_createEther refund address).2.2
+    rw [keep tip (same ▸ code : (mid.getAccount address).codeHash ≠ EMPTY_CODE_HASH),
+      keep refund code]
+
 /-- The two credits add the refund to the payer and the tip to the coinbase in wei.
 
 When the payer is the coinbase, its account gets both credits.
@@ -90,18 +120,20 @@ theorem FramePaid.balance {out : FrameTxOutput} {payer : Address} {state paid : 
   dsimp only
   rw [tip, refund]
 
-/-- A frame transaction that runs: its frames, then its two credits, and nothing else.
-
-The frames run to `run` and approve the payer that the output records.
-
-The credits of that payer and of the coinbase lead to the state at the end. -/
-theorem processFrameTransaction_eq_ok {state : TransactionState} {out : FrameTxOutput}
+/-- Settlement pays the fees and returns the receipts of the same run. -/
+theorem processFrameTransaction_run_receipts {state : TransactionState} {out : FrameTxOutput}
+    -- The transaction reaches settlement and pays both credits.
     (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
       precompiles = .ok out) :
+    -- The frames finish in this run.
     ∃ run : FrameRun,
       Transactions.runFrames fork blockEnv env fees.gasPrice precompiles env.tx.frames 0
           (.start env.tx state) = .ok run ∧
+      -- The output records the receipts of these frames.
+      out.receipts = run.receipts ∧
+      -- The frames chose the recorded payer.
       run.st.payer = some out.payer ∧
+      -- The two credits lead from this run to the settled state.
       FramePaid fork blockEnv env baseFee blobBaseFee out out.payer run.state out.state := by
   unfold processFrameTransaction at h
   obtain ⟨run, hrun, h⟩ := bind_ok_iff.mp h
@@ -110,8 +142,24 @@ theorem processFrameTransaction_eq_ok {state : TransactionState} {out : FrameTxO
     obtain ⟨mid, hmid, h⟩ := bind_ok_iff.mp h
     obtain ⟨paid, hpaid, h⟩ := bind_ok_iff.mp h
     cases h
-    exact ⟨run, hrun, hpayer, ⟨mid, mapError_ok_iff.mp hmid, mapError_ok_iff.mp hpaid⟩⟩
+    exact ⟨run, hrun, rfl, hpayer, ⟨mid, mapError_ok_iff.mp hmid, mapError_ok_iff.mp hpaid⟩⟩
   · cases h
+
+/-- A settled frame transaction runs its frames and then credits the payer and coinbase. -/
+theorem processFrameTransaction_eq_ok {state : TransactionState} {out : FrameTxOutput}
+    -- The transaction reaches settlement and pays both credits.
+    (h : processFrameTransaction fork blockEnv validation env fees baseFee blobBaseFee state
+      precompiles = .ok out) :
+    -- The frames finish in this run.
+    ∃ run : FrameRun,
+      Transactions.runFrames fork blockEnv env fees.gasPrice precompiles env.tx.frames 0
+          (.start env.tx state) = .ok run ∧
+      -- The frames chose the recorded payer.
+      run.st.payer = some out.payer ∧
+      -- The two credits lead from this run to the settled state.
+      FramePaid fork blockEnv env baseFee blobBaseFee out out.payer run.state out.state := by
+  obtain ⟨run, ran, -, payer, paid⟩ := processFrameTransaction_run_receipts h
+  exact ⟨run, ran, payer, paid⟩
 
 /-- A frame transaction that runs credits its payer and the coinbase.
 

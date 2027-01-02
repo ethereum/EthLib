@@ -27,7 +27,7 @@ open EthLib.Execution.State
 variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {gasPrice : Nat}
   {precompiles : Address → Option Address}
 
-/-- The first frame fixes the next loop state, and without the batch flag it ends any skip. -/
+/-- A frame fixes the next loop state and closes any batch or skip if its flag is clear. -/
 private theorem runFrames_next {frame : Frame} {rest : List Frame} {index : Nat}
     {loop : FrameLoop} {run : FrameRun}
     -- The loop finishes.
@@ -36,8 +36,8 @@ private theorem runFrames_next {frame : Frame} {rest : List Frame} {index : Nat}
     ∃ next, (∀ more,
         runFrames fork blockEnv env gasPrice precompiles (frame :: more) index loop =
           runFrames fork blockEnv env gasPrice precompiles more (index + 1) next) ∧
-      -- Without the batch flag, even a skipped frame ends the skip.
-      (frame.flags.atomicBatch = false → next.skip = false) := by
+      -- A clear batch flag ends both the batch and any skip.
+      (frame.flags.atomicBatch = false → next.skip = false ∧ next.batch = none) := by
   have step := fun more =>
     runFrames.eq_2 fork blockEnv env gasPrice precompiles index loop frame more
   generalize (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
@@ -73,12 +73,12 @@ private theorem runFrames_split {pre rest : List Frame} {index : Nat} {loop : Fr
     {run : FrameRun}
     -- The whole list runs to completion.
     (ok : runFrames fork blockEnv env gasPrice precompiles (pre ++ rest) index loop = .ok run)
-    -- An empty prefix starts with no skip.
-    (start : pre = [] → loop.skip = false)
+    -- An empty prefix starts with no batch or skip.
+    (start : pre = [] → loop.skip = false ∧ loop.batch = none)
     -- The last frame of a nonempty prefix has no batch flag.
     (last : ∀ front f, pre = front ++ [f] → f.flags.atomicBatch = false) :
-    -- The loop resumes without skipping.
-    ∃ next : FrameLoop, next.skip = false ∧
+    -- The loop resumes outside a batch, with no skip.
+    ∃ next : FrameLoop, (next.skip = false ∧ next.batch = none) ∧
       -- The prefix leaves exactly the run at that point.
       runFrames fork blockEnv env gasPrice precompiles pre index loop = .ok next.run ∧
       -- The suffix runs from the same point.
@@ -90,7 +90,7 @@ private theorem runFrames_split {pre rest : List Frame} {index : Nat} {loop : Fr
     rw [List.cons_append] at ok
     obtain ⟨next, step, boundary⟩ := runFrames_next ok
     rw [step] at ok
-    have empty : pre = [] → next.skip = false := by
+    have empty : pre = [] → next.skip = false ∧ next.batch = none := by
       intro h
       exact boundary (last [] frame (by rw [h]; rfl))
     have tail : ∀ front f, pre = front ++ [f] → f.flags.atomicBatch = false :=
@@ -99,6 +99,45 @@ private theorem runFrames_split {pre rest : List Frame} {index : Nat} {loop : Fr
     refine ⟨final, skip, (step pre).trans hpre, ?_⟩
     rw [List.length_cons, Nat.add_comm pre.length, ← Nat.add_assoc]
     exact hrest
+
+/-- A successful final receipt outside a batch identifies the state that goes to settlement. -/
+theorem runFrames_last_success {pre : List Frame} {frame : Frame} {state : TransactionState}
+    {run : FrameRun}
+    -- The frames run to completion.
+    (ran : runFrames fork blockEnv env gasPrice precompiles (pre ++ [frame]) 0
+      (.start env.tx state) = .ok run)
+    -- The preceding frame, if any, closes any batch.
+    (boundary : ∀ front f, pre = front ++ [f] → f.flags.atomicBatch = false)
+    -- The last frame has no batch flag.
+    (single : frame.flags.atomicBatch = false)
+    -- Its receipt records success.
+    (success : run.receipts.getLast?.map (·.status) = some .success) :
+    -- Running the prefix recovers the state before the last frame.
+    ∃ entry outcome, runFrames fork blockEnv env gasPrice precompiles pre 0
+        (.start env.tx state) = .ok entry ∧
+      -- The last frame executes with transient storage cleared.
+      executeFrame fork blockEnv env gasPrice precompiles pre.length frame entry.clearTransient =
+        .ok outcome ∧
+      -- The execution succeeds.
+      outcome.receipt.status = .success ∧
+      -- The loop keeps its writes.
+      run.state = outcome.run.state := by
+  obtain ⟨next, ⟨ready, closed⟩, prior, last⟩ :=
+    runFrames_split ran (fun _ => ⟨rfl, rfl⟩) boundary
+  rw [Nat.zero_add, runFrames] at last
+  simp only [single, ready, Bool.false_eq_true, false_and, ↓reduceIte] at last
+  split at last
+  · cases last
+  obtain ⟨outcome, step, rest⟩ := bind_ok_iff.mp last
+  refine ⟨next.run, outcome, prior, mapError_ok_iff.mp step, ?_⟩
+  split at rest
+  · cases rest
+  split at rest
+  · cases rest
+  -- No checkpoint can replace the state of the last frame.
+  rw [closed] at rest
+  cases rest
+  exact ⟨by simpa using success, rfl⟩
 
 /-- A `VERIFY` frame that ran and did not fail has a successful receipt. -/
 private theorem verify_success {index : Nat} {frame : Frame} {run : FrameRun}
@@ -174,7 +213,8 @@ theorem exists_executeFrame_of_verify
     exact bad rfl
   obtain ⟨run, ok, -⟩ := processFrameTransaction_eq_ok processed
   rw [frames] at ok
-  obtain ⟨next, skip, prefixRun, suffixRun⟩ := runFrames_split ok (fun _ => rfl) last
+  obtain ⟨next, ⟨skip, -⟩, prefixRun, suffixRun⟩ :=
+    runFrames_split ok (fun _ => ⟨rfl, rfl⟩) last
   rw [Nat.zero_add, runFrames] at suffixRun
   -- The frame itself cannot open a batch.
   have unbatched := (rules pre.length (by simp)).1
