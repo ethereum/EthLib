@@ -12408,13 +12408,13 @@ From Fulu, that check reads the store epoch without the gossip allowance, and co
 It answers true exactly when the network model's `StandaloneSlashingsOpen` holds (`standaloneSlashingsOpen_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
 If the read fails, the step gives the error.
 During the pause the step skips the handler and leaves the store unchanged, including any earlier exclusions.
-No Lean theorem states this about the step; the Python tests check it.
-It still counts as one step for store reads and chain events.
+The skipped step still counts as one step for store reads and chain events.
+No Lean theorem states these two facts about the step; the Python tests check them.
 Before Fulu or before activation the handler runs as usual.
 An admitted block supplies its own slashings even when the store clock has reached activation.
-EthLib has no separate switch for enforcement.
-A configuration with `ATTESTER_SLASHINGS_DISABLED_EPOCH` set to `FAR_FUTURE_EPOCH` keeps every epoch before activation, which gives the option that EIP-8560, §Configuration, requires.
-The step still reads the store clock under that configuration.
+EthLib has no separate switch for enforcement (EIP-8560, §Configuration).
+A configuration with `ATTESTER_SLASHINGS_DISABLED_EPOCH` set to `FAR_FUTURE_EPOCH` keeps every epoch before activation.
+The step still reads the store clock then, so a failed read gives an error where the raw handler would run.
 
 From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End and §Attester Slashings Outside Blocks).
 This check uses the store clock without the gossip allowance.

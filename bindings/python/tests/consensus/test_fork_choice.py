@@ -924,6 +924,7 @@ def test_standalone_slashing_weight(
 ) -> None:
     # EIP-8560, Activation and End, uses the store epoch even within the gossip allowance.
     # The raw step runs the handler as the fork choice fixture format requires.
+    # At 47 s, a clock allowance of 1000 ms already reaches epoch 1, but the store epoch does not.
     config = {"ATTESTER_SLASHINGS_DISABLED_EPOCH": epoch, "MAXIMUM_GOSSIP_CLOCK_DISPARITY": 1000}
     case = ("minimal", "fusaka", _read(_LATE, "anchor_state"), _read(_LATE, "anchor_block"))
     _, slashing = _late_slashing()

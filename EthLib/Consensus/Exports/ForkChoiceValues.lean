@@ -132,9 +132,9 @@ inductive ForkChoiceStep where
   | block (input : BlockInput)
   /-- An attestation arrives, in SSZ. -/
   | attestation (data : ByteArray)
-  /-- An attester slashing of a fixture, in SSZ, passed to the handler even during the pause. -/
+  /-- A fixture's attester slashing, in SSZ, passed to the handler even in the EIP-8560 pause. -/
   | attesterSlashing (data : ByteArray)
-  /-- An attester slashing arrives outside a block, in SSZ. -/
+  /-- An attester slashing from outside a block, in SSZ, skipped in the EIP-8560 pause. -/
   | standaloneAttesterSlashing (data : ByteArray)
   /-- The store is read. -/
   | checks (read : ReadRequest)

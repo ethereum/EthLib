@@ -34,7 +34,7 @@
    "name": "ForkChoiceStep",
    "module": "ethlib.consensus._types",
    "doc":
-   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA standalone_attester_slashing step observes the EIP-8560 pause from Fulu.\nAn attester_slashing step calls the handler directly.\nA Gloas envelope may come alone or with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
+   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA standalone_attester_slashing step skips the handler in the EIP-8560 pause, from Fulu.\nAn attester_slashing step calls the handler directly.\nA Gloas envelope may come alone or with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
   {"type":
    "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]",
    "name": "ApiQuery",
