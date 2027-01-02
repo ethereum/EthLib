@@ -77,6 +77,15 @@ Not yet released.
   `eq_or_requestHashCollision_of_requestsHash_eq` (new, `Execution/Proofs/Blocks/Requests.lean`) shows that two lists of request lists with data and one requests hash are equal, or `RequestHashCollision` (new, same file) names the SHA-256 collision.
   `requestsHash_of_payloadBlock` (new, `Engine/Proofs/ExecutionEngine.lean`) shows that from Pectra the header of a payload's block commits to the request lists sent with it.
 
+- In Lean, explain why two successful Gloas head reads differ, even when the heads have the same root.
+  `Store.exists_pivot_with_vote_bound_of_getHead_ne_of_gloas` (new, `Consensus/Proofs/ForkChoice/GloasPivot.lean`) gives a common parent, the two chosen children and all four weights.
+  The stores must share their blocks, viable nodes, current slot, justified root and state, verified payloads and boost root.
+  The bound on a positive sum of winning margins counts only active unslashed voters.
+  A voter's stake counts once if only one store counts the vote and twice if the votes support different nodes, even at one root.
+  The bound adds the absolute difference between the applied boost scores.
+  If both margins are zero, `Store.PayloadTie` (new, same file) identifies a verified block of the previous slot.
+  It gives the committee counts that make one store choose full and the other empty.
+
 - In Lean, bound the winning margins when two quiet honest nodes disagree on the head before Gloas, including during the EIP-8560 pause ([#7882](https://github.com/ethereum/EthLib/pull/7882)).
   Under partial synchrony, `Execution.headSplit_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equal heads, a block collision or a split in the walks.
   The nodes must be up to date, agree on the clock, checkpoints and boost, and meet the delivery and ancestry conditions.
