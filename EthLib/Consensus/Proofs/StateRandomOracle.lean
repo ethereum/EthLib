@@ -41,7 +41,7 @@ private theorem hashBound_beaconState_mainnet_le (beforeGloas : fork < .glamster
 
 /-- Before Gloas, a win with two different states of one root at mainnet has a bounded probability.
 
-The bound is `(q + 4 * n)^2 / 2^256`, with `n` the count 10516278374531 at Fulu.
+The bound is `(q + 4 * n)^2 / (2 * 2^256)`, with `n` the count 10516278374531 at Fulu.
 
 That count bounds the hashes of the root of a state at every fork before Gloas.
 
@@ -56,10 +56,9 @@ theorem prEvent_wins_beaconState_le_mainnet
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
         (experiment (SszType.desc (BeaconState .mainnet fork)) adversary)).run ∅}[
-      -- A win has probability at most `(q + 4 * 10516278374531)^2 / 2^256`.
+      -- A win has probability at most `(q + 4 * 10516278374531)^2 / (2 * 2^256)`.
       Wins (SszType.desc (BeaconState .mainnet fork)) z.1] ≤
-      (q + 4 * 10516278374531 : Nat) *
-        (((q + 4 * 10516278374531 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      ((q + 4 * 10516278374531 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   obtain ⟨calls, counted, le⟩ := hashBound_beaconState_mainnet_le beforeGloas
   refine (prEvent_wins_le_of_adversary counted adversary hq).trans ?_
   gcongr

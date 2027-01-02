@@ -206,7 +206,7 @@ theorem extractExecution_queryBound (claim : ExecutionClaim preset fork) :
       isQueryBoundP_pure _ _ 0).mono (by omega)
   · exact isQueryBoundP_pure _ _ _
 
-/-- An adversary that outputs two execution headers wins with probability at most `Q^2 / N`.
+/-- An adversary that outputs two execution headers wins with probability at most `Q^2 / (2N)`.
 
 `Q` bounds the oracle calls of the whole experiment, repeats included, and `N` counts the digests.
 
@@ -216,26 +216,26 @@ theorem prEvent_executionWins_le [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (hQ : IsQueryBoundP (experimentWith extractExecution adversary)
       (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution adversary)).run ∅}[
-      ExecutionWins z.1] ≤ Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      ExecutionWins z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le extractExecution ExecutionWins collision_of_extractExecution
     adversary hQ
 
 /-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
 
-A win has probability at most `(q + 4 * n + 8)^2 / 2^256`, with `n` the count of the header type. -/
+A win has probability at most `(q + 4 * n + 8)^2 / (2 * 2^256)`, for `n` the header type's count. -/
 theorem prEvent_executionWins_le_of_adversary [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (adversary : OracleComp (unifSpec + HashOracle) (ExecutionClaim preset fork)) {q : Nat}
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution adversary)).run ∅}[
-      ExecutionWins z.1] ≤ (q + 4 * headerHashBound preset fork + 8 : Nat) *
-        (((q + 4 * headerHashBound preset fork + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      ExecutionWins z.1] ≤
+        ((q + 4 * headerHashBound preset fork + 8 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_executionWins_le (Q := q + 4 * headerHashBound preset fork + 8) adversary
     ((experimentWith_queryBound hq extractExecution_queryBound).mono (by omega))
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
 
-/-- At mainnet before Deneb, a win has probability at most `(q + 100)^2 / 2^256`.
+/-- At mainnet before Deneb, a win has probability at most `(q + 100)^2 / (2 * 2^256)`.
 
 A header root then takes at most 23 hashes, and the adversary makes at most `q` calls. -/
 theorem prEvent_executionWins_le_mainnet_of_lt_dencun
@@ -247,13 +247,13 @@ theorem prEvent_executionWins_le_mainnet_of_lt_dencun
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution adversary)).run ∅}[
-      -- A win has probability at most `(q + 100)^2 / 2^256`.
-      ExecutionWins z.1] ≤ (q + 100 : Nat) * (((q + 100 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      -- A win has probability at most `(q + 100)^2 / (2 * 2^256)`.
+      ExecutionWins z.1] ≤ ((q + 100 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_executionWins_le_of_adversary adversary hq
   rw [headerHashBound_mainnet_of_lt_dencun beforeDeneb] at bound
   exact bound
 
-/-- At mainnet from Deneb, a win has probability at most `(q + 164)^2 / 2^256`.
+/-- At mainnet from Deneb, a win has probability at most `(q + 164)^2 / (2 * 2^256)`.
 
 A header root then takes at most 39 hashes, and the adversary makes at most `q` calls. -/
 theorem prEvent_executionWins_le_mainnet_of_dencun_le
@@ -265,8 +265,8 @@ theorem prEvent_executionWins_le_mainnet_of_dencun_le
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution adversary)).run ∅}[
-      -- A win has probability at most `(q + 164)^2 / 2^256`.
-      ExecutionWins z.1] ≤ (q + 164 : Nat) * (((q + 164 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      -- A win has probability at most `(q + 164)^2 / (2 * 2^256)`.
+      ExecutionWins z.1] ≤ ((q + 164 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_executionWins_le_of_adversary adversary hq
   rw [headerHashBound_mainnet_of_dencun_le deneb] at bound
   exact bound
@@ -471,15 +471,15 @@ theorem prEvent_executionWins_capellaClaim_le [NeZero preset.BYTES_PER_LOGS_BLOO
     -- The cache of the oracle starts empty, and `n` bounds the hashes of a Capella header root.
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution
         (capellaClaim deneb beforeGloas <$> adversary))).run ∅}[
-      -- A win has probability at most `(q + 4 * n + 8)^2 / 2^256`.
-      ExecutionWins z.1] ≤ (q + 4 * headerHashBound preset .shapella + 8 : Nat) *
-        (((q + 4 * headerHashBound preset .shapella + 8 : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+      -- A win has probability at most `(q + 4 * n + 8)^2 / (2 * 2^256)`.
+      ExecutionWins z.1] ≤
+        ((q + 4 * headerHashBound preset .shapella + 8 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   -- Cutting the headers makes no oracle call.
   prEvent_executionWins_le_of_adversary _ (by
     rw [map_eq_bind_pure_comp]
     exact (isQueryBoundP_bind hq fun _ _ => isQueryBoundP_pure _ _ 0).mono (by omega))
 
-/-- At mainnet, a win of the claim at Capella has probability at most `(q + 100)^2 / 2^256`.
+/-- At mainnet, a win of the claim at Capella has probability at most `(q + 100)^2 / (2 * 2^256)`.
 
 It needs a fork from Deneb to Fulu, and the adversary to make at most `q` hash queries. -/
 theorem prEvent_executionWins_capellaClaim_le_mainnet
@@ -495,8 +495,8 @@ theorem prEvent_executionWins_capellaClaim_le_mainnet
     -- The cache of the oracle starts empty, and the claim holds the Capella forms of the headers.
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution
         (capellaClaim deneb beforeGloas <$> adversary))).run ∅}[
-      -- A win has probability at most `(q + 100)^2 / 2^256`.
-      ExecutionWins z.1] ≤ (q + 100 : Nat) * (((q + 100 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+      -- A win has probability at most `(q + 100)^2 / (2 * 2^256)`.
+      ExecutionWins z.1] ≤ ((q + 100 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_executionWins_capellaClaim_le deneb beforeGloas adversary hq
   rw [headerHashBound_mainnet_of_lt_dencun (by decide)] at bound
   exact bound

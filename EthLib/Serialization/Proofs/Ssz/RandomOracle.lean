@@ -730,15 +730,15 @@ theorem collision_of_extract {cache : HashOracle.QueryCache} {shape : Desc} {fir
     obtain ⟨tree₂, htree₂, -⟩ := valueTree_of_hashTreeRootM (tableHash f) shape second root hroot₂
     exact (hnot tree₁ tree₂ htree₁ htree₂).elim
 
-/-- Two different values of one type with one root, at probability at most `Q^2 / N`. -/
+/-- Two different values of one type with one root, at probability at most `Q^2 / (2N)`. -/
 theorem prEvent_wins_le [SampleableType Hash32]
     -- Fix a type, an adversary that picks two values, and a bound `Q`.
     (shape : Desc) (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {Q : Nat}
     -- The experiment makes at most `Q` hash oracle calls, repeats included, sampling not counted.
     (hQ : IsQueryBoundP (experiment shape adversary) (fun t => t.isRight = true) Q) :
-    -- From an empty oracle cache, a win has probability at most `Q^2 / N`, with `N` digests.
+    -- From an empty oracle cache, a win has probability at most `Q^2 / (2N)`, with `N` digests.
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment shape adversary)).run ∅}[Wins shape z.1] ≤
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, found by the binding search.
   --
   -- So the birthday bound of the oracle bounds the probability of a win.
@@ -748,12 +748,12 @@ theorem prEvent_wins_le [SampleableType Hash32]
     (fun {_} {claim} {_} hrun hwins =>
       collision_of_extract (first := claim.1) (second := claim.2) hrun hwins) adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
+/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_wins_le_two_pow (shape : Desc)
     (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {Q : Nat}
     (hQ : IsQueryBoundP (experiment shape adversary) (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment shape adversary)).run ∅}[Wins shape z.1] ≤
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_wins_le shape adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
@@ -762,14 +762,14 @@ theorem prEvent_wins_le_two_pow (shape : Desc)
 
 The honest root is computed with the same oracle inside the experiment.
 
-The bound is the same birthday bound, `Q^2 / 2^256`. -/
+The bound is the same birthday bound, `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_secondValue_le_two_pow (shape : Desc) (honest : Value)
     (adversary : OracleComp (unifSpec + HashOracle) Value) {Q : Nat}
     (hQ : IsQueryBoundP (experiment shape (Prod.mk honest <$> adversary))
       (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experiment shape (Prod.mk honest <$> adversary))).run ∅}[Wins shape z.1] ≤
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_wins_le_two_pow shape _ hQ
 
 /-- The extraction of the whole-value bound makes at most four times the count of the type.
@@ -796,13 +796,13 @@ theorem extract_queryBound {shape : Desc} {calls : Nat} (counted : shape.hashBou
 
 /-- The whole-value bound for an adversary of `q` oracle calls, on a type of count `calls`.
 
-A win has probability at most `(q + 4 * calls)^2 / 2^256`. -/
+A win has probability at most `(q + 4 * calls)^2 / (2 * 2^256)`. -/
 theorem prEvent_wins_le_of_adversary {shape : Desc} {calls : Nat}
     (counted : shape.hashBound = some calls)
     (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {q : Nat}
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment shape adversary)).run ∅}[Wins shape z.1] ≤
-      (q + 4 * calls : Nat) * (((q + 4 * calls : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+      ((q + 4 * calls : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_wins_le_two_pow shape adversary
     (experimentWith_queryBound hq fun pair => extract_queryBound counted pair.1 pair.2)
 

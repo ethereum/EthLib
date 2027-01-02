@@ -125,7 +125,7 @@ theorem collision_of_extractRange {cache : HashOracle.QueryCache}
     rw [hanswer, hf hanswer]
   exact collision_of_cached hne heq (hcached _ hmem₁) (hcached _ hmem₂)
 
-/-- The node search of the range check finds a pair: probability at most `Q^2 / 2^256`. -/
+/-- The node search of the range check finds a pair: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_rangeWins_le
     -- The adversary picks the trie, the ends and the sent proof.
     (adversary :
@@ -136,8 +136,8 @@ theorem prEvent_rangeWins_le
     (hQ : IsQueryBoundP (rangeExperiment adversary) (fun t => t.isRight = true) Q) :
     -- From an empty cache, the oracle answers each new query with 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl (rangeExperiment adversary)).run ∅}[
-      -- The adversary wins with probability at most `Q` times `Q / 2^256`.
-      RangeWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      -- The adversary wins with probability at most `Q^2 / (2 * 2^256)`.
+      RangeWins z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   -- The queries grow with the trie size, since building a proof hashes the subtrees on its path.
   have bound := prEvent_experimentWith_le (fun claim :
       List (Hash32 × ByteArray) × List Hash32 × List ByteArray =>

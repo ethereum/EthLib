@@ -267,8 +267,8 @@ theorem prEvent_columnWins_le [SampleableType Hash32] (preset : Preset) {fork : 
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
         -- A win is one body root, different lists, and both proofs climbing to that root.
         ColumnWins z.1] ≤
-      -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      -- Its probability is at most `Q^2 / (2N)`, where `N` counts the digests.
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- A win exposes two different queried messages with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractColumnHeaders queryHash preset fork) ColumnWins
     (collision_of_extractColumnHeaders beforeGloas) adversary hQ
@@ -287,8 +287,8 @@ theorem prEvent_columnWins_le_two_pow (preset : Preset) {fork : Fork}
     -- From an empty oracle cache, the experiment runs the adversary, then the extraction.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
-        -- A win has probability at most `Q^2 / 2^256`.
-        ColumnWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+        -- A win has probability at most `Q^2 / (2 * 2^256)`.
+        ColumnWins z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_columnWins_le preset beforeGloas adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound
@@ -305,22 +305,18 @@ theorem prEvent_columnWins_le_of_adversary (preset : Preset) {fork : Fork}
     -- From an empty oracle cache, the experiment runs the adversary, then the extraction.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
-        -- A win has probability at most `Q^2 / 2^256`, with `Q` the count below.
+        -- A win has probability at most `Q^2 / (2 * 2^256)`, with `Q` the count below.
         ColumnWins z.1] ≤
-      -- The first factor `Q` counts `q`, and twice the most commitments `limit` of a block.
-      (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+      -- The count `Q` adds to `q` twice the most commitments `limit` of a block.
+      ((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
         -- It adds twice `width`, the least power of two at least `limit`, the leaves of a list.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
         -- It adds twice the depth of the proofs.
-        2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) *
-        -- The second factor is `Q / 2 ^ 256`.
-        (((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
-          2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
-          2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+        2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_columnWins_le_two_pow preset beforeGloas adversary
     (experimentWith_extractColumnHeaders_queryBound preset beforeGloas hq)
 
-/-- At mainnet, a win has probability at most `(q + 16392)^2 / 2^256`.
+/-- At mainnet, a win has probability at most `(q + 16392)^2 / (2 * 2^256)`.
 
 There a list holds at most 4096 commitments, and a proof has 4 nodes.
 
@@ -335,7 +331,7 @@ theorem prEvent_columnWins_le_mainnet {fork : Fork} (beforeGloas : fork < .glams
     {q : Nat} (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractColumnHeaders queryHash .mainnet fork) adversary)).run ∅}[
-        ColumnWins z.1] ≤ (q + 16392 : Nat) * (((q + 16392 : Nat) : ℝ≥0∞) / 2 ^ 256) := by
+        ColumnWins z.1] ≤ ((q + 16392 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have count : 2 * (Preset.mainnet.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
       2 ^ depthFor Preset.mainnet.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
       2 * Preset.mainnet.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat = 16392 := by
@@ -457,16 +453,12 @@ theorem prEvent_columnWins_le_of_sidecars (preset : Preset) {fork : Fork}
           adversary))).run ∅}[
         -- A win reads the commitments, proof and body root of each sidecar, and no other field.
         ColumnWins z.1] ≤
-      -- The first factor `Q` counts `q`, and twice the most commitments `limit` of a block.
-      (q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
-        -- It adds twice `width`, the least power of two at least `limit`.
+      -- The count `Q` adds to `q` twice the most commitments `limit` of a block.
+      ((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+        -- It adds twice `width`, the least power of two at least `limit`, the leaves of a list.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
-        -- It adds twice the depth of the proofs, as in the bound for two headers.
-        2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) *
-        -- The second factor is `Q / 2 ^ 256`.
-        (((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
-          2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
-          2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) / 2 ^ 256) :=
+        -- It adds twice the depth of the proofs.
+        2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   -- Taking the headers makes no oracle call, so the adversary keeps its count.
   prEvent_columnWins_le_of_adversary preset beforeGloas _ (by rw [isQueryBoundP_map_iff]; exact hq)
 

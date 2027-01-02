@@ -91,52 +91,59 @@ theorem prEvent_collision_cacheQuery_le [SampleableType R] {c : (D →ₒ R).Que
       gcongr
       exact ENat.toENNReal_le.mpr (Set.encard_image_le _ _)
 
-/-- The birthday bound: `q` oracle queries find a collision with probability at most `q * (q / N)`.
+/-- The birthday bound: `q` oracle queries find a collision with probability at most `q^2 / (2N)`.
 
 The computation is adaptive: each query may depend on the answers before it.
 
 Here `N = Nat.card R`, private uniform sampling is not counted, and the initial cache is empty.
 
-This is the loose bound `q^2 / N`, for `N` possible answers.
-
-It exceeds the standard bound `q(q - 1) / (2N)` by the factor `2q / (q - 1)`.
-
-That factor is at most 4 for `q >= 2`, and close to 2 for large `q`.
+It exceeds the standard bound `q(q - 1) / (2N)` by the factor `q / (q - 1)`, at most 2 for `q >= 2`.
 -/
 theorem prEvent_collision_le [SampleableType R]
     (oa : OracleComp (unifSpec + (D →ₒ R)) α) {q : Nat}
     (hq : IsQueryBoundP oa (fun t => t.isRight = true) q) :
     Pr{let z ← (simulateQ (D →ₒ R).romImpl oa).run ∅}[Collision z.2] ≤
-      q * ((q : ℝ≥0∞) / Nat.card R) := by
+      (q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   classical
-  -- The proof charges each fresh answer at most `q / N`.
-  --
-  -- The budget bounds the cache only on reachable runs, so include it in the bad predicate.
-  let P := fun c : (D →ₒ R).QueryCache => Collision c ∧ QueryCache.enncard c ≤ q
-  have hfresh (t : D) (c : (D →ₒ R).QueryCache) (hc : ¬ P c) (ht : c t = none) :
-      Pr{let u ← $ᵗ R}[P (c.cacheQuery t u)] ≤ (q : ℝ≥0∞) / Nat.card R := by
-    by_cases hsize : QueryCache.enncard c ≤ q
-    · have hnoc : ¬ Collision c := fun h => hc ⟨h, hsize⟩
-      calc
-        _ ≤ Pr{let u ← $ᵗ R}[Collision (c.cacheQuery t u)] := prEvent_mono _ _ _ fun _ h => h.1
-        _ ≤ QueryCache.enncard c / Nat.card R := prEvent_collision_cacheQuery_le hnoc ht
-        _ ≤ _ := by gcongr
-    -- An oversized cache cannot re-enter the bounded bad predicate after another query.
-    · have hfalse : ∀ u : R, ¬ P (c.cacheQuery t u) := by
-        intro u h
-        exact hsize ((QueryCache.enncard_mono
-          (QueryCache.le_cacheQuery c ht)).trans h.2)
-      simp only [hfalse, prEvent_false]
-      exact zero_le
-  have h := prEvent_run_le_of_fresh_bound_of_isQueryBoundP P
-    (by simp [P, Collision]) ((q : ℝ≥0∞) / Nat.card R)
-    (ENNReal.div_ne_top (by simp) (by exact_mod_cast (Nat.card_pos.ne' : Nat.card R ≠ 0)))
-    hfresh oa hq
-  -- Every reachable cache respects the budget, so the bounded event loses no collisions.
-  exact (prEvent_mono_of_support _ _ _ fun z hz hc =>
-    ⟨hc, enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle hq hz⟩).trans h
+  have hN0 : (Nat.card R : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Nat.card_pos.ne' : Nat.card R ≠ 0)
+  -- A cache of `n` entries has potential `n^2 / (2N)`; one more entry covers its charge `n / N`.
+  have hpot (n : ℝ≥0∞) :
+      n / Nat.card R + n ^ 2 / (2 * Nat.card R) ≤ (n + 1) ^ 2 / (2 * Nat.card R) := by
+    rw [← ENNReal.mul_div_mul_left n _ two_ne_zero ofNat_ne_top, ENNReal.div_add_div_same]
+    gcongr
+    calc 2 * n + n ^ 2 ≤ n ^ 2 + 2 * n + 1 := by rw [add_comm]; exact le_self_add
+      _ = (n + 1) ^ 2 := by ring
+  -- The potential of a cache, which never decreases along a run.
+  let Φ := fun c : (D →ₒ R).QueryCache => QueryCache.enncard c ^ 2 / (2 * Nat.card R)
+  have hmono : ∀ (t : (unifSpec + (D →ₒ R)).Domain) (c : (D →ₒ R).QueryCache),
+      ∀ z ∈ support (((D →ₒ R).romImpl t).run c), Φ c ≤ Φ z.2 := by
+    intro t c z hz
+    have hle : c ≤ z.2 :=
+      le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl
+        (liftM (OracleSpec.query t) : OracleComp (unifSpec + (D →ₒ R)) _) (by simpa using hz)
+    simp only [Φ]
+    gcongr
+    exact QueryCache.enncard_mono hle
+  have h := prEvent_and_le_of_potential (D →ₒ R).romImpl Collision Φ hmono
+    (fun t c hc => ?_) oa ((q : ℝ≥0∞) ^ 2 / (2 * Nat.card R))
+    (ENNReal.div_ne_top (by simp) (mul_ne_zero two_ne_zero hN0)) ∅ (by simp [Collision])
+  -- Every reachable cache respects the budget, so its potential is at most `q^2 / (2N)`.
+  · refine (prEvent_mono_of_support _ _ _ fun z hz hcol => ⟨hcol, ?_⟩).trans
+      (h.trans tsub_le_self)
+    simp only [Φ]
+    gcongr
+    exact enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle hq hz
+  -- A private sample keeps the cache, a fresh query is charged `n / N`, and a cached one is free.
+  rcases t with i | t
+  · obtain ⟨samp, hsamp⟩ := exists_run_unifFwdImpl_add_randomOracle_inl (spec := (D →ₒ R)) i c
+    exact Or.inr ⟨samp, fun _ => c, 0, hsamp, by simp [hc], fun _ => by simp⟩
+  · rcases hct : c t with _ | u
+    · exact Or.inr ⟨$ᵗ R, fun u => c.cacheQuery t u, QueryCache.enncard c / Nat.card R,
+        QueryImpl.withCaching_run_none _ hct, prEvent_collision_cacheQuery_le hc hct,
+        fun u => by simpa only [Φ, QueryCache.enncard_cacheQuery c t u hct] using hpot _⟩
+    · exact Or.inl ⟨u, c, QueryImpl.withCaching_run_some _ hct, hc⟩
 
-/-- An experiment is won with probability at most `q * (q / N)`. -/
+/-- An experiment is won with probability at most `q^2 / (2N)`. -/
 theorem prEvent_experimentWith_le [SampleableType R] {γ β : Type}
     -- An extraction that only calls the oracle, and a condition on its outcome to win.
     (extraction : γ → OracleComp (D →ₒ R) β) (wins : β → Prop)
@@ -150,9 +157,9 @@ theorem prEvent_experimentWith_le [SampleableType R] {γ β : Type}
     (adversary : OracleComp (unifSpec + (D →ₒ R)) γ) {q : Nat}
     -- The experiment makes at most `q` oracle calls, repeats included, sampling not counted.
     (hq : IsQueryBoundP (experimentWith extraction adversary) (fun t => t.isRight = true) q) :
-    -- From an empty cache, a win has probability at most `q * (q / N)`, for `N` the size of `R`.
+    -- From an empty cache, a win has probability at most `q^2 / (2N)`, for `N` the size of `R`.
     Pr{let z ← (simulateQ (D →ₒ R).romImpl (experimentWith extraction adversary)).run ∅}[
-      wins z.1] ≤ q * ((q : ℝ≥0∞) / Nat.card R) := by
+      wins z.1] ≤ (q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   refine (prEvent_mono_of_support _ _ _ ?_).trans
     (prEvent_collision_le (experimentWith extraction adversary) hq)
   intro z hz hwins
@@ -311,7 +318,7 @@ The Merkle searches run against the oracle only make queries. -/
 theorem prEvent_collision_le_total [SampleableType R]
     (oa : OracleComp (D →ₒ R) α) {q : Nat} (hq : IsTotalQueryBound oa q) :
     Pr{let z ← (simulateQ (D →ₒ R).randomOracle oa).run ∅}[Collision z.2] ≤
-      q * ((q : ℝ≥0∞) / Nat.card R) := by
+      (q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   -- Lifted next to a source of private randomness it never uses, it keeps its query budget.
   have hb : IsQueryBoundP (liftComp oa (unifSpec + (D →ₒ R)))
       (fun t => t.isRight = true) q := by
@@ -328,7 +335,7 @@ theorem prEvent_collision_le_total [SampleableType R]
   have h := prEvent_collision_le (liftComp oa (unifSpec + (D →ₒ R))) hb
   simpa only [OracleSpec.romImpl, QueryImpl.simulateQ_add_liftComp_right] using h
 
-/-- The collision search against the oracle succeeds with probability at most `(2h)^2 / N`.
+/-- The collision search against the oracle succeeds with probability at most `(2h)^2 / (2N)`.
 
 Here `h` is the shorter path length, and the oracle cache starts empty.
 
@@ -340,8 +347,7 @@ theorem prEvent_findCollision_queryNode_le [SampleableType R] [DecidableEq R]
     (s t : List R) (p : Position) (a b : R) :
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).randomOracle
       (findCollision queryNode p a b s t)).run ∅}[z.1.isSome] ≤
-        (2 * min s.length t.length : Nat) *
-          ((2 * min s.length t.length : Nat) / (Nat.card R : ℝ≥0∞)) := by
+        ((2 * min s.length t.length : Nat) : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   refine (prEvent_mono_of_support _ _ _ ?_).trans
     (prEvent_collision_le_total _ (findCollision_queryBound s t p a b))
   intro z hz hs
@@ -367,9 +373,9 @@ theorem prEvent_findCollision_le [SampleableType R] [DecidableEq R]
         ∀ w, findCollision (nodeHash g) p a b s t = some w →
           z.2 (w.position, w.x.1, w.x.2) = some (g (w.position, w.x.1, w.x.2)) ∧
           z.2 (w.position, w.y.1, w.y.2) = some (g (w.position, w.y.1, w.y.2))) :
-    -- From an empty cache, the event has probability at most `Q * (Q / N)`, `N` the size of `R`.
+    -- From an empty cache, the event has probability at most `Q^2 / (2N)`, `N` the size of `R`.
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅}[event z.1] ≤
-      Q * ((Q : ℝ≥0∞) / Nat.card R) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   -- The event implies a collision of the final cache, which has the birthday bound.
   refine (prEvent_mono_of_support _ _ _ ?_).trans (prEvent_collision_le oa hQ)
   intro z hz he
@@ -397,10 +403,10 @@ theorem prEvent_findSecondPreimage_le [SampleableType R] [DecidableEq R]
           -- The final cache holds the honest children and the forged pair.
           z.2 (w.position, x.1, x.2) = some (g (w.position, x.1, x.2)) ∧
           z.2 (w.position, w.y.1, w.y.2) = some (g (w.position, w.y.1, w.y.2))) :
-    -- From an empty cache, the event has probability at most `Q * (Q / N)`, `N` the size of `R`.
+    -- From an empty cache, the event has probability at most `Q^2 / (2N)`, `N` the size of `R`.
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).romImpl oa).run ∅}[event z.1] ≤
       -- A collision bound, not `Q / N`: the honest node may depend on earlier answers.
-      Q * ((Q : ℝ≥0∞) / Nat.card R) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   -- The event implies a collision of the final cache, which has the birthday bound.
   refine (prEvent_mono_of_support _ _ _ ?_).trans (prEvent_collision_le oa hQ)
   intro z hz he
@@ -459,8 +465,7 @@ theorem prEvent_findSecondPreimage_queryNode_le [SampleableType R] [DecidableEq 
     (leaves : Nat → R) (t : List R) (p : Position) (b : R) :
     Pr{let z ← (simulateQ (NodeInput R →ₒ R).randomOracle
       (findSecondPreimage queryNode (fun j => pure (leaves j)) p b t)).run ∅}[z.1.isSome] ≤
-        (secondPreimageQueries p.level t.length : ℝ≥0∞) *
-          ((secondPreimageQueries p.level t.length : ℝ≥0∞) / Nat.card R) := by
+        (secondPreimageQueries p.level t.length : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   refine (prEvent_mono_of_support _ _ _ ?_).trans
     (prEvent_collision_le_total _ (findSecondPreimage_queryBound leaves t p b))
   intro z hz hs

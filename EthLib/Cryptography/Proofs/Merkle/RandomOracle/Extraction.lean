@@ -438,7 +438,9 @@ theorem collision_or_lateInversion_of_escapesExtraction [SampleableType R] [Deci
   · exact lateInversion_of_extract hle hc (extract_leaf y.2 hc hj hlen hclimb) hne
   · exact lateInversion_of_extract hle hc (extract_leaf_sibling y.2 hc hj hlen hclimb k hk) hne
 
-/-- Lemma 18.5.1: escape has probability at most `Q^2 / N + (q_2 + n h)(2 q_1 + 1) / N`. -/
+/-- Escape has probability at most `Q^2 / (2N) + (q_2 + n h)(2 q_1 + 1) / N`.
+
+It adapts Lemma 18.5.1 of the book to the model of this file. -/
 theorem prEvent_escapesExtraction_le [SampleableType R] [DecidableEq R] {σ : Type} {n : Nat}
     -- A tree height, and a commit phase that outputs a root and a state.
     (h : Nat) (commit : OracleComp (unifSpec + (NodeInput R →ₒ R)) (R × σ))
@@ -452,8 +454,8 @@ theorem prEvent_escapesExtraction_le [SampleableType R] [DecidableEq R] {σ : Ty
     (hopening : ∀ st, IsQueryBoundP (opening st) (fun t => t.isRight = true) q₂) :
     -- In the commit-then-open game, an escape has probability at most the sum below.
     Pr{let w ← commitOpen h commit opening}[EscapesExtraction h w] ≤
-      -- The term `Q^2 / N`, for `Q = q_1 + q_2 + n h` and `N` the number of possible answers.
-      ((q₁ + q₂ + n * h : Nat) : ℝ≥0∞) * ((q₁ + q₂ + n * h : Nat) / (Nat.card R : ℝ≥0∞)) +
+      -- The term `Q^2 / (2N)`, for `Q = q_1 + q_2 + n h` and `N` the number of possible answers.
+      ((q₁ + q₂ + n * h : Nat) : ℝ≥0∞) ^ 2 / (2 * Nat.card R) +
         -- The term `(q_2 + n h)(2 q_1 + 1) / N`.
         ((q₂ + n * h : Nat) : ℝ≥0∞) * ((2 * q₁ + 1 : Nat) / (Nat.card R : ℝ≥0∞)) := by
   have hN : (Nat.card R : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Nat.card_pos.ne' : Nat.card R ≠ 0)
