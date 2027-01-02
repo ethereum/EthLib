@@ -1415,6 +1415,56 @@ theorem advertiseCustody_custodyGroupCount_le {metadata' : MetaData config fork}
   · exact (getValidatorsCustodyRequirement_bounds computed).1
   · exact within
 
+/-- From the earliest available slot on, each update from the one in force has the last count. -/
+theorem advertiseCustody_custodyGroupCount_eq_of_earliestAvailableSlot_le
+    -- The metadata and the status after each update, with index 0 before the first update.
+    (metadatas : Nat → MetaData config fork) (statuses : Nat → Status fork)
+    -- The slot and the requirement of each update, the last and the current update, and a slot.
+    (slots : Nat → Slot) (requirements : Nat → UInt64) {last current : Nat} {servedSlot : Slot}
+    -- The updates come at nondecreasing slots.
+    (ordered : ∀ k < last, slots k ≤ slots (k + 1))
+    -- Update `k + 1` applies the requirement `k` at the slot `slots (k + 1)`.
+    (updated : ∀ k < last, advertiseCustody (metadatas k) (statuses k) fulu (requirements k)
+      (slots (k + 1)) = .ok (metadatas (k + 1), statuses (k + 1)))
+    -- The update `current` is one of them.
+    (within : current ≤ last)
+    -- The slot is at or after the earliest available slot of the last update.
+    (available : (statuses last).earliestAvailableSlot fulu ≤ servedSlot)
+    -- The slot comes before the update after `current`, if there is one.
+    (beforeNext : current < last → servedSlot < slots (current + 1)) :
+    -- The last advertised count is the count after update `current`.
+    (metadatas last).custodyGroupCount fulu = (metadatas current).custodyGroupCount fulu := by
+  induction last with
+  | zero =>
+    obtain rfl : current = 0 := by omega
+    rfl
+  | succ last ih =>
+    by_cases same : current = last + 1
+    · rw [same]
+    -- The slot comes before update `last + 1`, since the slots of the updates never go down.
+    have early : servedSlot < slots (last + 1) := by
+      have chain : ∀ d, current + 1 + d ≤ last + 1 →
+          slots (current + 1) ≤ slots (current + 1 + d) := by
+        intro d
+        induction d with
+        | zero => exact fun _ => UInt64.le_refl _
+        | succ d prev =>
+          exact fun h => UInt64.le_trans (prev (by omega)) (ordered _ (by omega))
+      have reach := chain (last - current) (by omega)
+      rw [show current + 1 + (last - current) = last + 1 by omega] at reach
+      exact UInt64.lt_of_lt_of_le (beforeNext (by omega)) reach
+    have step := updated last (by omega)
+    rw [advertiseCustody_earliestAvailableSlot step] at available
+    -- An increase at update `last + 1` would move the earliest slot after the served slot.
+    by_cases grow : (metadatas last).custodyGroupCount fulu < requirements last
+    · rw [ite_eq_left grow] at available
+      exact absurd available (UInt64.not_le.mpr early)
+    rw [ite_eq_right grow] at available
+    have kept := ih (fun k hk => ordered k (by omega)) (fun k hk => updated k (by omega))
+      (by omega) available (fun h => beforeNext (by omega))
+    rw [advertiseCustody_custodyGroupCount step, ← kept]
+    exact Std.LawfulOrderLeftLeaningMax.max_eq_left _ _ (UInt64.not_lt.mp grow)
+
 end Advertise
 
 end EthLib.Consensus
