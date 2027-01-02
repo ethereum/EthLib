@@ -192,17 +192,17 @@ theorem Store.ForwardReachableWith.committees_of_dependentRoot
   have := epoch.toNat_lt
   omega
 
-/-- In a reachable store, a walk from a held block to the anchor state's slot or later succeeds.
+/-- In a reachable store, a walk from a held block to the anchor block's slot or later succeeds.
 
 This needs no condition on the parent root of the anchor block. -/
-private theorem Store.Reachable.getAncestor_ok_of_anchorState_le
+private theorem Store.Reachable.getAncestor_ok_of_anchorBlock_le
     -- The handlers built the store from the anchor.
     (reached : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is at or before the slot of its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork} {slot : Slot}
-    -- The store holds the node's block, and `slot` is at or after the anchor state.
-    (held : store.blocks[node.root]? = some block) (above : anchorState.slot ≤ slot) :
+    -- The store holds the node's block, and `slot` is at or after the anchor block.
+    (held : store.blocks[node.root]? = some block) (above : anchorBlock.slot ≤ slot) :
     -- The walk from the node to `slot` succeeds.
     ∃ ancestor, store.getAncestor node slot = .ok ancestor := by
   generalize size : block.slot.toNat = n
@@ -210,9 +210,9 @@ private theorem Store.Reachable.getAncestor_ok_of_anchorState_le
   | ind n ih =>
     by_cases le : block.slot ≤ slot
     · exact ⟨node, Store.getAncestor_of_le held le⟩
-    -- A block above the anchor state is not the anchor block, so its parent is held below it.
-    obtain ⟨parent, found, lower⟩ := reached.parent_of_ne_anchor anchorSlot held fun same =>
-      UInt64.not_lt.mpr anchorSlot (same ▸ UInt64.lt_of_le_of_lt above (UInt64.not_le.mp le))
+    -- A block above the anchor block is not the anchor block, so its parent is held below it.
+    obtain ⟨parent, found, lower⟩ :=
+      reached.parent_of_ne_anchor anchorSlot held fun same => le (same ▸ above)
     rw [Store.getAncestor_step held le found lower]
     exact ih _ (size ▸ UInt64.lt_iff_toNat_lt.mp lower) found rfl
 
@@ -231,8 +231,8 @@ private theorem Store.Reachable.getAncestor_pred_root
     (walk : store.getAncestor node start = .ok checkpoint)
     -- The store holds the checkpoint block, at or before `start`.
     (held : store.blocks[checkpoint.root]? = some block) (le : block.slot ≤ start)
-    -- The slot `slot` is just before `start`, and at or after the anchor state.
-    (above : anchorState.slot ≤ slot) (adjacent : start.toNat = slot.toNat + 1) :
+    -- The slot `slot` is just before `start`, and at or after the anchor block.
+    (above : anchorBlock.slot ≤ slot) (adjacent : start.toNat = slot.toNat + 1) :
     -- The walk to `slot` ends at the checkpoint's parent or at the checkpoint itself.
     (·.root) <$> store.getAncestor node slot =
       .ok (if block.slot = start then block.parentRoot else checkpoint.root) := by
@@ -241,8 +241,8 @@ private theorem Store.Reachable.getAncestor_pred_root
   split
   · rename_i same
     have high : slot < block.slot := by rwa [same]
-    obtain ⟨parent, found, lower⟩ := reached.parent_of_ne_anchor anchorSlot held fun eq =>
-      UInt64.not_lt.mpr anchorSlot (eq ▸ UInt64.lt_of_le_of_lt above high)
+    obtain ⟨parent, found, lower⟩ :=
+      reached.parent_of_ne_anchor anchorSlot held fun eq => UInt64.not_le.mpr high (eq ▸ above)
     have below : parent.slot ≤ slot := by
       rw [UInt64.le_iff_toNat_le]
       rw [same, UInt64.lt_iff_toNat_lt] at lower
@@ -272,17 +272,17 @@ theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock
     (reached : Store.Reachable config anchorState anchorBlock store)
     -- The anchor block is at or before the slot of its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
-    -- The anchor state is in an epoch before the one that precedes `epoch`.
-    (history : anchorState.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
+    -- The anchor block is before the first slot of the epoch that precedes `epoch`.
+    (history : anchorBlock.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
     -- The preset gives the store one epoch of lookahead.
     (lag : preset.MIN_SEED_LOOKAHEAD = 1)
     -- The branch of `voted` has the checkpoint `target` at `epoch`, as a valid vote's target has.
     (vote : store.getCheckpointBlock voted epoch = .ok target) :
     -- The first slot of the previous epoch.
-    ∃ start previous block, computeStartSlotAtEpoch preset (epoch - 1) = .ok start ∧
+    ∃ start previous previousBlock, computeStartSlotAtEpoch preset (epoch - 1) = .ok start ∧
       -- The checkpoint of the previous epoch on the branch of `target`, and its block.
       store.getCheckpointBlock target (epoch - 1) = .ok previous ∧
-      store.blocks[previous]? = some block ∧
+      store.blocks[previous]? = some previousBlock ∧
       -- In any store that keeps every block of this one.
       ∀ later : Store preset fork,
         (∀ {root : Root} {block : BeaconBlock preset fork},
@@ -290,7 +290,7 @@ theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock
         -- Each block with the checkpoint `target` at `epoch` has this dependent root.
         ∀ root, later.getCheckpointBlock root epoch = .ok target →
           later.getShufflingDependentRoot root epoch =
-            .ok (if block.slot = start then block.parentRoot else previous) := by
+            .ok (if previousBlock.slot = start then previousBlock.parentRoot else previous) := by
   have late : 1 < epoch.toNat :=
     Nat.lt_of_sub_pos (Nat.pos_of_mul_pos_right (Nat.lt_of_le_of_lt (Nat.zero_le _) history))
   have back : (epoch - 1).toNat = epoch.toNat - 1 :=
@@ -304,7 +304,7 @@ theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock
   obtain ⟨start, startNat⟩ := Uint64.exists_toNat_eq (Nat.lt_of_le_of_lt smaller fits)
   have startOk : computeStartSlotAtEpoch preset (epoch - 1) = .ok start :=
     computeStartSlotAtEpoch_ok_iff.mpr ⟨by rw [back]; omega, by rw [back, startNat]⟩
-  -- The dependent slot is the slot before `start`, at or after the anchor state.
+  -- The dependent slot is the slot before `start`, at or after the anchor block.
   have computed : computeShufflingDependentSlot preset epoch =
       .ok (Uint64.saturatingSub start 1) := by
     simp only [computeShufflingDependentSlot, computeShufflingLookaheadStartSlot, lagged, startOk,
@@ -312,12 +312,12 @@ theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock
   have slotNat := Uint64.toNat_saturatingSub start 1
   rw [UInt64.toNat_one] at slotNat
   have adjacent : start.toNat = (Uint64.saturatingSub start 1).toNat + 1 := by omega
-  have above : anchorState.slot ≤ Uint64.saturatingSub start 1 :=
+  have above : anchorBlock.slot ≤ Uint64.saturatingSub start 1 :=
     UInt64.le_iff_toNat_le.mpr (by omega)
   -- The walk from `target` to `start` gives the previous checkpoint.
   obtain ⟨_, found, -⟩ := Store.getAncestor_le walked
   rw [same] at found
-  obtain ⟨checkpoint, walk⟩ := reached.getAncestor_ok_of_anchorState_le anchorSlot
+  obtain ⟨checkpoint, walk⟩ := reached.getAncestor_ok_of_anchorBlock_le anchorSlot
     (node := { root := target }) (slot := start) found (UInt64.le_iff_toNat_le.mpr (by omega))
   obtain ⟨block, held, le⟩ := Store.getAncestor_le walk
   have previous : store.getCheckpointBlock target (epoch - 1) = .ok checkpoint.root :=

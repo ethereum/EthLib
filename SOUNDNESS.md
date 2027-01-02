@@ -14916,7 +14916,8 @@ It assumes `MIN_SEED_LOOKAHEAD = 1` and that every held block has a nonzero stat
 That root is the checkpoint of the previous epoch on the branch of the shared checkpoint.
 When that block fills the first slot of the previous epoch, the root is its parent instead.
 It still holds in any later store that keeps the blocks, so a client can check it once for each vote target.
-It takes the same conditions on the store and the preset, but no condition on state roots.
+It takes the same conditions on the store and the preset, with two differences.
+Only the anchor block, not its state, must be before the epoch that precedes the requested one, and no condition on state roots applies.
 
 `SyncCommitteeSubscription.subnetsAt_of_syncDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnets of a subscription built from a sync duty, before its end epoch.
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.
