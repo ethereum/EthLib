@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove completeness of FIPS 205 SLH-DSA verification ([#7866](https://github.com/ethereum/EthLib/pull/7866)).
+  `exists_verifyInternal_eq_true` and `exists_verify_eq_true` (new, `Cryptography/Proofs/SlhDsa.lean`) take any parameter set with positive layer count dividing the tree height and any `n`-byte public seed.
+  They produce one `n`-byte public root under which every message, context up to 255 bytes, and `n`-byte randomizer has an accepted signature.
+  `exists_verify_eq_true_of_mem_shakeParamSets` (new) applies this to all six FIPS 205 SHAKE parameter sets.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

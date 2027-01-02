@@ -106,6 +106,8 @@ public import EthLib.Cryptography.Proofs.Hash.Keccak.LeanSphincs
 public import EthLib.Cryptography.Proofs.LeanSphincs
 -- leanVM's verifications of leanXMSS and leanSPHINCS, over EthLib's Keccak-f[1600].
 public import EthLib.Cryptography.Proofs.HashSignatures.Keccak
+-- Completeness of FIPS 205 SLH-DSA verification.
+public import EthLib.Cryptography.Proofs.SlhDsa
 
 /-!
 # `EthLib.Cryptography.Proofs`
