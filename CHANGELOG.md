@@ -18,6 +18,7 @@ Not yet released.
   `VerifiedParents.latestBlockHash_and_bid_eq` (now public, `Engine/Proofs/WithdrawalHistory.lean`) shows that intervening slots keep the last block's execution hash and bid.
   `eq_or_requestHashCollision_of_requestsHash_eq` (new, `Execution/Proofs/Blocks/Requests.lean`) shows that two lists of request lists with data and one requests hash are equal, or `RequestHashCollision` (new, same file) names the SHA-256 collision.
   `requestsHash_of_payloadBlock` (new, `Engine/Proofs/ExecutionEngine.lean`) shows that from Pectra the header of a payload's block commits to the request lists sent with it.
+
 - In Lean, bound the winning margins when two quiet honest nodes disagree on the head before Gloas, including during the EIP-8560 pause ([#7882](https://github.com/ethereum/EthLib/pull/7882)).
   Under partial synchrony, `Execution.headSplit_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equal heads, a block collision or a split in the walks.
   The nodes must be up to date, agree on the clock, checkpoints and boost, and meet the delivery and ancestry conditions.
