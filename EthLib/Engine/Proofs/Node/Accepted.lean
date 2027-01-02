@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Engine.Proofs.Node.Agreement
 public import EthLib.Engine.Proofs.Node.Custody
 import all EthLib.Engine.Proofs.Node.Agreement
 import all EthLib.Engine.Proofs.Node.Ancestry
@@ -10,6 +11,8 @@ import all EthLib.Engine.Proofs.Node.ReplayRuns
 # Proofs: execution of accepted blocks during a forkchoice update
 
 The node keeps the full blocks and runs each newly valid block on its parent's chain.
+
+Once its hash is valid, an accepted block ran on its parent's chain or a replacement collides.
 
 See [payload validation, step 1][validation] and [the update, step 4][update].
 
@@ -253,5 +256,56 @@ theorem stateTransition_of_forkchoiceUpdatedCustodyStep
     cases found
     rw [good] at accepted
     cases accepted
+
+/-- A later valid state gives the accepted block's transition or a collision at its hash. -/
+theorem Reachable.stateTransition_or_collision_of_accepted
+    -- The anchor and its initial state.
+    {config : ChainConfig} {transition : TransitionConfiguration} {anchor : RecentBlock}
+    {initial : Execution.State.State} {total : Nat} {start : Node}
+    -- The node starts at the anchor.
+    (made : Node.ofAnchor config transition anchor initial total = some start)
+    -- The steps reach the node that holds the accepted block.
+    (prior : Reachable start node)
+    -- Any Engine calls may follow.
+    (later : Reachable node next)
+    -- Assumed: the final node knows no block under the parent hash of the anchor (no hash cycle).
+    (root : next.blocks[anchor.header.parentHash]? = none)
+    -- The earlier node holds this block under the hash.
+    (held : node.blocks[hash]? = some b)
+    -- The block awaits validation.
+    (accepted : b.validity.isAccepted = true)
+    -- The final node holds a valid state under that hash.
+    (valid : next.validPostState hash = some post) :
+    -- The parent has a valid state in the final node.
+    (∃ pre, next.validPostState b.full.2.header.parentHash = some pre ∧
+      -- Running the accepted block on that chain gives the stored result.
+      stateTransition (next.chainAt b.full.2.header.parentHash pre) b.full.2 false = .ok post) ∨
+    -- Or the block that replaced it gives a Keccak-256 collision with it.
+    ∃ c, next.blocks[hash]? = some c ∧ BlockCollision b c := by
+  obtain ⟨c, found, good⟩ := validPostState_eq_some_iff.mp valid
+  have earlier := (sound_of_ofAnchor made).reach prior
+  have final := earlier.reach later
+  have named := prior.consistent (consistent_of_ofAnchor made)
+  -- Compare only the two entries at the accepted hash.
+  rcases one_block earlier final named (later.consistent named) later.config held found with
+    same | clash
+  · obtain ⟨_, history⟩ := final.valid hash c post found good
+    cases history with
+    | anchor base known =>
+      -- The anchor was already valid, so it could never have been accepted.
+      have kept := prior.lookup base (by simp [known, Validity.isAccepted])
+      rw [held] at kept
+      cases kept
+      rw [known] at accepted
+      cases accepted
+    | child _ _ stored validBlock _ _ ran =>
+      rw [found] at stored
+      cases stored
+      rw [good] at validBlock
+      cases validBlock
+      obtain ⟨pre, known, -, passed⟩ := ran.here root
+      rw [same]
+      exact .inl ⟨pre, known, passed⟩
+  · exact .inr ⟨c, found, clash⟩
 
 end EthLib.Engine.Node
