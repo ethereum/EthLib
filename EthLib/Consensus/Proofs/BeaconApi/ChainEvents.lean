@@ -578,7 +578,7 @@ theorem chainEvents_getShufflingDependentRoot {config : Config}
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     -- The anchor state is in an epoch before the one that precedes `epoch`.
     (history : anchorState.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
-    -- Assumed: every held block has a nonzero state root, so no held state hashes to zero.
+    -- Assumed: every held block has a nonzero state root.
     (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork),
       after.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
     -- The preset gives the store one epoch of lookahead.

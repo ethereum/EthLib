@@ -196,10 +196,14 @@ theorem Store.ForwardReachableWith.committees_of_dependentRoot
 
 This needs no condition on the parent root of the anchor block. -/
 private theorem Store.Reachable.getAncestor_ok_of_anchorState_le
+    -- The handlers built the store from the anchor.
     (reached : Store.Reachable config anchorState anchorBlock store)
+    -- The anchor block is at or before the slot of its state.
     (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
     {node : ForkChoiceNode} {block : BeaconBlock preset fork} {slot : Slot}
+    -- The store holds the node's block, and `slot` is at or after the anchor state.
     (held : store.blocks[node.root]? = some block) (above : anchorState.slot ≤ slot) :
+    -- The walk from the node to `slot` succeeds.
     ∃ ancestor, store.getAncestor node slot = .ok ancestor := by
   generalize size : block.slot.toNat = n
   induction n using Nat.strongRecOn generalizing block node with
@@ -212,9 +216,11 @@ private theorem Store.Reachable.getAncestor_ok_of_anchorState_le
     rw [Store.getAncestor_step held le found lower]
     exact ih _ (size ▸ UInt64.lt_iff_toNat_lt.mp lower) found rfl
 
-/-- The walk to the slot just before a checkpoint's slot ends one block earlier only at that slot.
+/-- The walk to the slot before `start` ends at the checkpoint's parent if it fills `start`.
 
-The checkpoint is the last held block at or before `start` on the branch of the node. -/
+The checkpoint is the last held block at or before `start` on the node's branch.
+
+Otherwise the walk ends at the checkpoint. -/
 private theorem Store.Reachable.getAncestor_pred_root
     -- The handlers built the store from the anchor.
     (reached : Store.Reachable config anchorState anchorBlock store)
@@ -253,9 +259,11 @@ private theorem Store.Reachable.getAncestor_pred_root
     rw [Store.getAncestor_of_le held below]
     rfl
 
-/-- All blocks with one checkpoint at an epoch share its dependent root, read from that checkpoint.
+/-- All blocks with one checkpoint at an epoch have the same dependent root for that epoch.
 
-The root is the checkpoint of the previous epoch, or its parent when it fills that epoch's start.
+The root is the previous epoch's checkpoint on that branch.
+
+When that checkpoint fills the first slot of the previous epoch, the root is its parent.
 
 It stays so in any later store that keeps the blocks of this one. -/
 theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock
@@ -296,7 +304,7 @@ theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock
   obtain ⟨start, startNat⟩ := Uint64.exists_toNat_eq (Nat.lt_of_le_of_lt smaller fits)
   have startOk : computeStartSlotAtEpoch preset (epoch - 1) = .ok start :=
     computeStartSlotAtEpoch_ok_iff.mpr ⟨by rw [back]; omega, by rw [back, startNat]⟩
-  -- The dependent slot is the slot before `start`, which is after the anchor state.
+  -- The dependent slot is the slot before `start`, at or after the anchor state.
   have computed : computeShufflingDependentSlot preset epoch =
       .ok (Uint64.saturatingSub start 1) := by
     simp only [computeShufflingDependentSlot, computeShufflingLookaheadStartSlot, lagged, startOk,
