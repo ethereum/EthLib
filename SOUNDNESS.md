@@ -14904,7 +14904,21 @@ The clock check must pass, and the network must have an attestation subnet.
 The subscription then gives exactly `voteSubnet` (`Consensus/BeaconApi/Submit.lean`) for the duty's committee index, whether or not the validator aggregates.
 The theorem says nothing about differing dependent roots or acceptance by gossip.
 It covers one store within one fork, so neither duties across a fork upgrade nor a duty from one node used at another.
-It takes the dependent root of the voted branch as found by the store, and no theorem links it to the roots of a head event for attester duties.
+It takes the dependent root of the voted branch as found by the store.
+
+`chainEvents_getShufflingDependentRoot` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) links a head event to the root on the branch of its head block.
+For the epoch of the event's head, or the next epoch, the store finds the event's attester root on that branch.
+The voted branch has the same root when its block is the head block, or when it has the same checkpoint at the epoch, by the next theorem.
+The handlers must build the store from an anchor whose block is no later than its state.
+That state must be before the epoch that precedes the requested one.
+It assumes `MIN_SEED_LOOKAHEAD = 1` and that every held block has a nonzero state root.
+
+`Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock` (`Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows that all blocks with one checkpoint at an epoch share its dependent root.
+That root is the checkpoint of the previous epoch on the branch of the shared checkpoint.
+When that block fills the first slot of the previous epoch, the root is its parent instead.
+It still holds in any later store that keeps the blocks, so a client can check it once for each vote target.
+It takes the same conditions on the store and the preset, with two differences.
+Only the anchor block, not its state, must be before the epoch that precedes the requested one, and no condition on state roots applies.
 
 `SyncCommitteeSubscription.subnetsAt_of_syncDuties` (`Consensus/Proofs/BeaconApi/Preparation.lean`) covers the subnets of a subscription built from a sync duty, before its end epoch.
 Take the state that answered the duties, and a slot whose next slot is below `2^64` and lies in the period of the duty epoch.

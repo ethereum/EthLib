@@ -565,6 +565,53 @@ theorem chainEvents_dependent_roots_duties {config : Config}
     obtain ⟨root, read, carried⟩ := dutiesResponse_attester answer
     rw [carried, Except.ok.inj (read.symm.trans (dependentRoot_succ_of_ok room next))]
 
+/-- The store finds the attester root of a head event on the branch of its head block.
+
+The root is the one for the epoch of the head or for the next epoch. -/
+theorem chainEvents_getShufflingDependentRoot {config : Config}
+    {anchorState : BeaconState preset fork} {anchorBlock : BeaconBlock preset fork}
+    {before after : Store preset fork} {genesisRoot dependent : Root} {epoch : Epoch}
+    {events : List ChainEvent} {event : HeadEvent}
+    -- The handlers built the new store from the anchor.
+    (reached : Store.Reachable config anchorState anchorBlock after)
+    -- The anchor block is at or before the slot of its state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The anchor state is in an epoch before the one that precedes `epoch`.
+    (history : anchorState.slot.toNat < (epoch.toNat - 1) * preset.SLOTS_PER_EPOCH.toNat)
+    -- Assumed: every held block has a nonzero state root.
+    (nonzero : ∀ (root : Root) (block : BeaconBlock preset fork),
+      after.blocks[root]? = some block → block.stateRoot ≠ Vector.replicate 32 0)
+    -- The preset gives the store one epoch of lookahead.
+    (lag : preset.MIN_SEED_LOOKAHEAD = 1)
+    -- The events of a change of the store.
+    (made : chainEvents config optimistic genesisRoot before after = .ok events)
+    -- A head event among them.
+    (listed : .head event ∈ events)
+    -- The root is the field of the event for its own epoch or for the next one.
+    (field : (computeEpochAtSlot preset event.slot = epoch ∧
+        dependent = event.currentEpochDependentRoot) ∨
+      ((computeEpochAtSlot preset event.slot).toNat + 1 = epoch.toNat ∧
+        dependent = event.nextEpochDependentRoot)) :
+    -- The walk from the head block to the dependent slot of `epoch` ends at that root.
+    after.getShufflingDependentRoot event.block epoch = .ok dependent := by
+  obtain ⟨head, previous, -, emitted⟩ := chainEvents_head_event made listed
+  obtain ⟨state, got, block, -, -, current, next, -⟩ := headEvent_spec emitted
+  -- The next-epoch field uses lag zero at the head epoch, hence lag one at its successor.
+  have headRead : dependentRoot state 1 epoch genesisRoot = .ok dependent := by
+    rcases field with ⟨rfl, rfl⟩ | ⟨succ, rfl⟩
+    · exact current
+    · have room := succ.trans_lt epoch.toNat_lt
+      have eq : computeEpochAtSlot preset event.slot + 1 = epoch := by
+        apply UInt64.toNat_inj.mp
+        rw [UInt64.toNat_add]; simp; omega
+      rw [← eq]
+      exact dependentRoot_succ_of_ok room next
+  obtain ⟨query, computed, later, read⟩ := dependentRoot_atDependentSlot lag history headRead
+  have walked := reached.blockState_history_ancestor anchorSlot nonzero
+    (Store.blockState_ok_iff.mp got) read later .pending
+  rw [block]
+  exact bind_ok_iff.mpr ⟨query, mapError_ok_iff.mpr computed, walked⟩
+
 /-- At the Gloas fork epoch, the root of the PTC duties is the next-epoch root of a head event. -/
 theorem chainEvents_ptc_root_at_fork {config : Config}
     {genesisRoot : Root} {before after : Store preset fork} {events : List ChainEvent}
