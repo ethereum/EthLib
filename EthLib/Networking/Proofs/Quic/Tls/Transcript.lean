@@ -242,12 +242,12 @@ private theorem foldlM_append_cases : ∀ (messages : List ByteArray) (start aft
 
 /-- A transcript concatenates its messages, or hashes the first ClientHello in place on retry. -/
 private theorem transcript_cases {messages : List ByteArray} {built : Transcript}
-    (ok : transcript messages = .ok built) :
+    (builtMessages : transcript messages = .ok built) :
     (∀ bytes ∈ messages, IsOneMessage bytes) ∧
     ((built.retried = false ∧ built.bytes = appendAll ByteArray.empty messages) ∨
      (built.retried = true ∧ ∃ hello retry rest, messages = hello :: retry :: rest ∧
         built.bytes = appendAll (messageHash hello ++ retry) rest)) := by
-  obtain ⟨ones, cases⟩ := foldlM_append_cases messages {} built ok
+  obtain ⟨ones, cases⟩ := foldlM_append_cases messages {} built builtMessages
   refine ⟨ones, ?_⟩
   rcases cases with ⟨sameRetried, sameBytes⟩ |
     ⟨_, retried, before, retry, rest, split, hello, bytesEq⟩
@@ -290,12 +290,14 @@ private theorem toList_messageHash (hello : ByteArray) :
   rw [ByteArray.data_append, Array.toList_append]
   rfl
 
-/-- Equal hashes of RFC 9846 §4.1 transcripts bind the messages, or name a SHA-256 collision. -/
+/-- Equal hashes of RFC 9846 §4.1 transcripts bind the messages, or name a SHA-256 collision.
+
+From 2^61 bytes on, the hash function is not SHA-256, FIPS 180-4 §1. -/
 theorem transcript_hash_binding {first second : List ByteArray} {built built' : Transcript}
     -- The first message list builds the transcript `built`.
-    (ok : transcript first = .ok built)
+    (builtFirst : transcript first = .ok built)
     -- The second message list builds the transcript `built'`.
-    (ok' : transcript second = .ok built')
+    (builtSecond : transcript second = .ok built')
     -- Both transcripts have the same SHA-256 hash.
     (sameHash : built.hash = built'.hash) :
     -- Either the two message lists are equal,
@@ -308,8 +310,8 @@ theorem transcript_hash_binding {first second : List ByteArray} {built built' : 
         IsCollision Sha256.hash32 (hello, hello')) := by
   by_cases sameBytes : built.bytes = built'.bytes
   case neg => exact .inr (.inl ⟨sameBytes, sameHash⟩)
-  obtain ⟨ones, cases⟩ := transcript_cases ok
-  obtain ⟨ones', cases'⟩ := transcript_cases ok'
+  obtain ⟨ones, cases⟩ := transcript_cases builtFirst
+  obtain ⟨ones', cases'⟩ := transcript_cases builtSecond
   have sameList : built.bytes.data.toList = built'.bytes.data.toList := by rw [sameBytes]
   rcases cases with ⟨_, bytesEq⟩ | ⟨retried, hello, retry, rest, split, bytesEq⟩ <;>
     rcases cases' with ⟨_, bytesEq'⟩ | ⟨retried', hello', retry', rest', split', bytesEq'⟩
