@@ -604,10 +604,11 @@ theorem onInvalidPayload_eq {block : BeaconBlock preset fork} {latestValidHash :
       -- Or, before Gloas, a block leaves with its descendants.
       (fork < .glamsterdam ∧ ∃ first, store.removeDescendants first = .ok after) ∨
       -- Or, from Gloas, a list of full nodes leaves.
-      ∃ (gloas : .glamsterdam ≤ fork) (firsts : List Root),
-        -- The verdict on the block at its root selects these roots.
-        (∀ root, SszType.hashTreeRoot block = .ok root →
-          store.invalidPayloadRoots gloas root block latestValidHash = .ok firsts) ∧
+      ∃ (gloas : .glamsterdam ≤ fork) (root : Root) (firsts : List Root),
+        -- The block hashes to this root.
+        SszType.hashTreeRoot block = .ok root ∧
+        -- The verdict on the block at that root selects these roots.
+        store.invalidPayloadRoots gloas root block latestValidHash = .ok firsts ∧
         -- The store removes the full node at each of them, with its descendants.
         firsts.foldlM (fun s r => s.removeFullDescendants gloas r) store = .ok after := by
   unfold onInvalidPayload at invalidated
@@ -616,11 +617,9 @@ theorem onInvalidPayload_eq {block : BeaconBlock preset fork} {latestValidHash :
   by_cases gloas : .glamsterdam ≤ fork
   · simp only [gloas, ↓reduceDIte, bind_ok_iff] at rest
     obtain ⟨firsts, selected, removed⟩ := rest
-    refine .inr (.inr ⟨gloas, firsts, fun other hashed => ?_, removed⟩)
-    -- The root of the block is unique, so the handler selected at that root.
-    rw [hashed] at rooted
-    cases rooted
-    exact selected
+    refine .inr (.inr ⟨gloas, root, firsts, ?_, selected, removed⟩)
+    -- The handler hashed the block before it selected any root.
+    cases hashed : SszType.hashTreeRoot block <;> simp_all [Except.mapError]
   · simp only [gloas, ↓reduceDIte] at rest
     have before : fork < .glamsterdam := Nat.lt_of_not_le gloas
     cases latestValidHash with
@@ -655,7 +654,7 @@ theorem onInvalidPayload_blocks_blockStates {block : BeaconBlock preset fork}
     split
     · exact .inr ⟨rfl, rfl⟩
     · exact holds
-  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨-, _, removed⟩ | ⟨_, _, -, removed⟩
+  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨-, _, removed⟩ | ⟨_, _, _, -, -, removed⟩
   · exact start
   · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
     · exact start
@@ -671,7 +670,7 @@ theorem isPayloadVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
     {root : Root} (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
     (verified : after.isPayloadVerified gloas root = true) :
     store.isPayloadVerified gloas root = true ∧ after.blocks[root]? = store.blocks[root]? := by
-  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨before, -⟩ | ⟨_, _, -, removed⟩
+  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨before, -⟩ | ⟨_, _, _, -, -, removed⟩
   · exact ⟨verified, rfl⟩
   · exact absurd gloas (Nat.not_le_of_lt before)
   -- Trace the verified payload and block back through each filter.
@@ -872,7 +871,7 @@ theorem Linked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock prese
     (linked : store.Linked orphanParent)
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
     after.Linked orphanParent := by
-  rcases onInvalidPayload_eq invalidated with ⟨-, same⟩ | ⟨-, _, removed⟩ | ⟨_, _, -, removed⟩
+  rcases onInvalidPayload_eq invalidated with ⟨-, same⟩ | ⟨-, _, removed⟩ | ⟨_, _, _, -, -, removed⟩
   · exact same ▸ linked
   · exact linked.removeDescendants removed
   · exact foldlM_ok_invariant (fun s => s.Linked orphanParent)
@@ -1042,7 +1041,7 @@ theorem parent_of_onInvalidPayload {block : BeaconBlock preset fork}
     (lower : parent.slot < child.slot) :
     -- Then the store after the removal keeps the parent.
     after.blocks[child.parentRoot]? = some parent := by
-  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨-, _, removed⟩ | ⟨_, _, -, removed⟩
+  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨-, _, removed⟩ | ⟨_, _, _, -, -, removed⟩
   · exact parentFound
   · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, rfl⟩
     · exact parentFound
@@ -1075,7 +1074,7 @@ theorem parentVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
     (verified : store.isPayloadVerified gloas child.parentRoot = true) :
     -- The payload stays verified.
     after.isPayloadVerified gloas child.parentRoot = true := by
-  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨before, -⟩ | ⟨_, _, -, removed⟩
+  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨before, -⟩ | ⟨_, _, _, -, -, removed⟩
   · exact verified
   · exact absurd gloas (Nat.not_le_of_lt before)
   -- Carry the parent block and its verification together as long as the child stays.

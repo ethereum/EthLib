@@ -93,7 +93,9 @@ From Gloas the status of a node is trusted: a full node must name a payload that
 
 From Gloas an invalid payload drops only the blocks built on it and their descendants.
 
-Each block committing to it stays, so its node without the payload can keep a branch viable.
+Each block committing to it stays, unless it descends from another such full node.
+
+Its node without the payload can then keep a branch viable.
 
 The store holds the blocks of one fork, so a payload chain never crosses into Fulu.
 -/

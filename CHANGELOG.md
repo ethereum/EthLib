@@ -9989,7 +9989,7 @@ Not yet released.
   In Python, `on_invalidated_payload` still takes one first invalid root, and from Gloas, when the supplied blocks include that root, now clears all occurrences of its payload and the payloads that build on them.
   In the fork choice replay, a null latest valid hash at envelope import rejects only the envelope, even on a repeated import.
 
-  In Lean, `Store.onInvalidPayload_eq` now leaves the store unchanged only before Gloas, and gives, in the Gloas case, the roots that `Store.invalidPayloadRoots` selects and a fold over them.
+  In Lean, `Store.onInvalidPayload_eq` now leaves the store unchanged only before Gloas, and gives, in the Gloas case, the root of the block, the roots that `Store.invalidPayloadRoots` selects there and a fold over them.
   The conclusions of `Store.onInvalidPayload_of_gloas_none`, `Store.onInvalidPayload_of_gloas_unnamed`, `Store.onInvalidPayload_of_gloas_parent` and `Store.onInvalidPayload_of_gloas_full_parent` also use a fold.
   `OptimisticStore.Interleaved.removals_of_invalid_reply` now gives the first invalid block, the matching roots, both updates, the fold, the surviving optimistic roots and the next interleaving.
   `OptimisticStore.Interleaved.removals_of_null_invalid_reply` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) gives the same for a later verdict without a hash.

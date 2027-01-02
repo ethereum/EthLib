@@ -22,7 +22,9 @@ So the head falls back to the blocks that the execution layer has not found inva
 
 From Gloas a payload arrives apart from its block, so an invalid payload leaves its block valid.
 
-The blocks built on that payload leave, and each block that commits to it stays without it.
+The blocks built on that payload leave.
+
+Each block that commits to it stays without it, unless it descends from another such block.
 
 A valid payload never turns invalid, unless the execution layer is faulty.
 -/
