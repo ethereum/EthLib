@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show that the columns that a node rebuilds and publishes serve a Gloas payload envelope as the full batch does ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
+  `Store.onExecutionPayloadEnvelope_of_published_columns` (new, `Consensus/Proofs/Gossip/PublishedColumns.lean`) assumes that, at its sampled indices, the peer gets exactly the published columns.
+  It also assumes that each rebuilt column there has a new key and a subnet that the node joined.
+  `Store.onExecutionPayloadEnvelope_eq_of_mem_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) shows that the handler reads only the returned columns at the sampled indices, in any order.
+
 - In Lean, prove that libp2p TLS accepts a certificate for every pair of nonzero P-256 keys ([#7898](https://github.com/ethereum/EthLib/pull/7898)).
   `exists_authenticate_eq_ok_of_ne_zero` (new, `Networking/Proofs/Libp2p/TlsCompleteness.lean`) shows that some DER certificate with key `dc G` and host key `dh G` passes `authenticate`.
   It holds under every policy that enables P-256 host keys and P-256/SHA-256 certificates, at every time through 9999, with the SHA-256 peer ID of the host key.
@@ -10079,6 +10084,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `Store.onExecutionPayloadEnvelope_of_missing` becomes `Store.onExecutionPayloadEnvelope_eq_columnsUnavailable_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
+  For a bid with blobs, the handler fails with unavailable columns exactly when a sampled index has no returned column.
+  Callers of the old theorem pass its sampled index and its missing-column proof to `.mpr`.
 
 - In Lean, exhaustive matches on `ForkChoiceStep` (`Consensus/Exports/ForkChoiceValues.lean`) need a case for `standaloneAttesterSlashing` ([#7884](https://github.com/ethereum/EthLib/pull/7884)).
   In Python, use `("standalone_attester_slashing", data)` for a slashing received outside a block in fork choice and Beacon API replays.
