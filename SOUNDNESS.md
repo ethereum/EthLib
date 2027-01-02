@@ -19518,14 +19518,12 @@ First, the workflow checks that leanchecker rejects a fixture theorem of `False`
 The replay uses Lean's own kernel, so it does not protect against a bug in that kernel (C1).
 
 Each push to `master`, `pq` or `heze` triggers a replay on x86-64.
-GitHub reads the workflow from the pushed commit.
-So automatic replay on `heze` requires a sync from `master` that includes the push trigger.
 The Monday run on `master` and manual runs build and replay EthLib on both x86-64 and arm64.
 So the check does not rest on one CPU architecture.
 
 Each of the three branches has its own queue for pushes.
 A new push lets the running replay finish and replaces only the pending replay.
-GitHub then starts the latest pending replay, so it can skip intermediate commits.
+So a replay can skip a commit, but the latest commit on each branch is always replayed.
 
 Two commits were also built from source and replayed with `scripts/replay.sh` outside the `replay` workflow.
 Each ran on x86-64 and on arm64 (Fujitsu A64FX).
