@@ -10888,7 +10888,7 @@ The climb from a block of Gloas to a parent before Gloas reaches the pending nod
 A valid payload from Gloas also clears the blocks before Gloas below the earliest block of its payload chain from Gloas, when that block builds on their payload (`validPayloadChain_of_preGloasPayloadRoot`), as the source's rule for ancestors requires.
 That chain reads no bid of a block before Gloas; when the parents from Gloas do not lead to such a block, those blocks stay optimistic, the cautious side.
 Every root it clears is on the chain of the block (`validPayloadChain_mem`).
-An invalid payload before Gloas does not clear the payloads from Gloas built on it, unlike the source; the removal from the store of the fork choice reads the bids of a store of one fork.
+An invalid payload before Gloas does not clear the earlier payloads from Gloas built on it, nor the blocks before Gloas built on it whose stored bids do not link, unlike the source; the removal from the store of the fork choice reads the bids of a store of one fork.
 That is not the cautious side: those payloads stay optimistic where the source drops them.
 The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, the fork at which they decode it.
 The Gloas guide says that the full node of an invalid payload and every node built on it are not viable and carry no weight.

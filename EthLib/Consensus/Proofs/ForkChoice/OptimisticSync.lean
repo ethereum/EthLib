@@ -948,7 +948,7 @@ For a block from Gloas it reads its node.
 
 Of genesis it is pending, or builds on a payload that is not optimistic or of unknown status.
 
-Else its block is before Gloas, and the walk by root ended at it.
+Else its block is before Gloas.
 
 It keeps the status of a node before Gloas, or is pending.
 
@@ -963,7 +963,7 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
         (store.isNodeOptimistic config gloas ancestor = .ok false ∨
           block.parentRoot = Vector.replicate 32 0 ∧ (ancestor.payloadStatus = .pending ∨
             (store.parentPayloadOptimistic? config gloas block).getD false = false))) ∨
-      -- Or the block is before Gloas, by its epoch, and the walk by root ended at it.
+      -- Or the block is before Gloas, by its epoch.
       (blockFork config block < .glamsterdam ∧
         -- The answer keeps the status of a node of a block before Gloas, or is pending.
         ((∃ start, store.blocks[node.root]? = some start ∧
@@ -1259,7 +1259,7 @@ theorem preGloasPayloadRoot?_of_gloas_parent {config : Config} (gloas : .glamste
   rw [preGloasPayloadRoot?]
   simp [parentFound, notEarly, lower, same]
 
-/-- From Gloas, a payload that no block before Gloas carries, but a bid names, reads by the bids. -/
+/-- From Gloas, a payload that no parent before Gloas carries, but a bid names, reads by bids. -/
 theorem parentPayloadOptimistic?_of_knowsPayload {config : Config} (gloas : .glamsterdam ≤ fork)
     {block : BeaconBlock preset fork}
     -- No block before Gloas carries the payload.
@@ -1565,7 +1565,7 @@ theorem validPayloadChain_mem {config : Config} {root : Root} {roots : List Root
 
 Those are the block and its known ancestors whose payloads it builds on.
 
-From Gloas they include the blocks before Gloas below that chain.
+From Gloas they include the blocks before Gloas below that chain, when it builds on their payload.
 
 The head and the blocks stay as they were. -/
 theorem onValidPayload_spec {config : Config} {root : Root} {after : OptimisticStore preset fork}

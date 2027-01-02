@@ -101,7 +101,9 @@ Its node without the payload can then keep a branch viable.
 
 A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on.
 
-An invalid payload before Gloas keeps the payloads from Gloas built on it, unlike the source.
+An invalid payload before Gloas keeps earlier payloads from Gloas built on it, unlike the source.
+
+It also keeps the blocks before Gloas built on it whose stored bids do not link.
 
 That is not the cautious side: those payloads stay optimistic.
 -/
