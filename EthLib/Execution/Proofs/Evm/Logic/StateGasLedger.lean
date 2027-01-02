@@ -914,7 +914,7 @@ theorem staticMessage_callStep_staticcall {evm caller : Evm fork StateGasMeter}
         -- The calling frame keeps every account of the frame before the delegation.
         have s5 : ∀ n, StaticStep _ (callerFrame e5 n) := fun _ =>
           ((staticStep_accessDelegation h4).trans (staticStep_payCall h5)).trans
-            ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+            ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
         refine ⟨by simp, rfl, fun nonempty => ?_, fun _ hvalue => ?_⟩
         · simp only [code_callMessage] at nonempty
           simp only [currentTarget_callMessage, or_true, ite_true]

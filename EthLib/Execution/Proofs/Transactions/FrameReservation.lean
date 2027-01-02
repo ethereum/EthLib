@@ -81,28 +81,28 @@ private theorem SameCodes.native {a b : TransactionState} {x : Address}
   rw [same.1 x, same.2]
   exact code
 
-/-- What the loop records after a frame. -/
-private def after (o : FrameOutcome) : FrameRun :=
-  { o.run with
-    receipts := applyRefunds o.run.receipts o.run.st.refunds ++ [o.receipt]
-    st := { o.run.st with refunds := ∅ }
-    journal := { o.run.journal with refund := o.run.journal.refund + o.refund } }
-
 /-- One step of the loop at a proof or `VERIFY` frame outside an atomic batch. -/
 private theorem runFrames_step {be : BlockEnvironment fork} {env : FrameTxEnv} {gp : Nat}
     {pc : Address → Option Address} {f : Frame} {i : Nat} {run : FrameRun} (ys : List Frame)
+    -- The frame is a proof or verification and does not start a batch.
     (mode : f.mode = .proof ∨ f.mode = .verify) (nb : f.flags.atomicBatch = false) :
+    -- The frame has an outcome.
     (∀ o, executeFrame fork be env gp pc i f
         { run with state := { run.state with transientStorage := ∅ } } = .ok o →
+      -- Success records the receipt and continues the run.
       (o.receipt.status ≠ .failure →
         runFrames fork be env gp pc (f :: ys) i ⟨run, none, false⟩ =
-          runFrames fork be env gp pc ys (i + 1) ⟨after o, none, false⟩) ∧
+          runFrames fork be env gp pc ys (i + 1)
+            { run := o.record, batch := none, skip := false }) ∧
+      -- A failed proof invalidates the claim.
       (o.receipt.status = .failure → f.mode = .proof →
         runFrames fork be env gp pc (f :: ys) i ⟨run, none, false⟩ =
           .error (.invalid (.claimFailed i))) ∧
+      -- A failed verification invalidates the transaction.
       (o.receipt.status = .failure → f.mode = .verify →
         runFrames fork be env gp pc (f :: ys) i ⟨run, none, false⟩ =
           .error (.invalid (.verifyFailed i)))) ∧
+    -- An abort stops the loop with the same error.
     ∀ e, executeFrame fork be env gp pc i f
         { run with state := { run.state with transientStorage := ∅ } } = .error e →
       runFrames fork be env gp pc (f :: ys) i ⟨run, none, false⟩ = .error (.aborted e) := by
@@ -127,19 +127,6 @@ private abbrev withEscrow (env : FrameTxEnv) (c : Nat) : FrameTxEnv := { env wit
 
 /-- The balance of an account, as a number. -/
 private def funds (s : TransactionState) (x : Address) : Nat := (s.getAccount x).balance.toNat
-
-/-- A payment approval leaves execution approved, even if the sender approved it earlier. -/
-private theorem senderApproved_of_payment {state state' : TransactionState} {view : FrameView}
-    {pool pool' scope : Nat} {st st' : FrameTxState} {frame : Frame}
-    (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
-    (hf : view.frame? = some frame) (pay : scope.testBit 0 = true) :
-    st'.senderApproved = true := by
-  obtain ⟨-, -, order, -⟩ := attemptApproval_approved_payment h hf pay
-  rcases order with earlier | now
-  · simp only [attemptApproval, Id.run, hf, pay, earlier, ↓reduceIte] at h
-    repeat' split at h
-    all_goals cases h <;> first | rfl | exact earlier
-  · exact (attemptApproval_approved_execution h hf now).2.2.2
 
 /-- A native verification that approved reaches the same approval step at any escrow. -/
 private theorem verifyApproval_withMaxCost {state state' : TransactionState} {env : FrameTxEnv}
@@ -197,7 +184,7 @@ private theorem verifyApproval_escrow {state state' : TransactionState} {env : F
       exact .inl ⟨rfl, same, attemptApproval_withMaxCost_of_noPayment approval pay c state⟩
     | true =>
       obtain ⟨-, -, -, -, payer, -⟩ := attemptApproval_approved_payment approval frame pay
-      exact .inr ⟨senderApproved_of_payment approval frame pay, _, payer,
+      exact .inr ⟨(attemptApproval_approved_sender approval frame).1, _, payer,
         fun enough => attemptApproval_withMaxCost_of_le approval frame pay enough,
         fun short => attemptApproval_eq_refused_of_balance_lt pool st frame pay short⟩
 
@@ -205,7 +192,7 @@ private theorem verifyApproval_escrow {state state' : TransactionState} {env : F
 private def granted (be : BlockEnvironment fork) (env : FrameTxEnv) (f : Frame) (run : FrameRun)
     (check : KeyCheck) (state : TransactionState) (pool : Nat) (st : FrameTxState) : FrameRun :=
   let t := env.tx.resolveTarget f
-  after {
+  FrameOutcome.record {
     receipt := { status := .success, logs := [], gasUsed := {
       execution := f.limits.execution.toNat - check.gasLeft
       state := f.limits.state.toNat - pool } }
@@ -268,7 +255,7 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
       (AccessKind.of t (frameWarm fork be base)) ≤ f.limits.execution.toNat →
       (∀ state pool st, code = .approved state pool st → ∃ o,
         executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .success ∧
-          after o = granted be env f run check state pool st) ∧
+          o.record = granted be env f run check state pool st) ∧
       (code = .refused → ∃ o,
         executeFrame fork be env gp pc i f base = .ok o ∧ o.receipt.status = .failure) ∧
       (code = .halted → ∃ o,
@@ -317,23 +304,36 @@ private theorem runFrames_verify {be : BlockEnvironment fork} {env : FrameTxEnv}
   · obtain ⟨o, ran, bad⟩ := (enough cost).2.1 h
     exact (loop.1 o ran).2.2 bad mode
 
-/-- A proof frame at a protocol verifier steps the same in two blocks with the same verifiers.
-
-The escrow of the second run can differ. -/
+/-- A proof frame at a protocol verifier runs the same at either escrow. -/
 private theorem runFrames_proof {be1 be2 : BlockEnvironment fork}
+    -- The blocks share the same verifiers.
     (hver : be1.verifiers = be2.verifiers)
+    -- The second run has its own escrow, gas price and precompile map.
     {env : FrameTxEnv} (c : Nat) {gp1 gp2 i : Nat} {pc1 pc2 : Address → Option Address} {f : Frame}
     {run1 : FrameRun} (rest : List Frame)
+    -- A proof frame has no batch flag.
     (mode : f.mode = .proof) (nb : f.flags.atomicBatch = false)
+    -- The target is a protocol verifier.
     (hp : isProtocolVerifier fork (env.tx.resolveTarget f) = true) {r1 : FrameRun}
+    -- The first run succeeds.
     (ok : runFrames fork be1 env gp1 pc1 (f :: rest) i ⟨run1, none, false⟩ = .ok r1) :
+    -- The proof records the same receipt from any starting state.
     ∃ receipt : FrameReceipt, ∀ run : FrameRun,
       runFrames fork be1 env gp1 pc1 (f :: rest) i ⟨run, none, false⟩ =
-        runFrames fork be1 env gp1 pc1 rest (i + 1) ⟨after ⟨receipt, 0,
-          { run with state := { run.state with transientStorage := ∅ } }⟩, none, false⟩ ∧
+        runFrames fork be1 env gp1 pc1 rest (i + 1)
+          { run := FrameOutcome.record {
+              receipt, refund := 0
+              run := { run with state := { run.state with transientStorage := ∅ } } }
+            batch := none
+            skip := false } ∧
+      -- Changing the escrow leaves the proof step unchanged.
       runFrames fork be2 (withEscrow env c) gp2 pc2 (f :: rest) i ⟨run, none, false⟩ =
-        runFrames fork be2 (withEscrow env c) gp2 pc2 rest (i + 1) ⟨after ⟨receipt, 0,
-          { run with state := { run.state with transientStorage := ∅ } }⟩, none, false⟩ := by
+        runFrames fork be2 (withEscrow env c) gp2 pc2 rest (i + 1)
+          { run := FrameOutcome.record {
+              receipt, refund := 0
+              run := { run with state := { run.state with transientStorage := ∅ } } }
+            batch := none
+            skip := false } := by
   obtain ⟨holds, e1, e2⟩ : ∃ holds : Bool,
       (∀ run, executeFrame fork be1 env gp1 pc1 i f run =
         .ok ⟨⟨if holds then .success else .failure, ⟨f.limits.execution.toNat, 0⟩, []⟩, 0, run⟩) ∧
@@ -393,8 +393,8 @@ private theorem runFrames_paid {be1 be2 : BlockEnvironment fork}
         mode nb hp ok
       rw [(steps run).1] at ok
       obtain ⟨payer, again⟩ := runFrames_paid (be2 := be2) (gp2 := gp2) (pc2 := pc2) hver c s0
-        rest (i + 1) (after ⟨receipt, 0,
-          { run with state := { run.state with transientStorage := ∅ } }⟩) r1
+        rest (i + 1) (FrameOutcome.record ⟨receipt, 0,
+            { run with state := { run.state with transientStorage := ∅ } }⟩) r1
         (fun g hg => hnb g (List.mem_cons_of_mem f hg))
         (fun g hg => hsh g (List.mem_cons_of_mem f hg)) sender paid codes ok
       refine ⟨payer, fun state => ?_⟩
@@ -555,7 +555,7 @@ private theorem runFrames_append {be : BlockEnvironment fork} {env : FrameTxEnv}
           exact ⟨fun _ bad => (nomatch bad), fun _ bad => bad⟩
       · rw [(alone.1 o hx).1 fails, (joined.1 o hx).1 fails, List.length_cons,
           show i + (pre.length + 1) = i + 1 + pre.length by omega]
-        exact ih (i + 1) (after o)
+        exact ih (i + 1) o.record
 
 /-- A failed `VERIFY` frame of a run is one of its frames, counted from the first index. -/
 private theorem runFrames_verifyFailed_index {be : BlockEnvironment fork} {env : FrameTxEnv}

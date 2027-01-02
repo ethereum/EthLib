@@ -16,7 +16,7 @@ Once both execution and payment are approved, every further approval attempt is 
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#approve-instruction-0xaa
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#approve-instruction-0xaa
 -/
 
 @[expose] public section
@@ -324,6 +324,23 @@ theorem attemptApproval_approved_noPayment {fork : Fork} {state state1 : Transac
     state1 = state ∧ pool1 = pool ∧ st1 = { st with senderApproved := true } := by
   obtain ⟨_, -, -, -, -, -, rules⟩ := attemptApproval_approved_rules h
   exact rules noPayment
+
+/-- Every accepted scope leaves execution approved and must request it if still pending. -/
+theorem attemptApproval_approved_sender {fork : Fork} {state state' : TransactionState}
+    {view : FrameView} {pool pool' scope : Nat} {st st' : FrameTxState} {frame : Frame}
+    (h : attemptApproval fork state view pool st scope = .approved state' pool' st')
+    (hf : view.frame? = some frame) :
+    st'.senderApproved = true ∧ (st.senderApproved = false → scope.testBit 1 = true) := by
+  by_cases execution : scope.testBit 1 = true
+  · exact ⟨(attemptApproval_approved_execution h hf execution).2.2.2, fun _ => execution⟩
+  -- Payment alone requires an earlier approval and keeps it.
+  obtain ⟨lo, hi⟩ := attemptApproval_approved_scope h
+  have pay := (testBit_zero_or_one lo hi).resolve_right execution
+  have earlier := (attemptApproval_approved_payment h hf pay).2.2.1.resolve_right execution
+  refine ⟨?_, by simp [earlier]⟩
+  simp only [attemptApproval, Id.run, hf, pay, execution, earlier, ↓reduceIte] at h
+  repeat' split at h
+  all_goals cases h <;> first | rfl | exact earlier
 
 /-! ## Halts and successful approvals
 

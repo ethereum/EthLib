@@ -43,7 +43,7 @@ structure FrameStepRules (fork : Fork) (R : Evm fork Meter → Evm fork Meter �
 
   Of the substate, it sees the touched accounts, the accounts to delete, the logs and the refund.
 
-  It also sees the payer of the approval context.
+  It sees the payer and the authorization of changes to execution approval.
 
   It cannot see the gas, the memory or the stack. -/
   static : ∀ {a b}, StaticStep a b → R a b
@@ -400,7 +400,7 @@ theorem finishCall
   · cases h
   dsimp only at h
   have pre : StaticStep evm (callerFrame evm expandBy) :=
-    ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+    ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
   split at h
   · obtain ⟨after, hs, rfl⟩ := Base.map_ok_iff.mp h
     exact (rules.static ((pre.trans (.of_sameContext (sameContext_refillStateGas _ _))).trans
@@ -967,7 +967,7 @@ private theorem sends_finishCall
   rcases (finishCall_eq_ok h).2 with ⟨_, rfl, -⟩ | ⟨hfunds, depth, rfl⟩
   · trivial
   have pre : StaticStep evm (callerFrame evm expandBy) :=
-    ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+    ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
   refine Sends.lift pre ?_
   -- A call message copies the block and the transaction of its caller.
   refine ⟨.inl ⟨_, _, _, rfl⟩, by simp, ?_, ?_, ?_, rfl, rfl, by simp, ?_⟩

@@ -35,7 +35,7 @@ Each abort of the frames comes from one of these steps, on a state with the prop
 
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -250,6 +250,13 @@ structure FrameSteps (fork : Fork) (blockEnv : BlockEnvironment fork) (env : Fra
   The state holds every read of the earlier one. -/
   restore : ∀ {state point : TransactionState}, P state → P point → point.ReadsLe state →
     P (state.restoreTxState point)
+
+/-- What the loop records after a frame. -/
+def FrameOutcome.record (o : FrameOutcome) : FrameRun :=
+  { o.run with
+    receipts := applyRefunds o.run.receipts o.run.st.refunds ++ [o.receipt]
+    st := { o.run.st with refunds := ∅ }
+    journal := { o.run.journal with refund := o.run.journal.refund + o.refund } }
 
 /-- An `if` equals one of its two branches. -/
 theorem frameResult_cases {α : Sort _} {c : Prop} [Decidable c]

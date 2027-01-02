@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, recover the frames that approve execution and payment from a successful EIP-8141 transaction.
+  `processFrameTransaction_approval_frames` (new, `Execution/Proofs/Transactions/FrameApprovalPrefix.lean`) takes the inclusion check and the run through settlement.
+  It gives the first prefix that has a payer and shows where the sender approved execution, in the same frame or earlier.
+  `ApprovalFrame` (new, same file) gives the execution of each such frame outside a batch and its success status in the final receipts.
+  `FrameApprovals.of_processMessage` (new, `Execution/Proofs/Evm/Call/Approvals.lean`) proves that a successful call can change approvals only as its frame permits.
+  `attemptApproval_approved_sender` (new, `Execution/Proofs/Evm/FrameApproval.lean`) shows that every accepted approval leaves execution approved.
+  `runFrames_next` (now public, `Execution/Proofs/Transactions/FrameVerify.lean`) gives the next loop state, including skips and rollbacks.
+  `FrameOutcome.record` (new, `Execution/Proofs/Transactions/FrameSteps.lean`) gives the run after the loop records a frame result.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.
@@ -8886,6 +8895,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean on the PQ branch, `StaticStep` (changed, `Execution/Proofs/Evm/Instructions/Static.lean`) gains a final field, `execution`.
+  A caller that constructs a proof supplies `.inl rfl` when the step leaves the sender approval unchanged by definition.
+  Otherwise prove equality or show that the frame permits execution approval and targets the sender, and that execution is now approved.
+  A caller that matches all fields adds a final pattern.
 
 - In Lean on the PQ branch, pending-deposit accounting names each deposit by its key in the form of the registry, at every fork ([#7816](https://github.com/ethereum/EthLib/pull/7816)).
   `DepositAccounting` (changed, `Consensus/Proofs/Transition/PendingDepositAccounting.lean`) tests and appends that key; before PQ it is the key of the deposit as it is.

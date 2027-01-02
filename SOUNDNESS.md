@@ -2892,6 +2892,18 @@ In a frame transaction, SSTORE and set-key share the [slot refill rule][refill81
 A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
 Every refill keeps the payer and sender approval, and credits the current frame either nothing or the whole amount (`FrameTxState.refillSlot_facts`).
 
+When a frame transaction passes inclusion and runs through settlement, its [validation prefix][prefix8141] ends at the first frame that sets the payer.
+`processFrameTransaction_approval_frames` in `Proofs/Transactions/FrameApprovalPrefix.lean` gives that frame and the frame that approves execution.
+The execution frame has permission to approve execution and targets the sender.
+It comes before the payment frame or is the same frame.
+The payment frame has permission to approve payment and targets the payer that gets the refund.
+
+Both frames lie outside atomic batches and have successful receipts in the final output.
+Later frames keep each approval, even if a refill changes the state gas on an earlier receipt.
+An approval inside a call that reverts does not count, even when the enclosing frame succeeds.
+The proof counts changes to the approvals at frame boundaries and puts no bound on attempts.
+It requires no restriction to native verification or to transactions that a public mempool accepts.
+
 Suppose a prefix of a frame transaction succeeds and sets a payer.
 The replay theorems in `Proofs/Transactions/FrameReservation.lean` allow protocol proofs and native `VERIFY` frames outside atomic batches.
 A verification can target a keyed account or an account without code, outside the protocol verifiers and the precompiles of both runs.
@@ -2912,6 +2924,7 @@ The intrinsic gas, the calldata floor, the prefix receipts and the limits of the
 Settlement adds to the coinbase at least the tip these bounds imply at the fees of the block.
 The bound also counts the payer refund when the coinbase is the payer.
 
+[prefix8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#validation-prefix-and-execution-body
 [refill8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#state-gas-attribution-and-refills
 [setkey8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#set-key-operation
 [keyed8141]: https://github.com/ethereum/EIPs/blob/9d3f9505124460a9c2bfe1b5e3a78b052c1b16c1/EIPS/eip-8141.md#delegation-to-the-default-code

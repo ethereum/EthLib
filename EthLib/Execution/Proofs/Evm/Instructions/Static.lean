@@ -1,5 +1,6 @@
 module
 
+import EthLib.Execution.Proofs.Evm.FrameApproval
 public import EthLib.Execution.Proofs.Evm.Instructions.AccountData
 public import EthLib.Execution.Proofs.Evm.Instructions.ControlFlow
 public import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
@@ -224,6 +225,11 @@ structure StaticStep (before after : Evm fork Meter) : Prop where
   refund : after.substate.refundCounter = before.substate.refundCounter
   /-- The step keeps the payer of the approval context. -/
   payer : after.substate.frame.payer = before.substate.frame.payer
+  /-- Only the sender with execution permission can approve execution in a static step. -/
+  execution : after.substate.frame.senderApproved = before.substate.frame.senderApproved ∨
+    ∃ view frame, before.message.txEnv.frame = some view ∧ view.frame? = some frame ∧
+      after.substate.frame.senderApproved = true ∧ frame.flags.approveExecution = true ∧
+      view.env.tx.resolveTarget frame = view.env.tx.sender
 
 omit [GasMeter Meter] in
 /-- A static step keeps the state, up to the records of its reads. -/
@@ -245,49 +251,54 @@ theorem StaticStep.created {a b : Evm fork Meter} (h : StaticStep a b) :
 omit [GasMeter Meter] in
 /-- A frame keeps its state and message. -/
 theorem StaticStep.refl (evm : Evm fork Meter) : StaticStep evm evm :=
-  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
 
 omit [GasMeter Meter] in
 /-- Two steps that each keep the state and the message keep them together. -/
 theorem StaticStep.trans {a b c : Evm fork Meter} (hab : StaticStep a b) (hbc : StaticStep b c) :
-    StaticStep a c :=
-  ⟨hab.tracker.trans hbc.tracker, hbc.message.trans hab.message, hbc.code.trans hab.code,
+    StaticStep a c := by
+  refine ⟨hab.tracker.trans hbc.tracker, hbc.message.trans hab.message, hbc.code.trans hab.code,
     hbc.touched.trans hab.touched, hbc.toDelete.trans hab.toDelete,
     hbc.logs.trans hab.logs, hbc.simulatedLogs.trans hab.simulatedLogs,
     hab.accesses.trans hbc.accesses, hbc.refund.trans hab.refund,
-    hbc.payer.trans hab.payer⟩
+    hbc.payer.trans hab.payer, ?_⟩
+  rcases hbc.execution with same | ⟨view, frame, hv, hf, approved⟩
+  · rw [same]
+    exact hab.execution
+  rw [hab.message] at hv
+  exact .inr ⟨view, frame, hv, hf, approved⟩
 
 omit [GasMeter Meter] in
 /-- A step that keeps the message, the state and the substate is a static step. -/
 theorem StaticStep.of_sameContext {a b : Evm fork Meter} (h : SameContext a b) : StaticStep a b :=
   ⟨by rw [h.state]; exact .refl _, h.message, h.code, by rw [h.substate], by rw [h.substate],
     by rw [h.substate], by rw [h.substate], by rw [h.substate]; exact .refl _, by rw [h.substate],
-    by rw [h.substate]⟩
+    by rw [h.substate], .inl (by rw [h.substate])⟩
 
 omit [GasMeter Meter] in
 /-- A change of the memory is a static step. -/
 theorem StaticStep.withMemory (evm : Evm fork Meter) (memory : ByteArray) :
-    StaticStep evm { evm with memory } := ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+    StaticStep evm { evm with memory } := .of_sameContext ⟨rfl, rfl, rfl, rfl⟩
 
 omit [GasMeter Meter] in
 /-- A move of the program counter is a static step. -/
 theorem StaticStep.advance {a b : Evm fork Meter} (h : StaticStep a b) (n : Nat := 1) :
     StaticStep a (Evm.advance b n) :=
   ⟨h.tracker, h.message, h.code, h.touched, h.toDelete, h.logs, h.simulatedLogs, h.accesses,
-    h.refund, h.payer⟩
+    h.refund, h.payer, h.execution⟩
 
 omit [GasMeter Meter] in
 /-- A record of the read of an account is a static step. -/
 theorem staticStep_recordAccountRead (evm : Evm fork Meter) (address : Address) :
     StaticStep evm (recordAccountRead evm address) :=
-  ⟨.recordAccountRead evm.state address, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+  ⟨.recordAccountRead evm.state address, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
 
 omit [GasMeter Meter] in
 /-- A record of the read of a storage key is a static step. -/
 theorem staticStep_recordStorageRead (evm : Evm fork Meter) (address : Address) (key : Bytes32) :
     StaticStep evm (recordStorageRead evm address key) :=
   ⟨.recordStorageRead evm.state address key, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl,
-    rfl⟩
+    rfl, .inl rfl⟩
 
 /-- A refill of state gas for a slot keeps the payer of the approval context. -/
 theorem payer_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key : Bytes32)
@@ -304,20 +315,29 @@ theorem payer_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key
 theorem staticStep_refillSlotStateGas (evm : Evm fork Meter) (address : Address) (key : Bytes32)
     (amount : Nat) : StaticStep evm (refillSlotStateGas evm address key amount) := by
   have hp := payer_refillSlotStateGas evm address key amount
+  have he : (refillSlotStateGas evm address key amount).substate.frame.senderApproved =
+      evm.substate.frame.senderApproved := by
+    unfold refillSlotStateGas
+    split
+    · rfl
+    · rename_i view _
+      exact (evm.substate.frame.refillSlot_facts address key view.index amount).2.1
   obtain ⟨_, _, h⟩ := refillSlotStateGas_eq evm address key amount
-  rw [h] at hp ⊢
-  exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, ⟨fun _ h => h, fun _ _ h => h⟩, rfl, hp⟩
+  rw [h] at hp he ⊢
+  exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, ⟨fun _ h => h, fun _ _ h => h⟩, rfl, hp,
+    .inl he⟩
 
 /-- A charge of state gas for a slot is a static step: it changes the meter and the records. -/
 theorem staticStep_chargeSlotStateGas {evm after : Evm fork Meter} {address : Address}
     {key : Bytes32} {amount : Nat} (h : chargeSlotStateGas evm address key amount = .ok after) :
     StaticStep evm after := by
-  have hp : after.substate.frame.payer = evm.substate.frame.payer := by
+  have hp : after.substate.frame.payer = evm.substate.frame.payer ∧
+      after.substate.frame.senderApproved = evm.substate.frame.senderApproved := by
     obtain ⟨mid, hc, h⟩ := Base.bind_ok_iff.mp h
     have hs := (chargeStateGas_sameContext hc).substate
     split at h
-    · split at h <;> cases h <;> rw [hs]; rfl
-    · cases h; rw [hs]
+    · split at h <;> cases h <;> rw [hs] <;> exact ⟨rfl, rfl⟩
+    · cases h; rw [hs]; exact ⟨rfl, rfl⟩
   obtain ⟨_, _, hc, rfl⟩ := chargeSlotStateGas_eq_ok h
   have c := chargeStateGas_sameContext hc
   have hs := c.substate
@@ -325,7 +345,7 @@ theorem staticStep_chargeSlotStateGas {evm after : Evm fork Meter} {address : Ad
     (congrArg Substate.accountsToDelete hs :), (congrArg Substate.logs hs :),
     (congrArg Substate.simulatedLogs hs :),
     ⟨fun _ h => by rw [← hs] at h; exact h, fun _ _ h => by rw [← hs] at h; exact h⟩,
-    (congrArg Substate.refundCounter hs :), hp⟩
+    (congrArg Substate.refundCounter hs :), hp.1, .inl hp.2⟩
   show evm.state.ReadsMore _
   rw [show (_ : Evm fork Meter).state = _ from c.state]
   exact .refl _
@@ -336,7 +356,7 @@ theorem staticStep_accessAddress (evm : Evm fork Meter) (address : Address) :
     StaticStep evm (accessAddress evm address).2 := by
   obtain ⟨_, h⟩ := accessAddress_snd evm address
   exact ⟨by rw [h]; exact .refl _, by rw [h], by rw [h], by rw [h], by rw [h], by rw [h],
-    by rw [h], accessesLe_accessAddress evm address, by rw [h], by rw [h]⟩
+    by rw [h], accessesLe_accessAddress evm address, by rw [h], by rw [h], .inl (by rw [h])⟩
 
 omit [GasMeter Meter] in
 /-- An access to a storage key is a static step. -/
@@ -344,12 +364,12 @@ theorem staticStep_accessStorageKey (evm : Evm fork Meter) (address : Address) (
     StaticStep evm (accessStorageKey evm address key).2 := by
   obtain ⟨_, h⟩ := accessStorageKey_snd evm address key
   exact ⟨by rw [h]; exact .refl _, by rw [h], by rw [h], by rw [h], by rw [h], by rw [h],
-    by rw [h], accessesLe_accessStorageKey evm address key, by rw [h], by rw [h]⟩
+    by rw [h], accessesLe_accessStorageKey evm address key, by rw [h], by rw [h], .inl (by rw [h])⟩
 
 /-- An exceptional halt is a static step. -/
 theorem staticStep_exceptionalHalt (evm : Evm fork Meter) (e : EvmError) :
     StaticStep evm (exceptionalHalt evm e) :=
-  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
 
 /-- Being a static step meets the rules of a step that reads another account. -/
 theorem AccountRules.staticStep : AccountRules (StaticStep (fork := fork) (Meter := Meter)) where
@@ -533,8 +553,18 @@ theorem staticStep_approveStep_of_noPayment {evm after : Evm fork Meter}
     StaticStep evm after := by
   obtain ⟨hst, hpay, hsub⟩ := approveStep_of_noPayment hp h
   obtain ⟨-, hm, hc, -⟩ := approveStep_eq_ok h
-  refine ⟨by rw [hst]; exact .refl _, hm, hc, ?_, ?_, ?_, ?_, ?_, ?_, hpay⟩ <;> rw [hsub]
-  exact ⟨fun _ h => h, fun _ _ h => h⟩
+  refine ⟨by rw [hst]; exact .refl _, hm, hc, ?_, ?_, ?_, ?_, ?_, ?_, hpay, ?_⟩
+  all_goals try rw [hsub]; done
+  · rw [hsub]
+    exact ⟨fun _ h => h, fun _ _ h => h⟩
+  -- APPROVE may still grant execution when payment is forbidden.
+  rcases (approveStep_writes_view h).2 with ⟨-, same⟩ | ⟨v, f, _, _, _, hv, hf, -, approved⟩
+  · exact .inl (by rw [same])
+  obtain ⟨yes, scope⟩ := attemptApproval_approved_sender approved hf
+  cases old : evm.substate.frame.senderApproved
+  · obtain ⟨flag, -, target, -⟩ := attemptApproval_approved_execution approved hf (scope old)
+    exact .inr ⟨v, f, hv, hf, yes, flag, target⟩
+  · exact .inl yes
 
 /-- From Hegotá, APPROVE is a static step when the fork is before Hegotá or there is no payment.
 

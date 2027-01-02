@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 public import EthLib.Execution.Proofs.Transactions.FrameValidity
+public import EthLib.Execution.Proofs.Transactions.FrameSteps
 import EthLib.Execution.Proofs.Transactions.FramePaid
 
 /-!
@@ -28,7 +29,7 @@ variable {fork : Fork} {blockEnv : BlockEnvironment fork} {env : FrameTxEnv} {ga
   {precompiles : Address → Option Address}
 
 /-- The first frame fixes the next loop state, and without the batch flag it ends any skip. -/
-private theorem runFrames_next {frame : Frame} {rest : List Frame} {index : Nat}
+theorem runFrames_next {frame : Frame} {rest : List Frame} {index : Nat}
     {loop : FrameLoop} {run : FrameRun}
     -- The loop finishes.
     (ok : runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop = .ok run) :
@@ -37,15 +38,35 @@ private theorem runFrames_next {frame : Frame} {rest : List Frame} {index : Nat}
         runFrames fork blockEnv env gasPrice precompiles (frame :: more) index loop =
           runFrames fork blockEnv env gasPrice precompiles more (index + 1) next) ∧
       -- Without the batch flag, even a skipped frame ends the skip.
-      (frame.flags.atomicBatch = false → next.skip = false) := by
+      (frame.flags.atomicBatch = false → next.skip = false ∧ next.batch = none) ∧
+      -- An open checkpoint is new or carried over.
+      (∀ p, next.batch = some p → p.run = loop.run ∨ loop.batch = some p) ∧
+      -- A skip keeps the approvals and a rollback restores the checkpoint.
+      (next.run.st = loop.run.st ∨
+        (∃ p, loop.batch = some p ∧ next.run.st = p.run.st) ∨
+        -- Otherwise the loop records the outcome of the frame.
+        ∃ o, executeFrame fork blockEnv env gasPrice precompiles index frame
+          loop.run.clearTransient = .ok o ∧ next.run = o.record) := by
   have step := fun more =>
     runFrames.eq_2 fork blockEnv env gasPrice precompiles index loop frame more
-  generalize (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+  generalize hop : (if frame.flags.atomicBatch = true ∧ loop.batch.isNone = true then
     { loop with batch := some ⟨index, loop.run⟩ } else loop) = opened at step
+  have same : opened.run = loop.run := by rw [← hop]; split <;> rfl
+  have point : ∀ p, opened.batch = some p → p.run = loop.run ∨ loop.batch = some p := by
+    rw [← hop]
+    split
+    · intro p h
+      cases h
+      exact .inl rfl
+    · exact fun _ h => .inr h
   by_cases skip : opened.skip = true
   · simp only [skip, ↓reduceIte] at step
-    refine ⟨_, step, fun last => ?_⟩
-    simp [last]
+    refine ⟨_, step, fun last => by simp [last], ?_, ?_⟩
+    · split
+      · exact point
+      · exact fun _ h => nomatch h
+    · have st := congrArg FrameRun.st same
+      split <;> exact .inl st
   simp only [skip, Bool.false_eq_true, ↓reduceIte] at step
   -- A sender frame needs approval before it can continue.
   by_cases denied : frame.mode = .sender ∧ !opened.run.st.senderApproved = true
@@ -63,10 +84,27 @@ private theorem runFrames_next {frame : Frame} {rest : List Frame} {index : Nat}
   · have bad := ((step rest).trans (ite_eq_left verify)).symm.trans ok
     cases bad
   replace step := fun more => (step more).trans (ite_eq_right verify)
-  refine ⟨_, step, fun last => ?_⟩
-  -- A rollback at the end of a batch leaves no frames to skip.
-  cases opened.batch <;> simp [last]
-  split <;> simp
+  have ran := mapError_ok_iff.mp executed
+  change executeFrame _ _ _ _ _ _ _ opened.run.clearTransient = .ok outcome at ran
+  rw [same] at ran
+  refine ⟨_, step, fun last => ?_, ?_, ?_⟩
+  · -- A rollback at the end of a batch leaves no frames to skip.
+    cases opened.batch <;> simp [last]
+    split <;> simp
+  · split
+    · rename_i p hp
+      repeat' split
+      all_goals first | exact point | exact fun _ h => nomatch h
+    · exact point
+  · split
+    · rename_i p hp
+      split
+      · rcases point p hp with eq | saved
+        · have st := congrArg FrameRun.st eq
+          split <;> exact .inl st
+        · split <;> exact .inr (.inl ⟨p, saved, rfl⟩)
+      · split <;> exact .inr (.inr ⟨_, ran, rfl⟩)
+    · exact .inr (.inr ⟨_, ran, rfl⟩)
 
 /-- The loop reaches the end of any prefix that ends outside a batch or closes one. -/
 private theorem runFrames_split {pre rest : List Frame} {index : Nat} {loop : FrameLoop}
@@ -88,11 +126,11 @@ private theorem runFrames_split {pre rest : List Frame} {index : Nat} {loop : Fr
   | nil => exact ⟨loop, start rfl, rfl, ok⟩
   | cons frame pre ih =>
     rw [List.cons_append] at ok
-    obtain ⟨next, step, boundary⟩ := runFrames_next ok
+    obtain ⟨next, step, boundary, -⟩ := runFrames_next ok
     rw [step] at ok
     have empty : pre = [] → next.skip = false := by
       intro h
-      exact boundary (last [] frame (by rw [h]; rfl))
+      exact (boundary (last [] frame (by rw [h]; rfl))).1
     have tail : ∀ front f, pre = front ++ [f] → f.flags.atomicBatch = false :=
       fun front f eq => last (frame :: front) f (by rw [eq]; rfl)
     obtain ⟨final, skip, hpre, hrest⟩ := ih ok empty tail

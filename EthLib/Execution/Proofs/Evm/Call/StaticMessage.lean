@@ -54,16 +54,16 @@ theorem staticStep_checkSignerCode {signer : Address} {evm after : Evm fork Mete
       exact step
     · split at h <;> cases h
       · exact step
-      · exact step.trans ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+      · exact step.trans (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩)
 
 /-- A precompile is a static step. -/
 theorem staticStep_runPrecompile {address : Nat} {evm after : Evm fork Meter}
     (h : runPrecompile fork address evm = .ok (some after)) : StaticStep evm after := by
   rcases runPrecompile_eq_ok h with ⟨e, rfl⟩ | ⟨gas, output, -, rfl | ⟨signer, -, -, -, hk⟩⟩
   · exact staticStep_exceptionalHalt _ _
-  · exact ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+  · exact .of_sameContext ⟨rfl, rfl, rfl, rfl⟩
   · exact (show StaticStep evm { evm with gas := gas, output := output, running := false } from
-      ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩).trans
+      .of_sameContext ⟨rfl, rfl, rfl, rfl⟩).trans
         (staticStep_checkSignerCode hk)
 
 omit [GasMeter Meter] in
@@ -453,14 +453,13 @@ theorem staticTouchResult_genericCall {evm : Evm fork Meter} {message : Message 
     | ok after =>
       simp only [hs, Functor.map, Except.map, Except.ok.injEq] at h
       subst h
-      exact (⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩ : StaticStep evm
+      exact (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩ : StaticStep evm
         (refillStateGas evm newAccount)).trans
         (staticStep_skipCall hs)
   · cases h
-    refine ⟨⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩, hmsg, hframe, ?_⟩
+    refine ⟨.of_sameContext ⟨rfl, rfl, rfl, rfl⟩, hmsg, hframe, ?_⟩
     intro touched child after hres kept sameBlockState hrec
-    have pre : StaticStep evm evm :=
-      ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+    have pre : StaticStep evm evm := .refl _
     exact pre.trans_touchStep (staticTouchStep_resumeCall hres kept sameBlockState hrec)
 
 /-- A paid call in a static frame gives a static step, or a static touch child. -/
@@ -486,7 +485,7 @@ theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {ca
   rename_i hnot
   dsimp only at h
   have pre : StaticStep evm (callerFrame evm expandBy) :=
-    ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+    ⟨.recordAccountRead _ _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, .inl rfl⟩
   split at h
   · cases hs : skipCall (refillStateGas (callerFrame evm expandBy) newAccount) subCall
         (GasMeter.reservoir evm.gas) with
@@ -496,7 +495,7 @@ theorem staticTouchResult_finishCall {kind : CallKind} {call : CallOperands} {ca
       subst h
       have refill : StaticStep (callerFrame evm expandBy)
           (refillStateGas (callerFrame evm expandBy) newAccount) :=
-        ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩
+        .of_sameContext ⟨rfl, rfl, rfl, rfl⟩
       exact (pre.trans refill).trans (staticStep_skipCall hs)
   · refine StaticTouchResult.lift pre (staticTouchResult_genericCall ?_ (by simp [callerFrame]) h)
     have hcall : kind = .call → call.value = 0 := by
@@ -737,7 +736,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
           split at hdo
           · cases hdo
             exact stepCore h1 hp1
-              (.of_staticStep ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩)
+              (.of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
           · cases hdo
             exact stepCore h1 hp1 (.of_staticStep (staticStep_exceptionalHalt _ _))
         simp only [hvf] at hdo
@@ -770,7 +769,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
           split at hdo
           · cases hdo
             exact stepCore h1 hp1
-              (.of_staticStep ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩)
+              (.of_staticStep (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
           · split at hdo
             · rename_i after hrp
               cases hdo
@@ -778,7 +777,7 @@ theorem processMessage_touchesOnly_static [LawfulGasMeter Meter] :
             · cases hdo
               exact stepCore h1 hp1
                 (.of_staticStep
-                  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, .refl _, rfl, rfl⟩)
+                  (.of_sameContext ⟨rfl, rfl, rfl, rfl⟩))
             · cases hdo
     have hval := congrArg Subtype.val rolled
     simp only at hval
