@@ -9,9 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, characterize storage preservation across block withdrawals and all withdrawal orders.
-  `getStorage_processWithdrawals`, `getStorage_processWithdrawals_of_perm_iff`, `exists_getStorage_processWithdrawals_of_perm_iff` and `getStorage_processWithdrawals_of_rebuildable` (new, `Execution/Proofs/Blocks/WithdrawalStorage.lean`) show how the first withdrawal to each address determines surviving storage words.
-  `ApplyBodyRun.processWithdrawals_eq_ok`, `ApplyBodyRun.getStorage_withdrawn_iff`, `ApplyBodyRun.getStorage_withdrawn_of_perm` and `ApplyBodyRun.getStorage_withdrawn` (new) show that every withdrawal order preserves storage when empty accounts hold no storage.
+- In Lean, show how block withdrawals change storage ([#7895](https://github.com/ethereum/EthLib/pull/7895)).
+  `getStorage_processWithdrawals` (new, `Execution/Proofs/Blocks/WithdrawalStorage.lean`) shows that from Paris a zero first withdrawal to an empty account clears its storage, and that every other storage word stays.
+  `getStorage_processWithdrawals_of_emptyAccountsHoldNoStorage` and `ApplyBodyRun.getStorage_withdrawn` (new) show that the withdrawals, and the withdrawal stage of a block, keep every storage word when no empty account holds storage before them, or at the start of the block.
 
 - In Lean, bound how long a blob fee cap read from `eth_feeHistory` lasts ([#7890](https://github.com/ethereum/EthLib/pull/7890)).
   `Valid.feeHistory_one_latest` (new, `Execution/Proofs/Rpc/BlobFeeCap.lean`) shows that a one-block fee history at the head gives the head's blob price first.
