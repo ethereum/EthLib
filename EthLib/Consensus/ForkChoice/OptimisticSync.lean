@@ -83,7 +83,7 @@ It stops at the genesis block, whose node is the last one of the walk.
 
 From Gloas the store may lack the payload that a block builds on.
 
-A first block of Gloas builds on the payload that its parent of Fulu carries.
+A first block of Gloas builds on the payload that its parent before Gloas carries.
 
 The store reads the status of that payload by the root of that parent.
 
@@ -102,6 +102,8 @@ Its node without the payload can then keep a branch viable.
 A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on.
 
 An invalid payload before Gloas keeps the payloads from Gloas built on it, unlike the source.
+
+That is not the cautious side: those payloads stay optimistic.
 -/
 
 @[expose] public section
@@ -285,7 +287,7 @@ decreasing_by exact UInt64.lt_iff_toNat_lt.mp _lower.1
 
 A block before Gloas that carries it reads by its root, as before Gloas.
 
-Else a payload that a known block names reads by the bids.
+Else a payload that a known block names reads by the bids, which may be bids of blocks before Gloas.
 
 It is none when neither gives the payload. -/
 def parentPayloadOptimistic? (config : Config) (gloas : .glamsterdam ≤ fork)

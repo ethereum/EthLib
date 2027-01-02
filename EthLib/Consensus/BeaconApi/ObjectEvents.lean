@@ -285,7 +285,7 @@ A block from Gloas reads the payload that its bid builds on.
 
 So the optimistic store need not know the block.
 
-A payload of Fulu under a first block of Gloas reads by the root of the parent that carries it.
+A payload before Gloas under a first block of Gloas reads by the root of the parent that carries it.
 
 A payload whose status the store cannot tell reads as verified, as in the head event.
 

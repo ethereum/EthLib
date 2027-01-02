@@ -6,6 +6,7 @@ public import EthLib.Consensus.ForkChoice.OptimisticSync
 public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.Transition.Payload
 public import EthLib.Consensus.Proofs.ForkChoice.Optimistic
+public import EthLib.Consensus.Proofs.ForkSchedule
 
 /-!
 # Proofs: optimistic sync
@@ -872,6 +873,56 @@ private theorem latestVerifiedBlock_of_not_optimistic {root : Root}
   · simp_all
   · simp [verified, pure, Except.pure]
 
+/-- The walk by root from a known block ends at a known block at no higher slot. -/
+private theorem latestVerifiedBlock_slot_le {root ancestor : Root} {start : BeaconBlock preset fork}
+    (known : store.blocks[root]? = some start)
+    (walked : store.latestVerifiedBlock root = .ok ancestor) :
+    ∃ block, store.blocks[ancestor]? = some block ∧ block.slot ≤ start.slot := by
+  induction root using latestVerifiedBlock.induct (store := store) generalizing start with
+  | case1 root unknown => simp_all
+  | case2 root block found stops =>
+    rw [latestVerifiedBlock, found] at walked
+    simp only [stops, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at walked
+    subst walked
+    rw [found, Option.some.injEq] at known
+    subst known
+    exact ⟨block, found, UInt64.le_refl _⟩
+  | case3 root block found goes unknown =>
+    rw [latestVerifiedBlock, found] at walked
+    simp only [goes, Bool.false_eq_true, ↓reduceIte] at walked
+    split at walked
+    · simp [throw, throwThe, MonadExceptOf.throw] at walked
+    · simp_all
+  | case4 root block found goes parent parentFound lower ih =>
+    rw [latestVerifiedBlock, found] at walked
+    simp only [goes, Bool.false_eq_true, ↓reduceIte] at walked
+    split at walked
+    · simp_all
+    · rename_i other otherFound
+      rw [parentFound, Option.some.injEq] at otherFound
+      subst otherFound
+      simp only [lower, ↓reduceDIte] at walked
+      rw [found, Option.some.injEq] at known
+      subst known
+      obtain ⟨reached, reachedFound, below⟩ := ih parentFound walked
+      exact ⟨reached, reachedFound, UInt64.le_trans below (UInt64.le_of_lt lower)⟩
+  | case5 root block found goes parent parentFound notLower =>
+    rw [latestVerifiedBlock, found] at walked
+    simp only [goes, Bool.false_eq_true, ↓reduceIte] at walked
+    split at walked
+    · simp_all
+    · rename_i other otherFound
+      rw [parentFound, Option.some.injEq] at otherFound
+      subst otherFound
+      simp [notLower, throw, throwThe, MonadExceptOf.throw] at walked
+
+/-- A block at no higher slot than another is at a fork no later. -/
+private theorem blockFork_le_of_slot_le (config : Config) {earlier later : BeaconBlock preset fork}
+    (le : earlier.slot ≤ later.slot) : blockFork config earlier ≤ blockFork config later :=
+  Config.consensusForkAtEpoch_mono (UInt64.le_iff_toNat_le.mpr (by
+    simp only [computeEpochAtSlot, UInt64.toNat_div]
+    exact Nat.div_le_div_right (UInt64.le_iff_toNat_le.mp le)))
+
 /-- From Gloas, the walk from a node of a known block before Gloas walks on by root.
 
 It keeps the status of the node, as the walk before Gloas does. -/
@@ -893,11 +944,15 @@ theorem latestVerifiedNode_of_blockFork_lt {config : Config} (gloas : .glamsterd
 
 /-- From Gloas, the latest verified node has a known block, and is verified or of genesis.
 
-For a block from Gloas it reads its node; of genesis it is pending or builds on a verified payload.
+For a block from Gloas it reads its node.
 
-Else the walk by root from a block before Gloas ended at it.
+Of genesis it is pending, or builds on a payload that is not optimistic or of unknown status.
 
-Its root is then not optimistic, or its parent root is zero. -/
+Else its block is before Gloas, and the walk by root ended at it.
+
+It keeps the status of a node before Gloas, or is pending.
+
+Its root is not optimistic, or its parent root is zero. -/
 theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork)
     {node ancestor : ForkChoiceNode}
     -- The walk from the node ends at the ancestor.
@@ -908,11 +963,14 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
         (store.isNodeOptimistic config gloas ancestor = .ok false ∨
           block.parentRoot = Vector.replicate 32 0 ∧ (ancestor.payloadStatus = .pending ∨
             (store.parentPayloadOptimistic? config gloas block).getD false = false))) ∨
-      -- Or the walk by root from a known block before Gloas, by its epoch, ended at the block.
-      (∃ start before, store.blocks[start]? = some before ∧
-        blockFork config before < .glamsterdam ∧
-        store.latestVerifiedBlock start = .ok ancestor.root ∧
-        -- The block is then not optimistic, or its parent root is zero.
+      -- Or the block is before Gloas, by its epoch, and the walk by root ended at it.
+      (blockFork config block < .glamsterdam ∧
+        -- The answer keeps the status of a node of a block before Gloas, or is pending.
+        ((∃ start, store.blocks[node.root]? = some start ∧
+            blockFork config start < .glamsterdam ∧
+            ancestor.payloadStatus = node.payloadStatus) ∨
+          ancestor.payloadStatus = .pending) ∧
+        -- The block is not optimistic, or its parent root is zero.
         (store.isOptimistic ancestor.root = false ∨
           block.parentRoot = Vector.replicate 32 0))) := by
   induction node using latestVerifiedNode.induct (store := store) (config := config)
@@ -928,7 +986,11 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
       simp only [walked, Except.map, Except.ok.injEq] at found
       subst found
       obtain ⟨-, reached, known, ends⟩ := latestVerifiedBlock_spec store walked
-      exact ⟨reached, known, Or.inr ⟨node.root, block, nf, early, walked, ends⟩⟩
+      obtain ⟨other, otherKnown, below⟩ := latestVerifiedBlock_slot_le store nf walked
+      rw [known, Option.some.injEq] at otherKnown
+      subst otherKnown
+      exact ⟨reached, known, Or.inr ⟨Nat.lt_of_le_of_lt
+        (blockFork_le_of_slot_le config below) early, Or.inl ⟨block, nf, early, rfl⟩, ends⟩⟩
   | case3 node block nf notEarly bid h =>
     rw [latestVerifiedNode] at found
     split at found
@@ -1015,7 +1077,14 @@ theorem latestVerifiedNode_spec {config : Config} (gloas : .glamsterdam ≤ fork
         rw [pf, Option.some.injEq] at otherFound
         subst otherFound
         simp only [lower, ↓reduceDIte] at found
-        exact ih found
+        obtain ⟨reached, known, ends⟩ := ih found
+        refine ⟨reached, known, ends.imp_right fun ⟨early, status, stops⟩ =>
+          ⟨early, Or.inr ?_, stops⟩⟩
+        rcases status with ⟨start, startFound, startEarly, same⟩ | pending
+        · rw [pf, Option.some.injEq] at startFound
+          subst startFound
+          simpa [startEarly] using same
+        · exact pending
   | case9 node block nf notEarly bid h genesis optimistic parent pf lower =>
     rw [latestVerifiedNode] at found
     split at found
@@ -1395,6 +1464,102 @@ theorem validPayloadChain_of_preGloasPayloadRoot {config : Config} (gloas : .gla
     simp [isBlockBeforeGloas, found, notLower]
   simp [validPayloadChain, gloas, notEarly, chained, ends, earliestFound, carried, beneath,
     bind, Except.bind, pure, Except.pure]
+
+/-- The known parent of a known block is on the chain of the block. -/
+private theorem parentRoot_mem_chain {root : Root} {all : List Root}
+    {block parent : BeaconBlock preset fork}
+    (chained : store.chain root = .ok all) (known : store.blocks[root]? = some block)
+    (parentFound : store.blocks[block.parentRoot]? = some parent) :
+    block.parentRoot ∈ all := by
+  by_cases lower : parent.slot < block.slot
+  · rw [chain_of_lower store known parentFound lower] at chained
+    cases rest : store.chain block.parentRoot with
+    | error => simp [rest, bind, Except.bind] at chained
+    | ok tail =>
+      simp only [rest, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at chained
+      subst chained
+      obtain ⟨-, tail, -, rfl⟩ := chain_cons store rest
+      simp
+  · rw [chain_of_not_lower store known parentFound lower] at chained
+    cases chained
+
+/-- From Gloas, the block before Gloas that a block builds on is on the chain of the block. -/
+private theorem preGloasPayloadRoot?_mem_chain {config : Config} (gloas : .glamsterdam ≤ fork)
+    {carrier : Root} (slot : Nat) :
+    ∀ {root : Root} {rest : List Root} {block : BeaconBlock preset fork},
+      block.slot.toNat = slot → store.chain root = .ok rest →
+      store.blocks[root]? = some block →
+      store.preGloasPayloadRoot? config gloas block = some carrier → carrier ∈ rest := by
+  induction slot using Nat.strong_induction_on with
+  | _ slot ih =>
+  intro root rest block atSlot chained known carried
+  rw [preGloasPayloadRoot?] at carried
+  split at carried
+  · cases carried
+  · rename_i parent parentFound
+    have inChain := parentRoot_mem_chain store chained known parentFound
+    split_ifs at carried with early next
+    · cases carried
+      exact inChain
+    · obtain ⟨before, tail, tailChained, rfl⟩ := chain_suffix store chained inChain
+      exact List.mem_append_right before (ih parent.slot.toNat
+        (atSlot ▸ UInt64.lt_iff_toNat_lt.mp next.1) rfl tailChained parentFound carried)
+
+/-- Every root of the chain of valid payloads of a block is on the chain of the block.
+
+So a valid payload clears only the block and its known ancestors. -/
+theorem validPayloadChain_mem {config : Config} {root : Root} {roots : List Root}
+    -- The chain of valid payloads of the block.
+    (walked : store.validPayloadChain config root = .ok roots) :
+    -- The chain of the block holds each of its roots.
+    ∃ all, store.chain root = .ok all ∧ ∀ other ∈ roots, other ∈ all := by
+  unfold validPayloadChain at walked
+  split at walked
+  · rename_i gloas
+    split at walked
+    · exact ⟨roots, walked, fun _ member => member⟩
+    · cases chained : store.chain root with
+      | error => simp [chained, bind, Except.bind] at walked
+      | ok all =>
+        refine ⟨all, rfl, ?_⟩
+        simp only [chained, bind, Except.bind] at walked
+        have kept : ∀ other ∈ store.payloadsOnChain gloas none
+            (all.takeWhile (!store.isBlockBeforeGloas config ·)), other ∈ all :=
+          fun other member => (List.takeWhile_sublist _).subset
+            ((payloadsOnChain_sublist store gloas none _).subset member)
+        split at walked
+        · rename_i carrier carried
+          cases beneath : store.chain carrier with
+          | error => simp [beneath] at walked
+          | ok below =>
+            simp only [beneath, pure, Except.pure, Except.ok.injEq] at walked
+            subst walked
+            obtain ⟨last, ends, lastFound⟩ : ∃ last, (store.payloadsOnChain gloas none
+                (all.takeWhile (!store.isBlockBeforeGloas config ·))).getLast? = some last ∧
+                ∃ earliest, store.blocks[last]? = some earliest ∧
+                  store.preGloasPayloadRoot? config gloas earliest = some carrier := by
+              simp only [Option.bind_eq_some_iff] at carried
+              obtain ⟨earliest, got, carriedBy⟩ := carried
+              obtain ⟨last, ends, lastFound⟩ := got
+              exact ⟨last, ends, earliest, lastFound, carriedBy⟩
+            obtain ⟨earliest, earliestFound, carriedBy⟩ := lastFound
+            have lastIn := kept last (List.mem_of_getLast? ends)
+            obtain ⟨before, tail, tailChained, rfl⟩ := chain_suffix store chained lastIn
+            have carrierIn := preGloasPayloadRoot?_mem_chain store gloas _ rfl tailChained
+              earliestFound carriedBy
+            obtain ⟨middle, rest, restChained, restSplit⟩ :=
+              chain_suffix store tailChained carrierIn
+            rw [beneath, Except.ok.injEq] at restChained
+            subst restChained
+            intro other member
+            rcases List.mem_append.mp member with inKept | inBelow
+            · exact kept other inKept
+            · exact List.mem_append_right before (restSplit ▸ List.mem_append_right _ inBelow)
+        · simp only [pure, Except.pure, Except.ok.injEq] at walked
+          subst walked
+          exact kept
+  · obtain ⟨all, chained, sublist⟩ := payloadChain_sublist store walked
+    exact ⟨all, chained, fun _ member => sublist.subset member⟩
 
 /-- A valid payload removes exactly the roots of its chain of valid payloads from the set.
 

@@ -86,14 +86,14 @@ The report itself also prints the number of rules at each fork.
 <!-- generated: proof-coverage -->
 | Fork | Rules touched | Rules characterized |
 |------|------|------|
-| phase0 | 1526 | 101 |
-| altair | 1546 | 103 |
-| bellatrix | 1555 | 103 |
-| shapella | 1566 | 103 |
-| dencun | 1578 | 103 |
-| pectra | 1605 | 103 |
-| fusaka | 1618 | 103 |
-| glamsterdam | 1732 | 113 |
+| phase0 | 1527 | 101 |
+| altair | 1547 | 103 |
+| bellatrix | 1556 | 103 |
+| shapella | 1567 | 103 |
+| dencun | 1579 | 103 |
+| pectra | 1606 | 103 |
+| fusaka | 1619 | 103 |
+| glamsterdam | 1736 | 114 |
 <!-- end generated -->
 
 ### Merkle trees
@@ -10863,14 +10863,21 @@ The update for a valid payload follows one chain, so another root for that paylo
 For an invalid reply, `onInvalidatedPayload` is one step at one root.
 `onInvalidReply` runs that step at every root that commits to the first invalid payload.
 `isOptimisticPayload_eq_isOptimistic` shows that the read by block hash agrees with the read by root when no other optimistic root names the hash.
-`isHeadOptimistic_of_not_full_of_unknown_payload` shows that an empty or pending head fails with `payloadNotVerified` when no known block names the payload it builds on.
-That is the case of an empty first block of Gloas, whose bid builds on a payload of Fulu that no bid of the store names, and of an empty anchor.
-The rule fails there rather than call that payload verified, a choice of EthLib: the source reads the hash, which may name an optimistic payload of Fulu.
+A first block of Gloas builds on the payload of Fulu that its parent carries, and no bid of the store names that payload.
+The source tracks it by its block hash; EthLib reads it by the root of that parent, as a node of that parent reads it.
+An empty or pending node of such a block is optimistic exactly when that root is (`isNodeOptimisticAtFork_of_preGloasParent`).
+A later block of Gloas built on an empty first block reads the same parent, through the parents from Gloas that build on the same payload (`preGloasPayloadRoot?_of_gloas_parent`).
+That parent comes before any bid of the store that names the same hash, since such a bid need not hold the payload.
+EthLib assumes, without a check, that the bid of the first block of Gloas names the payload of that parent.
+A valid block meets it: `process_execution_payload_bid` requires the parent block hash of the bid to be `latest_block_hash`, which `upgrade_to_gloas` sets to the block hash of the last payload before Gloas.
+`isHeadOptimistic_of_not_full_of_unknown_payload` shows that an empty or pending head fails with `payloadNotVerified` when neither such a parent nor a bid gives the payload.
+That is the case of an empty anchor; the rule fails there rather than call that payload verified, a choice of EthLib.
 `isHeadOptimistic_of_unknown` shows that from Gloas the rule fails at a head block that the store does not know.
 From Gloas the latest verified ancestor walks the nodes of the fork choice, as the source does, and returns a node.
 An optimistic node reads as the pending node of its block, and an optimistic pending node climbs to its parent: full when it builds on the payload of the parent, else empty.
 `latestVerifiedNode_of_not_optimistic`, `latestVerifiedNode_of_full_optimistic` and `latestVerifiedNode_climb` state each step.
 `latestVerifiedAncestor_of_glamsterdam` and `latestVerifiedNode_spec` show that the answer has a known block, and is not optimistic or is a node of the genesis block, pending or on a payload that is not optimistic.
+An answer that the walk by root gives has a block before Gloas, and keeps the status of a node before Gloas or is pending.
 So a pending node reads as an empty one for the head, and the walk reads an optimistic empty node as pending, as the source does.
 The status of a node is an assumption: a full node must name a payload that the store holds, and the rules do not check it.
 The optimistic store follows the fields of the guide, which do not record the payloads held; the search of the head returns a full node only for a held payload.
@@ -10880,6 +10887,7 @@ A node of a block before Gloas, by its epoch, walks on by root and keeps its sta
 The climb from a block of Gloas to a parent before Gloas reaches the pending node of that parent, a choice of EthLib: the source reads the bid of that parent, which it does not have.
 A valid payload from Gloas also clears the blocks before Gloas below the earliest block of its payload chain from Gloas, when that block builds on their payload (`validPayloadChain_of_preGloasPayloadRoot`), as the source's rule for ancestors requires.
 That chain reads no bid of a block before Gloas; when the parents from Gloas do not lead to such a block, those blocks stay optimistic, the cautious side.
+Every root it clears is on the chain of the block (`validPayloadChain_mem`).
 An invalid payload before Gloas does not clear the payloads from Gloas built on it, unlike the source; the removal from the store of the fork choice reads the bids of a store of one fork.
 That is not the cautious side: those payloads stay optimistic where the source drops them.
 The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, the fork at which they decode it.
