@@ -1,24 +1,20 @@
 module
 
 public import EthLib.Consensus.Proofs.Transition.EffectiveKept
-import EthLib.Base.Proofs.Nat
-import EthLib.Consensus.Proofs.Time
 import EthLib.Consensus.Proofs.Transition.BalanceNotRaised
-import EthLib.Consensus.Proofs.Transition.EpochPending
-import EthLib.Consensus.Proofs.Transition.Totality.EffectiveBalances
+import EthLib.Consensus.Proofs.Transition.EpochReads
 
 /-!
 # The active balance at an epoch boundary
 
-An epoch transition reads the current active balance when it processes slashings.
+The old registry and the new balances give the total active balance of the next epoch.
 
-For the next epoch, the old registry gives the active positions when the seed lookahead is positive.
+This needs a seed lookahead of at least one epoch, so the old registry fixes the active set.
 
-The new balances and the old validator records then determine their effective balances.
+The total is the old one minus the losses plus the gains, or one of two failures.
 -/
 
 open EthLib.Base
-open EthLib.Consensus
 
 namespace EthLib.Consensus
 
@@ -27,40 +23,10 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 
 /-! ## What the two reads take from the epoch transition -/
 
-/-- Processing slashings needs the current active balance, even when nobody owes a penalty. -/
-private theorem old_total (ok : processEpoch config checks state = .ok after) :
-    ∃ total, getTotalActiveBalance state = .ok total := by
-  obtain ⟨before, next, head, step, _⟩ := processEpoch_cut .slashings ok
-  have same : getTotalActiveBalance before = getTotalActiveBalance state := by
-    refine head.transport (fun a b => getTotalActiveBalance b = getTotalActiveBalance a)
-      (fun _ => rfl) (fun x y => y.trans x) ?_
-    intro k member a b computed
-    have edge := EpochStage.action_cases.mp computed
-    have epoch : getCurrentEpoch b = getCurrentEpoch a := by
-      rw [getCurrentEpoch, getCurrentEpoch, edge.slot_eq]
-    cases k
-    case registry =>
-      have active := (stepKeeps_processRegistryUpdates edge).2.2
-      exact DirectSafety.total_active_congr (active.mono (getCurrentEpoch_le_activityFixedEpoch a))
-        epoch (effectiveKept_registry edge)
-    case pendingDeposits | effectiveBalances =>
-      simp [EpochStage.stagesBefore, EpochStage.epochStages, EpochStage.prefixStages,
-        EpochStage.middleStages, EpochStage.tailStages] at member
-    all_goals
-      have validators := edge.validators_eq ⟨nofun, nofun, nofun⟩
-      unfold getTotalActiveBalance getActiveValidatorIndicesChecked getTotalBalance
-      rw [epoch, validators]
-  have slash : processSlashings before = .ok next := EpochStage.action_cases.mp step
-  unfold processSlashings at slash
-  rw [← same]
-  cases t : getTotalActiveBalance before with
-  | error err => simp [t, bind, Except.bind, liftAccessor, Except.mapError] at slash
-  | ok total => exact ⟨total, rfl⟩
+/-- The effective-balance pass updates each old validator under the cap of its old credentials.
 
-/-- The pass updates each old validator from its original credentials and effective balance.
-
-The input balance to this pass can be read from the end of the epoch transition. -/
-private theorem scalar_update (ok : processEpoch config checks state = .ok after)
+The balance it reads is the final balance of the epoch transition. -/
+private theorem effectiveBalance_of_processEpoch (ok : processEpoch config checks state = .ok after)
     {i : Nat} {v : Validator} (found : state.validators.data[i]? = some v) :
     ∃ balance w,
       after.balances.data[i]? = some balance ∧ after.validators.data[i]? = some w ∧
@@ -93,8 +59,8 @@ private theorem scalar_update (ok : processEpoch config checks state = .ok after
   rw [late.1, late.2, processEffectiveBalanceUpdates_balances update]
   exact ⟨balance, _, owned, changed, computed⟩
 
-/-- Crossing the last slot uses the epoch pass before changing the slot. -/
-theorem advanceSlot_effectiveBalance_of_boundary
+/-- A slot step across an epoch boundary reads the old total and updates each effective balance. -/
+private theorem boundary_reads
     -- The slot step succeeds.
     (ok : advanceSlot config checks state = .ok after)
     -- It crosses an epoch boundary.
@@ -106,53 +72,48 @@ theorem advanceSlot_effectiveBalance_of_boundary
         -- Its balance and validator record are present after the step.
         ∃ balance w,
           after.balances.data[i]? = some balance ∧ after.validators.data[i]? = some w ∧
-          -- The old credentials give the cap for the update.
+          -- The new effective balance updates the old one from the new balance, under the old cap.
           updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork v) balance
             v.effectiveBalance = .ok w.effectiveBalance := by
   obtain ⟨run, rfl⟩ := advanceSlot_steps ok
   obtain ⟨w, cached⟩ := processSlot_ok run.cachedOk
   obtain ⟨_, epoch⟩ | ⟨inside, _⟩ := processEpochIfLastSlot_cases run.epochedOk
   · rw [cached] at epoch
-    obtain ⟨total, read⟩ := old_total epoch
+    obtain ⟨total, read⟩ := getTotalActiveBalance_ok_of_processEpoch epoch
     have same : getTotalActiveBalance (w.apply state) = getTotalActiveBalance state :=
       DirectSafety.total_active_congr (ActiveKept.of_validators rfl _) rfl (effectiveKept_data rfl)
     rw [same] at read
     refine ⟨⟨total, read⟩, ?_⟩
     intro i v found
-    exact scalar_update (state := w.apply state) (i := i) (v := v) epoch found
+    exact effectiveBalance_of_processEpoch (state := w.apply state) (i := i) (v := v) epoch found
   · rw [getCurrentEpoch_toNat, getCurrentEpoch_toNat] at cross
     have same := nextSlot_epoch_of_inside run.next_toNat inside
     change run.next.toNat / preset.SLOTS_PER_EPOCH.toNat = _ at cross
     omega
 
+/-- Across an epoch boundary, each old validator's effective balance follows its new balance.
+
+The cap of the update comes from the validator's old credentials. -/
+public theorem advanceSlot_effectiveBalance_of_boundary
+    -- The slot step succeeds.
+    (ok : advanceSlot config checks state = .ok after)
+    -- It crosses an epoch boundary.
+    (cross : (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1)
+    -- Take any validator in the old registry.
+    {i : Nat} {v : Validator} (found : state.validators.data[i]? = some v) :
+    -- Its balance and validator record are present after the step.
+    ∃ balance w,
+      after.balances.data[i]? = some balance ∧ after.validators.data[i]? = some w ∧
+      -- The new effective balance updates the old one from the new balance, under the old cap.
+      updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork v) balance
+        v.effectiveBalance = .ok w.effectiveBalance :=
+  (boundary_reads ok cross).2 i v found
+
 /-! ## Reconstructing the read, including failure -/
 
-/-- The raw stake at a position counts an effective balance only while the position is active. -/
-private def counted (state : BeaconState preset fork) (i : Nat) : Nat :=
+/-- The effective balance at a position while it is active in the current epoch, else zero. -/
+private def activeEffectiveAt (state : BeaconState preset fork) (i : Nat) : Nat :=
   if isActiveAt state (getCurrentEpoch state) i then effectiveAt ⟨fork, state⟩ i else 0
-
-/-- Active positions determine the marks, even when some inactive positions do not fit. -/
-private theorem marked_active {indices : List ValidatorIndex}
-    (ok : getActiveValidatorIndicesChecked state (getCurrentEpoch state) = .ok indices) :
-    sumMarked state.validators.data (markIndices state.validators.data.size indices) =
-      ((List.range state.validators.data.size).map (counted state)).sum := by
-  rw [sumMarked_eq_sum]
-  congr 1
-  refine List.map_congr_left fun j member => ?_
-  have inside := List.mem_range.mp member
-  have marked : indices.any (·.toNat == j) = isActiveAt state (getCurrentEpoch state) j := by
-    rw [Bool.eq_iff_iff, List.any_eq_true, isActiveAt_eq_true_iff]
-    constructor
-    · rintro ⟨i, mem, eq⟩
-      have active := (mem_iff_of_getActiveValidatorIndicesChecked_ok ok).mp mem
-      rwa [beq_iff_eq.mp eq] at active
-    · rintro ⟨v, found, active⟩
-      have fits := lt_of_getActiveValidatorIndicesChecked_ok ok found active
-      have back : j.toUInt64.toNat = j := UInt64.toNat_ofNat_of_lt' fits
-      exact ⟨j.toUInt64, (mem_iff_of_getActiveValidatorIndicesChecked_ok ok).mpr
-        ⟨v, by rw [back]; exact found, active⟩, beq_iff_eq.mpr back⟩
-  simp only [getElem?_markIndices, inside, ↓reduceIte, Option.getD_some, marked, counted,
-    effectiveAt]
 
 /-- New registry entries cannot contribute while the old state fixes the active set. -/
 private theorem sum_old_positions {epoch : Epoch}
@@ -164,9 +125,9 @@ private theorem sum_old_positions {epoch : Epoch}
     (weight : Validator × Nat → Nat)
     -- This weight agrees with the new contribution.
     (value : ∀ (i : Nat) (v : Validator), state.validators.data[i]? = some v →
-      counted after i = weight (v, i)) :
+      activeEffectiveAt after i = weight (v, i)) :
     -- Summing over just the old registry gives the same total.
-    ((List.range after.validators.data.size).map (counted after)).sum =
+    ((List.range after.validators.data.size).map (activeEffectiveAt after)).sum =
       (state.validators.data.toList.zipIdx.map weight).sum := by
   have range : List.range after.validators.data.size =
       List.range state.validators.data.size ++
@@ -175,12 +136,12 @@ private theorem sum_old_positions {epoch : Epoch}
     rw [← List.range_add, Nat.add_sub_of_le grows]
   rw [range, List.map_append, List.sum_append]
   have none : (((List.range (after.validators.data.size - state.validators.data.size)).map
-      (fun i => state.validators.data.size + i)).map (counted after)).sum = 0 := by
+      (fun i => state.validators.data.size + i)).map (activeEffectiveAt after)).sum = 0 := by
     apply List.sum_eq_zero
     intro n mem
     obtain ⟨i, member, rfl⟩ := List.mem_map.mp mem
     obtain ⟨j, _, rfl⟩ := List.mem_map.mp member
-    rw [counted, active]
+    rw [activeEffectiveAt, active]
     simp [isActiveAt]
   have positions : List.range state.validators.data.size =
       state.validators.data.toList.zipIdx.map Prod.snd := by
@@ -192,28 +153,28 @@ private theorem sum_old_positions {epoch : Epoch}
   rw [Array.getElem?_toList] at found
   exact value _ _ found
 
-/-- The result when the active positions fit and their raw total is known. -/
-private def report (preset : Preset) (raw : Nat) : Except AccessorError Gwei :=
+/-- The active-balance read once the active positions fit, from their raw total. -/
+private def activeTotalResult (preset : Preset) (raw : Nat) : Except AccessorError Gwei :=
   if 2 ^ 64 ≤ raw then .error (.balanceOverflow raw)
   else .ok (max preset.EFFECTIVE_BALANCE_INCREMENT raw.toUInt64)
 
-private theorem report_eq {raw : Nat}
+private theorem activeTotalResult_eq {raw : Nat}
     (checked : getActiveValidatorIndicesChecked state (getCurrentEpoch state) =
       .ok (getActiveValidatorIndices state (getCurrentEpoch state)))
-    (sum : ((List.range state.validators.data.size).map (counted state)).sum = raw) :
-    getTotalActiveBalance state = report preset raw := by
+    (sum : ((List.range state.validators.data.size).map (activeEffectiveAt state)).sum = raw) :
+    getTotalActiveBalance state = activeTotalResult preset raw := by
   have fits := getActiveValidatorIndicesChecked_eq_ok_iff.mp checked
-  have total := (marked_active checked).trans sum
-  unfold report
+  have total := (sumMarked_markIndices_active checked).trans sum
+  unfold activeTotalResult
   split
   · exact getTotalActiveBalance_eq_error_iff.mpr (.inr ⟨fits, by omega, by rw [total]⟩)
   · exact getTotalActiveBalance_eq_ok_iff.mpr ⟨fits, by omega, by rw [total]⟩
 
-/-- A successful result uses the exact total when that total reaches one increment. -/
-private theorem report_ok_iff {raw : Nat} {total : Gwei} :
-    report preset raw = .ok total ↔ raw < 2 ^ 64 ∧
+/-- The result succeeds exactly below 2^64, with the raw total floored at one increment. -/
+private theorem activeTotalResult_ok_iff {raw : Nat} {total : Gwei} :
+    activeTotalResult preset raw = .ok total ↔ raw < 2 ^ 64 ∧
       total.toNat = max preset.EFFECTIVE_BALANCE_INCREMENT.toNat raw := by
-  unfold report
+  unfold activeTotalResult
   split
   · have large : ¬ raw < 2 ^ 64 := by omega
     exact ⟨nofun, fun h => False.elim (large h.1)⟩
@@ -223,7 +184,7 @@ private theorem report_ok_iff {raw : Nat} {total : Gwei} :
       UInt64.toNat_ofNat_of_lt' fits]
     split <;> omega
 
-/-- A validator active in the next epoch either enters then or already passed the index check. -/
+/-- The next epoch's index read succeeds exactly when every entrant's position is below 2^64. -/
 private theorem entrants_fit {old : Gwei}
     -- The old total was available.
     (previous : getTotalActiveBalance state = .ok old)
@@ -274,46 +235,47 @@ private theorem entrants_fit {old : Gwei}
 /-! ## Updating the total -/
 
 /-- A balance strictly outside the hysteresis band triggers a recalculation. -/
-private def outside (preset : Preset) (balance effective : Gwei) : Bool :=
+private def outsideBand (preset : Preset) (balance effective : Gwei) : Bool :=
   balance.toNat + preset.downwardBand < effective.toNat ||
     effective.toNat + preset.upwardBand < balance.toNat
 
 /-- Outside the band, round down to an increment, then apply the cap for the old credentials. -/
-private def reprice (preset : Preset) (fork : Fork) (v : Validator) (balance : Gwei) : Nat :=
-  if outside preset balance v.effectiveBalance then
+private def updatedEffectiveNat (preset : Preset) (fork : Fork) (v : Validator) (balance : Gwei) :
+    Nat :=
+  if outsideBand preset balance v.effectiveBalance then
     min (balance.toNat - balance.toNat % preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
       (maxEffectiveBalanceAtFork preset fork v).toNat
   else v.effectiveBalance.toNat
 
-private theorem reprice_eq {v : Validator} {b result : Gwei}
+private theorem updatedEffectiveNat_eq {v : Validator} {b result : Gwei}
     (ok : updatedEffectiveBalance preset (maxEffectiveBalanceAtFork preset fork v) b
-      v.effectiveBalance = .ok result) : result.toNat = reprice preset fork v b := by
-  rw [reprice]
+      v.effectiveBalance = .ok result) : result.toNat = updatedEffectiveNat preset fork v b := by
+  rw [updatedEffectiveNat]
   rcases updatedEffectiveBalance_split ok with ⟨rfl, hi, lo⟩ | ⟨rfl, left⟩
-  · have same : outside preset b v.effectiveBalance = false := by
-      simp only [outside, Bool.or_eq_false_iff, decide_eq_false_iff_not]
+  · have same : outsideBand preset b v.effectiveBalance = false := by
+      simp only [outsideBand, Bool.or_eq_false_iff, decide_eq_false_iff_not]
       omega
     rw [same]
     rfl
-  · have changed : outside preset b v.effectiveBalance = true := by
-      simpa only [outside, Bool.or_eq_true, decide_eq_true_eq] using left
+  · have changed : outsideBand preset b v.effectiveBalance = true := by
+      simpa only [outsideBand, Bool.or_eq_true, decide_eq_true_eq] using left
     simp only [changed, ↓reduceIte, UInt64.min_def, UInt64.le_iff_toNat_le,
       apply_ite UInt64.toNat, toNat_rounded]
     split <;> omega
 
 /-- Compute the previous total from the old records. -/
-private theorem previous_sum (state : BeaconState preset fork) :
-    ((List.range state.validators.data.size).map (counted state)).sum =
+private theorem sum_previous_positions (state : BeaconState preset fork) :
+    ((List.range state.validators.data.size).map (activeEffectiveAt state)).sum =
       (state.validators.data.toList.zipIdx.map fun r =>
         if isActiveValidator r.1 (getCurrentEpoch state) then r.1.effectiveBalance.toNat
         else 0).sum := by
   refine sum_old_positions (epoch := getCurrentEpoch state) (Nat.le_refl _)
     (fun _ => rfl) _ ?_
   intro i v found
-  simp only [counted, isActiveAt, effectiveAt, found, Option.map_some, Option.getD_some]
+  simp only [activeEffectiveAt, isActiveAt, effectiveAt, found, Option.map_some, Option.getD_some]
 
 /-- The old registry and the new balances suffice for the next total. -/
-private theorem next_sum
+private theorem sum_next_positions
     -- The step succeeds.
     (ok : advanceSlot config checks state = .ok after)
     -- It moves into the next epoch.
@@ -321,33 +283,33 @@ private theorem next_sum
     -- The old registry gives the new active set.
     (kept : ActiveKept (getCurrentEpoch after) state after) :
     -- The new total counts just these validators.
-    ((List.range after.validators.data.size).map (counted after)).sum =
+    ((List.range after.validators.data.size).map (activeEffectiveAt after)).sum =
       (state.validators.data.toList.zipIdx.map fun r =>
         -- Use the new balance and the old record for each one.
         if isActiveValidator r.1 (getCurrentEpoch after) then
-          reprice preset fork r.1 (after.balances.data[r.2]?.getD 0)
+          updatedEffectiveNat preset fork r.1 (after.balances.data[r.2]?.getD 0)
         else 0).sum := by
   refine sum_old_positions (advanceSlot_registryGrows ok)
     (kept _ (UInt64.le_refl _)) _ ?_
   intro i v found
   obtain ⟨b, w, owned, read, price⟩ :=
-    (advanceSlot_effectiveBalance_of_boundary ok cross).2 i v found
-  rw [counted, kept _ (UInt64.le_refl _)]
+    advanceSlot_effectiveBalance_of_boundary ok cross found
+  rw [activeEffectiveAt, kept _ (UInt64.le_refl _)]
   simp only [isActiveAt, effectiveAt, found, read, owned, Option.map_some, Option.getD_some,
-    reprice_eq price]
+    updatedEffectiveNat_eq price]
 
 /-- Only a change of activity or a balance outside the band can affect a contribution. -/
-private theorem unchanged {v : Validator} {balance : Gwei} {old epoch : Epoch}
+private theorem contribution_eq_of_unchanged {v : Validator} {balance : Gwei} {old epoch : Epoch}
     (same : ((isActiveValidator v old != isActiveValidator v epoch) ||
-      (isActiveValidator v epoch && outside preset balance v.effectiveBalance)) = false) :
-    (if isActiveValidator v epoch then reprice preset fork v balance else 0) =
+      (isActiveValidator v epoch && outsideBand preset balance v.effectiveBalance)) = false) :
+    (if isActiveValidator v epoch then updatedEffectiveNat preset fork v balance else 0) =
       (if isActiveValidator v old then v.effectiveBalance.toNat else 0) := by
   cases before : isActiveValidator v old <;> cases now : isActiveValidator v epoch <;>
     simp [before, now] at same ⊢
-  simp [reprice, same]
+  simp [updatedEffectiveNat, same]
 
 /-- Removing the old contributions before adding the gains cannot underflow. -/
-private theorem changes_sum (rows : List (Validator × Nat)) (old next : Validator × Nat → Nat)
+private theorem sum_changes (rows : List (Validator × Nat)) (old next : Validator × Nat → Nat)
     (changed : Validator × Nat → Bool) (same : ∀ r, changed r = false → next r = old r) :
     let affected := rows.filter changed
     let loss := (affected.map fun r => old r - next r).sum
@@ -367,38 +329,41 @@ private theorem changes_sum (rows : List (Validator × Nat)) (old next : Validat
       simp only [List.filter_cons, test, ↓reduceIte, List.map_cons, List.sum_cons]
       omega
 
-/-- A read at the floor can stay the same even when the gains and losses do not cancel. -/
-private theorem same_report {total : Gwei} {raw next gain loss : Nat}
-    (ok : report preset raw = .ok total)
+/-- The read stays the same exactly when the changes cancel or both reads use the floor. -/
+private theorem activeTotalResult_eq_iff {total : Gwei} {raw next gain loss : Nat}
+    (ok : activeTotalResult preset raw = .ok total)
     (change : next + loss = raw + gain) :
-    report preset next = .ok total ↔
+    activeTotalResult preset next = .ok total ↔
       gain = loss ∨ (total = preset.EFFECTIVE_BALANCE_INCREMENT ∧
         raw + gain ≤ preset.EFFECTIVE_BALANCE_INCREMENT.toNat + loss) := by
-  rw [report_ok_iff] at ok ⊢
+  rw [activeTotalResult_ok_iff] at ok ⊢
   rw [← UInt64.toNat_inj]
   have fits := preset.EFFECTIVE_BALANCE_INCREMENT.toNat_lt
   omega
 
-/-- Update the active total across an epoch boundary using the old registry and the new balances.
+/-- Update the active total across an epoch boundary from the old registry and the new balances.
 
-The old total is always available. The new one can fail on an entering index or on the sum.
--/
-theorem getTotalActiveBalance_advanceSlot_of_boundary
+The losses and gains apply to the raw sum, before the floor of one increment.
+
+The new total can fail on an entering index or on the sum.
+
+The index failure needs more than 2^64 validators, which no run from genesis reaches. -/
+public theorem getTotalActiveBalance_advanceSlot_of_boundary
     -- One slot advances successfully, before any fork upgrade.
     (ok : advanceSlot config checks state = .ok after)
     -- The next slot begins the next epoch.
     (cross : (getCurrentEpoch after).toNat = (getCurrentEpoch state).toNat + 1)
-    -- The active set of the next epoch is already fixed.
-    (lookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) :
+    -- The seed lookahead is at least one epoch, so the old state fixes the next active set.
+    (maxLookahead : 1 ≤ preset.MAX_SEED_LOOKAHEAD.toNat) :
     -- All positions and validator records below come from the state before the step.
     let rows := state.validators.data.toList.zipIdx
     let epoch := getCurrentEpoch after
     let active := fun r : Validator × Nat => isActiveValidator r.1 (getCurrentEpoch state)
     let upcoming := fun r : Validator × Nat => isActiveValidator r.1 epoch
-    -- Each old position has a balance after the step.
+    -- The balance after the step at each old position.
     let balance := fun r : Validator × Nat => (after.balances.data[r.2]?.getD 0).toNat
     let effective := fun r : Validator × Nat => r.1.effectiveBalance.toNat
-    -- Crossing a band strictly triggers rounding and the cap for the original credentials.
+    -- A balance strictly outside the band is rounded down and capped for the old credentials.
     let outside := fun r => balance r + preset.downwardBand < effective r ||
       effective r + preset.upwardBand < balance r
     let increment := preset.EFFECTIVE_BALANCE_INCREMENT
@@ -417,41 +382,45 @@ theorem getTotalActiveBalance_advanceSlot_of_boundary
     -- Only entrants can fail the position check.
     let entrants := rows.filter fun r => r.1.activationEpoch == epoch && epoch < r.1.exitEpoch
     let fits := entrants.all fun r => r.2 < 2 ^ 64
-    -- Success of the slot step implies success of the old read.
+    -- The old read succeeds.
     ∃ total, getTotalActiveBalance state = .ok total ∧
-      total.toNat = max increment.toNat raw ∧ loss ≤ raw ∧
-      -- On failure the index check comes first. A sum overflow reports the exact new sum.
+      -- It is the old raw total, floored at one increment.
+      total.toNat = max increment.toNat raw ∧
+      -- The losses never exceed the old raw total.
+      loss ≤ raw ∧
+      -- The new read fails first on an entrant position, then on a sum overflow that it reports.
       getTotalActiveBalance after =
         (if fits then
           if 2 ^ 64 ≤ revised then .error (.balanceOverflow revised)
           else .ok (max increment revised.toUInt64)
         else .error (.arith .overflow)) ∧
-      -- Reuse the old answer exactly when the changes cancel or both answers use the floor.
+      -- Reuse the old answer exactly when entrants fit and changes cancel or both hit the floor.
       (getTotalActiveBalance after = .ok total ↔
         fits = true ∧ (gain = loss ∨
           (total = increment ∧ raw + gain ≤ increment.toNat + loss))) := by
   intro rows epoch active upcoming balance effective outside increment updated
     changes prior next raw loss gain revised entrants fits
-  obtain ⟨total, previous⟩ := (advanceSlot_effectiveBalance_of_boundary ok cross).1
+  obtain ⟨total, previous⟩ := (boundary_reads ok cross).1
   have checked := getActiveValidatorIndicesChecked_eq_ok_iff.mpr
     (getTotalActiveBalance_eq_ok_iff.mp previous).1
-  have oldReport : report preset raw = .ok total :=
-    (report_eq checked (previous_sum state)).symm.trans previous
-  have kept := (activeKept_advanceSlot ok).mono (le_activityFixedEpoch lookahead cross.le)
+  have oldResult : activeTotalResult preset raw = .ok total :=
+    (activeTotalResult_eq checked (sum_previous_positions state)).symm.trans previous
+  have kept := (activeKept_advanceSlot ok).mono (le_activityFixedEpoch maxLookahead cross.le)
   let pick := fun r => (active r != upcoming r) || (upcoming r && outside r)
   have stable : ∀ r, pick r = false → next r = prior r :=
-    fun r same => unchanged (v := r.1) (balance := after.balances.data[r.2]?.getD 0)
-      (old := getCurrentEpoch state) (epoch := epoch) (fork := fork) (preset := preset) same
+    fun r same => contribution_eq_of_unchanged (v := r.1)
+      (balance := after.balances.data[r.2]?.getD 0) (old := getCurrentEpoch state) (epoch := epoch)
+      (fork := fork) (preset := preset) same
   have amounts : loss ≤ raw ∧ (rows.map next).sum + loss = raw + gain :=
-    changes_sum rows prior next pick stable
+    sum_changes rows prior next pick stable
   have value : (rows.map next).sum = revised := by unfold revised; omega
   have change : revised + loss = raw + gain := value ▸ amounts.2
-  refine ⟨total, previous, (report_ok_iff.mp oldReport).2, amounts.1, ?_⟩
+  refine ⟨total, previous, (activeTotalResult_ok_iff.mp oldResult).2, amounts.1, ?_⟩
   have small := entrants_fit previous cross kept
   by_cases h : fits = true
-  · have read : getTotalActiveBalance after = report preset revised :=
-      report_eq (small.mpr h) ((next_sum ok cross kept).trans value)
-    rw [read, same_report oldReport change, h]
+  · have read : getTotalActiveBalance after = activeTotalResult preset revised :=
+      activeTotalResult_eq (small.mpr h) ((sum_next_positions ok cross kept).trans value)
+    rw [read, activeTotalResult_eq_iff oldResult change, h]
     simp only [↓reduceIte, true_and]
     exact ⟨rfl, Iff.rfl⟩
   · have fail := getActiveValidatorIndicesChecked_eq_error

@@ -904,6 +904,38 @@ theorem getTotalActiveBalance_epochBeforePayments
   exact DirectSafety.total_active_congr (keeps.2.mono (getCurrentEpoch_le_activityFixedEpoch _))
     (by simp only [getCurrentEpoch, keeps.1]) (effectiveKept_epochBeforePayments computed)
 
+/-- A successful epoch transition reads the total active balance of its input state.
+
+The slashings stage reads it even when no validator owes a penalty. -/
+theorem getTotalActiveBalance_ok_of_processEpoch
+    {fork : Fork} {state after : BeaconState preset fork}
+    (computed : processEpoch config checks state = .ok after) :
+    ∃ total, getTotalActiveBalance state = .ok total := by
+  obtain ⟨before, next, head, step, -⟩ := processEpoch_cut .slashings computed
+  -- The stages before the slashings keep the total active balance.
+  have same : getTotalActiveBalance before = getTotalActiveBalance state := by
+    refine head.transport (fun a b => getTotalActiveBalance b = getTotalActiveBalance a)
+      (fun _ => rfl) (fun x y => y.trans x) ?_
+    intro k member a b stage
+    have edge := EpochStage.action_cases.mp stage
+    cases k
+    case registry => exact getTotalActiveBalance_processRegistryUpdates edge
+    case pendingDeposits | effectiveBalances =>
+      simp [EpochStage.stagesBefore, EpochStage.epochStages, EpochStage.prefixStages,
+        EpochStage.middleStages, EpochStage.tailStages] at member
+    all_goals
+      have validators := edge.validators_eq ⟨nofun, nofun, nofun⟩
+      have epoch : getCurrentEpoch b = getCurrentEpoch a := by
+        rw [getCurrentEpoch, getCurrentEpoch, edge.slot_eq]
+      unfold getTotalActiveBalance getActiveValidatorIndicesChecked getTotalBalance
+      rw [epoch, validators]
+  have slashed : processSlashings before = .ok next := EpochStage.action_cases.mp step
+  unfold processSlashings at slashed
+  rw [← same]
+  cases read : getTotalActiveBalance before with
+  | error err => simp [read, bind, Except.bind, liftAccessor, Except.mapError] at slashed
+  | ok total => exact ⟨total, rfl⟩
+
 /-- After the slot step and the epoch stages before the payments, the quorum is the one before.
 
 The payments stage reads the quorum on that state. -/
