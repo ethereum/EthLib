@@ -5,7 +5,7 @@ public import EthLib.Networking.Devp2p.P2p
 /-!
 # `Execution.Network.Protocol`
 
-The versions of the eth capability, and the message IDs that each version uses.
+The versions of eth, the message IDs of each version, and the version that two peers negotiate.
 
 The source is [`execution/eth.md`][eth] of the devp2p specifications, with its change log.
 
@@ -119,5 +119,19 @@ def ethLength (c : Capability) : Nat :=
   -- A version of eth that EthLib does not specify takes none here.
   if c.name = ETH_NAME then ((EthVersion.ofNumber? c.version).map (·.messageCount)).getD 0
   else 0
+
+/-- The version of eth that two peers negotiate from their Hello lists, if EthLib specifies it.
+
+The rule is the last sentence of [§Message ID-based Multiplexing][mux] of `rlpx.md`.
+
+The versions that EthLib specifies, eth/68 to eth/72, are headings of [§Change Log][log].
+
+[mux]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/transport/rlpx.md#message-id-based-multiplexing
+[log]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#change-log -/
+def negotiatedVersion (ours theirs : List Capability) : Option EthVersion :=
+  -- Of the versions of eth that both lists share, the shared capabilities keep the highest.
+  ((sharedCapabilities ours theirs).find? (·.name = ETH_NAME)).bind
+    -- A highest shared version that EthLib does not specify, such as eth/67 or eth/73, gives none.
+    fun c => EthVersion.ofNumber? c.version
 
 end EthLib.Execution.Network
