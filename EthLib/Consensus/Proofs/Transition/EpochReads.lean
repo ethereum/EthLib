@@ -48,6 +48,42 @@ def activeBalanceTotal {fork : Fork} (state : BeaconState preset fork) : ℕ :=
         (fun i => isActiveAt state (getCurrentEpoch state) i = true),
       ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0)
 
+/-- The marks of a checked active read sum the effective balances of the active positions.
+
+Inactive positions count zero, even those whose index does not fit in 64 bits. -/
+theorem sumMarked_markIndices_active {fork : Fork} {state : BeaconState preset fork}
+    {indices : List ValidatorIndex}
+    -- The checked read of the current active indices returns `indices`.
+    (checked : getActiveValidatorIndicesChecked state (getCurrentEpoch state) = .ok indices) :
+    -- The marked sum over the registry adds the effective balance of each active position.
+    sumMarked state.validators.data (markIndices state.validators.data.size indices) =
+      ((List.range state.validators.data.size).map fun i =>
+        if isActiveAt state (getCurrentEpoch state) i then
+          ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0
+        -- An inactive position adds zero.
+        else 0).sum := by
+  rw [sumMarked_eq_sum]
+  congr 1
+  refine List.map_congr_left fun j member => ?_
+  have inside := List.mem_range.mp member
+  -- The mark of a position is set exactly when the position is active.
+  have marked : (indices.any (·.toNat == j)) = isActiveAt state (getCurrentEpoch state) j := by
+    rw [Bool.eq_iff_iff, List.any_eq_true, isActiveAt_eq_true_iff]
+    constructor
+    · rintro ⟨x, member, equal⟩
+      have := (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp member
+      rw [beq_iff_eq] at equal
+      rwa [equal] at this
+    · rintro ⟨validator, found, active⟩
+      have fits := lt_of_getActiveValidatorIndicesChecked_ok checked found active
+      have same : j.toUInt64.toNat = j := by
+        rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' fits]
+      refine ⟨j.toUInt64, (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mpr
+        ⟨validator, by rw [same]; exact found, active⟩, ?_⟩
+      rw [beq_iff_eq, same]
+  rw [getElem?_markIndices]
+  simp only [inside, ↓reduceIte, Option.getD_some, marked]
+
 /-- A successful active-balance read is the sum of the effective balances of the active validators.
 
 A total below one increment is read as one increment. -/
@@ -61,28 +97,8 @@ theorem getTotalActiveBalance_toNat {fork : Fork} {state : BeaconState preset fo
       ∑ i ∈ (Finset.range state.validators.data.size).filter
           (fun i => isActiveAt state (getCurrentEpoch state) i = true),
         ((state.validators.data[i]?).map (·.effectiveBalance.toNat)).getD 0 := by
-    rw [sumMarked_eq_sum, Finset.sum_filter, Finset.sum_eq_multiset_sum, Finset.range_val,
-      ← Multiset.coe_range, Multiset.map_coe, Multiset.sum_coe]
-    congr 1
-    refine List.map_congr_left fun j member => ?_
-    have inside := List.mem_range.mp member
-    -- The mark of a position is set exactly when the position is active.
-    have marked : (indices.any (·.toNat == j)) = isActiveAt state (getCurrentEpoch state) j := by
-      rw [Bool.eq_iff_iff, List.any_eq_true, isActiveAt_eq_true_iff]
-      constructor
-      · rintro ⟨x, member, equal⟩
-        have := (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mp member
-        rw [beq_iff_eq] at equal
-        rwa [equal] at this
-      · rintro ⟨validator, found, active⟩
-        have fits := lt_of_getActiveValidatorIndicesChecked_ok checked found active
-        have same : j.toUInt64.toNat = j := by
-          rw [Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' fits]
-        refine ⟨j.toUInt64, (mem_iff_of_getActiveValidatorIndicesChecked_ok checked).mpr
-          ⟨validator, by rw [same]; exact found, active⟩, ?_⟩
-        rw [beq_iff_eq, same]
-    rw [getElem?_markIndices]
-    simp only [inside, ↓reduceIte, Option.getD_some, marked]
+    rw [sumMarked_markIndices_active checked, Finset.sum_filter, Finset.sum_eq_multiset_sum,
+      Finset.range_val, ← Multiset.coe_range, Multiset.map_coe, Multiset.sum_coe]
   rw [← sum, UInt64.toNat_max, Nat.toUInt64_eq, UInt64.toNat_ofNat_of_lt' lt]
 
 /-- The participant reward of the sync committee as a natural number, from the active total.
