@@ -73,7 +73,7 @@ structure ApiEnvelope where
   /-- The data. -/
   data : Json
 
-/-- The version that labels proposer preferences at a node: Gloas at a node before Gloas.
+/-- The version that labels proposer preferences: Gloas before Gloas, else that of the node.
 
 A node before Gloas holds only preferences for the first Gloas slots. -/
 def proposerPreferencesVersion? (fork : Base.Fork) : Option ConsensusVersion :=

@@ -153,9 +153,7 @@ theorem mem_selectProposerPreferences {known : List SignedProposerPreferences}
         ∀ wanted ∈ dependentRoot, wanted = signed.message.dependentRoot := by
   cases slot <;> cases dependentRoot <;> simp [selectProposerPreferences]
 
-/-- From Fulu, the proposer preferences answer has a version and the matching preferences.
-
-The version is that of the fork of the node, and Gloas before Gloas. -/
+/-- From Fulu, the proposer preferences answer has their version and the matching ones. -/
 theorem proposerPreferencesResponse_of_fulu {fork : Fork} (fulu : .fusaka ≤ fork)
     (known : List SignedProposerPreferences) (slot : Option Slot) (dependentRoot : Option Root) :
     proposerPreferencesResponse fork known slot dependentRoot =

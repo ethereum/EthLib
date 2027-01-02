@@ -1694,6 +1694,8 @@ touched dencun EthLib.Consensus.BeaconApi.proposerPreferencesResponse
 touched pectra EthLib.Consensus.BeaconApi.proposerPreferencesResponse
 touched fusaka EthLib.Consensus.BeaconApi.proposerPreferencesResponse
 touched glamsterdam EthLib.Consensus.BeaconApi.proposerPreferencesResponse
+touched fusaka EthLib.Consensus.BeaconApi.proposerPreferencesVersion?
+touched glamsterdam EthLib.Consensus.BeaconApi.proposerPreferencesVersion?
 characterized phase0 EthLib.Consensus.BeaconApi.proposerSlashingReward
 characterized altair EthLib.Consensus.BeaconApi.proposerSlashingReward
 characterized bellatrix EthLib.Consensus.BeaconApi.proposerSlashingReward

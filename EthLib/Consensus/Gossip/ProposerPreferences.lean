@@ -85,7 +85,7 @@ def Seen.proposerPreferencesFor (seen : Seen) (key : Slot × Root) : Option Prop
 
 /-- Check preferences for a Gloas proposal at a time in ms.
 
-A Fulu store checks them for the first two Gloas epochs, whose lookahead Fulu computes. -/
+A Fulu store checks them for the Gloas epochs in the lookahead of the last Fulu epoch. -/
 def validateProposerPreferences (config : Config) (checks : SignatureChecks) (seen : Seen)
     (store : Store preset fork) (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
     (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult :=
