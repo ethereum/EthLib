@@ -290,9 +290,7 @@ theorem build_of_forkchoiceUpdatedBuildStep {builder : Builder} {status : Payloa
           (Builder.empty builder decoded).1 [] = .ok ⟨stored.fork, stored.built⟩) := by
   obtain ⟨state, j, decoded, post, b, hp, hd, hb, hv, -, hbuild⟩ :=
     payloadStore_of_forkchoiceUpdatedBuildStep hStep hNone hStored
-  have hAns : (node.forkchoiceUpdatedStep version params).1 =
-      .ok { payloadStatus := status, payloadId := some pid } := by
-    rw [← forkchoiceUpdatedBuildStep_answer _ builder, hStep]
+  have hAns := forkchoiceUpdatedBuildStep_answer (congrArg Prod.fst hStep)
   obtain ⟨state', attributes, st, hp', -, hMid⟩ := forkchoiceUpdatedStep_of_payloadId hAns
   rw [hp] at hp'
   cases hp'
@@ -339,9 +337,8 @@ theorem payloadStore_of_buildPayloadOnChain
   simp only [step] at blocks config
   let mid := (node.forkchoiceUpdatedStep version params).2
   have update : node.forkchoiceUpdatedStep version params =
-      (.ok { payloadStatus := status, payloadId := some pid }, mid) := by
-    refine Prod.ext ?_ rfl
-    rw [← forkchoiceUpdatedBuildStep_answer _ builder, step]
+      (.ok { payloadStatus := status, payloadId := some pid }, mid) :=
+    Prod.ext (forkchoiceUpdatedBuildStep_answer (congrArg Prod.fst step)) rfl
   have put : mid.storeBuild builder version params pid = next := by
     rw [forkchoiceUpdatedBuildStep, update] at step
     exact congrArg Prod.snd step
@@ -357,80 +354,22 @@ theorem payloadStore_of_buildPayloadOnChain
   rw [← put]
   simp [storeBuild, miss, request, attrs, postState, build, payloadStore]
 
-/-- After an update answers a payload ID, no later request for that ID is unknown payload.
-
-That holds when a block with the builder's choices and no transaction builds on the head.
-
-That block keeps the builder's other choices, so it fails when they do.
-
-For instance, it fails on extra data of more than 32 bytes.
-
-Payload building, step 2 recommends that first version.
-
-So when the build with the builder's transactions fails, that first version is served. -/
+/-- No later request for an ID returned by the update reports an unknown payload. -/
 theorem getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep
-    -- The update, its decoded input and the state after the head.
+    -- The builder, the response and the node after the update.
     {builder : Builder} {status : PayloadStatus} {pid : PayloadId} {next : Node}
-    {state : ForkchoiceState} {j : Lean.Json} {decoded : Σ f, PayloadAttributes f}
-    {post : Execution.State.State} {built : Σ fork, BuiltPayload fork}
     -- The node after later calls, the trusted setup and the version of the request.
     {later : Node} {setup : TrustedSetup} {getVersion : Nat}
     -- The update answers the ID `pid` and leaves the node at `next`.
     (step : node.forkchoiceUpdatedBuildStep builder version params =
       (.ok { payloadStatus := status, payloadId := some pid }, next))
-    -- The request gives the head and attributes.
-    (request : forkchoiceUpdatedParams version params = .ok (state, some j))
-    -- The version decodes those attributes.
-    (attrs : payloadAttributesOfVersion version j = .ok decoded)
-    -- The updated node knows the state after the head.
-    (head : next.validPostState state.headBlockHash = some post)
-    -- The builder's choices with no transaction give a block on the chain of that head.
-    (empty : buildPayloadOnChain (next.chainAt state.headBlockHash post) version decoded
-      (Builder.empty builder decoded).1 [] = .ok built)
     -- Any sequence of later calls leads from `next` to `later`.
     (reach : Reachable next later) :
     -- A request for the ID at `later` does not answer `-38001`, unknown payload.
     (later.getPayloadStep setup getVersion pid).1 ≠ .error (.engine (.unknownPayload pid)) := by
-  -- It suffices that `next` holds a build under the ID, since every later node keeps it.
-  suffices held : ∃ stored, next.payloadStore pid = some stored by
-    obtain ⟨stored, h⟩ := held
-    rw [getPayloadStep_eq, Ne, getPayload_eq_unknownPayload_iff,
-      reach.payloadStore_of_some h]
-    simp
-  cases fresh : node.builds.lookup pid with
-  -- A build that the node held stays under the ID.
-  | some stored =>
-    refine ⟨stored, ?_⟩
-    have h := forkchoiceUpdatedBuildStep_payloadStore_of_some (builder := builder)
-      (version := version) (params := params) (show node.payloadStore pid = some stored from fresh)
-    rwa [step] at h
-  -- Otherwise the update stores the builder's build, or else the one with no transaction.
-  | none =>
-    obtain ⟨blocks, config, _⟩ := forkchoiceUpdatedBuildStep_keeps node builder version params
-    simp only [step] at blocks config
-    let mid := (node.forkchoiceUpdatedStep version params).2
-    have update : node.forkchoiceUpdatedStep version params =
-        (.ok { payloadStatus := status, payloadId := some pid }, mid) := by
-      refine Prod.ext ?_ rfl
-      rw [← forkchoiceUpdatedBuildStep_answer _ builder, step]
-    have put : mid.storeBuild builder version params pid = next := by
-      rw [forkchoiceUpdatedBuildStep, update] at step
-      exact congrArg Prod.snd step
-    have miss : mid.builds.lookup pid = none := by
-      rw [show mid.builds = node.builds from forkchoiceUpdatedStep_builds node version params]
-      exact fresh
-    have postState : mid.validPostState state.headBlockHash = some post := by
-      simpa only [validPostState, blocks] using head
-    have chain : next.chainAt state.headBlockHash post = mid.chainAt state.headBlockHash post := by
-      simp only [chainAt, recentTo, payloadTree, blocks, config, mid]
-    rw [chain] at empty
-    rw [← put]
-    cases mine : buildPayloadOnChain (mid.chainAt state.headBlockHash post) version decoded
-        (builder decoded).1 (builder decoded).2 with
-    | ok x => simp [storeBuild, miss, request, attrs, postState, mine, payloadStore]
-    | error e =>
-      simp only [Builder.empty] at empty
-      simp [storeBuild, miss, request, attrs, postState, mine, payloadStore, Builder.empty, empty]
+  obtain ⟨stored, held⟩ := exists_payloadStore_of_forkchoiceUpdatedBuildStep step
+  rw [getPayloadStep_eq, Ne, getPayload_eq_unknownPayload_iff, reach.payloadStore_of_some held]
+  simp
 
 /-- From version 3, a fresh build serves its builder's bundle or reports its validation error.
 
@@ -577,9 +516,7 @@ theorem newPayloadStep_of_getPayloadStep {builder : Builder} {status : PayloadSt
         .ok ⟨r.stored.fork, r.stored.built⟩ := by
     rcases hbuilds with h | ⟨-, h⟩ <;> exact ⟨_, _, h⟩
   -- The update applied the head, on the validated node.
-  have hAns : (node.forkchoiceUpdatedStep version params).1 =
-      .ok { payloadStatus := status, payloadId := some pid } := by
-    rw [← forkchoiceUpdatedBuildStep_answer _ builder, hStep]
+  have hAns := forkchoiceUpdatedBuildStep_answer (congrArg Prod.fst hStep)
   obtain ⟨state', attributes', st, hp', hf, hMid⟩ := forkchoiceUpdatedStep_of_payloadId hAns
   rw [hp] at hp'
   cases hp'

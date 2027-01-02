@@ -395,7 +395,7 @@ def Builder.empty (builder : Builder) : Builder :=
   fun attributes =>
     ({ (builder attributes).1 with bundle := { blobs := [], commitments := [], proofs := [] } }, [])
 
-/-- The node after an update that answers a payload ID stores the build of that ID. -/
+/-- Keep the first build under the ID, or leave the node unchanged if neither build succeeds. -/
 def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
     (id : PayloadId) : Node :=
   -- Payload building, step 6: a node that already holds a build under that ID keeps it.
@@ -437,30 +437,25 @@ def storeBuild (node : Node) (builder : Builder) (version : Nat) (params : Json)
               { fork, built, bundle := (Builder.empty builder decoded).1.bundle
                 shouldOverrideBuilder := false }
             { node with builds := (id, stored) :: node.builds }
-          -- `engine_forkchoiceUpdatedV1`, step 10 then asks for an error object.
-          --
-          -- EthLib departs from it: the update has answered the ID already.
-          --
-          -- So the node stores nothing.
-          --
-          -- A later request then answers `-38001`, though the update said the build had begun.
           | .error _ => node
       | _, _ => node
     | _ => node
 
-/-- The step of `engine_forkchoiceUpdated` on a node that builds: the response, and the next node.
+/-- A forkchoice update returns a payload ID only when the node holds a build under it.
 
-The response and the node are those of the update.
-
-An update that answers a payload ID then stores the build of that ID.
-
-It does so when one of its two builds succeeds.
--/
+If both builds fail for a new ID, the node returns an error and keeps the applied update. -/
 def forkchoiceUpdatedBuildStep (node : Node) (builder : Builder) (version : Nat) (params : Json) :
     Except EngineError ForkchoiceUpdatedResponse × Node :=
   match node.forkchoiceUpdatedStep version params with
   | (.ok { payloadStatus, payloadId := some id }, next) =>
-    (.ok { payloadStatus, payloadId := some id }, next.storeBuild builder version params id)
+    let stored := next.storeBuild builder version params id
+    -- `engine_forkchoiceUpdatedV1`, step 9 permits an ID only after building has begun.
+    --
+    -- Step 10 requires an error if the node cannot start the build.
+    --
+    -- EthLib chooses `-32603` for this internal failure after the attributes passed.
+    (if (stored.payloadStore id).isSome then .ok { payloadStatus, payloadId := some id }
+     else .error .internalError, stored)
   | other => other
 
 /-- The node after it adopts the custody columns that an update gives, if it gives any. -/

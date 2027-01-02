@@ -32,7 +32,8 @@ The fields of an error do not reach its error object, so any value of them serve
 def engineErrors : List EngineError :=
   [.invalidParams "", .unknownPayload (Vector.replicate 8 0),
     .invalidForkchoiceState (Vector.replicate 32 0) (Vector.replicate 32 0),
-    .invalidPayloadAttributes, .tooLargeRequest 0 0, .unsupportedFork none, .tooDeepReorg]
+    .invalidPayloadAttributes, .tooLargeRequest 0 0, .unsupportedFork none, .tooDeepReorg,
+    .internalError]
 
 /-- The error of a code, among one error of each constructor, or none for another code. -/
 def engineErrorOfCode (code : UInt32) : Option EngineError :=

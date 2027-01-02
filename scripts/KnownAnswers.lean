@@ -5,6 +5,8 @@ import EthLib.Consensus.Shuffle
 import EthLib.Cryptography.Hash.Sha256
 import EthLib.Cryptography.Kzg.Polynomials
 import EthLib.Cryptography.Kzg.TrustedSetup
+import EthLib.Engine.Node
+import EthLib.Execution.Blocks.Genesis
 
 /-!
 # Known answers through the compiled specification
@@ -21,7 +23,7 @@ The shuffling and SHA-256 families read their vectors from `tests/`.
 
 `tests/sources.toml` records their pinned origins.
 
-The trusted-setup family checks the embedded setup itself, so it reads no file.
+The trusted setup and the Engine node with a custom builder need no file.
 -/
 
 open EthLib
@@ -165,6 +167,55 @@ def kzgTrustedSetup : IO Tally := do
       tally := tally.add s!"g1LagrangeBrp[{i}].idft" (actual == expected)
     return tally
 
+open Base Engine Execution.Blocks in
+/-- A Paris node with a custom builder, which the Python export cannot supply.
+
+[EIP-3675][cap] limits extra data to 32 bytes.
+
+[Steps 7 to 10][fcu] keep the applied update and require an error if building cannot start.
+
+[cap]: https://eips.ethereum.org/EIPS/eip-3675#block-structure
+[fcu]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1 -/
+def engineBuild : IO Tally := do
+  let config : ChainConfig :=
+    { chainId := 1, depositContractAddress := 0, activations := [(.paris, .block 0)] }
+  let state : Execution.State.State := { accounts := ∅, code := ∅, storage := ∅ }
+  let .ok block := genesis .paris
+    { coinbase := 0, difficulty := 0, gasLimit := 30000000, timestamp := 0,
+      extraData := .empty, prevRandao := 0, nonce := 0 } state
+    | throw (IO.userError "Paris genesis failed")
+  let some node := Node.ofAnchor config
+    { terminalTotalDifficulty := 0, terminalBlockHash := 0, terminalBlockNumber := 0 }
+    { fork := .paris, header := block.header, ommers := [] } state 0
+    | throw (IO.userError "Paris anchor failed")
+  let head := node.forkchoice.headBlockHash
+  let fc := { node.forkchoice with safeBlockHash := head, finalizedBlockHash := head }
+  let attrs : PayloadAttributes .paris :=
+    { timestamp := 12, prevRandao := 0, suggestedFeeRecipient := 0, withdrawals := fun _ => [],
+      parentBeaconBlockRoot := fun _ => 0, slotNumber := fun _ => 0, targetGasLimit := fun _ => 0 }
+  let params := forkchoiceUpdatedParamsJson 1 fc (some attrs) none
+  let builder (size : Nat) (txs : List ByteArray) : Node.Builder := fun _ =>
+    ({ feeRecipient := 0, extraData := ⟨Array.replicate size 42⟩, targetGasLimit := 30000000 }, txs)
+  -- With 32 bytes the same head and attributes must start a build.
+  let (.ok { payloadId := some id, .. }, good) :=
+    node.forkchoiceUpdatedBuildStep (builder 32 []) 1 params
+    | throw (IO.userError "no ID at the extra data limit")
+  let t := Tally.add {} "32 bytes" (good.payloadStore id).isSome
+  -- An empty transaction fails to decode, so only the build without it can succeed.
+  let (.ok { payloadId := some retry, .. }, built) :=
+    node.forkchoiceUpdatedBuildStep (builder 32 [.empty]) 1 params
+    | throw (IO.userError "no ID from the empty fallback")
+  let some stored := built.payloadStore id | throw (IO.userError "missing empty fallback")
+  let t := t.add "32 bytes and a rejected transaction" (retry == id &&
+    stored.built.block.transactions.isEmpty && stored.built.block.header.extraData.size == 32)
+  -- A repeat request keeps the first build even if the new choices would fail.
+  let (again, kept) := built.forkchoiceUpdatedBuildStep (builder 33 []) 1 params
+  let t := t.add "reuse" (again.toOption.bind (·.payloadId) == some id && kept.builds.length == 1)
+  -- The same request on the fresh node fails both builds because both keep the extra data.
+  let (answer, next) := node.forkchoiceUpdatedBuildStep (builder 33 []) 1 params
+  return t.add "33 bytes" ((answer matches .error .internalError) && next.builds.isEmpty &&
+    next.forkchoice == fc && next.finalized == some head)
+
 /-- Run one family, print its counts and its time, and say whether it ran a case and all agreed. -/
 def report (name : String) (family : IO Tally) : IO Bool := do
   let start ← IO.monoNanosNow
@@ -182,10 +233,8 @@ end KnownAnswers
 public def main (args : List String) : IO UInt32 := do
   -- Run it as `lake exe known-answers`, optionally followed by the repository root.
   let root : System.FilePath := args.headD "."
-  -- The Python suite also covers each family, through the bindings.
-  --
-  -- Here they check the specification without the bindings.
   let a ← KnownAnswers.report "shuffling" (KnownAnswers.shuffling root)
   let b ← KnownAnswers.report "sha256" (KnownAnswers.sha256 root)
   let c ← KnownAnswers.report "kzg-trusted-setup" KnownAnswers.kzgTrustedSetup
-  return if a && b && c then 0 else 1
+  let d ← KnownAnswers.report "engine-build" KnownAnswers.engineBuild
+  return if a && b && c && d then 0 else 1

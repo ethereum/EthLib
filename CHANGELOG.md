@@ -10451,14 +10451,20 @@ Not yet released.
   `voteSubnet_eq`, `validateItem_voteSubnet_beacon_of_accept` and `validateItem_voteSubnet_single_of_accept` (new, `Consensus/Proofs/BeaconApi/Submit.lean`) show that the pool refuses no attestation that gossip accepts on some subnet.
   `voteSubnet_of_votedBlock`, `voteSubnet_of_clock` and `voteSubnet_of_target` (new, same file) show that it picks subnet 0 when the block, clock or target check fails.
 
-- In Lean, an execution node keeps a build with no transaction when the build with its builder's transactions fails ([#7560](https://github.com/ethereum/EthLib/pull/7560)).
-  So a payload ID that a forkchoice update answered stays known.
-  `Node.storeBuild` (`Engine/Node.lean`) falls back to the builder's choices with an empty blobs bundle and no transaction, through `Builder.empty` (new, same file).
-  `Node.getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep` (new, `Engine/Proofs/Node/Proposal.lean`) shows that no later request for the ID answers `-38001` when that build succeeds on the head.
+- An Engine node returns a payload ID only when it holds a build under that ID.
+  For a fresh ID, `Node.storeBuild` (`Engine/Node.lean`) tries the builder's transactions first ([#7560](https://github.com/ethereum/EthLib/pull/7560)).
+  On failure, `Builder.empty` (new, same file) keeps the builder's other choices and drops the transactions and blobs bundle.
+  If both attempts fail, the update returns `-32603` and keeps the applied forkchoice state.
+  In Lean, add `internalError` to exhaustive matches on `EngineError` (`Engine/Payload.lean`).
+  In Python, `engine.error_object(32603)` gives the JSON error object.
+  Pass a proof of success to `Node.forkchoiceUpdatedBuildStep_answer` (`Engine/Proofs/Node.lean`) and `Node.forkchoiceUpdatedCustodyStep_answer` (`Engine/Proofs/Node/Custody.lean`).
+  Each recovers the response before building.
+  `Node.exists_payloadStore_of_forkchoiceUpdatedBuildStep` and `Node.exists_payloadStore_of_forkchoiceUpdatedCustodyStep` (new) give the stored build for any returned ID.
+  `Node.getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep` (`Engine/Proofs/Node/Proposal.lean`) now needs only the step that returned the ID and reachability of the later node.
+  Drop the request, attribute, head state and empty build arguments.
   `getPayload_eq_unknownPayload_iff` (new, `Engine/Proofs/GetPayload.lean`) gives `-38001` exactly for an ID without a build.
   `Node.payloadStore_of_forkchoiceUpdatedBuildStep` (`Engine/Proofs/Node.lean`) and `Node.build_of_forkchoiceUpdatedBuildStep` (`Engine/Proofs/Node/Proposal.lean`) change.
-  They now conclude that the build with the builder gives the stored one.
-  Otherwise that build fails, and the build with the builder's choices and no transaction gives it.
+  They now show that the stored build came from the builder's transactions or, if that attempt failed, from the empty fallback.
   Split that disjunction where the old build fact was used.
 
 - In Lean, `Preset` (`Consensus/Preset.lean`) gains the field `TARGET_COMMITTEE_SIZE_ne_zero`, so a preset can no longer hold a zero target committee size ([#7549](https://github.com/ethereum/EthLib/pull/7549)).

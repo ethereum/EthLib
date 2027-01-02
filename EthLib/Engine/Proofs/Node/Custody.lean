@@ -181,7 +181,8 @@ theorem forkchoiceUpdatedBuildStep_with_custody (node : Node) (custody : Option 
   rcases answer with e | ⟨status, _ | id⟩
   · rfl
   · rfl
-  · exact congrArg _ (storeBuild_with_custody _ _ _ _ _ _)
+  · simp only [storeBuild_with_custody, payloadStore]
+    rfl
 
 /-- An update that builds keeps the custody set of the node. -/
 theorem forkchoiceUpdatedBuildStep_custody (node : Node) (builder : Builder) (version : Nat)
@@ -243,12 +244,24 @@ theorem forkchoiceUpdatedCustodyStep_transition (node : Node) (builder : Builder
   exact (forkchoiceUpdatedBuildStep_transition node builder version params).trans
     (forkchoiceUpdatedStep_transition node version params)
 
-/-- The answer of the step with the custody set is that of the update. -/
-theorem forkchoiceUpdatedCustodyStep_answer (node : Node) (builder : Builder) (version : Nat)
-    (params : Lean.Json) :
-    (node.forkchoiceUpdatedCustodyStep builder version params).1 =
-      (node.forkchoiceUpdatedStep version params).1 := by
-  rw [forkchoiceUpdatedCustodyStep_eq, forkchoiceUpdatedBuildStep_answer]
+/-- A successful update with custody gives the response of the update before building. -/
+theorem forkchoiceUpdatedCustodyStep_answer {node : Node} {builder : Builder} {version : Nat}
+    {params : Lean.Json} {answer : ForkchoiceUpdatedResponse}
+    (h : (node.forkchoiceUpdatedCustodyStep builder version params).1 = .ok answer) :
+    (node.forkchoiceUpdatedStep version params).1 = .ok answer := by
+  rw [forkchoiceUpdatedCustodyStep_eq] at h
+  exact forkchoiceUpdatedBuildStep_answer h
+
+/-- Adopting custody columns leaves a stored build under every ID the update returns. -/
+theorem exists_payloadStore_of_forkchoiceUpdatedCustodyStep {node : Node} {builder : Builder}
+    {version : Nat} {params : Lean.Json} {status : PayloadStatus} {pid : PayloadId} {next : Node}
+    (step : node.forkchoiceUpdatedCustodyStep builder version params =
+      (.ok { payloadStatus := status, payloadId := some pid }, next)) :
+    ∃ stored, next.payloadStore pid = some stored := by
+  rw [forkchoiceUpdatedCustodyStep_eq, Prod.mk.injEq] at step
+  obtain ⟨answer, rfl⟩ := step
+  exact exists_payloadStore_of_forkchoiceUpdatedBuildStep
+    (next := (node.forkchoiceUpdatedBuildStep builder version params).2) (Prod.ext answer rfl)
 
 /-- After the step, the node holds the custody columns of the request, or the set before.
 

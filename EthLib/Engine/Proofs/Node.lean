@@ -1008,13 +1008,37 @@ theorem storeBuild_keeps (node : Node) (builder : Builder) (version : Nat) (para
   repeat' split
   all_goals exact ⟨rfl, rfl, rfl⟩
 
-/-- An update that builds gives the response of the update. -/
-theorem forkchoiceUpdatedBuildStep_answer (node : Node) (builder : Builder) (version : Nat)
-    (params : Lean.Json) :
-    (node.forkchoiceUpdatedBuildStep builder version params).1 =
-      (node.forkchoiceUpdatedStep version params).1 := by
-  simp only [forkchoiceUpdatedBuildStep]
-  split <;> simp_all
+/-- If the update that builds succeeds, it gives the response of the update before building. -/
+theorem forkchoiceUpdatedBuildStep_answer {builder : Builder} {answer : ForkchoiceUpdatedResponse}
+    (h : (node.forkchoiceUpdatedBuildStep builder version params).1 = .ok answer) :
+    (node.forkchoiceUpdatedStep version params).1 = .ok answer := by
+  simp only [forkchoiceUpdatedBuildStep] at h
+  split at h
+  · rename_i status id next step
+    rw [step]
+    split at h
+    · exact h
+    · contradiction
+  · exact h
+
+/-- Every ID returned by an update that builds has a stored build, even on a repeat request. -/
+theorem exists_payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder}
+    {status : PayloadStatus} {pid : PayloadId} {next : Node}
+    (step : node.forkchoiceUpdatedBuildStep builder version params =
+      (.ok { payloadStatus := status, payloadId := some pid }, next)) :
+    ∃ stored, next.payloadStore pid = some stored := by
+  -- The update supplied this ID, so the build step checked the store under it.
+  have update : node.forkchoiceUpdatedStep version params =
+      (.ok { payloadStatus := status, payloadId := some pid },
+        (node.forkchoiceUpdatedStep version params).2) :=
+    Prod.ext (forkchoiceUpdatedBuildStep_answer (congrArg Prod.fst step)) rfl
+  rw [forkchoiceUpdatedBuildStep, update] at step
+  simp only [Prod.mk.injEq] at step
+  obtain ⟨answer, rfl⟩ := step
+  split at answer
+  · rename_i held
+    exact Option.isSome_iff_exists.mp held
+  · contradiction
 
 /-- An update that builds keeps what the update gives, apart from the builds. -/
 theorem forkchoiceUpdatedBuildStep_keeps (node : Node) (builder : Builder) (version : Nat)
@@ -1131,6 +1155,8 @@ theorem payloadStore_of_forkchoiceUpdatedBuildStep {builder : Builder} {status :
   simp only [forkchoiceUpdatedBuildStep] at hStep
   split at hStep
   · rename_i status' pid' mid hMid
+    split at hStep
+    case isFalse => cases hStep
     simp only [Prod.mk.injEq, Except.ok.injEq, ForkchoiceUpdatedResponse.mk.injEq,
       Option.some.injEq] at hStep
     obtain ⟨⟨-, rfl⟩, rfl⟩ := hStep

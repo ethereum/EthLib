@@ -177,6 +177,8 @@ inductive EngineError where
 
   The client software sets that limit, so no method of this library returns this error. -/
   | tooDeepReorg
+  /-- The node could not start the requested payload build. -/
+  | internalError
   deriving DecidableEq
 
 /-- The constructor and its fields, laid out as a derived form would lay them out.
@@ -202,6 +204,7 @@ instance : Repr EngineError where
     | .invalidPayloadAttributes => apply "invalidPayloadAttributes" []
     | .unknownPayload id => apply "unknownPayload" [hex id.toList]
     | .tooDeepReorg => apply "tooDeepReorg" []
+    | .internalError => apply "internalError" []
 
 /-- The code of an error: its JSON-RPC code is the negative of this number.
 
@@ -209,7 +212,7 @@ The codes are those of the table of [Errors][errors] in `common.md`.
 
 [errors]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors -/
 def EngineError.code : EngineError → UInt32
-  -- The table of errors of the Engine API, `-32602` from JSON-RPC and `-38001` to `-38006`.
+  -- JSON-RPC gives `-32602` and `-32603`, and the Engine API adds `-38001` to `-38006`.
   | .invalidParams _ => 32602
   | .unsupportedFork _ => 38005
   | .invalidForkchoiceState .. => 38002
@@ -217,6 +220,7 @@ def EngineError.code : EngineError → UInt32
   | .invalidPayloadAttributes => 38003
   | .unknownPayload _ => 38001
   | .tooDeepReorg => 38006
+  | .internalError => 32603
 
 /-- Why a payload is not valid, before its transactions run or when they run. -/
 inductive PayloadError where

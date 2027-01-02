@@ -62,7 +62,8 @@ private theorem forkchoiceUpdatedBuildStep_builds_cases
       | some pid =>
         rcases storeBuild_eq_self_or_cons next builder version params pid with h | ⟨stored, h⟩
         · exact .inl h
-        · exact .inr ⟨status, pid, stored, rfl, h⟩
+        · refine .inr ⟨status, pid, stored, ?_, h⟩
+          simp [h, payloadStore]
 
 /-- A build step that stores a build under an ID that held none returns that ID. -/
 private theorem forkchoiceUpdatedBuildStep_created {node : Node} {builder : Builder}

@@ -20,6 +20,7 @@ from raising import raises
 # It also has the other JSON-RPC errors, which no Engine API method of EthLib returns.
 TABLE = {
     -32602: "Invalid params",
+    -32603: "Internal error",
     -38001: "Unknown payload",
     -38002: "Invalid forkchoice state",
     -38003: "Invalid payload attributes",

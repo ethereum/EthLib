@@ -331,6 +331,8 @@ def EngineError.message : EngineError → String
   | .unknownPayload _ => "Unknown payload"
   -- `-38006`: the depth of the reorganization exceeds the limit.
   | .tooDeepReorg => "Too deep reorg"
+  -- `-32603` reports an internal JSON-RPC error.
+  | .internalError => "Internal error"
 
 /-- The error object of an error: the negative of its code, its message, and `null` data. -/
 def EngineError.toRpcError (e : EngineError) : Serialization.JsonRpc.RpcError :=
