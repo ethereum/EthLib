@@ -17,11 +17,7 @@ Not yet released.
   It assumes the anchor conditions of `Node.onInvalidPayload_keeps_valid`, and that neither execution node knows a block under the parent hash of the starting block.
   Before the update the answering node must hold a block under each held payload hash with the parent hash that the payload names.
   `marksLatestValid_blockHash` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that, from Bellatrix to Fulu, a hash names only blocks whose payload has that hash.
-  Lean modules can now unfold `Node.InvalidDescent` (`Engine/Proofs/Node/Grounded.lean`) to read each parent link and the valid endpoint.
-  For a held payload, `Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives both stores after removal.
-  `Node.InvalidPayloadRemoval` (new, same file) records the first invalid root, the surviving optimistic roots and the blocks that fork choice keeps.
-  Every held block valid at the answering node or another reachable node from the same start stays, unless the nodes exhibit a `BlockCollision`.
-  The anchor and reachability conditions of `Node.onInvalidPayload_keeps_valid` apply.
+
 - In Lean, explain why two successful Gloas head reads differ, even when the heads have the same root ([#7902](https://github.com/ethereum/EthLib/pull/7902)).
   `Store.exists_pivot_with_vote_bound_of_getHead_ne_of_gloas` (new, `Consensus/Proofs/ForkChoice/GloasPivot.lean`) gives a common parent, the two chosen children and all four weights.
   The stores must share their blocks, viable nodes, current slot, justified root and state, verified payloads and boost root.
