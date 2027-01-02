@@ -210,7 +210,7 @@ The sync committee has topics from Altair, and changes of BLS credentials from C
 
 Blob sidecars travel at Deneb and Electra, and column sidecars from Fulu on.
 
-Gloas adds four topics. -/
+A Fulu store can already check preferences on the Gloas topic. -/
 def gossipValidationSpecified (fork : Fork) : String → Bool
   | "attester_slashing" | "proposer_slashing" | "voluntary_exit" | "beacon_block"
   | "beacon_attestation" | "beacon_aggregate_and_proof" => true
@@ -218,8 +218,9 @@ def gossipValidationSpecified (fork : Fork) : String → Bool
   | "bls_to_execution_change" => .shapella ≤ fork
   | "blob_sidecar" => .dencun ≤ fork && fork < .fusaka
   | "data_column_sidecar" | "partial_data_column_sidecar" => .fusaka ≤ fork
-  | "proposer_preferences" | "execution_payload" | "payload_attestation_message"
-  | "execution_payload_bid" => .glamsterdam ≤ fork
+  | "proposer_preferences" => .fusaka ≤ fork
+  | "execution_payload" | "payload_attestation_message" | "execution_payload_bid" =>
+    .glamsterdam ≤ fork
   | _ => false
 
 /-- The message of a topic, decoded from its bytes, with its subnet when its topic has subnets.
@@ -265,8 +266,8 @@ def decodeGossipInput {preset : Preset} {fork : Fork} (topic : String) (input : 
     else rejectArgument none "column sidecars travel only from Fulu"
   | "proposer_preferences" =>
     let signed ← decodeInput SignedProposerPreferences input.data
-    if gloas : .glamsterdam ≤ fork then return .proposerPreferences gloas signed
-    else rejectArgument none "the preferences of proposers travel only from Gloas"
+    if fulu : .fusaka ≤ fork then return .proposerPreferences fulu signed
+    else rejectArgument none "proposer preferences need a Fulu or later store"
   | "execution_payload" =>
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) input.data
     if gloas : .glamsterdam ≤ fork then return .executionPayloadEnvelope gloas signed

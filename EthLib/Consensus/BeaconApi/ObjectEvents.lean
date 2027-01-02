@@ -93,8 +93,8 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
     (signed : SignedExecutionPayloadBid preset fork)
   /-- From Gloas: a payload vote that passed gossip. -/
   | payloadAttestationMessage (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
-  /-- From Gloas: proposer preferences that passed gossip. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+  /-- Preferences for a Gloas slot that passed gossip, even at a Fulu node. -/
+  | proposerPreferences (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
 
 namespace ObjectEvent
 
@@ -158,13 +158,14 @@ def data (fork : Fork) : ObjectEvent preset fork → Except Err Json
     return .mkObj (payloadFields e ++ [("execution_optimistic", .bool optimistic)])
   | .executionPayloadGossip _ e => return .mkObj (payloadFields e)
   -- The bid, the payload vote and the preferences go under the data key, beside the version.
-  | .executionPayloadBid _ s => (toApiJson s).map versioned
-  | .payloadAttestationMessage _ m => (toApiJson m).map versioned
-  | .proposerPreferences _ s => (toApiJson s).map versioned
+  | .executionPayloadBid _ s => (toApiJson s).map (versioned fork)
+  | .payloadAttestationMessage _ m => (toApiJson m).map (versioned fork)
+  -- The version identifies the Gloas object even when the node still holds a Fulu state.
+  | .proposerPreferences _ s => (toApiJson s).map (versioned .glamsterdam)
 where
   /-- An object under its consensus version. -/
-  versioned (json : Json) : Json :=
-    { version := fork.consensusVersion?, data := json : ApiEnvelope }.toJson
+  versioned (version : Fork) (json : Json) : Json :=
+    { version := version.consensusVersion?, data := json : ApiEnvelope }.toJson
 
 /-- The stream event of an object event: its topic and its data. -/
 def toApiEvent (fork : Fork) (event : ObjectEvent preset fork) : Except Err ApiEvent :=
@@ -223,7 +224,7 @@ def objectEventOf : GossipMessage preset fork → Except Err (Option (ObjectEven
   | .executionPayloadBid gloas signed => return some (.executionPayloadBid gloas signed)
   | .payloadAttestationMessage gloas message =>
     return some (.payloadAttestationMessage gloas message)
-  | .proposerPreferences gloas signed => return some (.proposerPreferences gloas signed)
+  | .proposerPreferences fulu signed => return some (.proposerPreferences fulu signed)
   -- The source lists no event for these three topics.
   | .aggregateAndProof _ | .syncCommitteeMessage _ _ _ | .blobSidecar _ _ _ => return none
 

@@ -19,7 +19,7 @@ namespace EthLib.Consensus
 open Base Uint64 Networking.Gossip Networking.Gossip.ValidationResult
 
 variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureChecks}
-  {seen : Seen} {store : Store preset fork} {gloas : .glamsterdam ≤ fork}
+  {seen : Seen} {store : Store preset fork} {fulu : .fusaka ≤ fork}
   {signed : SignedProposerPreferences} {currentTimeMs : UInt64}
 
 /-- Preferences whose proposal slot and dependent root have valid preferences already are ignored.
@@ -27,7 +27,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 theorem validateProposerPreferences_of_seen {earlier : ProposerPreferences}
     (known : seen.proposerPreferencesFor
       (signed.message.proposalSlot, signed.message.dependentRoot) = some earlier) :
-    validateProposerPreferences config checks seen store gloas signed currentTimeMs =
+    validateProposerPreferences config checks seen store fulu signed currentTimeMs =
       .ok (.ignore "already seen preferences for this dependent root and proposal slot") := by
   simp [validateProposerPreferences, known, ignoreUnless, andThenM, pure, Except.pure]
 
@@ -36,7 +36,7 @@ theorem validateProposerPreferences_recordProposerPreferences
     {other : SignedProposerPreferences}
     (sameSlot : other.message.proposalSlot = signed.message.proposalSlot)
     (sameRoot : other.message.dependentRoot = signed.message.dependentRoot) :
-    validateProposerPreferences config checks (seen.recordProposerPreferences signed) store gloas
+    validateProposerPreferences config checks (seen.recordProposerPreferences signed) store fulu
         other currentTimeMs =
       .ok (.ignore "already seen preferences for this dependent root and proposal slot") :=
   validateProposerPreferences_of_seen (earlier := signed.message) (by
@@ -70,12 +70,12 @@ theorem validateProposerPreferences_eq_accept
     -- The state `dependentState`, advanced to `start` when it is earlier, is `state`.
     (advanced : lookaheadState config checks dependentState start = .ok state)
     -- The lookahead of `state` from `start` names `proposer` for the proposal slot.
-    (named : lookaheadProposer state (Nat.le_trans (by decide) gloas) start
+    (named : lookaheadProposer state fulu start
       signed.message.proposalSlot = .ok proposer)
     -- The check of the preferences signature in `state` gives `valid`.
     (signature : isValidProposerPreferencesSignature config checks state signed = .ok valid) :
     -- The preferences are accepted exactly when all the facts below hold.
-    validateProposerPreferences config checks seen store gloas signed currentTimeMs = .ok accept ↔
+    validateProposerPreferences config checks seen store fulu signed currentTimeMs = .ok accept ↔
       -- No valid preferences for their proposal slot and dependent root were seen yet.
       seen.proposerPreferencesFor
           (signed.message.proposalSlot, signed.message.dependentRoot) = none ∧
@@ -112,7 +112,8 @@ So the validator passes the proposer check for that slot, with the lookahead of 
 /-- A slot that a validator proposes, among the upcoming slots of a state, names it as proposer.
 
 The lookahead is that of the state, from the first slot of its current epoch. -/
-theorem lookaheadProposer_of_mem_getUpcomingProposalSlots {state : BeaconState preset fork}
+theorem lookaheadProposer_of_mem_getUpcomingProposalSlots {gloas : .glamsterdam ≤ fork}
+    {state : BeaconState preset fork}
     {validatorIndex : ValidatorIndex} {slots : List Slot} {start slot : Slot}
     (upcoming : getUpcomingProposalSlots state gloas validatorIndex = .ok slots)
     (started : computeStartSlotAtEpoch preset (getCurrentEpoch state) = .ok start)

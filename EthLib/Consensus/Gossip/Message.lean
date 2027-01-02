@@ -14,7 +14,7 @@ public import EthLib.Consensus.Gossip.SyncCommittee
 
 One decoded gossip message of any topic, and its validation by the rules of its topic.
 
-A message with a subnet carries it, and a topic of a later fork carries the proof of that fork.
+A message carries its subnet when needed and the fork bound that its checks require.
 
 One dispatch picks the validator of the topic, and only a valid message adds its keys.
 
@@ -58,8 +58,8 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   /-- From Fulu: a data column sidecar, on a column subnet. -/
   | dataColumnSidecar (fulu : .fusaka ≤ fork) (sidecar : DataColumnSidecar preset fork)
     (subnetId : UInt64)
-  /-- From Gloas: the signed preferences of a proposer. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+  /-- A Fulu or Gloas store can check signed preferences for Gloas slots. -/
+  | proposerPreferences (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
   /-- From Gloas: a signed envelope that reveals the payload of a block. -/
   | executionPayloadEnvelope (gloas : .glamsterdam ≤ fork)
     (signed : SignedExecutionPayloadEnvelope preset fork)
@@ -114,8 +114,8 @@ def validate (config : Config) (checks : SignatureChecks) (setup : TrustedSetup)
     else
       validateDataColumnSidecar config checks setup seen store ⟨fulu, Nat.lt_of_not_le gloas⟩
         sidecar currentTimeMs subnetId
-  | .proposerPreferences gloas signed =>
-    validateProposerPreferences config checks seen store gloas signed currentTimeMs
+  | .proposerPreferences fulu signed =>
+    validateProposerPreferences config checks seen store fulu signed currentTimeMs
   | .executionPayloadEnvelope gloas signed =>
     validateExecutionPayloadEnvelope config checks blockHashOf seen store gloas signed
   | .payloadAttestationMessage gloas message =>

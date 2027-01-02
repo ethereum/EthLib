@@ -92,7 +92,7 @@ The report itself also prints the number of rules at each fork.
 | shapella | 1566 | 103 |
 | dencun | 1578 | 103 |
 | pectra | 1605 | 103 |
-| fusaka | 1613 | 103 |
+| fusaka | 1617 | 103 |
 | glamsterdam | 1727 | 113 |
 <!-- end generated -->
 
@@ -15499,7 +15499,8 @@ The source leaves these points open, decided here:
 - The example of the `attestation` event has the form of Electra, with committee bits, but from Electra the attestation subnets carry single attestations. Turning one into an attestation needs its committee, which the source does not specify for the event. So the `attestation` event comes before Electra, and the `single_attestation` event from Electra.
 - The aggregate and sync committee message topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
-- The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do.
+- The bid and payload vote events name the consensus version of the fork.
+  The proposer preferences event names Gloas even when a Fulu node accepts the message for a Gloas slot.
 
 The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
@@ -15593,6 +15594,14 @@ The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e00
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_syncing.py`) builds the stores of pinned fork choice cases of Capella, Electra, Fulu and Gloas.
 It checks the head slot against the head of each check, and the distance against the time of the check, with reads where the head is behind the clock.
 It checks that the optimistic flag follows the head block before Gloas, and the full node of the head block from Gloas.
+
+A Fulu node can check [proposer preferences](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-proposer_preferences) for the first Gloas epoch through gossip or [Beacon API submission](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml).
+The node advances the dependent state to the start of the lookahead in Fulu and checks the signature with the fork version of the proposal epoch, Gloas.
+`validateProposerPreferences_eq_accept` (`Consensus/Proofs/Gossip/ProposerPreferences.lean`) characterizes acceptance once the clock, block, state, proposer and signature checks return their results.
+`proposerPreferencesFor_of_validateGossipMessage_eq_accept` (`Consensus/Proofs/Gossip/Message.lean`) shows that the record returned by gossip holds the accepted message under the proposal slot and dependent root.
+The caller must carry that record into bid validation at Gloas.
+The Python exports start a fresh record on each call.
+Early submission leaves the separate fee recipient and registration rules in force until Gloas.
 
 The pool endpoints validate each submitted object by the gossip rules of its topic (`Consensus/BeaconApi/Submit.lean`).
 They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossip/Message.lean`).

@@ -142,9 +142,9 @@ def decodePoolInput {preset : Preset} {fork : Fork} (input : PostInput) :
       return .contributionAndProofs altair contributions
     else rejectArgument none "the sync committee endpoints serve only from Altair"
   | "proposer_preferences" =>
-    if gloas : .glamsterdam ≤ fork then
-      return .proposerPreferences gloas (← decodePoolItems SignedProposerPreferences items)
-    else rejectArgument none "the proposer preferences endpoint serves only from Gloas"
+    if fulu : .fusaka ≤ fork then
+      return .proposerPreferences fulu (← decodePoolItems SignedProposerPreferences items)
+    else rejectArgument none "the proposer preferences endpoint needs a Fulu or later store"
   | "execution_payload_bids" =>
     if gloas : .glamsterdam ≤ fork then
       let [bid] := items | rejectArgument none "the bid endpoint takes one bid"

@@ -160,6 +160,23 @@ theorem validateGossipMessage_eq_error {e : ForkChoiceError}
       simp [recorded, pure, Except.pure] at failed
     · simp [pure, Except.pure] at failed
 
+/-- After acceptance, a bid lookup at the proposal slot and dependent root finds the preferences. -/
+theorem proposerPreferencesFor_of_validateGossipMessage_eq_accept
+    -- The node has a proposer lookahead and receives signed preferences.
+    {fulu : .fusaka ≤ fork} {signed : SignedProposerPreferences} {after : Seen}
+    -- Gossip accepts the preferences and returns the record of seen messages.
+    (accepted : validateGossipMessage config checks setup blockHashOf seen store statuses
+      currentTimeMs (.proposerPreferences fulu signed) = .ok (.accept, after)) :
+    -- The lookup returns the whole message, including the fee recipient and gas limit.
+    after.proposerPreferencesFor (signed.message.proposalSlot, signed.message.dependentRoot) =
+      some signed.message := by
+  -- The dispatch records the accepted message under its own key.
+  have recorded := validateGossipMessage_of_accept (after := seen.recordProposerPreferences signed)
+    (validateGossipMessage_outcome accepted) rfl
+  rw [accepted] at recorded
+  cases recorded
+  simp [Seen.proposerPreferencesFor, Seen.recordProposerPreferences]
+
 /-! ## Votes on payloads across a run -/
 
 /-- An arrival of a vote: the store, the time in ms and the vote. -/

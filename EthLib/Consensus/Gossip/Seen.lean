@@ -35,7 +35,7 @@ open Base Base.Uint64
 
 /-- The keys of the valid gossip messages that a node has seen, by topic.
 
-A topic of a later fork leaves its keys empty before that fork. -/
+Proposer preferences can arrive in the epoch before Gloas. -/
 structure Seen where
   /-- The validators whose voluntary exit was valid. -/
   voluntaryExitIndices : Std.TreeSet ValidatorIndex := ∅
@@ -69,7 +69,7 @@ structure Seen where
   dataColumnSidecarTuples : List (Slot × ValidatorIndex × DataAvailability.ColumnIndex) := []
   /-- From Gloas: the block root and the column index of each valid column sidecar. -/
   dataColumnSidecarRoots : List (Root × DataAvailability.ColumnIndex) := []
-  /-- From Gloas: the valid preferences of proposers, by proposal slot and dependent root. -/
+  /-- Valid preferences for Gloas proposals, by proposal slot and dependent root. -/
   proposerPreferences : List ((Slot × Root) × ProposerPreferences) := []
   /-- From Gloas: the block root and the builder of each valid envelope. -/
   executionPayloadEnvelopes : List (Root × BuilderIndex) := []

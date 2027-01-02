@@ -9974,6 +9974,12 @@ Not yet released.
 
 ### Changes that break callers
 
+- A Fulu node can accept signed proposer preferences for the first Gloas epoch through gossip and the Beacon API.
+  In Python, `consensus.gossip_validation` and `consensus.api_post` accept these messages with a Fulu anchor.
+  In Lean, `validateProposerPreferences` and the `proposerPreferences` constructors of `GossipMessage`, `PoolRequest` and `ObjectEvent` now take `.fusaka ≤ fork`.
+  Given `gloas : .glamsterdam ≤ fork`, pass `Nat.le_trans (by decide) gloas`.
+  The same bound replaces the implicit Gloas bound in `validateProposerPreferences_eq_accept`, `validateProposerPreferences_of_seen` and `validateProposerPreferences_recordProposerPreferences`.
+  `proposerPreferencesFor_of_validateGossipMessage_eq_accept` (new, `Consensus/Proofs/Gossip/Message.lean`) recovers the accepted preferences by proposal slot and dependent root.
 - In Lean, `emit_eq` and `appendReceived_eq` (`Networking/Proofs/Quic/Tls/Handshake.lean`) also state that the transcript update is `Transcript.append` of the message bytes ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
   A caller that destructures the result as `⟨transcript, same⟩` now writes `⟨transcript, appended, same⟩`.
 

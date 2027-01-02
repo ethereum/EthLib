@@ -6241,6 +6241,7 @@ touched dencun EthLib.Consensus.Seen.executionPayloadBidCount
 touched pectra EthLib.Consensus.Seen.executionPayloadBidCount
 touched fusaka EthLib.Consensus.Seen.executionPayloadBidCount
 touched glamsterdam EthLib.Consensus.Seen.executionPayloadBidCount
+touched fusaka EthLib.Consensus.Seen.proposerPreferencesFor
 touched glamsterdam EthLib.Consensus.Seen.proposerPreferencesFor
 touched phase0 EthLib.Consensus.Seen.recordAggregateAndProof
 touched altair EthLib.Consensus.Seen.recordAggregateAndProof
@@ -6323,6 +6324,7 @@ touched glamsterdam EthLib.Consensus.Seen.recordExecutionPayloadBid
 touched glamsterdam EthLib.Consensus.Seen.recordExecutionPayloadEnvelope
 touched glamsterdam EthLib.Consensus.Seen.recordGloasDataColumnSidecar
 touched glamsterdam EthLib.Consensus.Seen.recordPayloadAttestationMessage
+touched fusaka EthLib.Consensus.Seen.recordProposerPreferences
 touched glamsterdam EthLib.Consensus.Seen.recordProposerPreferences
 touched phase0 EthLib.Consensus.Seen.recordProposerSlashing
 touched altair EthLib.Consensus.Seen.recordProposerSlashing
@@ -10821,6 +10823,7 @@ touched dencun EthLib.Consensus.lightClientUpdatesLimit
 touched pectra EthLib.Consensus.lightClientUpdatesLimit
 touched fusaka EthLib.Consensus.lightClientUpdatesLimit
 touched glamsterdam EthLib.Consensus.lightClientUpdatesLimit
+touched fusaka EthLib.Consensus.lookaheadProposer
 touched glamsterdam EthLib.Consensus.lookaheadProposer
 touched fusaka EthLib.Consensus.lookaheadSchedule
 touched glamsterdam EthLib.Consensus.lookaheadSchedule
@@ -12467,6 +12470,7 @@ touched fusaka EthLib.Consensus.validateNextSyncCommitteeBranch
 touched glamsterdam EthLib.Consensus.validateNextSyncCommitteeBranch
 touched fusaka EthLib.Consensus.validatePartialDataColumnSidecar
 touched glamsterdam EthLib.Consensus.validatePayloadAttestationMessage
+touched fusaka EthLib.Consensus.validateProposerPreferences
 touched glamsterdam EthLib.Consensus.validateProposerPreferences
 touched phase0 EthLib.Consensus.validateProposerSlashing
 touched altair EthLib.Consensus.validateProposerSlashing

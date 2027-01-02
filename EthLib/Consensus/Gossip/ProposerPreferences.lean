@@ -6,7 +6,7 @@ public import EthLib.Networking.Gossip.Validation
 /-!
 # `Consensus.Gossip.ProposerPreferences`
 
-From Gloas: gossip validation of the preferences of proposers.
+A Fulu node can check [proposer preferences] for the first Gloas epoch.
 
 A proposer signs its preferences under their own domain, at the fork version of the proposal epoch.
 
@@ -27,6 +27,8 @@ The preferences of a validator other than the proposer of the slot are rejected.
 Some steps of the rule can fail, such as a root, or an addition out of range.
 
 Such a failure is an error rather than an outcome.
+
+[proposer preferences]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
 -/
 
 @[expose] public section
@@ -80,9 +82,11 @@ def lookaheadProposer (state : BeaconState preset fork) (fulu : .fusaka ≤ fork
 def Seen.proposerPreferencesFor (seen : Seen) (key : Slot × Root) : Option ProposerPreferences :=
   seen.proposerPreferences.lookup key
 
-/-- From Gloas: the checks of the preferences of a proposer on their topic, at a time in ms. -/
+/-- Check preferences for a Gloas proposal at a time in ms.
+
+The lookahead can start in the last Fulu epoch, when the dependent state is still Fulu. -/
 def validateProposerPreferences (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+    (store : Store preset fork) (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
     (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult :=
   let preferences := signed.message
   -- Let `e` be the epoch of the proposal slot.
@@ -126,8 +130,7 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   -- The state of the dependent block, advanced to `t` when it is earlier.
   let state ← lookaheadState config checks dependentState start
   -- REJECT unless the validator is the proposer of the proposal slot in its lookahead.
-  let proposer ←
-    lookaheadProposer state (Nat.le_trans (by decide) gloas) start preferences.proposalSlot
+  let proposer ← lookaheadProposer state fulu start preferences.proposalSlot
   (rejectUnless (proposer == preferences.validatorIndex)
     "validator is not the proposer for the given slot").andThenM fun _ => do
   -- REJECT unless the validator signed the preferences with its key in that state.
