@@ -198,8 +198,11 @@ inductive PoolRequest (preset : Preset) (fork : Fork) where
   /-- From Altair: contributions. -/
   | contributionAndProofs (altair : .altair ≤ fork)
     (items : List (SignedContributionAndProof preset))
-  /-- From Gloas: preferences of proposers. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (items : List SignedProposerPreferences)
+  /-- From Fulu: [preferences] of proposers for Gloas slots, which validators submit before Gloas.
+
+  [preferences]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml
+  -/
+  | proposerPreferences (fulu : .fusaka ≤ fork) (items : List SignedProposerPreferences)
   /-- From Gloas: one bid of a builder. -/
   | executionPayloadBid (gloas : .glamsterdam ≤ fork) (bid : SignedExecutionPayloadBid preset fork)
 
@@ -227,7 +230,7 @@ def PoolRequest.items (context : SubmitContext preset fork) :
     items.map fun item => [.payloadAttestationMessage gloas item]
   | .aggregateAndProofs items => items.map fun item => [.aggregateAndProof item]
   | .contributionAndProofs altair items => items.map fun item => [.contributionAndProof altair item]
-  | .proposerPreferences gloas items => items.map fun item => [.proposerPreferences gloas item]
+  | .proposerPreferences fulu items => items.map fun item => [.proposerPreferences fulu item]
   -- The source lets a node skip the gossip checks of a bid from a locally configured builder.
   --
   -- EthLib knows no such builder, so it always runs them.

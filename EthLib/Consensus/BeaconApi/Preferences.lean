@@ -89,28 +89,29 @@ def selectProposerPreferences (known : List SignedProposerPreferences) (slot : O
       -- The root filter: the dependent root of the preferences.
       dependentRoot.all (· == signed.message.dependentRoot)
 
-/-- From Gloas: the response of the proposer preferences endpoint, from those the node knows.
+/-- From Fulu: the response of the proposer preferences endpoint, from those the node knows.
 
 Which preferences a node keeps is its own matter, so the caller gives them.
 
-Before Gloas the response is an error with code 400.
+Before Fulu the response is an error with code 400.
 
 The source names no error for an earlier fork, so that code is a choice of EthLib. -/
 def proposerPreferencesResponse (fork : Fork) (known : List SignedProposerPreferences)
     (slot : Option Slot) (dependentRoot : Option Root) : Except ErrorMessage ApiEnvelope :=
-  if .glamsterdam ≤ fork then do
+  -- A Fulu node can hold preferences for the first Gloas slots.
+  if .fusaka ≤ fork then do
     -- The source: the version of the fork, and the array of the matching preferences as data.
     --
     -- The source gives the version at the proposal slot of the preferences.
     --
-    -- EthLib's choice: the version of the fork of the node.
+    -- EthLib's choice: the version of the fork of the node, and Gloas at a Fulu node.
     --
     -- The source also gives an SSZ body and the Eth-Consensus-Version header, not modelled here.
-    return { version := fork.consensusVersion?,
+    return { version := proposerPreferencesVersion? fork,
              data := ← poolJson (selectProposerPreferences known slot dependentRoot) }
   -- The source names no error for an earlier fork.
   --
   -- EthLib's choice: code 400.
-  else .error { code := 400, message := "proposer preferences start at Gloas", stacktraces := none }
+  else .error { code := 400, message := "proposer preferences start at Fulu", stacktraces := none }
 
 end EthLib.Consensus.BeaconApi
