@@ -12079,6 +12079,14 @@ touched dencun EthLib.Consensus.sortedSet
 touched pectra EthLib.Consensus.sortedSet
 touched fusaka EthLib.Consensus.sortedSet
 touched glamsterdam EthLib.Consensus.sortedSet
+touched phase0 EthLib.Consensus.standaloneSlashingsOpen
+touched altair EthLib.Consensus.standaloneSlashingsOpen
+touched bellatrix EthLib.Consensus.standaloneSlashingsOpen
+touched shapella EthLib.Consensus.standaloneSlashingsOpen
+touched dencun EthLib.Consensus.standaloneSlashingsOpen
+touched pectra EthLib.Consensus.standaloneSlashingsOpen
+touched fusaka EthLib.Consensus.standaloneSlashingsOpen
+touched glamsterdam EthLib.Consensus.standaloneSlashingsOpen
 touched phase0 EthLib.Consensus.stateBeforeOperations
 touched altair EthLib.Consensus.stateBeforeOperations
 touched bellatrix EthLib.Consensus.stateBeforeOperations
