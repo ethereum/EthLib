@@ -420,6 +420,7 @@ public import EthLib.Consensus.Proofs.Transition.Committees
 public import EthLib.Consensus.Proofs.Transition.ConsolidationHistory
 public import EthLib.Consensus.Proofs.Transition.ConsolidationReplay
 public import EthLib.Consensus.Proofs.Transition.ConsolidationWindow
+public import EthLib.Consensus.Proofs.Transition.CurrentAttestationRewards
 public import EthLib.Consensus.Proofs.Transition.DelayedFinality
 public import EthLib.Consensus.Proofs.Transition.DepartureQueue.Signers
 public import EthLib.Consensus.Proofs.Transition.DepositCarry

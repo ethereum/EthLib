@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the proposer numerator of a current-epoch attestation fits with no cap on any balance ([#7891](https://github.com/ethereum/EthLib/pull/7891)).
+  `getBaseReward_sum_le_of_active` (new, `Consensus/Proofs/Transition/CurrentAttestationRewards.lean`) bounds the sum of the base rewards of distinct validators active in the current epoch by the factor times (root + 2), for the root of the total active balance.
+  `foldlM_addAttesterFlags_ok_iff_of_baseRewards` (new, same file) states when the flag fold succeeds, given the base reward of every attester: every attester has an entry and the exact numerator fits.
+  `foldlM_addAttesterFlags_ok_of_currentEpoch` (new, same file) gives the exact numerator of a current-epoch attestation, at most 54 times that bound.
+
 - In Lean, compute the total active balance after an epoch boundary from the old registry and the new balances ([#7889](https://github.com/ethereum/EthLib/pull/7889)).
   `getTotalActiveBalance_advanceSlot_of_boundary` (new, `Consensus/Proofs/Transition/ActiveBalanceBoundary.lean`) gives the new total as the old raw total minus the losses plus the gains.
   It needs a seed lookahead of at least one epoch.
