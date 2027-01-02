@@ -94,7 +94,7 @@ def test_genesis_hash_is_the_published_one() -> None:
 # EIP-7607 gives Fusaka, BPO1 and BPO2 in its "Activation" tables.
 #
 # Repository: ethereum/EIPs
-# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+# Commit: f47b12ce76f518c65223aa782e7defa3f8bf5e9e
 FORK_HASHES = ["bef71d30", "0929e24e", "e7e0e7ff", "3893353e", "23aa1351"]
 
 

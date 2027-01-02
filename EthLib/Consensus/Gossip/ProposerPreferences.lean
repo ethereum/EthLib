@@ -28,7 +28,7 @@ Some steps of the rule can fail, such as a root, or an addition out of range.
 
 Such a failure is an error rather than an outcome.
 
-[preferences of proposers]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
+[preferences of proposers]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#p2p-changes
 [submit]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml
 -/
 
