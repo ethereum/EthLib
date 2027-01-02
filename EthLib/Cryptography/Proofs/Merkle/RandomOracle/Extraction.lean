@@ -438,7 +438,9 @@ theorem collision_or_lateInversion_of_escapesExtraction [SampleableType R] [Deci
   · exact lateInversion_of_extract hle hc (extract_leaf y.2 hc hj hlen hclimb) hne
   · exact lateInversion_of_extract hle hc (extract_leaf_sibling y.2 hc hj hlen hclimb k hk) hne
 
-/-- Lemma 18.5.1: escape has probability at most `Q^2 / N + (q_2 + n h)(2 q_1 + 1) / N`. -/
+/-- Escape has probability at most `Q^2 / (2N) + (q_2 + n h)(2 q_1 + 1) / N`.
+
+It adapts Lemma 18.5.1 of the book to the model of this file. -/
 theorem prEvent_escapesExtraction_le [SampleableType R] [DecidableEq R] {σ : Type} {n : Nat}
     -- A tree height, and a commit phase that outputs a root and a state.
     (h : Nat) (commit : OracleComp (unifSpec + (NodeInput R →ₒ R)) (R × σ))

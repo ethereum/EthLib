@@ -173,7 +173,7 @@ theorem experimentWith_extractBranches_queryBound (depth : Nat)
       (fun t => t.isRight = true) (q + 2 * depth) :=
   experimentWith_queryBound hq (extractBranches_queryBound depth)
 
-/-- Two different leaves at one index with one root, at probability at most `Q^2 / N`. -/
+/-- Two different leaves at one index with one root, at probability at most `Q^2 / (2N)`. -/
 theorem prEvent_branchWins_le [SampleableType Hash32] (depth : Nat)
     -- `adversary` is any adversary, and `Q` counts calls to the hash oracle, not its sampling.
     (adversary : OracleComp (unifSpec + HashOracle) BranchClaim) {Q : Nat}
@@ -183,7 +183,7 @@ theorem prEvent_branchWins_le [SampleableType Hash32] (depth : Nat)
     -- The oracle cache starts empty, and the roots are computed with the oracle as the node hash.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractBranches queryHash depth) adversary)).run ∅}[BranchWins depth z.1] ≤
-      -- A win, with branches of `depth` nodes, has probability at most `Q^2 / N` for `N` digests.
+      -- A win, with branches of `depth` nodes, has probability at most `Q^2 / (2N)` (`N` digests).
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractBranches queryHash depth) (BranchWins depth)
@@ -203,7 +203,7 @@ theorem prEvent_branchWins_le_two_pow (depth : Nat)
 
 /-- The same bound with the adversary's oracle calls `q` counted alone.
 
-A win has probability at most `(q + 2 * depth)^2 / 2^256`. -/
+A win has probability at most `(q + 2 * depth)^2 / (2 * 2^256)`. -/
 theorem prEvent_branchWins_le_of_adversary (depth : Nat)
     (adversary : OracleComp (unifSpec + HashOracle) BranchClaim) {q : Nat}
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :

@@ -226,7 +226,7 @@ theorem experimentWith_extractDeposits_queryBound
       (fun t => t.isRight = true) (q + 80) :=
   experimentWith_queryBound hq extractDeposits_queryBound
 
-/-- An adversary that outputs two deposits wins with probability at most `Q^2 / N`.
+/-- An adversary that outputs two deposits wins with probability at most `Q^2 / (2N)`.
 
 A win is different data, and both proofs climbing to the claimed root at the claimed index.
 
@@ -257,7 +257,7 @@ theorem prEvent_depositWins_le_two_pow
 
 /-- The same bound with the adversary's oracle calls `q` counted alone.
 
-At the check depth of 33, a win has probability at most `(q + 80)^2 / 2^256`.
+At the check depth of 33, a win has probability at most `(q + 80)^2 / (2 * 2^256)`.
 
 That depth is the tree depth 32 and one node for the count.
 

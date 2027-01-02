@@ -275,7 +275,7 @@ theorem experimentWith_extractSyncCommittees_queryBound (preset : Preset) (ginde
   (experimentWith_queryBound hq (extractSyncCommittees_queryBound preset gindex)).mono
     (by omega)
 
-/-- An adversary that outputs two sync committees wins with probability at most `Q^2 / N`.
+/-- An adversary that outputs two sync committees wins with probability at most `Q^2 / (2N)`.
 
 A win is two different committees whose branches, past zero front nodes, climb to the root.
 

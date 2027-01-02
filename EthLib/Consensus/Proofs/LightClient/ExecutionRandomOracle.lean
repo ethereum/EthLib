@@ -206,7 +206,7 @@ theorem extractExecution_queryBound (claim : ExecutionClaim preset fork) :
       isQueryBoundP_pure _ _ 0).mono (by omega)
   · exact isQueryBoundP_pure _ _ _
 
-/-- An adversary that outputs two execution headers wins with probability at most `Q^2 / N`.
+/-- An adversary that outputs two execution headers wins with probability at most `Q^2 / (2N)`.
 
 `Q` bounds the oracle calls of the whole experiment, repeats included, and `N` counts the digests.
 
@@ -223,7 +223,7 @@ theorem prEvent_executionWins_le [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
 
 /-- The same bound for an adversary of `q` oracle calls and 32 uniform bytes per answer.
 
-A win has probability at most `(q + 4 * n + 8)^2 / 2^256`, with `n` the count of the header type. -/
+A win has probability at most `(q + 4 * n + 8)^2 / (2 * 2^256)`, for `n` the header type's count. -/
 theorem prEvent_executionWins_le_of_adversary [NeZero preset.BYTES_PER_LOGS_BLOOM.toNat]
     (adversary : OracleComp (unifSpec + HashOracle) (ExecutionClaim preset fork)) {q : Nat}
     (hq : IsQueryBoundP adversary (fun t => t.isRight = true) q) :
@@ -471,7 +471,7 @@ theorem prEvent_executionWins_capellaClaim_le [NeZero preset.BYTES_PER_LOGS_BLOO
     -- The cache of the oracle starts empty, and `n` bounds the hashes of a Capella header root.
     Pr{let z ← (simulateQ HashOracle.romImpl (experimentWith extractExecution
         (capellaClaim deneb beforeGloas <$> adversary))).run ∅}[
-      -- A win has probability at most `(q + 4 * n + 8)^2 / 2^256`.
+      -- A win has probability at most `(q + 4 * n + 8)^2 / (2 * 2^256)`.
       ExecutionWins z.1] ≤
         ((q + 4 * headerHashBound preset .shapella + 8 : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   -- Cutting the headers makes no oracle call.

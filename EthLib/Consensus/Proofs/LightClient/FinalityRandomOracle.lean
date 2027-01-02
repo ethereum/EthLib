@@ -317,7 +317,7 @@ theorem experimentWith_extractFinality_queryBound (gindex : Nat)
       (fun t => t.isRight = true) (q + 14 + 2 * Nat.log2 gindex) :=
   (experimentWith_queryBound hq (extractFinality_queryBound gindex)).mono (by omega)
 
-/-- An adversary that outputs two finalized headers wins with probability at most `Q^2 / N`. -/
+/-- An adversary that outputs two finalized headers wins with probability at most `Q^2 / (2N)`. -/
 theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
     -- An adversary that outputs a finality claim.
     (adversary : OracleComp (unifSpec + HashOracle) FinalityClaim) {Q : Nat}
@@ -329,7 +329,7 @@ theorem prEvent_finalityWins_le [SampleableType Hash32] (gindex : Nat)
       (experimentWith (extractFinality queryHash gindex) adversary)).run ∅}[
         -- The event is that the adversary wins, in the sense of the finality game.
         FinalityWins gindex z.1] ≤
-      -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
+      -- Its probability is at most `Q^2 / (2N)`, where `N` counts the digests.
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractFinality queryHash gindex) (FinalityWins gindex)
@@ -350,7 +350,7 @@ theorem prEvent_finalityWins_le_of_adversary
     -- The cache of the oracle starts empty, and each answer is 32 uniform bytes.
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractFinality queryHash gindex) adversary)).run ∅}[
-        -- A win has probability at most `(q + 14 + 2 * depth)^2 / 2^256`.
+        -- A win has probability at most `(q + 14 + 2 * depth)^2 / (2 * 2^256)`.
         FinalityWins gindex z.1] ≤
       -- Here the depth is log2(gindex).
       ((q + 14 + 2 * Nat.log2 gindex : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by

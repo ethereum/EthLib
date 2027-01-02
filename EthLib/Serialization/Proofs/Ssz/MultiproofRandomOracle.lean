@@ -247,7 +247,7 @@ theorem experimentWith_extractMultiproofs_queryBound (size : Nat)
       (fun t => t.isRight = true) (q + 2 * (size - 1)) :=
   experimentWith_queryBound hq (extractMultiproofs_queryBound size)
 
-/-- Two different leaf lists of one request with one root, at probability at most `Q^2 / N`. -/
+/-- Two different leaf lists of one request with one root, at probability at most `Q^2 / (2N)`. -/
 theorem prEvent_multiproofWins_le [SampleableType Hash32]
     -- Fix a bound on the indices and helper indices of a request, an adversary and a bound `Q`.
     (size : Nat) (adversary : OracleComp (unifSpec + HashOracle) MultiproofClaim) {Q : Nat}
@@ -258,7 +258,7 @@ theorem prEvent_multiproofWins_le [SampleableType Hash32]
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith (extractMultiproofs queryHash size) adversary)).run ∅}[
         MultiproofWins z.1] ≤
-      -- A win has probability at most `Q^2 / N`, with `N` digests.
+      -- A win has probability at most `Q^2 / (2N)`, with `N` digests.
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractMultiproofs queryHash size) MultiproofWins
@@ -266,7 +266,7 @@ theorem prEvent_multiproofWins_le [SampleableType Hash32]
 
 /-- The same bound with the adversary's oracle calls `q` counted alone, and 32 bytes per answer.
 
-A win has probability at most `(q + 2 * (size - 1))^2 / 2^256`.
+A win has probability at most `(q + 2 * (size - 1))^2 / (2 * 2^256)`.
 
 The size bounds the indices and helper indices of a request that the extraction rebuilds. -/
 theorem prEvent_multiproofWins_le_of_adversary (size : Nat)

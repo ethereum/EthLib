@@ -91,15 +91,13 @@ theorem prEvent_collision_cacheQuery_le [SampleableType R] {c : (D →ₒ R).Que
       gcongr
       exact ENat.toENNReal_le.mpr (Set.encard_image_le _ _)
 
-/-- The birthday bound: `q` oracle queries find a collision with probability at most `q * (q / N)`.
+/-- The birthday bound: `q` oracle queries find a collision with probability at most `q^2 / (2N)`.
 
 The computation is adaptive: each query may depend on the answers before it.
 
 Here `N = Nat.card R`, private uniform sampling is not counted, and the initial cache is empty.
 
-This gives `q^2 / (2N)`, for `N` possible answers.
-
-It exceeds the standard bound `q(q - 1) / (2N)` by the factor `q / (q - 1)`.
+It exceeds the standard bound `q(q - 1) / (2N)` by the factor `q / (q - 1)`, at most 2 for `q >= 2`.
 -/
 theorem prEvent_collision_le [SampleableType R]
     (oa : OracleComp (unifSpec + (D →ₒ R)) α) {q : Nat}
@@ -107,25 +105,15 @@ theorem prEvent_collision_le [SampleableType R]
     Pr{let z ← (simulateQ (D →ₒ R).romImpl oa).run ∅}[Collision z.2] ≤
       (q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) := by
   classical
-  have hN0 : (Nat.card R : ℝ≥0∞) ≠ 0 := by
-    exact_mod_cast (Nat.card_pos.ne' : Nat.card R ≠ 0)
-  -- The quadratic potential absorbs each fresh-answer charge `n / N`.
+  have hN0 : (Nat.card R : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Nat.card_pos.ne' : Nat.card R ≠ 0)
+  -- A cache of `n` entries has potential `n^2 / (2N)`; one more entry covers its charge `n / N`.
   have hpot (n : ℝ≥0∞) :
       n / Nat.card R + n ^ 2 / (2 * Nat.card R) ≤ (n + 1) ^ 2 / (2 * Nat.card R) := by
-    have h2n : n / Nat.card R = (2 * n) / (2 * Nat.card R) :=
-      (ENNReal.mul_div_mul_left n (Nat.card R : ℝ≥0∞)
-        (by norm_num : (2 : ℝ≥0∞) ≠ 0) (by norm_num : (2 : ℝ≥0∞) ≠ ⊤)).symm
-    have hadd : (2 * n + n ^ 2) / (2 * Nat.card R) =
-        2 * n / (2 * Nat.card R) + n ^ 2 / (2 * Nat.card R) := by
-      rw [div_eq_mul_inv, div_eq_mul_inv, div_eq_mul_inv, add_mul]
-    rw [h2n, ← hadd]
+    rw [← ENNReal.mul_div_mul_left n _ two_ne_zero ofNat_ne_top, ENNReal.div_add_div_same]
     gcongr
-    have hsq : (n + 1) ^ 2 = n ^ 2 + 2 * n + 1 := by ring
-    rw [hsq]
-    calc 2 * n + n ^ 2 = n ^ 2 + 2 * n := by ring
-      _ ≤ n ^ 2 + 2 * n + 1 := le_add_right le_rfl
-  -- The budget bounds the cache only on reachable runs, so include it in the bad predicate.
-  let P := fun c : (D →ₒ R).QueryCache => Collision c ∧ QueryCache.enncard c ≤ q
+    calc 2 * n + n ^ 2 ≤ n ^ 2 + 2 * n + 1 := by rw [add_comm]; exact le_self_add
+      _ = (n + 1) ^ 2 := by ring
+  -- The potential of a cache, which never decreases along a run.
   let Φ := fun c : (D →ₒ R).QueryCache => QueryCache.enncard c ^ 2 / (2 * Nat.card R)
   have hmono : ∀ (t : (unifSpec + (D →ₒ R)).Domain) (c : (D →ₒ R).QueryCache),
       ∀ z ∈ support (((D →ₒ R).romImpl t).run c), Φ c ≤ Φ z.2 := by
@@ -136,50 +124,24 @@ theorem prEvent_collision_le [SampleableType R]
     simp only [Φ]
     gcongr
     exact QueryCache.enncard_mono hle
-  have hstep : ∀ (t : (unifSpec + (D →ₒ R)).Domain) (c : (D →ₒ R).QueryCache), ¬ P c →
-      (∃ a s', ((D →ₒ R).romImpl t).run c = pure (a, s') ∧ ¬ P s') ∨
-      (∃ (samp : ProbComp ((unifSpec + (D →ₒ R)).Range t))
-        (upd : (unifSpec + (D →ₒ R)).Range t → (D →ₒ R).QueryCache) (w : ℝ≥0∞),
-        ((D →ₒ R).romImpl t).run c = (fun u => (u, upd u)) <$> samp ∧
-        Pr{let u ← samp}[P (upd u)] ≤ w ∧ ∀ u, w + Φ c ≤ Φ (upd u)) := by
-    intro t c hc
-    rcases t with i | t
-    · obtain ⟨samp, hsamp⟩ :=
-        exists_run_unifFwdImpl_add_randomOracle_inl (spec := (D →ₒ R)) i c
-      exact Or.inr ⟨samp, fun _ => c, 0, hsamp, by simp [hc], fun _ => by simp⟩
-    · rcases hct : c t with _ | u
-      · by_cases hsize : QueryCache.enncard c ≤ q
-        · have hnoc : ¬ Collision c := fun h => hc ⟨h, hsize⟩
-          refine Or.inr ⟨$ᵗ R, fun u => c.cacheQuery t u, QueryCache.enncard c / Nat.card R,
-            QueryImpl.withCaching_run_none _ hct, ?_, fun u => ?_⟩
-          · exact (prEvent_mono _ _ _ fun _ h => h.1).trans
-              (prEvent_collision_cacheQuery_le hnoc hct)
-          · simp only [Φ, QueryCache.enncard_cacheQuery c t u hct]
-            exact hpot _
-        · refine Or.inr ⟨$ᵗ R, fun u => c.cacheQuery t u, 0,
-            QueryImpl.withCaching_run_none _ hct, ?_, fun u => ?_⟩
-          · have hfalse : ∀ u : R, ¬ P (c.cacheQuery t u) := by
-              intro u h
-              exact hsize ((QueryCache.enncard_mono (QueryCache.le_cacheQuery c hct)).trans h.2)
-            simp only [hfalse, prEvent_false]
-            exact zero_le
-          · simp only [zero_add, Φ, QueryCache.enncard_cacheQuery c t u hct]
-            gcongr
-            exact le_add_right le_rfl
-      · exact Or.inl ⟨u, c, QueryImpl.withCaching_run_some _ hct, hc⟩
-  have hK : (q : ℝ≥0∞) ^ 2 / (2 * Nat.card R) ≠ ⊤ :=
-    ENNReal.div_ne_top (by simp) (mul_ne_zero (by norm_num) hN0)
-  have h := prEvent_and_le_of_potential (D →ₒ R).romImpl P Φ hmono hstep oa
-    ((q : ℝ≥0∞) ^ 2 / (2 * Nat.card R)) hK ∅ (by simp [P, Collision])
-  -- Every reachable cache respects the budget, so the bounded event loses no collisions.
-  refine (prEvent_mono_of_support _ _ (fun z => P z.2 ∧ Φ z.2 ≤
-      (q : ℝ≥0∞) ^ 2 / (2 * Nat.card R)) fun z hz hcol => ?_).trans ?_
-  · have henn : QueryCache.enncard z.2 ≤ q :=
-      enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle hq hz
-    refine ⟨⟨hcol, henn⟩, ?_⟩
+  have h := prEvent_and_le_of_potential (D →ₒ R).romImpl Collision Φ hmono
+    (fun t c hc => ?_) oa ((q : ℝ≥0∞) ^ 2 / (2 * Nat.card R))
+    (ENNReal.div_ne_top (by simp) (mul_ne_zero two_ne_zero hN0)) ∅ (by simp [Collision])
+  -- Every reachable cache respects the budget, so its potential is at most `q^2 / (2N)`.
+  · refine (prEvent_mono_of_support _ _ _ fun z hz hcol => ⟨hcol, ?_⟩).trans
+      (h.trans tsub_le_self)
     simp only [Φ]
     gcongr
-  · simpa [Φ, QueryCache.enncard] using h
+    exact enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle hq hz
+  -- A private sample keeps the cache, a fresh query is charged `n / N`, and a cached one is free.
+  rcases t with i | t
+  · obtain ⟨samp, hsamp⟩ := exists_run_unifFwdImpl_add_randomOracle_inl (spec := (D →ₒ R)) i c
+    exact Or.inr ⟨samp, fun _ => c, 0, hsamp, by simp [hc], fun _ => by simp⟩
+  · rcases hct : c t with _ | u
+    · exact Or.inr ⟨$ᵗ R, fun u => c.cacheQuery t u, QueryCache.enncard c / Nat.card R,
+        QueryImpl.withCaching_run_none _ hct, prEvent_collision_cacheQuery_le hc hct,
+        fun u => by simpa only [Φ, QueryCache.enncard_cacheQuery c t u hct] using hpot _⟩
+    · exact Or.inl ⟨u, c, QueryImpl.withCaching_run_some _ hct, hc⟩
 
 /-- An experiment is won with probability at most `q^2 / (2N)`. -/
 theorem prEvent_experimentWith_le [SampleableType R] {γ β : Type}

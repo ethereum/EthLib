@@ -156,7 +156,7 @@ theorem collision_of_extractLayouts {cache : HashOracle.QueryCache}
     exact collision_of_cached hdistinct hequal ((cached_of_extractLayouts hf hrun).1 _ ha)
       ((cached_of_extractLayouts hf hrun).2 _ hb)
 
-/-- Two legal progressive containers with different layouts and one root, at most `Q^2 / N`. -/
+/-- Two legal progressive containers with different layouts and one root, at most `Q^2 / (2N)`. -/
 theorem prEvent_layoutWins_le [SampleableType Hash32]
     -- The adversary samples privately, queries the hash, and outputs two shapes with values.
     (adversary : OracleComp (unifSpec + HashOracle) ((Desc × Value) × (Desc × Value))) {Q : Nat}
@@ -168,7 +168,7 @@ theorem prEvent_layoutWins_le [SampleableType Hash32]
     Pr{let z ← (simulateQ HashOracle.romImpl
       -- The extraction roots each output whole and to its last hash, then queries each such input.
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
-      -- The probability is at most `Q * Q / N`, where `N` is the number of digests.
+      -- The probability is at most `Q^2 / (2N)`, where `N` is the number of digests.
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   prEvent_experimentWith_le extractLayouts LayoutWins collision_of_extractLayouts adversary hQ
 

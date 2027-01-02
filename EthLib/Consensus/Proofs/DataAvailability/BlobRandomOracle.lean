@@ -224,7 +224,7 @@ theorem prEvent_blobWins_le
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
         -- A win is one index, one body root, different commitments, both proofs reaching it.
         BlobWins z.1] ≤
-      -- The bound is `Q * Q` over the number of possible digests.
+      -- The bound is `Q^2 / (2N)`, for `N` the number of possible digests.
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- A win exposes two different queried messages with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractBlobSidecars queryHash preset fork) BlobWins
@@ -243,7 +243,7 @@ theorem prEvent_blobWins_le_two_pow (preset : Preset) (fork : Fork)
       (experimentWith (extractBlobSidecars queryHash preset fork) adversary)).run ∅}[
         -- A win is one index, one body root, different commitments, both proofs reaching it.
         BlobWins z.1] ≤
-      -- The bound is `Q^2 / (2 * 2^256)` over the `2 ^ 256` digests of 32 bytes.
+      -- The bound is `Q^2 / (2N)`, for the `N = 2^256` digests of 32 bytes.
       (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_blobWins_le preset fork adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound

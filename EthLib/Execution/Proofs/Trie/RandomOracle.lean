@@ -509,7 +509,7 @@ theorem prEvent_wins_le [SampleableType Hash32]
     (adversary : OracleComp (unifSpec + HashOracle) (Trie × Trie × ByteArray)) {Q : Nat}
     -- `Q` bounds every hash query of the experiment, repeats included, but not private sampling.
     (hQ : IsQueryBoundP (experiment adversary) (fun t => t.isRight = true) Q) :
-    -- From an empty oracle cache, a win has probability at most `Q^2 / N`, for `N` digests.
+    -- From an empty oracle cache, a win has probability at most `Q^2 / (2N)`, for `N` digests.
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment adversary)).run ∅}[Wins z.1] ≤
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- The extraction makes many of the queries, since each proof level rebuilds its subtree.

@@ -155,7 +155,9 @@ theorem collision_of_extractStorage {cache : HashOracle.QueryCache} {first secon
   · exact absurd (hwords key) hkey
   · exact collision_of_queryStorageWitnesses hf hwitnesses hfind
 
-/-- Two storages with one root disagree on a key with chance at most `Q^2 / (2 * 2^256)`. -/
+/-- Two storages with one root that give a key two words: a bounded probability.
+
+The probability is at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_storageWins_le
     (adversary : OracleComp (unifSpec + HashOracle) (Storage × Storage))
     -- Each key rebuilds both proofs, so the bound `Q` grows as the square of the storage size.

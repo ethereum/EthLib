@@ -267,7 +267,7 @@ theorem prEvent_columnWins_le [SampleableType Hash32] (preset : Preset) {fork : 
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
         -- A win is one body root, different lists, and both proofs climbing to that root.
         ColumnWins z.1] ≤
-      -- Its probability is at most `Q^2 / N`, where `N` counts the digests.
+      -- Its probability is at most `Q^2 / (2N)`, where `N` counts the digests.
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- A win exposes two different queried messages with one answer, so the birthday bound applies.
   prEvent_experimentWith_le (extractColumnHeaders queryHash preset fork) ColumnWins
@@ -307,9 +307,11 @@ theorem prEvent_columnWins_le_of_adversary (preset : Preset) {fork : Fork}
       (experimentWith (extractColumnHeaders queryHash preset fork) adversary)).run ∅}[
         -- A win has probability at most `Q^2 / (2 * 2^256)`, with `Q` the count below.
         ColumnWins z.1] ≤
-      -- Here `Q` counts `q`, twice the most commitments `limit`, twice `width`, and twice `depth`.
+      -- The count `Q` adds to `q` twice the most commitments `limit` of a block.
       ((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+        -- It adds twice `width`, the least power of two at least `limit`, the leaves of a list.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
+        -- It adds twice the depth of the proofs.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_columnWins_le_two_pow preset beforeGloas adversary
     (experimentWith_extractColumnHeaders_queryBound preset beforeGloas hq)
@@ -451,9 +453,11 @@ theorem prEvent_columnWins_le_of_sidecars (preset : Preset) {fork : Fork}
           adversary))).run ∅}[
         -- A win reads the commitments, proof and body root of each sidecar, and no other field.
         ColumnWins z.1] ≤
-      -- Here `Q` counts `q`, twice the most commitments `limit`, twice `width`, and twice `depth`.
+      -- The count `Q` adds to `q` twice the most commitments `limit` of a block.
       ((q + 2 * (preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat +
+        -- It adds twice `width`, the least power of two at least `limit`, the leaves of a list.
         2 ^ depthFor preset.MAX_BLOB_COMMITMENTS_PER_BLOCK.toNat) +
+        -- It adds twice the depth of the proofs.
         2 * preset.KZG_COMMITMENTS_INCLUSION_PROOF_DEPTH.toNat : Nat) : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   -- Taking the headers makes no oracle call, so the adversary keeps its count.
   prEvent_columnWins_le_of_adversary preset beforeGloas _ (by rw [isQueryBoundP_map_iff]; exact hq)

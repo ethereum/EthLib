@@ -730,13 +730,13 @@ theorem collision_of_extract {cache : HashOracle.QueryCache} {shape : Desc} {fir
     obtain ⟨tree₂, htree₂, -⟩ := valueTree_of_hashTreeRootM (tableHash f) shape second root hroot₂
     exact (hnot tree₁ tree₂ htree₁ htree₂).elim
 
-/-- Two different values of one type with one root, at probability at most `Q^2 / N`. -/
+/-- Two different values of one type with one root, at probability at most `Q^2 / (2N)`. -/
 theorem prEvent_wins_le [SampleableType Hash32]
     -- Fix a type, an adversary that picks two values, and a bound `Q`.
     (shape : Desc) (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {Q : Nat}
     -- The experiment makes at most `Q` hash oracle calls, repeats included, sampling not counted.
     (hQ : IsQueryBoundP (experiment shape adversary) (fun t => t.isRight = true) Q) :
-    -- From an empty oracle cache, a win has probability at most `Q^2 / N`, with `N` digests.
+    -- From an empty oracle cache, a win has probability at most `Q^2 / (2N)`, with `N` digests.
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment shape adversary)).run ∅}[Wins shape z.1] ≤
       (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- Each win exposes two different queried inputs with one answer, found by the binding search.
@@ -796,7 +796,7 @@ theorem extract_queryBound {shape : Desc} {calls : Nat} (counted : shape.hashBou
 
 /-- The whole-value bound for an adversary of `q` oracle calls, on a type of count `calls`.
 
-A win has probability at most `(q + 4 * calls)^2 / 2^256`. -/
+A win has probability at most `(q + 4 * calls)^2 / (2 * 2^256)`. -/
 theorem prEvent_wins_le_of_adversary {shape : Desc} {calls : Nat}
     (counted : shape.hashBound = some calls)
     (adversary : OracleComp (unifSpec + HashOracle) (Value × Value)) {q : Nat}
