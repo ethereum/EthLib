@@ -430,6 +430,25 @@ theorem withdrawals_of_payloadBlock {config : ChainConfig}
     exact Option.some.inj kept
   · cases structured
 
+/-- From Pectra, the header of the block of a payload commits to the request lists sent with it. -/
+theorem requestsHash_of_payloadBlock {config : ChainConfig}
+    -- A payload, its parent beacon root and its request lists.
+    {payload : Consensus.ExecutionPayload preset fork} {root : Since .dencun fork Consensus.Root}
+    {requests : Since .pectra fork (List ByteArray)}
+    -- A fork of the execution layer and a block at that fork.
+    {executionFork : Fork} {block : Block executionFork Transaction}
+    -- Both forks are Pectra or later, where the engine receives request lists.
+    (pectra : .pectra ≤ fork) (prague : .pectra ≤ executionFork)
+    -- The payload builds that block at that fork.
+    (built : payloadBlock config payload root requests = some ⟨executionFork, block⟩) :
+    -- The header's requests hash is the hash of the lists sent with the payload.
+    block.header.requestsHash prague = Execution.Blocks.requestsHash (requests pectra) := by
+  obtain ⟨-, -, -, -, _, _, lists, _, _, -, -, given, -, -, made⟩ :=
+    payloadBlock_eq_some_iff.mp built
+  have same := Json.sinceValue_of_sinceOfOption given
+  simp only [sinceValue, dite_eq_left prague, dite_eq_left pectra, Option.some.injEq] at same
+  rw [ExecutionPayload.toBlock_requestsHash made prague, same]
+
 /-- Two structures that give one payload at some fork give the same result at every fork.
 
 The payload at a fork reads only the common fields and the optional fields, never the version. -/
