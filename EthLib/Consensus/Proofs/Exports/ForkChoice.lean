@@ -7,7 +7,7 @@ import EthLib.Base.Proofs.Except
 /-!
 # Fork choice replay during the pause of standalone attester slashings
 
-EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End.
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, starts the pause.
 
 Its §Attester Slashings Outside Blocks forbids running the handler during the pause.
 -/
@@ -56,7 +56,7 @@ private theorem advanceReplay_standalone_of_paused
     (clock : s.store.getCurrentStoreEpoch config = .ok epoch)
     -- The store has reached activation.
     (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch) :
-    -- No pending verdict, PoW block or fast confirmation changes either.
+    -- The step keeps the whole replay state and gives one success.
     advanceReplay config checks adjust setup s (.standaloneAttesterSlashing data) =
       .ok (s, [.ok none]) := by
   simp only [advanceReplay, pure_eq_ok, ok_bind,
@@ -64,7 +64,8 @@ private theorem advanceReplay_standalone_of_paused
   rfl
 
 private abbrev Advance (preset : Preset) (fork : Fork) :=
-  ReplayState preset fork → ForkChoiceStep → Result (ReplayState preset fork × List StepOutcome)
+  ReplayState preset fork → ForkChoiceStep →
+    Result (ReplayState preset fork × List StepOutcome)
 
 variable {α : Type}
 
@@ -125,9 +126,34 @@ private theorem replayFrom_shift
             List.drop_append_of_le_length (by simpa using (Nat.le_of_lt past))]
           simp
 
+private theorem replayFrom_length {β : Type} {advance : Advance preset fork}
+    -- Observer and initial reading for the successful run.
+    {observe : β → Nat → Store preset fork → Result β} {start finish : β}
+    -- The state, outcomes and last confirmation of the successful run.
+    {s : ReplayState preset fork} {seen : Array (List StepOutcome)}
+    {last : Option (Store preset fork × FastConfirmationStore)}
+    -- The run succeeds at the given store.
+    (run : replayFrom advance observe s start seen steps = .ok (finish, store, last, outcomes)) :
+    -- Each step adds one list.
+    outcomes.length = seen.size + steps.length := by
+  induction steps generalizing s start seen with
+  | nil =>
+    rw [replayFrom] at run
+    obtain ⟨_, _, success⟩ := bind_ok_iff.mp run
+    rw [pure_eq_ok] at success
+    cases success
+    simp
+  | cons step steps ih =>
+    rw [replayFrom] at run
+    obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
+    obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_iff.mp run
+    simp only [ih run, Array.size_push, List.length_cons]
+    omega
+
 private theorem replayFrom_insert {β : Type} {advance : Advance preset fork}
     -- Observer and initial reading for the successful prefix.
     {observe : β → Nat → Store preset fork → Result β} {start finish : β}
+    -- The state, outcomes and last confirmation of the successful prefix.
     {s : ReplayState preset fork} {seen : Array (List StepOutcome)}
     {last : Option (Store preset fork × FastConfirmationStore)}
     -- The prefix succeeds at the given store.
@@ -137,8 +163,6 @@ private theorem replayFrom_insert {β : Type} {advance : Advance preset fork}
       advance current (.standaloneAttesterSlashing data) = .ok (current, [.ok none]))
     -- Another observer can read any continuation.
     (read : α → Nat → Store preset fork → Result α) (a : α) (rest : List ForkChoiceStep) :
-    -- The prefix adds one list per step.
-    outcomes.length = seen.size + steps.length ∧
     -- Reading at both counts is equivalent to inserting the step.
     replayFrom advance read s a seen (steps ++ .standaloneAttesterSlashing data :: rest) =
       insertOutcome outcomes <$>
@@ -150,7 +174,6 @@ private theorem replayFrom_insert {β : Type} {advance : Advance preset fork}
     obtain ⟨_, _, success⟩ := bind_ok_iff.mp run
     rw [pure_eq_ok] at success
     cases success
-    refine ⟨by simp, ?_⟩
     -- At the insertion the observer reads once before the step and once after it.
     simp only [List.nil_append, Array.length_toList]
     rw [replayFrom]
@@ -184,49 +207,43 @@ private theorem replayFrom_insert {β : Type} {advance : Advance preset fork}
     rw [replayFrom] at run
     obtain ⟨b, _, run⟩ := bind_ok_iff.mp run
     obtain ⟨⟨next, results⟩, moved, run⟩ := bind_ok_iff.mp run
-    have len := (ih run a).1
+    have len := replayFrom_length run
     simp only [Array.size_push] at len
     have early : seen.size < outcomes.length := by omega
-    refine ⟨by rw [List.length_cons]; omega, ?_⟩
     simp only [List.cons_append]
     rw [replayFrom]
     conv => rhs; arg 2; rw [replayFrom]
     simp only [repeatStoreRead, early, ↓reduceIte, moved]
     cases read a seen.size s.store with
     | error => rfl
-    | ok v => exact (ih run v).2
+    | ok v => exact ih run v
 
-/-- Recording the last successful fast confirmation preserves replay success in both directions. -/
-theorem replayForkChoice_ok_iff :
-    replayForkChoice config checks anchor block steps adjust = .ok (store, outcomes) ↔
-      ∃ last, replayForkChoiceConfirming config checks anchor block steps adjust =
-        .ok (store, last, outcomes) := by
-  unfold replayForkChoice
-  constructor
-  · intro run
-    obtain ⟨⟨_, last, _⟩, found, ok⟩ := bind_ok_iff.mp run
-    cases ok
-    exact ⟨last, found⟩
-  · rintro ⟨_, found⟩
-    rw [found]
-    rfl
-
--- The local observer of the prefix replay, named here for use in the induction.
-private def keepStore (first : Option Nat) (earlier : Option (Store preset fork))
-    (count : Nat) (current : Store preset fork) : Result (Option (Store preset fork)) :=
-  pure (if first == some count then some current else earlier)
-
-private theorem prefix_run
+private theorem foldForkChoice_of_replayForkChoice
+    -- The replay succeeds.
     (run : replayForkChoice config checks anchor block steps adjust = .ok (store, outcomes)) :
+    -- The observer that keeps no store succeeds with the same store and outcomes.
     ∃ earlier last, foldForkChoice config checks anchor block steps none (keepStore none) adjust =
       .ok (earlier, store, last, outcomes) := by
-  obtain ⟨_, run⟩ := replayForkChoice_ok_iff.mp run
-  unfold replayForkChoiceConfirming replayForkChoiceWithPrefix at run
+  unfold replayForkChoice replayForkChoiceConfirming replayForkChoiceWithPrefix at run
+  obtain ⟨⟨_, _, _⟩, run, ok⟩ := bind_ok_iff.mp run
   obtain ⟨⟨_, _, _, _⟩, run, ok'⟩ := bind_ok_iff.mp run
   obtain ⟨⟨_, _, _, _⟩, run, ok''⟩ := bind_ok_iff.mp run
+  cases ok
   cases ok'
   cases ok''
   exact ⟨_, _, run⟩
+
+/-- A successful replay gives one list of outcomes per step. -/
+theorem outcomes_length_of_replayForkChoice
+    -- The replay succeeds with this store and these outcomes.
+    (run : replayForkChoice config checks anchor block steps adjust = .ok (store, outcomes)) :
+    -- Each step adds exactly one list, even an admitted block that carries operations.
+    outcomes.length = steps.length := by
+  obtain ⟨_, _, run⟩ := foldForkChoice_of_replayForkChoice run
+  unfold foldForkChoice at run
+  obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
+  obtain ⟨_, _, run⟩ := bind_ok_iff.mp run
+  simpa using replayFrom_length run
 
 /-- A paused slashing repeats one store read and adds one success before any further inputs. -/
 theorem foldForkChoice_insert_of_paused
@@ -241,16 +258,16 @@ theorem foldForkChoice_insert_of_paused
     -- The epoch has reached activation.
     (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch)
     -- The observer and remaining inputs are arbitrary.
-    (init : α) (read : α → Nat → Store preset fork → Result α) (rest : List ForkChoiceStep) :
-    -- The outcome count is the step count.
-    outcomes.length = steps.length ∧
+    (init : α) (read : α → Nat → Store preset fork → Result α)
+    (rest : List ForkChoiceStep) :
     -- The observer reads the same store at both counts, with later counts shifted by one.
     foldForkChoice config checks anchor block
       (steps ++ .standaloneAttesterSlashing data :: rest) init read adjust =
-      (fun (a, s, last, all) => (a, s, last, outcomes ++ [Except.ok none] :: all.drop steps.length))
-        <$> foldForkChoice config checks anchor block (steps ++ rest) init
+      (fun (a, s, last, all) =>
+          (a, s, last, outcomes ++ [Except.ok none] :: all.drop steps.length)) <$>
+        foldForkChoice config checks anchor block (steps ++ rest) init
           (repeatStoreRead steps.length read) adjust := by
-  obtain ⟨_, _, prefixRun⟩ := prefix_run run
+  obtain ⟨_, _, prefixRun⟩ := foldForkChoice_of_replayForkChoice run
   -- Prefix success supplies the same anchor and setup for either continuation.
   unfold foldForkChoice at prefixRun ⊢
   obtain ⟨initial, anchored, prefixRun⟩ := bind_ok_iff.mp prefixRun
@@ -259,14 +276,13 @@ theorem foldForkChoice_insert_of_paused
   have skip (s : ReplayState preset fork) (atStore : s.store = store) :=
     advanceReplay_standalone_of_paused (checks := checks) (adjust := adjust) setup s
       fulu decoded (atStore.symm ▸ clock) paused
-  obtain ⟨size, inserted⟩ := replayFrom_insert prefixRun skip read init rest
-  simp only [Array.size_empty, Nat.zero_add] at size
-  rw [← size]
-  exact ⟨rfl, inserted⟩
+  rw [← outcomes_length_of_replayForkChoice run]
+  exact replayFrom_insert prefixRun skip read init rest
 
 /-! ## The store and outcomes returned to replay callers -/
 
 private theorem repeatStoreRead_keep (n : Nat) (first : Option Nat) :
+    -- Repeating read n shifts each selected count down by one.
     repeatStoreRead (preset := preset) (fork := fork) n
       (keepStore (first.map fun k => n + 1 + k)) =
     keepStore (first.map fun k => n + k) := by
@@ -278,7 +294,7 @@ private theorem repeatStoreRead_keep (n : Nat) (first : Option Nat) :
     repeat' split
     all_goals first | rfl | omega
 
-/-- A prefix read at or after the inserted step gives the original reading one count earlier. -/
+/-- A prefix read after the paused slashing gives the original reading one count earlier. -/
 theorem replayForkChoiceWithPrefix_insert_of_paused
     -- The prefix succeeds with this store and these outcomes.
     (run : replayForkChoice config checks anchor block steps adjust = .ok (store, outcomes))
@@ -299,12 +315,10 @@ theorem replayForkChoiceWithPrefix_insert_of_paused
       (fun (a, s, last, all) => (a, s, last, outcomes ++ [Except.ok none] :: all.drop steps.length))
         <$> replayForkChoiceWithPrefix config checks anchor block (steps ++ rest)
           (offset.map fun k => steps.length + k) adjust := by
-  have inserted := (foldForkChoice_insert_of_paused run fulu decoded clock paused none
-    (keepStore (offset.map fun k => steps.length + 1 + k)) rest).2
+  have inserted := foldForkChoice_insert_of_paused run fulu decoded clock paused none
+    (keepStore (offset.map fun k => steps.length + 1 + k)) rest
   rw [repeatStoreRead_keep] at inserted
   unfold replayForkChoiceWithPrefix
-  dsimp only
-  unfold keepStore at inserted
   rw [inserted]
   simp only [map_eq_pure_bind, bind_assoc, pure_bind]
 
@@ -333,29 +347,6 @@ theorem replayForkChoice_insert_of_paused
   unfold replayForkChoice replayForkChoiceConfirming
   rw [inserted]
   simp only [map_eq_pure_bind, bind_assoc, pure_bind]
-
-/-- A paused standalone slashing keeps the prefix store and appends exactly one success. -/
-theorem replayForkChoice_append_of_paused
-    -- The prefix succeeds with this store and these outcomes.
-    (run : replayForkChoice config checks anchor block steps adjust = .ok (store, outcomes))
-    -- The pause applies from Fulu.
-    (fulu : .fusaka ≤ fork)
-    -- The standalone slashing decodes.
-    (decoded : decodeInput (AttesterSlashing preset fork) data = .ok slashing)
-    -- The store epoch reads successfully.
-    (clock : store.getCurrentStoreEpoch config = .ok epoch)
-    -- The epoch has reached activation.
-    (paused : config.ATTESTER_SLASHINGS_DISABLED_EPOCH ≤ epoch) :
-    -- The new position is exactly the number of preceding steps.
-    outcomes.length = steps.length ∧
-    -- The store retains every earlier exclusion.
-    replayForkChoice config checks anchor block (steps ++ [.standaloneAttesterSlashing data])
-      adjust = .ok (store, outcomes ++ [[.ok none]]) := by
-  have size := (foldForkChoice_insert_of_paused run fulu decoded clock paused none
-    (keepStore none) []).1
-  have inserted := replayForkChoice_insert_of_paused run fulu decoded clock paused []
-  rw [List.append_nil, run, map_ok, ← size] at inserted
-  exact ⟨size, by simpa using inserted⟩
 
 /-! ## Reading a prefix of a longer replay -/
 
@@ -388,7 +379,8 @@ private theorem replayFrom_kept {advance : Advance preset fork} {n : Nat}
     | error => rfl
     | ok pair =>
       obtain ⟨next, results⟩ := pair
-      exact ih next (seen.push results) (some store) (.inr ⟨by rw [Array.size_push]; omega, rfl⟩)
+      exact ih next (seen.push results) (some store)
+        (.inr ⟨by rw [Array.size_push]; omega, rfl⟩)
 
 private theorem replayFrom_prefix {advance : Advance preset fork}
     -- The state and outcomes at the start of the prefix.
@@ -421,7 +413,7 @@ private theorem replayFrom_prefix {advance : Advance preset fork}
     simp [keepStore, pure_eq_ok, ok_bind, moved]
     simpa [Array.size_push, Nat.succ_add, Nat.add_assoc, keepStore] using ih run
 
-/-- A successful prefix determines the earlier store even when later steps change the head. -/
+/-- A successful prefix determines the earlier store even when later steps change the store. -/
 theorem replayForkChoiceWithPrefix_append
     -- The prefix succeeds with this store and these outcomes.
     (run : replayForkChoice config checks anchor block steps adjust = .ok (store, outcomes))
@@ -431,7 +423,7 @@ theorem replayForkChoiceWithPrefix_append
     replayForkChoiceWithPrefix config checks anchor block (steps ++ rest) (some steps.length)
       adjust = (fun (final, last, all) => (store, final, last, all)) <$>
         replayForkChoiceConfirming config checks anchor block (steps ++ rest) adjust := by
-  obtain ⟨earlier, last, prefixRun⟩ := prefix_run run
+  obtain ⟨earlier, last, prefixRun⟩ := foldForkChoice_of_replayForkChoice run
   unfold foldForkChoice at prefixRun
   obtain ⟨initial, anchored, prefixRun⟩ := bind_ok_iff.mp prefixRun
   obtain ⟨setup, loaded, prefixRun⟩ := bind_ok_iff.mp prefixRun
@@ -439,7 +431,6 @@ theorem replayForkChoiceWithPrefix_append
   simp only [Array.size_empty, Nat.zero_add] at selected
   unfold replayForkChoiceConfirming replayForkChoiceWithPrefix foldForkChoice
   simp only [anchored, ok_bind, loaded]
-  unfold keepStore at selected
   rw [selected]
   simp only [map_eq_pure_bind, bind_assoc, pure_bind, Option.getD_some]
 
