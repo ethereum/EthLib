@@ -11,15 +11,13 @@ import EthLib.Engine.Proofs.Node.Proposal
 /-!
 # Proofs: an invalid payload removes no block that an execution node knows as valid
 
-From Capella to Fulu, an execution node may answer `INVALID` for the payload of a held block.
+From Capella to Fulu, an execution node may answer `INVALID` for a held payload or an update to it.
 
 The beacon node removes from the block, or from a block whose held parent has the named hash.
 
 That removal succeeds, and keeps every block valid at this node or another from the same start.
 
 Otherwise the two execution nodes hold two blocks under one hash, a collision of Keccak-256.
-
-An `INVALID` forkchoice update for a held head, with a nonzero latest valid hash, does the same.
 
 See Paris [payload validation][validation], step 3, and [forkchoice updates][update], steps 4 and 9.
 
@@ -408,8 +406,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     (unknownOne : next.blocks[anchor.header.parentHash]? = none)
     -- Assume that the node `two` knows no block under the parent hash of the start.
     (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
-    -- The answer names a latest valid hash `last`, and the stores remove from a root `first`,
-    -- keeping each block valid at either node.
+    -- The answer names a hash `last`, and the stores remove from `first`, keeping valid blocks.
     (∃ last first after kept, status.latestValidHash = some last ∧
       InvalidPayloadRemoval config anchorState anchorBlock block range store optimistic next two
         last root first after kept) ∨
