@@ -32,7 +32,7 @@ open EthLib.Execution.Transactions
 
 Versions 3 to 6 start at the forks that add their fields: Dencun, Pectra, Fusaka and Glamsterdam.
 
-Each ends where the next one starts, and version 6 returns every fork from Glamsterdam on.
+Each ends where the next one starts, and version 6 returns Glamsterdam and Heze.
 
 Version 2 returns Paris and Shapella, and version 1 Paris alone. -/
 theorem acceptsGetPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
@@ -184,8 +184,8 @@ theorem getPayload_cell_proof_count {config : ChainConfig} {setup : TrustedSetup
       simp only [acceptsGetPayloadFork, Bool.and_eq_true, decide_eq_true_eq] at hf
       exact hf.1
     | 6, _, hf =>
-      simp only [acceptsGetPayloadFork, decide_eq_true_eq] at hf
-      exact Std.le_trans (by decide) hf
+      simp only [acceptsGetPayloadFork, Bool.and_eq_true, decide_eq_true_eq] at hf
+      exact Std.le_trans (by decide) hf.1
     | n + 7, _, hf => simp [acceptsGetPayloadFork] at hf
   have hc := (getPayload_bundle h (by omega)).2.2.1
   simpa [proofCount, hfork] using hc
@@ -470,8 +470,8 @@ private theorem fork_of_accepts {version : Nat} {fork : Fork}
     refine ⟨⟨fun h => absurd h (by decide), fun h => absurd (Nat.lt_of_lt_of_le hf.2 h)
       (Nat.lt_irrefl _)⟩, fun _ => Std.le_trans (by decide) hf.1⟩
   | 6, hf =>
-    simp only [acceptsGetPayloadFork, decide_eq_true_eq] at hf
-    exact ⟨iff_of_true (by decide) hf, fun _ => Std.le_trans (by decide) hf⟩
+    simp only [acceptsGetPayloadFork, Bool.and_eq_true, decide_eq_true_eq] at hf
+    exact ⟨iff_of_true (by decide) hf.1, fun _ => Std.le_trans (by decide) hf.1⟩
   | n + 7, hf => simp [acceptsGetPayloadFork] at hf
 
 /-- The payload of a result is an object, so not `null`. -/

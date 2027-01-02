@@ -162,6 +162,8 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
     | throw (resourceNotFound.toRpcError (some "eth_config: no active fork"))
   if h : .dencun ≤ fork then
     -- A fork after Heze, which the report does not cover: EthLib's code -32004.
+    --
+    -- No such fork exists yet, so the check guards the forks that later join the list.
     unless fork ≤ .heze do
       throw (methodNotSupported.toRpcError (some "eth_config: unsupported fork"))
     -- EIP-7910 supports no chain ID of 0, and EthLib answers code -32603.

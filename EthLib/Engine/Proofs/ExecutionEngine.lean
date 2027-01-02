@@ -18,7 +18,7 @@ The execution layer built from the checks of `engine_newPayload` answers from th
 
 It accepts a request exactly when the payload has a block at the active fork of the chain.
 
-The beacon chain calls a version of the method at each fork from Bellatrix on.
+The beacon chain calls a version of the method at each fork from Bellatrix to Heze.
 -/
 
 public section
@@ -266,31 +266,6 @@ theorem acceptsNewPayloadFork_of_payloadBlock {config : ChainConfig}
   let ⟨_, _, _, accepted, _⟩ := payloadBlock_eq_some_iff.mp h
   accepted
 
-/-- From Gloas, a payload with a block has a block of Amsterdam or a later fork. -/
-theorem fork_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) {config : ChainConfig}
-    {p : Consensus.ExecutionPayload preset fork}
-    {root : Since .dencun fork Consensus.Root} {requests : Since .pectra fork (List ByteArray)}
-    {f : Fork} {b : Block f Transaction} (h : payloadBlock config p root requests = some ⟨f, b⟩) :
-    .glamsterdam ≤ f := by
-  have version : newPayloadVersion fork = 5 := by simp [newPayloadVersion, gloas]
-  have accepted := acceptsNewPayloadFork_of_payloadBlock h
-  rw [version] at accepted
-  simpa [acceptsNewPayloadFork] using accepted
-
-/-- A payload with a block has it at the fork that the chain runs at its number and timestamp. -/
-theorem fork_of_payloadBlock_of_activeFork {config : ChainConfig}
-    {p : Consensus.ExecutionPayload preset fork}
-    {root : Since .dencun fork Consensus.Root} {requests : Since .pectra fork (List ByteArray)}
-    {f active : Fork} {b : Block f Transaction}
-    -- The block of the payload is `b`, at the fork `f`.
-    (h : payloadBlock config p root requests = some ⟨f, b⟩)
-    -- The chain runs `active` at the number and the timestamp of the payload.
-    (runs : config.activeFork p.blockNumber.toNat p.timestamp.toNat = some active) :
-    -- The block is at that fork.
-    f = active := by
-  obtain ⟨-, -, found, -⟩ := payloadBlock_eq_some_iff.mp h
-  exact Option.some.inj (found.symm.trans runs)
-
 /-- The block of a payload of the beacon chain has the parent hash of the payload.
 
 Its header hashes to the block hash of the payload. -/
@@ -350,9 +325,9 @@ theorem header_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) {config 
   exact ⟨(ExecutionPayload.toBlock_slotNumber hBlock (Nat.le_refl _)).trans sl',
     (ExecutionPayload.toBlock_accessList hBlock (Nat.le_refl _)).2.trans (congrArg _ acc')⟩
 
-/-- From Gloas, the execution layer accepts exactly the requests whose Amsterdam block passes.
+/-- From Gloas, on a chain that runs Amsterdam there, the layer accepts the passing payloads.
 
-The chain must run Amsterdam at the payload, since from Heze it runs Heze there. -/
+The chain runs Heze from its own Heze time, where the block would be a Heze block instead. -/
 theorem executionEngine_accepts_iff_of_gloas
     -- The fork is Glamsterdam or later.
     (gloas : .glamsterdam ≤ fork)
@@ -377,7 +352,8 @@ theorem executionEngine_accepts_iff_of_gloas
   rw [executionEngine_accepts_iff]
   constructor
   · rintro ⟨requests, found, f, b, hBlock, hashes, post, transition⟩
-    obtain rfl := fork_of_payloadBlock_of_activeFork hBlock amsterdam
+    obtain ⟨-, -, runs, -⟩ := payloadBlock_eq_some_iff.mp hBlock
+    cases runs.symm.trans amsterdam
     exact ⟨requests, found, b, hBlock, hashes _, post, transition⟩
   · rintro ⟨requests, found, b, hBlock, hashes, post, transition⟩
     exact ⟨requests, found, _, b, hBlock, fun _ => hashes, post, transition⟩

@@ -61,7 +61,7 @@ def getBlobsOf (args : List PoolEntry × Bool × Nat × String × PyValue) : Res
   -- A pool holds each blob once, so two entries with one hash are malformed input.
   unless (Base.firstRepeated (entries.map (·.1.bytes))).isNone do
     rejectArgument none "pool: two entries with one versioned hash"
-  -- The method is specified up to Heze, which keeps its version 4 of Glamsterdam.
+  -- The method is specified up to Heze: its version 4 sets no fork bound, and Heze keeps it.
   --
   -- Another fork has code 0.
   let fork ← EthLib.Exports.forkUpTo .heze forkName.toUTF8

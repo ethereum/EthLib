@@ -62,16 +62,16 @@ theorem exists_acceptsNewPayloadFork_iff (fork : Fork) :
       | exact ⟨4, rfl⟩
       | exact ⟨5, rfl⟩
 
-/-- Version 5 of the method takes exactly Glamsterdam and the later forks. -/
+/-- Version 5 of the method takes exactly Glamsterdam and Heze. -/
 theorem acceptsNewPayloadFork_five_iff (fork : Fork) :
     acceptsNewPayloadFork 5 fork = true ↔ .glamsterdam ≤ fork := by
-  simp [acceptsNewPayloadFork]
+  cases fork <;> decide
 
 /-- A version takes a fork exactly when its parameters are those of the fork.
 
 Versions 3 to 5 start at the forks that add their parameters: Dencun, Pectra and Glamsterdam.
 
-Each ends where the next one starts, and version 5 takes every fork from Glamsterdam on.
+Each ends where the next one starts, and version 5 takes Glamsterdam and Heze.
 
 Version 2 takes Paris and Shapella, and version 1 Paris alone. -/
 theorem acceptsNewPayloadFork_eq_true_iff (version : Nat) (fork : Fork) :
@@ -872,7 +872,7 @@ theorem newPayloadParams_json {fork : Fork} {version : Nat} (payload : Execution
   have hv : 1 ≤ version ∧ version ≤ 5 := by
     unfold acceptsNewPayloadFork at accepts
     split at accepts <;> first | omega | simp at accepts
-  -- The fork fixes the structure that the version takes, and version 5 takes Glamsterdam on.
+  -- The fork fixes the structure that the version takes, and version 5 takes Glamsterdam and Heze.
   refine newPayloadParams_json_of_structure payload amsterdam hashes beaconRoot requests hv
     (fun h => ?_) (fun h => ?_) extra five
   all_goals

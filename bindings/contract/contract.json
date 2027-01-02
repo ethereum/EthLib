@@ -10903,7 +10903,7 @@
       {"constructor": "attesterSlashingsDisabled", "code": 61}]}],
    "error_class": "ForkChoiceError",
    "docstring":
-   "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic is specified here up to Gloas."},
+   "Validate the messages of a topic in turn, against the store of an anchor and later blocks.\n\nThe arguments are the names of the preset and the fork, the anchor state and the anchor block.\n\nThen come the later blocks, the finalized checkpoint or none, the topic and the messages.\n\nThen come replacements of values of the configuration, and whether the signature checks run.\n\nEvery topic is specified here up to Heze."},
   {"summary": "Answer the requests to pool and publish endpoints in turn.",
    "signature":
    "(name: str, fork: str, anchor_state: bytes, anchor_block: bytes, blocks: list[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool]] | tuple[tuple[int, int | None, bytes] | tuple[int, int | None, bytes, bytes | None] | tuple[int, int | None, bytes, bytes | None, bool], ...], finalized: tuple[int, bytes] | None, requests: list[tuple[int, str, list[bytes]] | tuple[int, str, list[bytes], str | None]] | tuple[tuple[int, str, list[bytes] | tuple[bytes, ...]] | tuple[int, str, list[bytes] | tuple[bytes, ...], str | None], ...], config: dict[str, Any] | None, verify: bool) -> list[tuple[int, list[tuple[int, str]], list[tuple[str, str]]]]",
@@ -18892,7 +18892,7 @@
       {"constructor": "tooDeepReorg", "code": 38006}]}],
    "error_class": "EngineError",
    "docstring":
-   "The result of an `engine_getPayload` method at a fork, read from its JSON and written back.\n\nThe arguments are the method name, the fork name and the result, as `json.loads` gives it.\n\nA result that does not decode is an invalid parameter, with code 32602.\n\nAn unknown method name, or a fork after Glamsterdam, has code 0."},
+   "The result of an `engine_getPayload` method at a fork, read from its JSON and written back.\n\nThe arguments are the method name, the fork name and the result, as `json.loads` gives it.\n\nA result that does not decode is an invalid parameter, with code 32602.\n\nAn unknown method name, or a fork after Heze, has code 0."},
   {"summary":
    "The result of an `engine_getPayloadBodiesByHash` or `ByRange` method, read and written back.",
    "signature": "(method: str, result: Any) -> list[dict[str, Any] | None]",

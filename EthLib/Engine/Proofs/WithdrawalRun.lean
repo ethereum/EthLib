@@ -17,6 +17,8 @@ import EthLib.Execution.Proofs.Blocks.SystemCall
 
 We relate the pending list of [EIP-7732] to the withdrawal step of [EIP-4895].
 
+Each execution chain must run Amsterdam at its payload, so a Heze execution layer is not covered.
+
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 [EIP-4895]: https://eips.ethereum.org/EIPS/eip-4895#state-transition
 -/

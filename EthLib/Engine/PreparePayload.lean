@@ -10,7 +10,9 @@ public import EthLib.Engine.ForkchoiceUpdated
 
 What an honest proposer asks of the execution layer before it proposes a block.
 
-This module covers every fork from Bellatrix on.
+This module covers Bellatrix to Heze.
+
+It reads a store of one fork, so a first Heze proposal on a Gloas parent is not covered.
 
 The proposer sends a forkchoice update with payload attributes.
 

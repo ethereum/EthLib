@@ -13,6 +13,7 @@ Sources, at commit `074c220` of execution-apis:
 - versions [1][v1], [2][v2], [3][v3], [4][v4] and [5][v5] of the method
 - the [payload validation][validation] of Paris
 - the updates of version 4 by [Osaka][v4-osaka] and [Amsterdam][v4-amsterdam]
+- the [heze-devnet-0 note][devnet], which keeps version 5 for Heze
 
 [v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_newpayloadv1
 [validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
@@ -22,6 +23,7 @@ Sources, at commit `074c220` of execution-apis:
 [v4-osaka]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#prague-api
 [v4-amsterdam]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
+[devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
 -/
 
 @[expose] public section

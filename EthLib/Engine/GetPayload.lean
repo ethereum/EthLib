@@ -20,9 +20,13 @@ Sources, at commit `074c220` of execution-apis:
 - versions [1][v1], [2][v2], [3][v3], [4][v4], [5][v5] and [6][v6] of the method
 - the updates by [Cancun][c], [Prague][p], [Osaka][o] and [Amsterdam][a]: bounds of versions 2 to 5
 
-The Engine API has no text for Heze, and its Bogota file holds EIP-7805, which Heze lacks.
+The Engine API's [Bogota file][bogota] holds EIP-7805 and ends Amsterdam's versions at Bogota.
 
-The [heze-devnet-0 note][devnet] keeps Amsterdam's versions for Heze.
+Heze holds no EIP-7805: the Hegotá meta EIP [schedules][eip-8081] EIP-8015, EIP-8365 and EIP-8483.
+
+The [heze-devnet-0 note][devnet] activates Heze at Bogota's time and keeps Amsterdam's versions.
+
+EthLib follows the note: version 6 takes Heze.
 
 [v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_getpayloadv1
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadv2
@@ -35,6 +39,8 @@ The [heze-devnet-0 note][devnet] keeps Amsterdam's versions for Heze.
 [o]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#update-the-methods-of-previous-forks
 [a]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
+[bogota]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/bogota.md#amsterdam-api
+[eip-8081]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8081.md#eips-scheduled-for-inclusion
 -/
 
 @[expose] public section
@@ -124,8 +130,10 @@ def acceptsGetPayloadFork (version : Nat) (fork : Fork) : Bool :=
   | 5 => decide (.fusaka ≤ fork) && decide (fork < .glamsterdam)
   -- Version 6, step 1: the time frame of Amsterdam, here Glamsterdam.
   --
-  -- The heze-devnet-0 note keeps Amsterdam's versions for Heze, so it returns Heze too.
-  | 6 => decide (.glamsterdam ≤ fork)
+  -- The heze-devnet-0 note keeps Amsterdam's versions, so it returns Heze too.
+  --
+  -- No source names a later fork, so the version stops at Heze.
+  | 6 => decide (.glamsterdam ≤ fork) && decide (fork ≤ .heze)
   -- No other version of the method exists.
   | _ => false
 

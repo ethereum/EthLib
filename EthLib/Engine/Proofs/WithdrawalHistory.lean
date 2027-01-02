@@ -17,6 +17,8 @@ Each selected payload names the one selected before it as parent, by the [state 
 
 A fresh [valid answer][api] from the node gives the state after each payload.
 
+The node must run Amsterdam at each payload, so a Heze execution layer is not covered.
+
 [epbs]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 [api]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
 -/
@@ -140,13 +142,11 @@ private theorem VerifiedParent.checked_eq
   obtain ⟨_, lists', encoded', built'⟩ := paid.1
   rw [encoded, Except.ok.injEq] at encoded'
   subst lists'
-  -- Both configurations chose Amsterdam, the only configuration input to block construction.
+  -- Both configurations choose Amsterdam, the only configuration input to block construction.
   obtain ⟨any, payload, -, rest⟩ := payloadBlock_eq_some_iff.mp built'
-  obtain ⟨_, -, active', -⟩ := payloadBlock_eq_some_iff.mp built
-  rw [fork_of_payloadBlock_of_activeFork built amsterdam] at active'
   have same : payloadBlock cfg parent.signed.message.payload
       (fun _ => parent.signed.message.parentBeaconBlockRoot) lists = some ⟨.glamsterdam, block⟩ :=
-    payloadBlock_eq_some_iff.mpr ⟨any, payload, active', rest⟩
+    payloadBlock_eq_some_iff.mpr ⟨any, payload, amsterdam, rest⟩
   exact Option.some.inj (built.symm.trans same)
 
 /-- The answered call ran the same block that the envelope's request builds. -/

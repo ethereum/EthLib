@@ -49,7 +49,7 @@ def storedOf (entry : BodyEntry) : Result (Bytes32 × Option Nat × StoredBody) 
   --
   -- Then come the fork of the block, its transactions, its withdrawals and its block access list.
   let (hash, number, forkName, transactions, withdrawals, accessList) := entry
-  -- The methods are specified up to Heze, which keeps their version 2 of Glamsterdam.
+  -- The methods are specified up to Heze: their version 2 sets no fork bound, and Heze keeps it.
   let fork ← EthLib.Exports.forkUpTo .heze forkName.toUTF8
   -- Each withdrawal is a tuple of the index, the validator index, the address and the amount.
   let withdrawals := withdrawals.map fun ws =>
