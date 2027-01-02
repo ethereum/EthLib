@@ -712,6 +712,388 @@ theorem iff_independent_runners [LawfulGasMeter Meter] {P Q : Evm fork Meter →
     | refl => exact .refl _
     | step edge _ ih => exact .step ⟨r, hr, edge⟩ ih
 
+/-! ## Completeness of the message rules -/
+
+/-- The runner that fails on every message, with an error that aborts the run. -/
+private def failAll (bound : Nat) : MessageRunner fork Meter bound :=
+  fun _ _ _ => .error (.unspecifiedOpcode 0)
+
+/-- The runner that fails on every message meets every assumption. -/
+private theorem failAll_meets (bound : Nat) :
+    Meets callee (failAll (fork := fork) (Meter := Meter) bound) := by
+  constructor
+  · intro _ _ _ _ h
+    cases h
+  · intro _ _ _ _ h
+    cases h
+    rfl
+
+/-- A runner under one bound, seen under another bound.
+
+It runs a message within the old bound as the runner does, and fails on every other message. -/
+private def liftRunner {bound : Nat} (higher : Nat) (r : MessageRunner fork Meter bound) :
+    MessageRunner fork Meter higher :=
+  fun a m _ => if h : m.gas < bound then r a m h else .error (.unspecifiedOpcode 0)
+
+private theorem liftRunner_eq {bound higher : Nat} (r : MessageRunner fork Meter bound)
+    {a : Evm fork Meter} {m : Message fork} (lt' : m.gas < higher) (lt : m.gas < bound) :
+    liftRunner higher r a m lt' = r a m lt :=
+  dite_eq_left lt
+
+private theorem liftRunner_ne {bound higher : Nat} (r : MessageRunner fork Meter bound)
+    {a : Evm fork Meter} {m : Message fork} (lt' : m.gas < higher) (ge : ¬ m.gas < bound) :
+    liftRunner higher r a m lt' = .error (.unspecifiedOpcode 0) :=
+  dite_eq_right ge
+
+/-- A lifted runner meets the assumption that the original runner meets. -/
+private theorem liftRunner_meets {bound higher : Nat} {r : MessageRunner fork Meter bound}
+    (meets : Meets callee r) : Meets callee (liftRunner higher r) := by
+  constructor
+  · intro a m lt' c h
+    by_cases lt : m.gas < bound
+    · rw [liftRunner_eq r lt' lt] at h
+      exact meets.ok a m lt c h
+    · rw [liftRunner_ne r lt' lt] at h
+      cases h
+  · intro a m lt' e h
+    by_cases lt : m.gas < bound
+    · rw [liftRunner_eq r lt' lt] at h
+      exact meets.aborts a m lt e h
+    · rw [liftRunner_ne r lt' lt] at h
+      cases h
+      rfl
+
+/-- A step under a runner is a step under the runner lifted to a bound that holds the frame. -/
+private theorem stepBy_liftRunner [LawfulGasMeter Meter] {bound higher : Nat}
+    {r : MessageRunner fork Meter bound} {u v : Evm fork Meter}
+    (edge : StepBy fork bound r u v) (within : GasMeter.gasHeld u.gas ≤ higher) :
+    StepBy fork higher (liftRunner higher r) u v := by
+  cases edge with
+  | step hs => exact .step hs
+  | child live sent lt ran ok =>
+    have lt' := Nat.lt_of_lt_of_le (step_decreases fork live sent).1 within
+    exact .child live sent lt' ((liftRunner_eq r lt' lt).trans ran) ok
+  | childHalt live sent lt ran err halts =>
+    have lt' := Nat.lt_of_lt_of_le (step_decreases fork live sent).1 within
+    exact .childHalt live sent lt' ((liftRunner_eq r lt' lt).trans ran) err halts
+
+/-- A step under a lifted runner, from a frame within the old bound, is a step under the runner. -/
+private theorem stepBy_of_liftRunner [LawfulGasMeter Meter] {bound higher : Nat}
+    {r : MessageRunner fork Meter bound} {u v : Evm fork Meter}
+    (edge : StepBy fork higher (liftRunner higher r) u v)
+    (within : GasMeter.gasHeld u.gas ≤ bound) :
+    StepBy fork bound r u v := by
+  cases edge with
+  | step hs => exact .step hs
+  | child live sent lt' ran ok =>
+    have lt := Nat.lt_of_lt_of_le (step_decreases fork live sent).1 within
+    exact .child live sent lt ((liftRunner_eq r lt' lt).symm.trans ran) ok
+  | childHalt live sent lt' ran err halts =>
+    have lt := Nat.lt_of_lt_of_le (step_decreases fork live sent).1 within
+    exact .childHalt live sent lt ((liftRunner_eq r lt' lt).symm.trans ran) err halts
+
+/-- A failure of a lifted runner, at a frame within the old bound, is a failure of the runner. -/
+private theorem abortsBy_of_liftRunner [LawfulGasMeter Meter] {bound higher : Nat}
+    {r : MessageRunner fork Meter bound} {z : Evm fork Meter}
+    (abort : AbortsBy fork higher (liftRunner higher r) z)
+    (within : GasMeter.gasHeld z.gas ≤ bound) :
+    AbortsBy fork bound r z := by
+  obtain ⟨live, a, m, k, sent, lt', e, err⟩ := abort
+  have lt := Nat.lt_of_lt_of_le (step_decreases fork live sent).1 within
+  exact ⟨live, a, m, k, sent, lt, e, (liftRunner_eq r lt' lt).symm.trans err⟩
+
+/-- A path with an admissible runner at each step lifts to any larger bound. -/
+private theorem liftIndependentPath [LawfulGasMeter Meter] {bound higher : Nat}
+    -- The new bound is at least the old bound.
+    (le : bound ≤ higher) {y z : Evm fork Meter}
+    -- The path chooses an admissible runner at each step under the old bound.
+    (path : Reaches (fun u v => ∃ r : MessageRunner fork Meter bound,
+      Meets callee r ∧ StepBy fork bound r u v) y z)
+    -- The starting frame fits within the old bound.
+    (within : GasMeter.gasHeld y.gas ≤ bound) :
+    -- The same frames form a path under the new bound.
+    Reaches (fun u v => ∃ r : MessageRunner fork Meter higher,
+      Meets callee r ∧ StepBy fork higher r u v) y z ∧
+      -- The final frame still fits within the old bound.
+      GasMeter.gasHeld z.gas ≤ bound := by
+  induction path with
+  | refl => exact ⟨.refl _, within⟩
+  | step h _ ih =>
+    obtain ⟨r, meets, edge⟩ := h
+    obtain ⟨rest, last⟩ := ih (Nat.le_trans edge.gasHeld_le within)
+    exact ⟨.step ⟨liftRunner higher r, liftRunner_meets meets,
+      stepBy_liftRunner edge (Nat.le_trans within le)⟩ rest, last⟩
+
+open Classical in
+/-- The runner that answers one message with a fixed frame and fails on every other message. -/
+private noncomputable def answerOne {bound : Nat} (a : Evm fork Meter) (m : Message fork)
+    (c : Evm fork Meter) (hc : GasMeter.gasHeld c.gas ≤ m.gas) : MessageRunner fork Meter bound :=
+  fun a' m' _ => if h : a' = a ∧ m' = m then .ok ⟨c, h.2 ▸ hc⟩ else .error (.unspecifiedOpcode 0)
+
+private theorem answerOne_self {bound : Nat} {a : Evm fork Meter} {m : Message fork}
+    {c : Evm fork Meter} (hc : GasMeter.gasHeld c.gas ≤ m.gas) (lt : m.gas < bound) :
+    answerOne (bound := bound) a m c hc a m lt = .ok ⟨c, hc⟩ :=
+  dite_eq_left ⟨rfl, rfl⟩
+
+private theorem answerOne_other {bound : Nat} {a a' : Evm fork Meter} {m m' : Message fork}
+    {c : Evm fork Meter} (hc : GasMeter.gasHeld c.gas ≤ m.gas) (lt : m'.gas < bound)
+    (ne : ¬ (a' = a ∧ m' = m)) :
+    answerOne (bound := bound) a m c hc a' m' lt = .error (.unspecifiedOpcode 0) :=
+  dite_eq_right ne
+
+/-- The runner that answers one message with a related frame meets the assumption. -/
+private theorem answerOne_meets {bound : Nat} {a : Evm fork Meter} {m : Message fork}
+    {c : Evm fork Meter} {hc : GasMeter.gasHeld c.gas ≤ m.gas} (rel : callee a m c) :
+    Meets callee (answerOne (bound := bound) a m c hc) := by
+  constructor
+  · intro a' m' lt ended h
+    by_cases same : a' = a ∧ m' = m
+    · obtain ⟨rfl, rfl⟩ := same
+      rw [answerOne_self hc lt] at h
+      cases h
+      exact rel
+    · rw [answerOne_other hc lt same] at h
+      cases h
+  · intro a' m' lt e h
+    by_cases same : a' = a ∧ m' = m
+    · obtain ⟨rfl, rfl⟩ := same
+      rw [answerOne_self hc lt] at h
+      cases h
+    · rw [answerOne_other hc lt same] at h
+      cases h
+      rfl
+
+/-- An admissible runner with no step leaves a contracted frame stopped or aborts on its message. -/
+private theorem outcome_at_start [LawfulGasMeter Meter] {Q : Evm fork Meter → Prop}
+    {x : Evm fork Meter} (spec : SpecUnder fork callee (fun e => e = x) Q) {bound : Nat}
+    (within : GasMeter.gasHeld x.gas ≤ bound) {s : MessageRunner fork Meter bound}
+    (meets : Meets callee s) (stop : ∀ y, ¬ StepBy fork bound s x y) :
+    (x.running = false ∧ Q x) ∨ AbortsBy fork bound s x :=
+  (iff_independent_runners.mp spec) bound x x rfl within (.refl x) s meets stop
+
+/-- A stopped frame with a contract is in the postcondition. -/
+private theorem post_of_stopped [LawfulGasMeter Meter] {Q : Evm fork Meter → Prop}
+    {x : Evm fork Meter} (spec : SpecUnder fork callee (fun e => e = x) Q)
+    (stopped : x.running = false) : Q x := by
+  have stop : ∀ y, ¬ StepBy fork (GasMeter.gasHeld x.gas) (failAll _) x y := by
+    intro y h
+    rw [h.running] at stopped
+    cases stopped
+  rcases outcome_at_start spec (Nat.le_refl _) (failAll_meets (callee := callee) _) stop with
+    ⟨_, q⟩ | ⟨live, _⟩
+  · exact q
+  · rw [live] at stopped
+    cases stopped
+
+/-- A frame with a contract never steps to an error that aborts the run. -/
+private theorem not_abort_step [LawfulGasMeter Meter] {Q : Evm fork Meter → Prop}
+    {x : Evm fork Meter} {e : EvmError} (spec : SpecUnder fork callee (fun e => e = x) Q)
+    (running : x.running = true) (stepped : step fork x = .error e) (aborts : e.aborts = true) :
+    False := by
+  have stop : ∀ y, ¬ StepBy fork (GasMeter.gasHeld x.gas) (failAll _) x y := by
+    intro y h
+    cases h with
+    | step h =>
+      cases h with
+      | next _ h =>
+        rw [stepped] at h
+        cases h
+      | halt _ h halts =>
+        rw [stepped] at h
+        cases h
+        rw [aborts] at halts
+        cases halts
+    | child _ sent =>
+      rw [stepped] at sent
+      cases sent
+    | childHalt _ sent =>
+      rw [stepped] at sent
+      cases sent
+  rcases outcome_at_start spec (Nat.le_refl _) (failAll_meets (callee := callee) _) stop with
+    ⟨stopped, _⟩ | ⟨_, _, _, _, sent, _⟩
+  · rw [running] at stopped
+    cases stopped
+  · rw [stepped] at sent
+    cases sent
+
+/-- No admissible reply to a frame with a contract resumes with an error that aborts the run. -/
+private theorem not_abort_reply [LawfulGasMeter Meter] {Q : Evm fork Meter → Prop}
+    {x caller child : Evm fork Meter} {message : Message fork}
+    {resume : Evm fork Meter → Except EvmError (Evm fork Meter)} {e : EvmError}
+    (spec : SpecUnder fork callee (fun e => e = x) Q) (running : x.running = true)
+    (sent : step fork x = .ok (.child caller message resume))
+    (within : GasMeter.gasHeld child.gas ≤ message.gas) (rel : callee caller message child)
+    (resumed : resume child = .error e) (aborts : e.aborts = true) : False := by
+  have stop : ∀ y, ¬ StepBy fork (GasMeter.gasHeld x.gas) (answerOne caller message child within)
+      x y := by
+    intro y h
+    cases h with
+    | step h => exact h.not_child sent
+    | child _ sent' lt ran ok =>
+      rw [sent] at sent'
+      cases sent'
+      rw [answerOne_self within lt] at ran
+      cases ran
+      rw [resumed] at ok
+      cases ok
+    | childHalt _ sent' lt ran err halts =>
+      rw [sent] at sent'
+      cases sent'
+      rw [answerOne_self within lt] at ran
+      cases ran
+      rw [resumed] at err
+      cases err
+      rw [aborts] at halts
+      cases halts
+  rcases outcome_at_start spec (Nat.le_refl _) (answerOne_meets (hc := within) rel) stop with
+    ⟨stopped, _⟩ | ⟨_, _, _, _, sent', lt, _, err⟩
+  · rw [running] at stopped
+    cases stopped
+  · rw [sent] at sent'
+    cases sent'
+    rw [answerOne_self within lt] at err
+    cases err
+
+/-- Every admissible one-step successor of a frame with a contract also has the contract. -/
+private theorem of_stepBy [LawfulGasMeter Meter] {Q : Evm fork Meter → Prop}
+    {x y : Evm fork Meter} (spec : SpecUnder fork callee (fun e => e = x) Q)
+    {bound : Nat} {r : MessageRunner fork Meter bound} (meets : Meets callee r)
+    (edge : StepBy fork bound r x y) : SpecUnder fork callee (fun e => e = y) Q := by
+  have test := iff_independent_runners.mp spec
+  refine iff_independent_runners.mpr ?_
+  intro b y' z hy within path s hs stop
+  subst hy
+  have hb : b ≤ max b (GasMeter.gasHeld x.gas) := Nat.le_max_left _ _
+  have hx : GasMeter.gasHeld x.gas ≤ max b (GasMeter.gasHeld x.gas) := Nat.le_max_right _ _
+  obtain ⟨path', hz⟩ := liftIndependentPath hb path within
+  rcases test (max b (GasMeter.gasHeld x.gas)) x z rfl hx
+      (.step ⟨liftRunner _ r, liftRunner_meets meets, stepBy_liftRunner edge hx⟩ path')
+      (liftRunner _ s) (liftRunner_meets hs) (fun w hw => stop w (stepBy_of_liftRunner hw hz)) with
+    done | aborted
+  · exact .inl done
+  · exact .inr (abortsBy_of_liftRunner aborted hz)
+
+/-- An exceptional halt strictly lowers the measure of a running frame. -/
+private theorem measure_exceptionalHalt_lt [LawfulGasMeter Meter] {x : Evm fork Meter}
+    (e : EvmError)
+    (running : x.running = true) :
+    Evm.measure (exceptionalHalt x e) < Evm.measure x := by
+  rw [measure_exceptionalHalt]
+  show 0 < 2 * GasMeter.gasHeld x.gas + x.running.toNat
+  rw [running]
+  exact Nat.succ_pos _
+
+/-- Every contracted frame below measure `n` is derived by the four rules. -/
+private theorem derive_of_measure_lt [LawfulGasMeter Meter] {Q : Evm fork Meter → Prop}
+    {R : (Evm fork Meter → Prop) → (Evm fork Meter → Prop) → Prop}
+    -- The relation contains every triple of steps that send no message.
+    (ofHoare : ∀ A B, Hoare fork A B → R A B)
+    -- The relation is closed under a step that sends a message.
+    (ofChild : ∀ A B, (∀ evm, A evm → evm.running = true ∧ ∃ caller message resume,
+        step fork evm = .ok (.child caller message resume) ∧
+        ∀ child, GasMeter.gasHeld child.gas ≤ message.gas → callee caller message child →
+          (∃ after, resume child = .ok after ∧ B after) ∨
+          ∃ e, resume child = .error e ∧ e.aborts = false ∧ B (exceptionalHalt evm e)) →
+      R A B)
+    -- The relation is closed under sequence.
+    (seqRule : ∀ A B D, R A B → R B D → R A D)
+    -- The relation is closed under introducing a witness from the precondition.
+    (ofExists : ∀ (α : Type) (A B : Evm fork Meter → Prop) (W : α → Evm fork Meter → Prop),
+      (∀ evm, A evm → ∃ a, W a evm) → (∀ a, R (W a) B) → R A B) (n : Nat) :
+    -- Every contracted frame with measure below `n` is related to the stopped postcondition.
+    ∀ x : Evm fork Meter, Evm.measure x < n → SpecUnder fork callee (fun e => e = x) Q →
+      R (fun e => e = x) (fun evm => evm.running = false ∧ Q evm) := by
+  induction n with
+  | zero =>
+    intro x lt
+    exact absurd lt (Nat.not_lt_zero _)
+  | succ n ih =>
+    intro x lt spec
+    cases running : x.running with
+    | false =>
+      have q := post_of_stopped spec running
+      exact ofHoare _ _ fun e he => by
+        subst he
+        exact ⟨_, .refl _, running, q⟩
+    | true =>
+      cases stepped : step fork x with
+      | error e =>
+        cases aborts : e.aborts with
+        | false =>
+          have st : Step fork x (exceptionalHalt x e) := .halt running stepped aborts
+          have q := post_of_stopped
+            (of_stepBy spec (failAll_meets (callee := callee) 0) (.step st)) rfl
+          exact ofHoare _ _ fun e' he' => by
+            subst he'
+            exact ⟨_, .single st, rfl, q⟩
+        | true => exact (not_abort_step spec running stepped aborts).elim
+      | ok res =>
+        cases res with
+        | next y =>
+          have st : Step fork x y := .next running stepped
+          have dec : Evm.measure y < Evm.measure x := step_decreases fork running stepped
+          refine seqRule _ (fun e => e = y) _ (ofHoare _ _ fun e he => ?_)
+            (ih y (Nat.lt_of_lt_of_le dec (Nat.le_of_lt_succ lt))
+              (of_stepBy spec (failAll_meets (callee := callee) 0) (.step st)))
+          subst he
+          exact ⟨y, .single st, rfl⟩
+        | child caller message resume =>
+          have dec := step_decreases fork running stepped
+          refine seqRule _
+            (fun y => SpecUnder fork callee (fun e => e = y) Q ∧ Evm.measure y < Evm.measure x) _
+            (ofChild _ _ fun e he => ?_)
+            (ofExists { y // SpecUnder fork callee (fun e => e = y) Q ∧
+                Evm.measure y < Evm.measure x } _ _
+              (fun a e => e = a.1) (fun e he => ⟨⟨e, he⟩, rfl⟩)
+              fun a => ih a.1 (Nat.lt_of_lt_of_le a.2.2 (Nat.le_of_lt_succ lt)) a.2.1)
+          subst he
+          refine ⟨running, caller, message, resume, stepped, fun child within rel => ?_⟩
+          cases resumed : resume child with
+          | ok y =>
+            exact .inl ⟨y, rfl, of_stepBy spec (answerOne_meets (hc := within) rel)
+              (.child running stepped dec.1 (answerOne_self within dec.1) resumed),
+              dec.2 child y within resumed⟩
+          | error e' =>
+            cases aborts : e'.aborts with
+            | false =>
+              exact .inr ⟨e', rfl, aborts, of_stepBy spec (answerOne_meets (hc := within) rel)
+                (.childHalt running stepped dec.1 (answerOne_self within dec.1) resumed aborts),
+                measure_exceptionalHalt_lt e' running⟩
+            | true => exact (not_abort_reply spec running stepped within rel resumed aborts).elim
+
+/-- A specification under an assumption holds exactly when the four rules derive it. -/
+theorem iff_derivable [LawfulGasMeter Meter] {P Q : Evm fork Meter → Prop} :
+    -- The specification holds under each runner that meets the assumption.
+    SpecUnder fork callee P Q ↔
+      -- Take any relation between frame predicates.
+      ∀ R : (Evm fork Meter → Prop) → (Evm fork Meter → Prop) → Prop,
+        -- It contains every triple of steps that send no message.
+        (∀ A B, Hoare fork A B → R A B) →
+        -- It is closed under a step that sends a message.
+        (∀ A B, (∀ evm, A evm → evm.running = true ∧ ∃ caller message resume,
+            step fork evm = .ok (.child caller message resume) ∧
+            ∀ child, GasMeter.gasHeld child.gas ≤ message.gas → callee caller message child →
+              (∃ after, resume child = .ok after ∧ B after) ∨
+              ∃ e, resume child = .error e ∧ e.aborts = false ∧ B (exceptionalHalt evm e)) →
+          R A B) →
+        -- It is closed under sequence.
+        (∀ A B D, R A B → R B D → R A D) →
+        -- It is closed under introducing a witness from the precondition.
+        (∀ (α : Type) (A B : Evm fork Meter → Prop) (W : α → Evm fork Meter → Prop),
+          (∀ evm, A evm → ∃ a, W a evm) → (∀ a, R (W a) B) → R A B) →
+        -- Then it relates the precondition to the stopped frames of the postcondition.
+        R P (fun evm => evm.running = false ∧ Q evm) := by
+  constructor
+  · intro spec R ofHoare ofChild seqRule ofExists
+    exact ofExists { a // P a } P _ (fun a e => e = a.1) (fun e he => ⟨⟨e, he⟩, rfl⟩) fun a =>
+      derive_of_measure_lt ofHoare ofChild seqRule ofExists (Evm.measure a.1 + 1) a.1
+        (Nat.lt_succ_self _)
+        fun bound r meets e he within => spec bound r meets e (he ▸ a.2) within
+  · intro h
+    exact h (HoareUnder fork callee) (fun _ _ => HoareUnder.of_hoare)
+      (fun _ _ => HoareUnder.of_child) (fun _ _ _ => HoareUnder.seq)
+      (fun _ _ _ _ => HoareUnder.of_exists)
+
 end SpecUnder
 
 end EthLib.Execution.Evm.Logic

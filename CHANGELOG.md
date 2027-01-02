@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that four rules of the message-call logic derive every valid `SpecUnder` contract ([#7905](https://github.com/ethereum/EthLib/pull/7905)).
+  `SpecUnder.iff_derivable` (new, `Execution/Proofs/Evm/Logic/Message.lean`) covers every fork, lawful gas meter, callee assumption, precondition and postcondition.
+  It shows that `SpecUnder` holds exactly when every relation closed under `HoareUnder.of_hoare`, `HoareUnder.of_child`, `HoareUnder.seq` and `HoareUnder.of_exists` relates the precondition to the stopped postcondition, with no loop rule.
+
 - In Lean, prove what fork choice and Beacon API replays observe during the EIP-8560 pause ([#7904](https://github.com/ethereum/EthLib/pull/7904)).
   From Fulu, `runForkChoiceStep_standalone_of_paused` (new, `Consensus/Proofs/Exports/ForkChoice.lean`) shows that a decodable standalone attester slashing keeps the whole store once the store reads an epoch at or after activation.
   `outcomes_length_of_replayForkChoice` (new, same file) shows that a successful replay gives one outcome list per step.
