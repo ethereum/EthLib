@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, bound how long a blob fee cap read from `eth_feeHistory` lasts ([#7890](https://github.com/ethereum/EthLib/pull/7890)).
+  `Valid.feeHistory_one_latest` (new, `Execution/Proofs/Rpc/BlobFeeCap.lean`) shows that a one-block fee history at the head gives the head's blob price first.
+  `Valid.blobFeeCap` (new) shows that twice a block's blob price covers the next 5 blocks when the later block is at Pectra or later (3 at Dencun).
+  Twice the price plus one wei covers the next 8 blocks (5 at Dencun).
+  It holds on a chain without its own blob schedule, after the lowest block, for a price below 2^256.
+  `getBaseFeePerBlobGas_le_twice_of_rise` (new, `Execution/Proofs/Fees/BlobBaseFeeGrowth.lean`) gives the underlying bound on the growth of the blob base fee.
+  `checkInclusion_ne_insufficientMaxFeePerBlobGas` (new, `Execution/Proofs/Transactions/Inclusion.lean`) shows that a cap at or above the block's blob price never fails the blob fee rule.
+  `fakeExponential_le_of_denominator_le` (now public, moved from `Execution/Proofs/Rpc/Fees.lean` to `Execution/Proofs/Fees/BlobBaseFee.lean`) and `stateTransition_expectedBlobBaseFee_lt` (now public) are exported.
+
 - In Lean, prove that the proposer numerator of a current-epoch attestation fits with no cap on any balance ([#7891](https://github.com/ethereum/EthLib/pull/7891)).
   `getBaseReward_sum_le_of_active` (new, `Consensus/Proofs/Transition/CurrentAttestationRewards.lean`) bounds the sum of the base rewards of distinct validators active in the current epoch by the factor times (root + 2), for the root of the total active balance.
   `foldlM_addAttesterFlags_ok_iff_of_baseRewards` (new, same file) states when the flag fold succeeds, given the base reward of every attester: every attester has an entry and the exact numerator fits.

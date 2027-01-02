@@ -265,6 +265,44 @@ theorem add_mul_div_le_fakeExponential (factor numerator : Nat) {denominator : N
         rw [twoTerms, Nat.mul_comm factor denominator, Nat.mul_add_div hd]
     _ ≤ _ := Nat.div_le_div_right (partialSum_le_of_le (by unfold fakeExponentialFuel; omega))
 
+/-- At factor 1 and a fixed numerator, a larger denominator never raises `fake_exponential`. -/
+theorem fakeExponential_le_of_denominator_le {numerator denominator denominator' : Nat}
+    (hd : 0 < denominator) (hd' : 0 < denominator') (le : denominator ≤ denominator') :
+    fakeExponential 1 numerator denominator' hd' ≤ fakeExponential 1 numerator denominator hd := by
+  -- The second term is the numerator at both denominators.
+  --
+  -- Each later divisor only grows.
+  have term (i : Nat) :
+      accum 1 numerator denominator' (i + 1) ≤ accum 1 numerator denominator (i + 1) := by
+    induction i with
+    | zero =>
+      simp only [accum, Nat.one_mul, Nat.zero_add, Nat.mul_comm denominator',
+        Nat.mul_comm denominator, Nat.mul_div_cancel _ hd', Nat.mul_div_cancel _ hd, Nat.le_refl]
+    | succ i ih =>
+      rw [accum, accum]
+      exact Nat.le_trans (Nat.div_le_div_right (Nat.mul_le_mul_right numerator ih))
+        (Nat.div_le_div_left (Nat.mul_le_mul_right _ le) (Nat.mul_pos hd (by omega)))
+  -- Separate the first term, which contributes exactly one after division.
+  have sums (i : Nat) : ∃ a b, partialSum 1 numerator denominator' (i + 1) = denominator' + a ∧
+      partialSum 1 numerator denominator (i + 1) = denominator + b ∧ a ≤ b := by
+    induction i with
+    | zero => exact ⟨0, 0, by simp [partialSum, accum]⟩
+    | succ i ih =>
+      obtain ⟨a, b, ha, hb, ab⟩ := ih
+      refine ⟨_, _, ?_, ?_, Nat.add_le_add ab (term i)⟩
+      · rw [partialSum, ha, Nat.add_assoc]
+      · rw [partialSum, hb, Nat.add_assoc]
+  let k := max (fakeExponentialFuel 1 numerator denominator)
+    (fakeExponentialFuel 1 numerator denominator')
+  obtain ⟨a, b, ha, hb, ab⟩ := sums k
+  have stop' : accum 1 numerator denominator' (k + 1) = 0 :=
+    accum_eq_zero_of_fuel_le (by unfold k; omega)
+  have stop : accum 1 numerator denominator (k + 1) = 0 :=
+    accum_eq_zero_of_fuel_le (by unfold k; omega)
+  rw [fakeExponential_eq_partialSum stop', fakeExponential_eq_partialSum stop, ha, hb,
+    Nat.add_div_left _ hd', Nat.add_div_left _ hd]
+  exact Nat.add_le_add_right (Nat.le_trans (Nat.div_le_div_right ab) (Nat.div_le_div_left le hd)) 1
+
 /-! ## The base fee per blob gas -/
 
 /-- The base fee per blob gas is monotone in the excess blob gas. -/

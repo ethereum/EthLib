@@ -447,12 +447,6 @@ private theorem bpo1_bpo2_fee_le {a b : Nat} (h : b ≤ a + 1310720) :
   · exact fakeExponential_le_of_ratio (p := 13) (q := 11) (by decide) (by decide) (by decide)
       (by decide) (by omega) (by decide)
 
-/-- At one excess, a larger update fraction never raises the fake exponential. -/
-private theorem fakeExponential_le_of_denominator_le {n d e : Nat} (hd : 0 < d) (he : 0 < e)
-    (hde : d ≤ e) :
-    Fees.BlobBaseFee.fakeExponential 1 n e he ≤ Fees.BlobBaseFee.fakeExponential 1 n d hd :=
-  fakeExponential_le_of_cross hd he hde (Nat.mul_le_mul_left _ hde)
-
 /-- From Fusaka, a step to a larger target and fraction keeps the child's price under the forecast.
 
 The forecast reads the old blob schedule, and the child the new one. -/
@@ -481,7 +475,7 @@ private theorem blobGasPrice_le_of_step {forecast actual : Fork} {old new : Blob
   -- At one excess, the new fee is at most the old one.
   have hFee (excess : Nat) : Fees.BlobBaseFee.getBaseFeePerBlobGas new excess ≤
       Fees.BlobBaseFee.getBaseFeePerBlobGas old excess :=
-    fakeExponential_le_of_denominator_le _ _ hFraction
+    Fees.BlobBaseFee.fakeExponential_le_of_denominator_le _ _ hFraction
   rcases Nat.lt_or_ge (excess + used) (GAS_PER_BLOB * old.target.toNat) with hlt | hge
   · -- Below the old target, both excesses are 0.
     rw [Fees.BlobBaseFee.calcExcessBlobGas_of_lt _ hlt,
@@ -542,7 +536,7 @@ private theorem bpo_blobGasPrice_le {forecast actual : Fork}
     · change 5007716 ≤ 11684671
       decide
     · intro excess excess' h
-      refine Nat.le_trans (fakeExponential_le_of_denominator_le (by decide) _
+      refine Nat.le_trans (Fees.BlobBaseFee.fakeExponential_le_of_denominator_le (by decide) _
         (by change 8346193 ≤ 11684671; decide)) (fusaka_bpo1_fee_le ?_)
       change _ ≤ _ + 786432 at h
       exact h
