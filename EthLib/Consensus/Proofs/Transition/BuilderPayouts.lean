@@ -15,7 +15,7 @@ The signature check of that deposit passed.
 
 A step lowers the balance at a builder position by at most the withdrawals it charges there.
 
-Each such withdrawal pays that address, or the fee recipient of an earlier bid for the position.
+Such a withdrawal, if nonzero and past the validators, pays that address or a bid's fee recipient.
 
 [EIP-7732] adds the builders, their bids, their payments and their withdrawals.
 
@@ -124,7 +124,7 @@ private theorem RegistryMoves.exit {state after : BeaconState preset fork}
   obtain ⟨inside, -, rfl⟩ := initiateBuilderExit_eq_ok_iff.mp ok
   exact .set inside (.inl ⟨rfl, rfl, Nat.le_refl _⟩)
 
-/-- The deposit request `r` names the address `a` and the key `k`, with a valid signature. -/
+/-- The deposit request `r` names address `a` and key `k`, and passes its signature check. -/
 private def SignedBuilderRequest (config : Config) (checks : SignatureChecks)
     (r : BuilderDepositRequest) (a : ExecutionAddress) (k : Cryptography.Bls.BLSPubkey) : Prop :=
   isBuilderWithdrawalCredential r.withdrawalCredentials = true ∧
@@ -178,7 +178,7 @@ private theorem RegistryMoves.requests {gloas : .glamsterdam ≤ fork} :
     exact (RegistryMoves.request first (named r List.mem_cons_self)).trans
       (RegistryMoves.requests rest fun q mem => named q (List.mem_cons_of_mem _ mem))
 
-/-- The requests of a block body that name the address `a` and the key `k`. -/
+/-- A checked builder deposit request of the body names the address `a` and the key `k`. -/
 private def BodyNamesBuilder (config : Config) (checks : SignatureChecks)
     (gloas : .glamsterdam ≤ fork)
     (body : BeaconBlockBody preset fork) (a : ExecutionAddress)
@@ -186,7 +186,7 @@ private def BodyNamesBuilder (config : Config) (checks : SignatureChecks)
   ∃ r ∈ ((body.parentExecutionRequests gloas).builderDeposits gloas).data.toList,
     SignedBuilderRequest config checks r a k
 
-/-- The parent payload of a block. -/
+/-- The parent payload moves the registry only as its checked requests allow. -/
 private theorem registryMoves_processParentExecutionPayload {state after : BeaconState preset fork}
     {gloas : .glamsterdam ≤ fork}
     {body : BeaconBlockBody preset fork}
@@ -213,7 +213,7 @@ private theorem registryMoves_processParentExecutionPayload {state after : Beaco
   rw [start] at deposits
   exact deposits.trans exits
 
-/-- The pending deposit `d` names the address `a` and the key `k`, and it is signed. -/
+/-- The pending deposit `d` names address `a` and key `k`, and passes its signature check. -/
 private def SignedPendingBuilder (config : Config) (checks : SignatureChecks) (d : PendingDeposit)
     (a : ExecutionAddress) (k : Cryptography.Bls.BLSPubkey) : Prop :=
   isBuilderWithdrawalCredential d.withdrawalCredentials = true ∧
@@ -278,7 +278,7 @@ variable {preset : Preset} {fork : Fork} {config : Config} {checks : SignatureCh
 private def bidWithdrawal (bid : ExecutionPayloadBid preset fork) : BuilderPendingWithdrawal :=
   { feeRecipient := bid.feeRecipient, amount := bid.value, builderIndex := bid.builderIndex }
 
-/-- Every amount that the state still owes for a bid meets `Q`. -/
+/-- Every nonzero amount that the state still owes for a bid meets `Q`. -/
 private structure OwedWithdrawals (Q : BuilderPendingWithdrawal → Prop)
     (s : BeaconState preset fork)
     (g : .glamsterdam ≤ fork) : Prop where
@@ -380,7 +380,7 @@ private theorem OwedWithdrawals.withdraw {capella : .shapella ≤ fork}
   · cases wo
     exact h
 
-/-- A bid with a value passed the check of its signature. -/
+/-- A bid with a nonzero value passed its signature check. -/
 private theorem bid_signature_of_value {b : SignedExecutionPayloadBid preset fork}
     (ok : processExecutionPayloadBid config checks s g b = .ok t) (cost : b.message.value ≠ 0) :
     verifyExecutionPayloadBidSignature config checks s g b = .ok true := by
@@ -473,7 +473,7 @@ private theorem BuildersKept.address_pubkey (h : BuildersKept g s t) {n : Nat} {
   obtain ⟨b', readB, e⟩ := Option.map_eq_some_iff.mp same.symm
   exact ⟨b', readB, (congrArg Builder.executionAddress e :), (congrArg Builder.pubkey e :)⟩
 
-/-- The check of a bid reads the keys of its builder and the signing domain only. -/
+/-- The check of a bid reads the key of its builder and the signing domain only. -/
 private theorem verifyExecutionPayloadBidSignature_congr {m : SignedExecutionPayloadBid preset fork}
     {b b' : Builder}
     -- State `s` holds builder `b` at the bid's index.
@@ -497,7 +497,7 @@ private theorem verifyExecutionPayloadBidSignature_congr {m : SignedExecutionPay
   cases h1
   rfl
 
-/-- A bid with a value names a builder with a balance. -/
+/-- A bid with a nonzero value names a builder with a balance. -/
 private theorem bid_builder_funded {b : SignedExecutionPayloadBid preset fork}
     (ok : processExecutionPayloadBid config checks s g b = .ok t) (cost : b.message.value ≠ 0) :
     ∃ b2, (s.builders g).data[b.message.builderIndex.toNat]? = some b2 ∧ b2.balance ≠ 0 := by
@@ -515,9 +515,7 @@ private theorem bid_builder_funded {b : SignedExecutionPayloadBid preset fork}
   simp only [UInt64.toNat_zero] at enough ⊢
   omega
 
-/-- One block: the parent payload moves the registry, and the rest writes only balances.
-
-What the state owes stays, but for the bid of the block, which passed the check. -/
+/-- One block: the parent payload moves the registry, and the rest writes only balances. -/
 private theorem processBlock_owed {b : BeaconBlock preset fork}
     -- The fork is Gloas or later.
     (g : .glamsterdam ≤ fork)
@@ -527,11 +525,11 @@ private theorem processBlock_owed {b : BeaconBlock preset fork}
     (ok : processBlock config checks engine s b = .ok t) :
     -- There is an intermediate state `u` after the parent payload step,
     ∃ u, processParentExecutionPayload config checks s g b.body = .ok u ∧
-      -- keeping `OwedWithdrawals Q`,
+      -- after which every nonzero amount owed still meets `Q`,
       OwedWithdrawals Q u g ∧
-      -- keeping builder addresses and keys across the rest of the block,
+      -- after which the rest of the block changes only builder balances,
       BuildersKept g u t ∧
-      -- extending `OwedWithdrawals` with the block's signed bid when nonzero,
+      -- after the block, each amount owed meets any weaker `Q'` that the checked bid meets,
       (∀ Q' : BuilderPendingWithdrawal → Prop, (∀ w, Q w → Q' w) →
         ((b.body.signedExecutionPayloadBid g).message.value ≠ 0 →
           verifyExecutionPayloadBidSignature config checks u g
@@ -621,7 +619,7 @@ private def UpgradeStep (config : Config) (checks : SignatureChecks)
     (a b : ForkedBeaconState preset) : Prop :=
   ∃ later : a.fork < b.fork, upgradeNext config checks a = .ok ⟨b, later⟩
 
-/-- A pending deposit that the upgrades from `m` turn into a builder at the Gloas upgrade. -/
+/-- A pending deposit of the Fusaka state that the upgrades from `m` reach. -/
 private def OnboardedAtGloas (config : Config) (checks : SignatureChecks)
     (m : ForkedBeaconState preset)
     (d : PendingDeposit) : Prop :=
@@ -699,14 +697,15 @@ private theorem processUpgrades_carried {m y : ForkedBeaconState preset}
 
 /-- One slot, with the upgrades at its end. -/
 private theorem advanceSlotAcross_carried {x y : ForkedBeaconState preset}
-    -- Advancing a slot and any scheduled upgrades succeeds.
+    -- Advancing a slot and the fork upgrades due at its end succeeds.
     (ok : advanceSlotAcross config checks x = .ok y)
     -- Every nonzero owed withdrawal satisfies `Q` before the slot.
     (owes : ∀ h : .glamsterdam ≤ x.fork, OwedWithdrawals Q x.state h) :
-    -- `OwedWithdrawals Q` is preserved after the slot and upgrades,
+    -- after the slot and its upgrades every nonzero amount owed still meets `Q`,
     (∀ h : .glamsterdam ≤ y.fork, OwedWithdrawals Q y.state h) ∧
-    -- and every builder after the step either came from `x` unchanged or was onboarded at Gloas.
+    -- the slot alone gives the state `m`,
     ∃ m, advanceSlot config checks x.state = .ok m ∧
+      -- and every builder after the step came from `x` unchanged or was onboarded at Gloas.
       ∀ (g : .glamsterdam ≤ y.fork) (n : Nat) (b : Builder),
         (y.state.builders g).data[n]? = some b →
         (∃ (h : .glamsterdam ≤ x.fork) (old : Builder), (x.state.builders h).data[n]? = some old ∧
@@ -730,11 +729,11 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 /-- A step placed an address and key at an empty or zero-balance builder position for good. -/
 def BuilderPlaced {preset : Preset} {config : Config} {checks : SignatureChecks}
-    {g y : ForkedBeaconState preset} (run : Run config checks g y)
+    {origin y : ForkedBeaconState preset} (run : Run config checks origin y)
     (i : BuilderIndex) (address : ExecutionAddress) (key : Cryptography.Bls.BLSPubkey)
     {u v : ForkedBeaconState preset} (s : Step config checks u v) : Prop :=
   -- The run splits at step `s`.
-  ∃ (first : Run config checks g u) (rest : Run config checks v y),
+  ∃ (first : Run config checks origin u) (rest : Run config checks v y),
     run = (first.snoc s).append rest ∧
     -- Before `s`, any builder at `i` had balance zero.
     (∀ (h : .glamsterdam ≤ u.fork) (b : Builder),
@@ -749,7 +748,7 @@ It is a builder deposit request of a block, or a pending deposit onboarded at th
 
 The check is the one that the signature checks of the run select. -/
 def BuilderNamed {preset : Preset} {config : Config} {checks : SignatureChecks}
-    {g y : ForkedBeaconState preset} (run : Run config checks g y)
+    {origin y : ForkedBeaconState preset} (run : Run config checks origin y)
     (i : BuilderIndex) (address : ExecutionAddress) : Prop :=
   -- Either a block applies the builder deposit request `r` of its parent payload,
   (∃ (f : Fork) (h : .glamsterdam ≤ f) (s t : BeaconState preset f)
@@ -786,9 +785,12 @@ def BuilderNamed {preset : Preset} {config : Config} {checks : SignatureChecks}
 
 Mainnet and minimal have a positive payment quorum and at least two slots per epoch.
 
-The registry bounds are assumptions, as no block bounds the registries.
+From Gloas the registries have no limit in their type, so their bounds are assumptions.
 
-The bound `2^40` is the builder index flag (EIP-7732, §Index flags). -/
+The bound `2^40` is the builder index flag of [EIP-7732][index-flags].
+
+[index-flags]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#index-flags
+-/
 def BuilderCoverageAssumptions {preset : Preset} (y : ForkedBeaconState preset) : Prop :=
   -- The payment quorum is positive.
   preset.PaymentQuorumPositive ∧
@@ -808,7 +810,7 @@ private def HoldsBuilderAt (p : Builder) (i : BuilderIndex)
 private def FundedBuilderAt (z : ForkedBeaconState preset) (i : BuilderIndex) : Prop :=
   ∃ (h : .glamsterdam ≤ z.fork) (b : Builder), getBuilder z.state h i = .ok b ∧ b.balance ≠ 0
 
-/-- A block of the run carries a bid, signed by its builder, that asks for the withdrawal `w`.
+/-- A block of the run carries a bid whose signature check passes, asking for the withdrawal `w`.
 
 Under the coverage bounds, that builder holds its position from then on. -/
 private def SignedBidOwes (run : Run config checks g y) (w : BuilderPendingWithdrawal) : Prop :=
@@ -833,7 +835,7 @@ private theorem BuilderCoverageAssumptions.back (step : Step config checks x y)
     ⟨Nat.le_trans step.chainStep.registryGrows (h.2.2 gy).1,
       Nat.le_trans (step.chainStep.buildersGrowAcross gx gy) (h.2.2 gy).2⟩⟩
 
-/-- A run from before Gloas keeps the facts on the payments. -/
+/-- Under the coverage bounds, a run from before Gloas keeps the facts on the payments. -/
 private theorem paymentFacts_of_early (early : g.fork < .glamsterdam) :
     ∀ {y : ForkedBeaconState preset}
     (_ : Run config checks g y), BuilderCoverageAssumptions y → ForkedPaymentFacts y
@@ -854,7 +856,7 @@ private theorem funded_of_owed (h : .glamsterdam ≤ x.fork) (f : ForkedPaymentF
     simp only [read] at pos
     exact ⟨h, b, getBuilder_eq_ok_iff.mpr read, fun z => pos (by rw [z]; rfl)⟩
 
-/-- What a state owes is owed by builders that have a balance. -/
+/-- Under the coverage bounds, what a state owes is owed by builders that have a balance. -/
 private theorem OwedWithdrawals.alive {Q : BuilderPendingWithdrawal → Prop}
     {h : .glamsterdam ≤ x.fork}
     (o : OwedWithdrawals Q x.state h) (f : BuilderCoverageAssumptions x → ForkedPaymentFacts x)
@@ -960,10 +962,12 @@ private theorem SignedBidOwes.extend {run : Run config checks g x} (step : Step 
   exact (held x last).step (alive (safe.back step)) step
 
 /-- What a run keeps: a deposit named each builder address, and a signed bid asked each debt. -/
-private theorem run_owed_and_named (early : g.fork < .glamsterdam) :
+private theorem run_owed_and_named
+    -- The run starts before Gloas.
+    (early : g.fork < .glamsterdam) :
     -- For each run from `g`,
     ∀ {y : ForkedBeaconState preset} (run : Run config checks g y),
-    -- a signed bid of the run asked each nonzero amount owed, under the bounds to a funded builder,
+    -- a signed bid of the run asked each nonzero amount owed, funded under the coverage bounds,
     (∀ h : .glamsterdam ≤ y.fork,
       OwedWithdrawals (fun w => SignedBidOwes run w ∧
         (BuilderCoverageAssumptions y → FundedBuilderAt y w.builderIndex)) y.state h) ∧
@@ -1035,7 +1039,7 @@ private theorem run_owed_and_named (early : g.fork < .glamsterdam) :
             (fun _ o read => spent o (getBuilder_eq_ok_iff.mp read)), named.1, named.2.1,
             named.2.2.2⟩
 
-/-- The withdrawals that a step charges under an index that names no validator. -/
+/-- A block charges no withdrawals after an empty parent, or else the expected withdrawals. -/
 private theorem chargedWithdrawals_of_block {fork : Fork} {engine : ExecutionEngine preset fork}
     {state after : BeaconState preset fork}
     {signed : SignedBeaconBlock preset fork}
@@ -1103,9 +1107,11 @@ private theorem chargedWithdrawal_origin
     (none : y.state.validators.data.size ≤ w.validatorIndex.toNat)
     -- `w` has nonzero amount.
     (paid : w.amount ≠ 0) :
-    -- `w` names a builder index and pays either its deposit-named address or an earlier signed bid.
+    -- `w` names the builder index `i`,
     ∃ i, w.validatorIndex = convertBuilderIndexToValidatorIndex i ∧
+      -- and pays an address that a deposit placed at `i`,
       (BuilderNamed (run.snoc step) i w.address ∨
+        -- or what an earlier signed bid asked, with a funded builder at `x` under the bounds.
         SignedBidOwes run { feeRecipient := w.address, amount := w.amount, builderIndex := i } ∧
           (BuilderCoverageAssumptions x → FundedBuilderAt x i)) := by
   have homes := (run_owed_and_named early (run.snoc step)).2 gloas
@@ -1226,18 +1232,18 @@ private theorem processWithdrawals_builder_le {g : .glamsterdam ≤ fork}
     cases ok
     exact ⟨b, found, .inl ⟨by simpa using empty, rfl⟩⟩
 
-/-- Each step lowers the balance at a builder position by at most the withdrawals charged to it. -/
+/-- From Gloas, a step lowers a builder balance by at most the withdrawals charged to it. -/
 theorem Step.builder_balance_le_add_withdrawnFrom {x y : ForkedBeaconState preset}
     -- One step from `x` to `y`.
     (step : Step config checks x y)
     -- Both states are at Gloas or later.
-    (h : .glamsterdam ≤ x.fork) (h' : .glamsterdam ≤ y.fork)
+    (gloasBefore : .glamsterdam ≤ x.fork) (gloasAfter : .glamsterdam ≤ y.fork)
     -- The builder position and its entries before and after the step.
     {i : BuilderIndex} {old b : Builder}
     -- Position `i` held `old` before the step.
-    (before : getBuilder x.state h i = .ok old)
+    (before : getBuilder x.state gloasBefore i = .ok old)
     -- Position `i` holds `b` after the step.
-    (after : getBuilder y.state h' i = .ok b) :
+    (after : getBuilder y.state gloasAfter i = .ok b) :
     -- The balance falls by at most what the charged withdrawals take under builder index `i`.
     old.balance.toNat ≤ b.balance.toNat +
       withdrawnFrom step.chargedWithdrawals.toArray (convertBuilderIndexToValidatorIndex i) := by
@@ -1245,54 +1251,54 @@ theorem Step.builder_balance_le_add_withdrawnFrom {x y : ForkedBeaconState prese
   | slot ok =>
     obtain ⟨-, m, -, from_⟩ := advanceSlotAcross_carried (Q := fun _ => True) ok
       fun _ => ⟨fun _ _ _ => trivial, fun _ _ => trivial, fun _ => trivial⟩
-    rcases from_ h' _ b (getBuilder_eq_ok_iff.mp after) with ⟨_, old', r, -, v, -⟩ | ⟨lt, -⟩
+    rcases from_ gloasAfter _ b (getBuilder_eq_ok_iff.mp after) with ⟨_, old', r, -, v, -⟩ | ⟨lt, -⟩
     · cases (getBuilder_eq_ok_iff.mp before).symm.trans r
       rw [v]; exact Nat.le_add_right _ _
-    · exact absurd h (Nat.not_le_of_lt lt)
+    · exact absurd gloasBefore (Nat.not_le_of_lt lt)
   | @block f s t engine signed due ok =>
     obtain ⟨blockRun, same⟩ := applySignedBlock_steps ok
     have processed := blockRun.processedOk
     change _ = Except.ok blockRun.result at processed
     rw [← same] at processed
     obtain ⟨u, v, w, _, _, _, _, uo, vo, wo, xo, yf, zo, tf, -, -⟩ :=
-      processBlock_gloas_steps h processed
+      processBlock_gloas_steps gloasBefore processed
     have tw : t.builders = w.builders := by
-      rw [tf.builders, processOperations_builders h zo, yf.builders,
-        processExecutionPayloadBid_builders h xo]
+      rw [tf.builders, processOperations_builders gloasBefore zo, yf.builders,
+        processExecutionPayloadBid_builders gloasBefore xo]
     obtain ⟨r, -⟩ := processBlock_ok processed
-    have pu : r.input.parented = u := Except.ok.inj ((r.input.parentedOk h).symm.trans uo)
+    have pu : r.input.parented = u := Except.ok.inj ((r.input.parentedOk gloasBefore).symm.trans uo)
     have hv : r.input.headed = v := by
       have head := r.input.headedOk
       rw [pu] at head
       exact Except.ok.inj (head.symm.trans vo)
     have vu : v.builders = u.builders := by obtain ⟨_, _, rfl⟩ := processBlockHeader_eq vo; rfl
     have moved := registryMoves_processParentExecutionPayload uo
-    have inside : i.toNat < (u.builders h).data.size := Nat.lt_of_lt_of_le
+    have inside : i.toNat < (u.builders gloasBefore).data.size := Nat.lt_of_lt_of_le
       (Array.getElem?_eq_some_iff.mp (getBuilder_eq_ok_iff.mp before)).1 moved.1
     have readU := Array.getElem?_eq_getElem inside
-    have low : old.balance.toNat ≤ (u.builders h).data[i.toNat].balance.toNat := by
+    have low : old.balance.toNat ≤ (u.builders gloasBefore).data[i.toNat].balance.toNat := by
       rcases moved.2 _ _ readU with ⟨o, ro, k⟩ | ⟨-, spent⟩
       · cases (getBuilder_eq_ok_iff.mp before).symm.trans ro
         exact k.2.2
       · rw [spent old (getBuilder_eq_ok_iff.mp before)]; exact Nat.zero_le _
-    have foundV : getBuilder v h i = .ok (u.builders h).data[i.toNat] := by
+    have foundV : getBuilder v gloasBefore i = .ok (u.builders gloasBefore).data[i.toNat] := by
       rw [getBuilder_eq_ok_iff, vu]; exact readU
-    obtain ⟨b', fw, how⟩ := processWithdrawals_builder_le (g := h) wo foundV
+    obtain ⟨b', fw, how⟩ := processWithdrawals_builder_le (g := gloasBefore) wo foundV
     have eb : b' = b := by
       rw [getBuilder_eq_ok_iff] at fw
       have after := getBuilder_eq_ok_iff.mp after
-      change (t.builders h).data[i.toNat]? = some b at after
+      change (t.builders gloasBefore).data[i.toNat]? = some b at after
       rw [tw, fw] at after
       exact Option.some.inj after
     subst eb
     rcases how with ⟨-, rfl⟩ | ⟨e, eo, l⟩
     · exact Nat.le_trans low (Nat.le_add_right _ _)
     rcases chargedWithdrawals_of_block (due := due) (ok := ok)
-      (Nat.le_trans (by decide) h) r.input with ⟨_, empty, -⟩ | ⟨e', eo', el⟩
+      (Nat.le_trans (by decide) gloasBefore) r.input with ⟨_, empty, -⟩ | ⟨e', eo', el⟩
     · -- An empty parent: the withdrawal step changes nothing.
       rw [hv] at empty
       unfold processWithdrawals at wo
-      rw [dite_eq_left h, empty] at wo
+      rw [dite_eq_left gloasBefore, empty] at wo
       cases wo
       cases foundV.symm.trans fw
       exact Nat.le_trans low (Nat.le_add_right _ _)
@@ -1305,15 +1311,13 @@ end
 section
 open EthLib EthLib.Base EthLib.Consensus
 
-/-- On a run from before Gloas, a deposit named each builder address.
-
-That deposit passed its signature check. -/
+/-- From before Gloas, a deposit that passed its signature check named each builder address. -/
 theorem Run.builderNamed_of_getBuilder {preset : Preset} {config : Config}
-    {checks : SignatureChecks} {g y : ForkedBeaconState preset}
+    {checks : SignatureChecks} {origin y : ForkedBeaconState preset}
     -- The run starts before Gloas.
-    (start : g.fork < .glamsterdam)
+    (start : origin.fork < .glamsterdam)
     -- The run reaches `y`.
-    (run : Run config checks g y)
+    (run : Run config checks origin y)
     -- The final state is at Gloas or later.
     (gloas : .glamsterdam ≤ y.fork)
     -- The builder position and entry at `y`.
@@ -1324,15 +1328,13 @@ theorem Run.builderNamed_of_getBuilder {preset : Preset} {config : Config}
     BuilderNamed run i b.executionAddress :=
   (run_owed_and_named start run).2 gloas i b found
 
-/-- A nonzero withdrawal past the validators pays a deposit-named address or an earlier signed bid.
-
-The run starts before Gloas. -/
+/-- A nonzero withdrawal past the validators pays a deposit-named address or an earlier bid. -/
 theorem Step.builderNamed_or_signedBid_of_mem_chargedWithdrawals {preset : Preset} {config : Config}
-    {checks : SignatureChecks} {g x y : ForkedBeaconState preset}
+    {checks : SignatureChecks} {origin x y : ForkedBeaconState preset}
     -- The run starts before Gloas.
-    (start : g.fork < .glamsterdam)
-    -- The run reaches `x` from `g`.
-    (before : Run config checks g x)
+    (start : origin.fork < .glamsterdam)
+    -- The run reaches `x` from `origin`.
+    (before : Run config checks origin x)
     -- One step from `x` to `y`.
     (step : Step config checks x y)
     -- The final state is at Gloas or later.
@@ -1346,27 +1348,32 @@ theorem Step.builderNamed_or_signedBid_of_mem_chargedWithdrawals {preset : Prese
       -- and pays either a deposit-named address for `i`,
       (BuilderNamed (before.snoc step) i w.address ∨
         -- or what the bid of an earlier block of `before` asked for.
-        ∃ (f : Fork) (h : .glamsterdam ≤ f) (s t : BeaconState preset f)
+        ∃ (f : Fork) (gloasAtBlock : .glamsterdam ≤ f) (s t : BeaconState preset f)
           (engine : ExecutionEngine preset f) (signed : SignedBeaconBlock preset f)
           (current : upgradeDue config ⟨f, s⟩ = false)
           (ok : applySignedBlock config checks engine s signed true = .ok t)
-          (u : BeaconState preset f) (first : Run config checks g ⟨f, s⟩)
+          (u : BeaconState preset f) (first : Run config checks origin ⟨f, s⟩)
           (rest : Run config checks ⟨f, t⟩ x),
           -- That block splits `before`.
           before = (first.snoc (.block engine signed current ok)).append rest ∧
           -- The parent payload of the block gives the state `u`.
-          processParentExecutionPayload config checks s h signed.message.body = .ok u ∧
-          let bid := signed.message.body.signedExecutionPayloadBid h
+          processParentExecutionPayload config checks s gloasAtBlock signed.message.body = .ok u ∧
+          let bid := signed.message.body.signedExecutionPayloadBid gloasAtBlock
           -- The bid passes its signature check on `u`.
-          verifyExecutionPayloadBidSignature config checks u h bid = .ok true ∧
-            -- The bid names builder `i`, the address and the amount of the withdrawal.
-            bid.message.builderIndex = i ∧ bid.message.feeRecipient = w.address ∧
+          verifyExecutionPayloadBidSignature config checks u gloasAtBlock bid = .ok true ∧
+            -- The bid names builder `i`,
+            bid.message.builderIndex = i ∧
+            -- the address of the withdrawal,
+            bid.message.feeRecipient = w.address ∧
+            -- and its amount.
             bid.message.value = w.amount ∧
-            -- Under the coverage conditions, the signing builder kept position `i` throughout.
-            (BuilderCoverageAssumptions y → ∃ payer : Builder, getBuilder u h i = .ok payer ∧
-              ∀ z ∈ (rest.snoc step).states, ∃ (h : .glamsterdam ≤ z.fork) (b : Builder),
-                getBuilder z.state h i = .ok b ∧
-                  b.executionAddress = payer.executionAddress ∧ b.pubkey = payer.pubkey)) := by
+            -- Under the coverage bounds, the bid's builder holds position `i` from that block on.
+            (BuilderCoverageAssumptions y →
+              ∃ payer : Builder, getBuilder u gloasAtBlock i = .ok payer ∧
+                ∀ z ∈ (rest.snoc step).states,
+                  ∃ (gloasLater : .glamsterdam ≤ z.fork) (b : Builder),
+                    getBuilder z.state gloasLater i = .ok b ∧
+                      b.executionAddress = payer.executionAddress ∧ b.pubkey = payer.pubkey)) := by
   obtain ⟨i, e, how⟩ := chargedWithdrawal_origin start before step gloas mem notValidator paid
   refine ⟨i, e, how.imp id ?_⟩
   rintro ⟨⟨f, h, s, t, en, sg, c, ok, u, first, rest, split, uo, sig, same, stay⟩, alive⟩
