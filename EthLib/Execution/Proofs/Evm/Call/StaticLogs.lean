@@ -37,12 +37,12 @@ private theorem KeepsMessageAndLogs.of_static {a b : Evm fork Meter} (h : Static
     KeepsMessageAndLogs a b :=
   ⟨h.message, h.logs⟩
 
-/-- A static message whose nonzero value moves only from an account to itself. -/
+/-- A static message whose nonzero value moves only from an account to itself, from Glamsterdam. -/
 private def SelfValueStatic (message : Message fork) : Prop :=
-  message.isStatic = true ∧ (message.shouldTransferValue = true → message.value ≠ 0 →
-    message.caller = message.currentTarget)
+  message.isStatic = true ∧ (.glamsterdam ≤ fork → message.shouldTransferValue = true →
+    message.value ≠ 0 → message.caller = message.currentTarget)
 
-/-- A static message that moves value only to its own account keeps the logs it started with. -/
+/-- A static message that moves value only to itself keeps the logs it started with. -/
 private def CallKeepsLogs (message : Message fork) (_ : TransactionState) (substate : Substate)
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
   SelfValueStatic message → ended.substate.logs = substate.logs
@@ -101,7 +101,7 @@ private theorem keepsMessageAndLogs_callStep {kind : CallKind} {evm : Evm fork M
         refine ⟨sent _, fun child after hres childKeeps =>
           (sent _).trans (keepsMessageAndLogs_resumeCall hres fun _ => ?_)⟩
         have static5 : e5.message.isStatic = true := by rw [paid.message]; exact static
-        refine childKeeps ⟨by simp [static5], fun transfers nonzero => ?_⟩
+        refine childKeeps ⟨by simp [static5], fun _ transfers nonzero => ?_⟩
         cases kind
         -- CALL with a nonzero value fails in a static frame (EIP-214).
         · exact absurd ⟨rfl, static5, nonzero⟩ allowed
@@ -127,7 +127,7 @@ private theorem keepsMessageAndLogs_step {evm : Evm fork Meter} {result : StepRe
     · exact keepsMessageAndLogs_callStep static h
     · exact absurd h (createStep_ne_ok_of_isStatic static)
 
-/-- A static message that moves value only to its own account writes no log. -/
+/-- A static message writes no log, when from Glamsterdam it moves value only to itself. -/
 theorem processMessage_logs_static [LawfulGasMeter Meter]
     -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -135,9 +135,9 @@ theorem processMessage_logs_static [LawfulGasMeter Meter]
     {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is static.
     (static : message.isStatic = true)
-    -- A nonzero value that it moves goes from its caller to its own account, as with CALLCODE.
-    (selfValue : message.shouldTransferValue = true → message.value ≠ 0 →
-      message.caller = message.currentTarget) {ended}
+    -- From Glamsterdam, a nonzero value that it moves goes from its caller to its own account.
+    (selfValue : .glamsterdam ≤ fork → message.shouldTransferValue = true →
+      message.value ≠ 0 → message.caller = message.currentTarget) {ended}
     -- The message runs to the frame `ended`, which may have failed.
     (h : processMessage fork message state substate meter held = .ok ended) :
     -- It ends with the logs it started from, at every fork and however deep its calls.
@@ -159,7 +159,10 @@ theorem processMessage_logs_static [LawfulGasMeter Meter]
   show entrySubstate.logs = substate.logs
   rcases entered with ⟨-, -, rfl⟩ | ⟨⟨transfers, nonzero⟩, -, rfl⟩
   · rfl
-  · -- A move from an account to itself writes no log of EIP-7708.
-    exact pushTransferLog_eq_self _ (.inr (selfValue.2 transfers nonzero))
+  · by_cases glamsterdam : .glamsterdam ≤ fork
+    -- A move from an account to itself writes no log of EIP-7708.
+    · exact pushTransferLog_eq_self _ (.inr (selfValue.2 glamsterdam transfers nonzero))
+    -- Before Glamsterdam, a move of ether writes no log.
+    · exact pushTransferLog_of_lt (Nat.lt_of_not_le glamsterdam) _ _ _ _
 
 end EthLib.Execution.Evm
