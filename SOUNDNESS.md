@@ -1084,6 +1084,7 @@ So it refuses the octet `00` of `O`, a prefix or a length of no form, a coordina
 So it also refuses every prefix other than `04` and every length other than 65 bytes.
 
 `verify_sign` (`Proofs/Secp256r1/Ecdsa.lean`) proves that a signature from the signing operation of SEC 1 verifies.
+`exists_verify` proves that every nonzero key has a valid signature of every hash.
 `verify_eq_true_iff` states verification as the verifying operation of SEC 1 v2 §4.1.4, read in the group of the curve.
 By it, a signature is valid exactly when the conditions below all hold.
 Both `r` and `s` lie in `[1, n - 1]`, and the key is a point of the curve other than `O`.

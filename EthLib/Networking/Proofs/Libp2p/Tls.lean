@@ -226,18 +226,6 @@ theorem authenticate_peerId
   subst peer
   exact ⟨bytes, key, signature, singleton, parsed, extension, authenticateHost_ok identity⟩
 
-/-- A successful dialer authenticates exactly the peer ID it expected. -/
-theorem authenticatePeer_peerId {policy : Policy} {now : Nat} {expected : ByteArray}
-    {chain : List ByteArray} {peer : AuthenticatedPeer}
-    (success : authenticatePeer policy now expected chain = .ok peer) :
-    peer.peerId = expected := by
-  simp only [authenticatePeer, bind_ok_iff, ensure_ok_iff] at success
-  obtain ⟨remote, _, checked⟩ := success
-  simp only [pure, Except.pure, Except.ok.injEq] at checked
-  obtain ⟨_, sameId, samePeer⟩ := checked
-  subst peer
-  exact sameId
-
 /-- A dialer succeeds exactly when authentication succeeds with the peer ID it expected. -/
 theorem authenticatePeer_eq_ok_iff {policy : Policy} {now : Nat} {expected : ByteArray}
     {chain : List ByteArray} {peer : AuthenticatedPeer} :
@@ -245,15 +233,21 @@ theorem authenticatePeer_eq_ok_iff {policy : Policy} {now : Nat} {expected : Byt
       authenticate policy now chain = .ok peer ∧ peer.peerId = expected := by
   constructor
   · intro success
-    refine ⟨?_, authenticatePeer_peerId success⟩
     simp only [authenticatePeer, bind_ok_iff, ensure_ok_iff] at success
     obtain ⟨remote, authenticated, checked⟩ := success
     simp only [pure, Except.pure, Except.ok.injEq] at checked
-    obtain ⟨_, _, samePeer⟩ := checked
+    obtain ⟨_, sameId, samePeer⟩ := checked
     subst peer
-    exact authenticated
+    exact ⟨authenticated, sameId⟩
   · rintro ⟨authenticated, sameId⟩
     simp [authenticatePeer, authenticated, sameId, ensure, bind, Except.bind, pure, Except.pure]
+
+/-- A successful dialer authenticates exactly the peer ID it expected. -/
+theorem authenticatePeer_peerId {policy : Policy} {now : Nat} {expected : ByteArray}
+    {chain : List ByteArray} {peer : AuthenticatedPeer}
+    (success : authenticatePeer policy now expected chain = .ok peer) :
+    peer.peerId = expected :=
+  (authenticatePeer_eq_ok_iff.mp success).2
 
 /-- The `width` ASCII decimal digits of `n`, most significant first. -/
 def decimalBytes : Nat → Nat → List UInt8

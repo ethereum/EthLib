@@ -117,7 +117,7 @@ private theorem exists_nonce {x y : Fp} (hp : (affine x y).isOnCurve = true) :
   rw [hzero] at hk
   cases hk
 
-/-- Every nonzero key has a valid signature of every hash, with no bound on a signing loop.
+/-- Every nonzero key has a valid signature of every hash, whatever the RFC 6979 signer returns.
 
 The nonce of `G` or the nonce of `2 G` gives a nonzero `s`, since their `x` differ modulo `n`. -/
 theorem exists_verify {d : Fn} (hd : d ≠ 0) (e : Nat) :
