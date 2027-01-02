@@ -17,8 +17,7 @@ Not yet released.
   It counts a voter's stake once if exactly one node excludes it and twice if both count votes for different roots.
   In the second case the voter is outside the honest set.
   The proof then gives its two statements for different roots in the same target epoch.
-  In the second case the proof gives the voter's two statements for the same target epoch.
-  With zero disputed stake, the heads agree unless there is a collision (`Execution.getHead_eq_of_zero_disputed_stake`, new, `HeadAgreement.lean`).
+
 - In Lean, prove minimum lock times for staked ether across all forks ([#7864](https://github.com/ethereum/EthLib/pull/7864)).
   `StakeLocked` (new, `Consensus/Proofs/Transition/StakeLock.lean`) says that a validator is not yet withdrawable at the end of a run, and that no block of the run pays it below the activation balance.
   `EjectedInRun` (new) says that a slot of the run ends an epoch and starts with the validator ejectable.
