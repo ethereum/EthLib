@@ -54,6 +54,7 @@ public import EthLib.Execution.Proofs.Blocks.Overflow
 public import EthLib.Execution.Proofs.Blocks.ProofOfWork
 public import EthLib.Execution.Proofs.Blocks.Header
 public import EthLib.Execution.Proofs.Blocks.GasAdmission
+public import EthLib.Execution.Proofs.Blocks.GasFloors
 public import EthLib.Execution.Proofs.Blocks.GasLimitChain
 public import EthLib.Execution.Proofs.Blocks.History
 public import EthLib.Execution.Proofs.Blocks.Ommers
