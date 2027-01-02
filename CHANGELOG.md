@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a node keeps its long-lived attestation subnets for any two epochs in one subscription period ([#7847](https://github.com/ethereum/EthLib/pull/7847)).
+  `computeSubscribedSubnets_eq_of_period_eq` (new, `Networking/Proofs/Gossip/Subnet.lean`) gives the same subnets at two epochs with the same `floor((epoch + node_id mod EPOCHS_PER_SUBNET_SUBSCRIPTION) / EPOCHS_PER_SUBNET_SUBSCRIPTION)`, when each epoch plus the offset fits in 64 bits.
+  `computeShuffledPrefix_eq_of_period_eq` (new, same file) proves the same for the shuffled prefix.
+
 - In Lean, state that every character of a base32 or base64 encoding is the character of a value of the alphabet ([#7849](https://github.com/ethereum/EthLib/pull/7849)).
   `Base32.exists_of_mem_encodeList` (now public, `Networking/Proofs/Encoding/Base32.lean`) gives a value below 32 for each character of an RFC 4648 base32 text.
   `Base64.exists_of_mem_encodeList` (new, `Base/Proofs/Base64.lean`) gives a value below 64 for each character of a base64url text.
