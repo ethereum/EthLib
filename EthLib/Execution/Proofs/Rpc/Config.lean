@@ -45,11 +45,18 @@ theorem configPrecompiles_distinct (fork : Fork) :
 
 /-- A supported fork with a nonzero chain ID and activations below 2^64 always has a report. -/
 theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
+    -- The fork active at the block number and the time is `fork`.
     (active : s.config.activeFork number (max s.genesisTime time) = some fork)
-    (since : .dencun ≤ fork) (supported : fork ≤ .heze)
+    -- The fork is Dencun or later.
+    (since : .dencun ≤ fork)
+    -- Every fork so far is at most Heze, and the bound stays for the forks that join later.
+    (supported : fork ≤ .heze)
+    -- The chain ID is nonzero.
     (nonzero : s.config.chainId ≠ 0)
+    -- Every activation that has passed is below 2^64.
     (bounded : (s.passed number (max s.genesisTime time)).all
       (fun a => activationValue a < 2 ^ 64) = true) :
+    -- A report exists, and it names the fork.
     ∃ c, configObject s number time = .ok c ∧ c.fork = fork := by
   simp [configObject, active, since, supported, nonzero, bounded, pure, Except.pure]
 

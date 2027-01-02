@@ -9850,8 +9850,8 @@ Not yet released.
 
 - In Lean, the Engine API takes Heze payloads in Amsterdam's versions, and `eth_config` reports Heze, as the heze-devnet-0 note keeps Amsterdam's versions ([#7885](https://github.com/ethereum/EthLib/pull/7885)).
   - `acceptsNewPayloadFork` version 5, `acceptsGetPayloadFork` version 6 and `attributesTakeFork` version 4 take Glamsterdam and Heze.
-    `acceptsNewPayloadFork_five_iff` (`Engine/Proofs/NewPayload.lean`) now reads `.glamsterdam ≤ fork`.
-    `exists_acceptsNewPayloadFork_iff`, `exists_acceptsGetPayloadFork_iff`, `exists_attributesTakeFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `acceptsGetPayloadFork_eq_true_iff` and `attributesTakeFork_eq_true_iff` drop their `fork ≤ .glamsterdam` part.
+    `acceptsNewPayloadFork_five_iff` (`Engine/Proofs/NewPayload.lean`) now reads `.glamsterdam ≤ fork ∧ fork ≤ .heze`.
+    `exists_acceptsNewPayloadFork_iff`, `exists_acceptsGetPayloadFork_iff`, `exists_attributesTakeFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `acceptsGetPayloadFork_eq_true_iff` and `attributesTakeFork_eq_true_iff` replace their `fork ≤ .glamsterdam` part with `fork ≤ .heze`.
   - `fork_of_payloadBlock_of_gloas` (`Engine/Proofs/ExecutionEngine.lean`) is removed, since a Gloas payload can now give a Heze block.
     `executionEngine_accepts_iff_of_gloas` (same file) takes a hypothesis `amsterdam`: the chain runs Amsterdam at the payload.
   - The withdrawal ledger of a Gloas branch needs Amsterdam on the execution side.
@@ -9859,7 +9859,7 @@ Not yet released.
     `VerifiedParent.AnsweredFreshValid`, `AcceptedSubmissions` and `MixedSubmissions` ask it of the node (`Engine/Proofs/WithdrawalHistory.lean`, `WithdrawalDeferred.lean`).
   - `eth_config` reports Heze: `configObject` and `configSupported` (`Execution/Rpc/Config.lean`) cover the forks up to Heze, and `configObject_exists` takes `fork ≤ .heze`.
   - The engine exports of `engine_getPayload`, `engine_getPayloadBodies` and `engine_getBlobs` read the fork name `heze`.
-  Migration: where a proof used `fork ≤ .glamsterdam` from these theorems, drop it.
+  Migration: where a proof used `fork ≤ .glamsterdam` from these theorems, use `fork ≤ .heze`.
   Where it used a Glamsterdam block from a Gloas payload, give the chain's `activeFork` at the payload.
 
 - In Lean, the `heze` branch gives Heze its execution-layer rules: those of Amsterdam, plus EIP-8483 ([#7852](https://github.com/ethereum/EthLib/pull/7852)).
