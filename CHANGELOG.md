@@ -9983,6 +9983,7 @@ Not yet released.
   `proposerPreferencesResponse` answers from Fulu, with the version of `proposerPreferencesVersion?` (new, `Consensus/BeaconApi/Encoding.lean`), Gloas at a Fulu node; the event uses the same version.
   `proposerPreferencesResponse_of_fulu` replaces `proposerPreferencesResponse_of_gloas`, and `proposerPreferencesResponse_of_lt` now takes `fork < .fusaka`.
   `proposerPreferencesFor_of_validateGossipMessage_eq_accept` (new, `Consensus/Proofs/Gossip/Message.lean`) recovers the accepted preferences by proposal slot and dependent root.
+
 - In Lean, `emit_eq` and `appendReceived_eq` (`Networking/Proofs/Quic/Tls/Handshake.lean`) also state that the transcript update is `Transcript.append` of the message bytes ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
   A caller that destructures the result as `⟨transcript, same⟩` now writes `⟨transcript, appended, same⟩`.
 
