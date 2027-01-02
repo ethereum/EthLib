@@ -41,6 +41,9 @@ structure VerifiedParent (preset : Preset) (config : Config) (checks : Signature
   /-- The envelope passes both consensus and execution checks. -/
   verified : verifyExecutionPayloadEnvelope config checks (executionEngine chain) post
     (by decide) signed = .ok ()
+  /-- The chain runs Amsterdam at the payload, not a later fork of the execution layer. -/
+  amsterdam : chain.config.activeFork signed.message.payload.blockNumber.toNat
+    signed.message.payload.timestamp.toNat = some .glamsterdam
 
 /-- The roots of the payload's withdrawals and of the expected ones hide a SHA-256 collision. -/
 def VerifiedParent.WithdrawalCollision (parent : VerifiedParent preset config checks) : Prop :=
@@ -86,7 +89,7 @@ theorem VerifiedParent.executed (parent : VerifiedParent preset config checks) :
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, bound, accepted⟩ :=
     verifyExecutionPayloadEnvelope_ok_iff.mp parent.verified
   obtain ⟨lists, encoded, block, built, -, post, passed⟩ :=
-    (executionEngine_accepts_iff_of_gloas (by decide)).mp accepted
+    (executionEngine_accepts_iff_of_gloas (by decide) parent.amsterdam).mp accepted
   obtain ⟨-, -, hashes, output, _, recent, applied, -, -, result⟩ := stateTransition_eq_ok passed
   obtain ⟨body, rfl⟩ := applyBody_steps applied
   refine ⟨block, ⟨bound, lists, encoded, built⟩,
@@ -225,7 +228,9 @@ The [fork choice][epbs] counts a block as full only once it has verified its pay
 
 Blocks and envelopes use fixed signature checks; the other handlers may use any setting.
 
-Each envelope uses a concrete execution engine, whose chain may differ between envelopes. -/
+Each envelope uses a concrete execution engine, whose chain may differ between envelopes.
+
+That chain runs Amsterdam at the payload of the envelope. -/
 inductive GloasHistory (config : Config) (checks : SignatureChecks)
     (anchorState : BeaconState preset .glamsterdam)
     (anchorBlock : BeaconBlock preset .glamsterdam) : Store preset .glamsterdam → Prop where
@@ -260,7 +265,10 @@ inductive GloasHistory (config : Config) (checks : SignatureChecks)
   /-- The envelope handler may write again at a root it has already verified. -/
   | envelope {store after signed} {sources : BlockSources preset .glamsterdam}
       (prior : GloasHistory config checks anchorState anchorBlock store)
-      (concrete : ∃ chain, sources.engine = executionEngine chain)
+      -- The engine is that of a chain, which runs Amsterdam at the payload.
+      (concrete : ∃ chain, sources.engine = executionEngine chain ∧
+        chain.config.activeFork signed.message.payload.blockNumber.toNat
+          signed.message.payload.timestamp.toNat = some .glamsterdam)
       (ok : store.onExecutionPayloadEnvelope config checks sources (by decide) signed = .ok after) :
       GloasHistory config checks anchorState anchorBlock after
 
@@ -372,9 +380,9 @@ private theorem verified (history : GloasHistory config checks anchorState ancho
       subst root
       cases held
       obtain ⟨state, stored, -, checked, -⟩ := Store.onExecutionPayloadEnvelope_ok ok
-      obtain ⟨chain, engine⟩ := concrete
+      obtain ⟨chain, engine, amsterdam⟩ := concrete
       rw [engine] at checked
-      exact ⟨{ post := state, chain, signed, verified := checked }, rfl, stored⟩
+      exact ⟨{ post := state, chain, signed, verified := checked, amsterdam }, rfl, stored⟩
     · exact ih held
 
 private def Selected (store : Store preset .glamsterdam) (start tip : Root)

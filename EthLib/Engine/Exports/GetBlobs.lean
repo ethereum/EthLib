@@ -61,10 +61,10 @@ def getBlobsOf (args : List PoolEntry × Bool × Nat × String × PyValue) : Res
   -- A pool holds each blob once, so two entries with one hash are malformed input.
   unless (Base.firstRepeated (entries.map (·.1.bytes))).isNone do
     rejectArgument none "pool: two entries with one versioned hash"
-  -- The method is specified up to Glamsterdam, the fork of its version 4.
+  -- The method is specified up to Heze, which keeps its version 4 of Glamsterdam.
   --
   -- Another fork has code 0.
-  let fork ← EthLib.Exports.forkUpTo .glamsterdam forkName.toUTF8
+  let fork ← EthLib.Exports.forkUpTo .heze forkName.toUTF8
   -- The limit must be at least 128, or the export raises with code 0.
   if below : maxRequest < MIN_BLOBS_REQUEST_LIMIT then
     rejectArgument none s!"pool: a limit of {maxRequest}, below {MIN_BLOBS_REQUEST_LIMIT}"

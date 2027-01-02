@@ -19,6 +19,10 @@ Sources, at commit `074c220` of execution-apis:
 - the updates of earlier versions by [Cancun][v2-cancun], [Prague][v3-prague] and [Osaka][osaka]
 - the update of version 3 by [Amsterdam][v3-amsterdam]
 
+The Engine API has no text for Heze, and its Bogota file holds EIP-7805, which Heze lacks.
+
+The [heze-devnet-0 note][devnet] keeps version 4 for Heze.
+
 [v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_forkchoiceupdatedv2
 [v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_forkchoiceupdatedv3
@@ -28,6 +32,7 @@ Sources, at commit `074c220` of execution-apis:
 [osaka]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#update-the-methods-of-previous-forks
 [v3-amsterdam]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [rpc]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/openrpc/methods/forkchoice.yaml
+[devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
 -/
 
 @[expose] public section
@@ -563,7 +568,9 @@ def attributesTakeFork : Nat → Fork → Bool
   -- So EthLib takes the BPO forks too, as version 4 of the method that checks a payload does.
   | 3, fork => decide (.dencun ≤ fork) && decide (fork < .glamsterdam)
   -- Version 4, step 1.2: Amsterdam, here Glamsterdam.
-  | _, fork => fork == .glamsterdam
+  --
+  -- The heze-devnet-0 note keeps version 4 for Heze, so it takes Heze too.
+  | _, fork => decide (.glamsterdam ≤ fork)
 
 /-- The fork of the structure of the payload attributes whose timestamp is in a fork. -/
 def attributesForkAt (fork : Fork) : Fork :=

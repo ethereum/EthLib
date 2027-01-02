@@ -46,7 +46,7 @@ def _known(
 
 
 # Every fork by block activates at block 0, then each fork by time 100 seconds after the last.
-# So Shapella starts at 100, Dencun at 200, BPO2 at 600 and Glamsterdam at 700.
+# So Shapella starts at 100, Dencun at 200, BPO2 at 600, Glamsterdam at 700 and Heze at 800.
 ACTIVATIONS: list[list[str | int]] = [[fork, "block", 0] for fork in BLOCK_FORKS] + [
     [fork, "time", 100 * (i + 1)] for i, fork in enumerate(TIME_FORKS)
 ]
@@ -220,6 +220,8 @@ OFF_HEAD_ATTRIBUTES = pytest.mark.parametrize(
         # The last second before Shapella is still Paris.
         pytest.param(1, ATTRIBUTES_V1 | {"timestamp": "0x63"}, id="v1-before-shapella"),
         pytest.param(4, ATTRIBUTES_V4, id="v4"),
+        # The heze-devnet-0 note keeps version 4 for Heze, at 800 seconds.
+        pytest.param(4, ATTRIBUTES_V4 | {"timestamp": "0x320"}, id="v4-at-heze"),
     ],
 )
 def test_build_starts(version: int, attributes: dict[str, object]) -> None:
@@ -683,6 +685,7 @@ def test_bad_state_and_attributes() -> None:
             3, ATTRIBUTES_V3 | {"timestamp": "0x2bc"}, "glamsterdam", id="v3-at-glamsterdam"
         ),
         pytest.param(4, ATTRIBUTES_V4 | {"timestamp": "0x258"}, "bpo2", id="v4-at-bpo2"),
+        pytest.param(3, ATTRIBUTES_V3 | {"timestamp": "0x320"}, "heze", id="v3-at-heze"),
         # Both the fork and the timestamp fail here, and the fork check runs first.
         pytest.param(
             4, ATTRIBUTES_V4 | {"timestamp": "0x1"}, "paris", id="v4-before-head-in-paris"

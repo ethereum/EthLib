@@ -221,7 +221,7 @@ theorem buildBlockOn_eq_ok {setup : Cryptography.Kzg.TrustedSetup} {chain : Bloc
   replace hBuild := mapError_ok_iff.mp hBuild
   -- The checked attributes keep the fields of the given ones, at a fork that a version takes.
   obtain ⟨-, hTake, hAt, -⟩ := checkAttributes_eq_ok_iff.mp hCheck
-  have hParis := (exists_attributesTakeFork_iff fork).mp ⟨_, hTake⟩ |>.1
+  have hParis := (exists_attributesTakeFork_iff fork).mp ⟨_, hTake⟩
   obtain ⟨hT, hR, -, hW, hB, hS, -⟩ := PayloadAttributes.atFork_fields hAt
   obtain ⟨hTs, hRa, hW', hB', hS', hCoinbase, hExtra, hTxs, parent', hParent', hParentHash,
     hNumber, -⟩ := buildPayload_fields hBuild

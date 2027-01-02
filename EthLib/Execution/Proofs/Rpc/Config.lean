@@ -46,7 +46,7 @@ theorem configPrecompiles_distinct (fork : Fork) :
 /-- A supported fork with a nonzero chain ID and activations below 2^64 always has a report. -/
 theorem configObject_exists {s : ForkSchedule} {number time : Nat} {fork : Fork}
     (active : s.config.activeFork number (max s.genesisTime time) = some fork)
-    (since : .dencun ≤ fork) (supported : fork ≤ .glamsterdam)
+    (since : .dencun ≤ fork) (supported : fork ≤ .heze)
     (nonzero : s.config.chainId ≠ 0)
     (bounded : (s.passed number (max s.genesisTime time)).all
       (fun a => activationValue a < 2 ^ 64) = true) :
@@ -77,7 +77,7 @@ theorem configObject_eq_ok {s : ForkSchedule} {number time : Nat} {c : ConfigObj
     simp [configObject, active, throw, throwThe, MonadExceptOf.throw] at made
   | some fork =>
     by_cases since : .dencun ≤ fork
-    · by_cases supported : fork ≤ .glamsterdam
+    · by_cases supported : fork ≤ .heze
       · by_cases nonzero : s.config.chainId ≠ 0
         · by_cases bounded : (s.passed number (max s.genesisTime time)).all
               (fun a => activationValue a < 2 ^ 64) = true

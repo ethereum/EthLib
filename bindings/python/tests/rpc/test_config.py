@@ -290,6 +290,25 @@ def test_fork_without_activation_time() -> None:
     assert times == [100, 300, 300]
 
 
+def test_heze_configuration() -> None:
+    """A Heze configuration adds the two registration contracts of EIP-8483 to Amsterdam's."""
+    chain = time_chain(
+        ["dencun", "block", 90],
+        ["pectra", "time", 100],
+        ["glamsterdam", "time", 200],
+        ["heze", "time", 300],
+    )
+    report = answer(chain)["result"]
+    amsterdam, heze = report["next"], report["last"]
+    assert (amsterdam["activationTime"], heze["activationTime"]) == (200, 300)
+    added = set(heze["systemContracts"]) - set(amsterdam["systemContracts"])
+    assert added == {
+        "VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS",
+        "BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS",
+    }
+    assert heze["precompiles"] == amsterdam["precompiles"]
+
+
 def test_current_fork_without_activation_time() -> None:
     """The current configuration cannot be left out, so its unknown time fails the method."""
     chain = time_chain(["dencun", "block", 50], ["pectra", "block", 90], ["fusaka", "time", 300])

@@ -17,6 +17,10 @@ Sources, at commit `074c220` of execution-apis:
 - the updates of earlier versions by [Cancun][cancun], [Prague][prague] and [Osaka][osaka]
 - the update of version 4 by [Amsterdam][amsterdam]
 
+The Engine API has no text for Heze, and its Bogota file holds EIP-7805, which Heze lacks.
+
+The [heze-devnet-0 note][devnet] keeps version 5 for Heze.
+
 [v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_newpayloadv1
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_newpayloadv2
 [cancun]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#update-the-methods-of-previous-forks
@@ -26,6 +30,7 @@ Sources, at commit `074c220` of execution-apis:
 [osaka]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#prague-api
 [amsterdam]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
+[devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
 -/
 
 @[expose] public section
@@ -68,7 +73,9 @@ def acceptsNewPayloadFork (version : Nat) (fork : Fork) : Bool :=
   -- So here it takes every fork from Pectra before Glamsterdam, BPO1 to BPO5 included.
   | 4 => decide (.pectra ≤ fork) && decide (fork < .glamsterdam)
   -- Version 5, step 1: the time frame of Amsterdam, here Glamsterdam.
-  | 5 => fork == .glamsterdam
+  --
+  -- The heze-devnet-0 note keeps version 5 for Heze, so it takes Heze too.
+  | 5 => decide (.glamsterdam ≤ fork)
   -- No other version of the method exists.
   | _ => false
 

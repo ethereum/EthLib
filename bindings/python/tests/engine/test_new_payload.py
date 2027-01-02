@@ -95,6 +95,20 @@ def test_v4_at_amsterdam() -> None:
     assert error.value.code == 38005
 
 
+def test_v5_at_heze() -> None:
+    """Version 5 takes a payload of Heze, as the heze-devnet-0 note keeps it for Heze."""
+    case = next(c for c in CASES if c.network == "Amsterdam" and c.validation_error is None)
+    status = engine.new_payload(config("Heze"), "engine_newPayloadV5", case.params)
+    assert status == {"status": "SYNCING", "latestValidHash": None, "validationError": None}
+
+
+def test_v4_at_heze() -> None:
+    """Version 4 rejects a payload of Heze as an unsupported fork."""
+    with raises(engine.EngineError, _unsupported("Heze")) as error:
+        engine.new_payload(config("Heze"), "engine_newPayloadV4", _prague_v4())
+    assert error.value.code == 38005
+
+
 @pytest.mark.parametrize("access_list", ["0x01", "0xc000", "0x"])
 def test_v5_block_access_list_not_rlp(access_list: str) -> None:
     """A block access list that is not the RLP form of one makes the payload invalid."""

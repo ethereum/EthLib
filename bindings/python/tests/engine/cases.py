@@ -18,6 +18,7 @@ FORK_OF_NETWORK = {
     "BPO1": "bpo1",
     "BPO2": "bpo2",
     "Amsterdam": "glamsterdam",
+    "Heze": "heze",
 }
 
 # The forks up to Paris, which the fixtures activate at block 0.
@@ -36,7 +37,7 @@ BLOCK_FORKS = [
 ]
 
 # The forks from Shapella, which activate by timestamp.
-TIME_FORKS = ["shapella", "dencun", "pectra", "fusaka", "bpo1", "bpo2", "glamsterdam"]
+TIME_FORKS = ["shapella", "dencun", "pectra", "fusaka", "bpo1", "bpo2", "glamsterdam", "heze"]
 
 # A transition network runs its second fork from this timestamp on.
 TRANSITION_TIME = 15_000

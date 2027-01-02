@@ -1311,22 +1311,21 @@ theorem checkAttributes_eq_error_of_unsupportedFork {version : Nat} {head : Know
   | some fork =>
     simp [checkAttributes, hF, h fork hF, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
-/-- A version takes exactly the forks from Paris to Glamsterdam whose attributes it decodes.
+/-- A version takes exactly the forks from Paris on whose attributes it decodes.
 
 The structure is that of the payload attributes at the fork. -/
 theorem attributesTakeFork_eq_true_iff (version : Nat) (fork : Fork) :
     attributesTakeFork version fork = true ↔
-      (.paris ≤ fork ∧ fork ≤ .glamsterdam) ∧
+      .paris ≤ fork ∧
         attributesForkAt fork ∈ (attributesVersions version).map attributesForkOfVersion := by
   match version with
   | 0 | 1 | 2 | 3 => cases fork <;> decide
   | n + 4 => cases fork <;> simp
       [attributesTakeFork, attributesVersions, attributesForkOfVersion] <;> decide
 
-/-- Some version of the method takes a fork exactly when the fork is from Paris to Glamsterdam. -/
+/-- Some version of the method takes a fork exactly when the fork is Paris or later. -/
 theorem exists_attributesTakeFork_iff (fork : Fork) :
-    (∃ version, attributesTakeFork version fork = true) ↔
-      .paris ≤ fork ∧ fork ≤ .glamsterdam := by
+    (∃ version, attributesTakeFork version fork = true) ↔ .paris ≤ fork := by
   constructor
   · rintro ⟨version, h⟩
     exact ((attributesTakeFork_eq_true_iff version fork).mp h).1

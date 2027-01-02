@@ -35,6 +35,9 @@ inductive AcceptedSubmissions :
       (json : ∃ bound, newPayloadRequestJson (parent.signed.message.newPayloadRequest
         (parent.post.latestExecutionPayloadBid (by decide)).blobKzgCommitments.data bound) =
           some params)
+      -- The node runs Amsterdam at the number and the timestamp of the payload.
+      (amsterdam : n.config.activeFork parent.signed.message.payload.blockNumber.toNat
+        parent.signed.message.payload.timestamp.toNat = some .glamsterdam)
       (step : n.newPayloadStep (newPayloadVersion .glamsterdam) params = (.ok answer, next))
       (accepted : answer.payloadStatus.status = .accepted)
       (tail : AcceptedSubmissions next rest final) :
@@ -48,6 +51,9 @@ private theorem VerifiedParent.record_of_accepted
     (json : ∃ bound, newPayloadRequestJson (parent.signed.message.newPayloadRequest
       (parent.post.latestExecutionPayloadBid (by decide)).blobKzgCommitments.data bound) =
         some params)
+    -- The node runs Amsterdam at the number and the timestamp of the payload.
+    (amsterdam : before.config.activeFork parent.signed.message.payload.blockNumber.toNat
+      parent.signed.message.payload.timestamp.toNat = some .glamsterdam)
     -- This call returns the answer and the next node.
     (step : before.newPayloadStep (newPayloadVersion .glamsterdam) params = (.ok answer, node))
     -- The answer reports acceptance.
@@ -92,7 +98,7 @@ private theorem VerifiedParent.record_of_accepted
     (Node.newPayloadStep_accepted_iff check hash fresh).mp (congrArg Prod.fst step)
   rw [Node.newPayloadStep_of_not_head check hash fresh held off] at step
   cases step
-  exact ⟨_, rfl, rfl, fun _ paid => parent.checked_eq paid ⟨bound, encoded⟩ check⟩
+  exact ⟨_, rfl, rfl, fun _ paid => parent.checked_eq paid ⟨bound, encoded⟩ amsterdam check⟩
 
 /-- Later submissions keep every block whose hash they do not reuse, still accepted. -/
 private theorem AcceptedSubmissions.stored
@@ -111,9 +117,9 @@ private theorem AcceptedSubmissions.stored
           ∀ block, p.Executed block → b.full = ⟨.glamsterdam, block⟩ := by
   induction calls with
   | nil => exact ⟨.refl, fun _ _ => rfl, fun pre _ _ split => by cases pre <;> cases split⟩
-  | @cons n next final parent rest params answer json step accepted tail ih =>
+  | @cons n next final parent rest params answer json amsterdam step accepted tail ih =>
     obtain ⟨reached, unchanged, stored⟩ := ih
-    obtain ⟨b, wrote, waiting, same⟩ := parent.record_of_accepted json step accepted
+    obtain ⟨b, wrote, waiting, same⟩ := parent.record_of_accepted json amsterdam step accepted
     have called := Node.Reachable.newPayload (newPayloadVersion .glamsterdam) params
       (Node.Reachable.refl (start := n))
     rw [step] at called
@@ -333,6 +339,9 @@ inductive MixedSubmissions :
       (json : ∃ bound, newPayloadRequestJson (parent.signed.message.newPayloadRequest
         (parent.post.latestExecutionPayloadBid (by decide)).blobKzgCommitments.data bound) =
           some params)
+      -- The node runs Amsterdam at the number and the timestamp of the payload.
+      (amsterdam : n.config.activeFork parent.signed.message.payload.blockNumber.toNat
+        parent.signed.message.payload.timestamp.toNat = some .glamsterdam)
       (step : n.newPayloadStep (newPayloadVersion .glamsterdam) params = (.ok answer, next))
       (status : answer.payloadStatus.status = .accepted ∨
         answer.payloadStatus.status = .valid ∧
@@ -387,7 +396,7 @@ theorem VerifiedParents.consecutive_of_mixed
     simp only [List.map_nil, List.nil_append, List.cons.injEq, and_true] at links
     subst opening
     exact ⟨.refl, .inl .nil, .nil⟩
-  | @cons n next final parent rest args reply json call status tail ih =>
+  | @cons n next final parent rest args reply json amsterdam call status tail ih =>
     cases paid with
     | cons paid restPaid =>
     have called := Node.Reachable.newPayload (newPayloadVersion .glamsterdam) args
@@ -403,13 +412,14 @@ theorem VerifiedParents.consecutive_of_mixed
       have waiting : AcceptedSubmissions next rest final := by
         rcases suffix with waiting | ⟨s, known⟩
         · exact waiting
-        obtain ⟨b, wrote, acceptedBlock, -⟩ := parent.record_of_accepted json call accepted
+        obtain ⟨b, wrote, acceptedBlock, -⟩ :=
+          parent.record_of_accepted json amsterdam call accepted
         obtain ⟨_, held, good⟩ := Node.validPostState_eq_some_iff.mp known
         rw [wrote, Node.recordBlock, Std.TreeMap.getElem?_insert_self] at held
         cases held
         rw [good] at acceptedBlock
         cases acceptedBlock
-      have deferred := AcceptedSubmissions.cons json call accepted waiting
+      have deferred := AcceptedSubmissions.cons json amsterdam call accepted waiting
       obtain ⟨_, closing⟩ := Node.validPostState_of_forkchoiceUpdatedCustodyStep decoded step valid
       rw [head] at closing
       exact ⟨.inl deferred, deferred.consecutive allLinks (.cons paid restPaid) made prior step
@@ -421,7 +431,7 @@ theorem VerifiedParents.consecutive_of_mixed
       obtain ⟨_, _, pre, _, known, -, -⟩ :=
         Node.stateTransition_of_fresh_valid (by decide) encoded fresh call validNow
       have answered : parent.AnsweredFreshValid start node :=
-        ⟨bound, n, next, args, reply, prior, encoded, fresh, call, validNow, later⟩
+        ⟨bound, n, next, args, reply, prior, encoded, fresh, amsterdam, call, validNow, later⟩
       obtain ⟨extendsParent, named, _, _, held, ran, recorded⟩ :=
         VerifiedParent.transition_of_answered made root paid answered
       exact ⟨.inr ⟨pre, known⟩, .cons held extendsParent named ran recorded chain⟩

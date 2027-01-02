@@ -20,6 +20,10 @@ Sources, at commit `074c220` of execution-apis:
 - versions [1][v1], [2][v2], [3][v3], [4][v4], [5][v5] and [6][v6] of the method
 - the updates by [Cancun][c], [Prague][p], [Osaka][o] and [Amsterdam][a]: bounds of versions 2 to 5
 
+The Engine API has no text for Heze, and its Bogota file holds EIP-7805, which Heze lacks.
+
+The [heze-devnet-0 note][devnet] keeps Amsterdam's versions for Heze.
+
 [v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_getpayloadv1
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_getpayloadv2
 [v3]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#engine_getpayloadv3
@@ -30,6 +34,7 @@ Sources, at commit `074c220` of execution-apis:
 [p]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/prague.md#update-the-methods-of-previous-forks
 [o]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#update-the-methods-of-previous-forks
 [a]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
+[devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
 -/
 
 @[expose] public section
@@ -118,7 +123,9 @@ def acceptsGetPayloadFork (version : Nat) (fork : Fork) : Bool :=
   -- BPO1 to BPO5 change only blob parameters, so EthLib counts them in the time frame of Osaka.
   | 5 => decide (.fusaka ≤ fork) && decide (fork < .glamsterdam)
   -- Version 6, step 1: the time frame of Amsterdam, here Glamsterdam.
-  | 6 => fork == .glamsterdam
+  --
+  -- The heze-devnet-0 note keeps Amsterdam's versions for Heze, so it returns Heze too.
+  | 6 => decide (.glamsterdam ≤ fork)
   -- No other version of the method exists.
   | _ => false
 

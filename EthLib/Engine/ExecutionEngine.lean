@@ -47,6 +47,8 @@ def newPayloadVersion (fork : Fork) : Nat :=
   -- The Engine API calls the execution side of Glamsterdam by the name Amsterdam.
   --
   -- Gloas calls version 5, which takes the payloads of Amsterdam.
+  --
+  -- Heze calls it too, as the heze-devnet-0 note keeps version 5 for Heze.
   if .glamsterdam ≤ fork then 5
   -- From Electra, Fulu included, up to Gloas: version 4, which takes Prague to Amsterdam, excluded.
   else if .pectra ≤ fork then 4

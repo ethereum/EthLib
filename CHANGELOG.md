@@ -9848,6 +9848,19 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, the Engine API takes Heze payloads in Amsterdam's versions, as the heze-devnet-0 note says ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+  - `acceptsNewPayloadFork` version 5, `acceptsGetPayloadFork` version 6 and `attributesTakeFork` version 4 take every fork from Glamsterdam on, Heze included.
+    `acceptsNewPayloadFork_five_iff` (`Engine/Proofs/NewPayload.lean`) now reads `.glamsterdam ≤ fork`.
+    `exists_acceptsNewPayloadFork_iff`, `exists_acceptsGetPayloadFork_iff`, `exists_attributesTakeFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `acceptsGetPayloadFork_eq_true_iff` and `attributesTakeFork_eq_true_iff` drop their `fork ≤ .glamsterdam` part.
+  - `fork_of_payloadBlock_of_gloas` (`Engine/Proofs/ExecutionEngine.lean`) now gives `.glamsterdam ≤ f`; `fork_of_payloadBlock_of_activeFork` (new, same file) gives the fork that the chain runs at the payload.
+    `executionEngine_accepts_iff_of_gloas` takes a hypothesis `amsterdam`: the chain runs Amsterdam at the payload.
+  - The withdrawal ledger of a Gloas branch needs Amsterdam on the execution side.
+    `VerifiedParent` has a field `amsterdam`, and the `envelope` case of `GloasHistory` asks it of its chain (`Engine/Proofs/WithdrawalRun.lean`).
+    `VerifiedParent.AnsweredFreshValid`, `AcceptedSubmissions` and `MixedSubmissions` ask it of the node (`Engine/Proofs/WithdrawalHistory.lean`, `WithdrawalDeferred.lean`).
+  - `eth_config` reports Heze: `configObject` and `configSupported` (`Execution/Rpc/Config.lean`) cover the forks up to Heze, and `configObject_exists` takes `fork ≤ .heze`.
+  - The engine exports of `engine_getPayload`, `engine_getPayloadBodies` and `engine_getBlobs` read the fork name `heze`.
+  Migration: where a proof used `fork ≤ .glamsterdam` from these theorems, drop it; where it used a Glamsterdam block from a Gloas payload, give the chain's `activeFork` at the payload.
+
 - In Lean, the `heze` branch gives Heze its execution-layer rules: those of Amsterdam, plus EIP-8483 ([#7852](https://github.com/ethereum/EthLib/pull/7852)).
   - `VALIDATOR_PQ_REGISTRATION_CONTRACT` and `BUILDER_PQ_REGISTRATION_CONTRACT` (new, `Execution/Blocks/SystemCall/Contracts.lean`) join `SYSTEM_CONTRACTS` from Heze, after the builder exit contract, so a Heze block reads requests of types 0x05 and 0x06.
   - `Base.RequestType` has two new cases, `validatorPqRegistration` (0x05) and `builderPqRegistration` (0x06); the consensus constants of the two types read these bytes.
