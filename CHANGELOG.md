@@ -9,14 +9,19 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove that an `INVALID` forkchoice update with a nonzero latest valid hash permits safe removal from Capella through Fulu.
-  `Node.invalidDescent_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) traces invalid blocks from the requested head to the named valid ancestor.
+- In Lean, prove that an `INVALID` forkchoice update with a nonzero latest valid hash removes no block known as valid at an execution node, from Capella through Fulu ([#7901](https://github.com/ethereum/EthLib/pull/7901)).
+  `Node.invalidDescent_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) traces invalid blocks from the requested head to the named valid ancestor, with no repeated hash.
+  When the requested head is the payload hash of a held block, `Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives the same removal as for an `INVALID` submission, even if every submission was answered `ACCEPTED`.
+  `Node.InvalidPayloadRemoval` (new, same file) records that removal: the root both stores remove from, the blocks that leave, the optimistic roots that stay and the blocks valid at either execution node that stay.
+  Otherwise the two execution nodes hold two blocks under one hash that give a `BlockCollision`.
+  It assumes the anchor conditions of `Node.onInvalidPayload_keeps_valid`, and that neither execution node knows a block under the parent hash of the starting block.
+  Before the update the answering node must hold a block under each held payload hash with the parent hash that the payload names.
+  `marksLatestValid_blockHash` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) shows that, from Bellatrix to Fulu, a hash names only blocks whose payload has that hash.
   Lean modules can now unfold `Node.InvalidDescent` (`Engine/Proofs/Node/Grounded.lean`) to read each parent link and the valid endpoint.
   For a held payload, `Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives both stores after removal.
   `Node.InvalidPayloadRemoval` (new, same file) records the first invalid root, the surviving optimistic roots and the blocks that fork choice keeps.
   Every held block valid at the answering node or another reachable node from the same start stays, unless the nodes exhibit a `BlockCollision`.
   The anchor and reachability conditions of `Node.onInvalidPayload_keeps_valid` apply.
-  Before the update the answering node must hold a block under each held payload hash with the same parent hash.
 - In Lean, explain why two successful Gloas head reads differ, even when the heads have the same root ([#7902](https://github.com/ethereum/EthLib/pull/7902)).
   `Store.exists_pivot_with_vote_bound_of_getHead_ne_of_gloas` (new, `Consensus/Proofs/ForkChoice/GloasPivot.lean`) gives a common parent, the two chosen children and all four weights.
   The stores must share their blocks, viable nodes, current slot, justified root and state, verified payloads and boost root.
@@ -10109,6 +10114,10 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `Node.onInvalidPayload_keeps_valid` (`Engine/Proofs/Node/InvalidPayloadUndo.lean`) now concludes with `Node.InvalidPayloadRemoval` ([#7901](https://github.com/ethereum/EthLib/pull/7901)).
+  It names the latest valid hash of the answer, and adds that the first invalid block leaves and that each optimistic root stays exactly when its block stays.
+  Read the other facts from the fields of the structure instead of the conjunction.
 
 - In Lean, `Store.onExecutionPayloadEnvelope_of_missing` becomes `Store.onExecutionPayloadEnvelope_eq_columnsUnavailable_iff` (`Consensus/Proofs/ForkChoice/Handlers.lean`) ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
   For a bid with blobs, the handler fails with unavailable columns exactly when a sampled index has no returned column.

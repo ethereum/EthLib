@@ -88,6 +88,18 @@ theorem marksLatestValid_of_ne_zero {hash : Hash32} {block : BeaconBlock preset 
     rw [← same, empty]
     rfl
 
+/-- In the forks with a payload, a hash names only blocks whose payload has that hash. -/
+theorem marksLatestValid_blockHash {hash : Hash32} {block : BeaconBlock preset fork}
+    (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
+    (marked : marksLatestValid hash block = true) :
+    (block.body.executionPayload range).blockHash = hash := by
+  by_cases zero : hash = Vector.replicate 32 0
+  · -- The zero hash names the empty payload, whose hash is zero.
+    rw [zero, marksLatestValid_zero range] at marked
+    rw [zero, marked]
+    rfl
+  · exact (marksLatestValid_of_ne_zero range zero).mp marked
+
 /-- The selected roots are exactly those of held blocks whose bids name this payload. -/
 theorem mem_payloadRoots_iff {blocks : Std.TreeMap Root (BeaconBlock preset fork)}
     {gloas : .glamsterdam ≤ fork} {hash : Hash32} {root : Root} :

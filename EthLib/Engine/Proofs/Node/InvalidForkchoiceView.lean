@@ -28,9 +28,9 @@ open EthLib.Cryptography.Kzg (TrustedSetup)
 
 variable {n m : Node} {last : Hash32}
 
-/-- A nonzero latest valid hash excludes a failed terminal check on an `INVALID` update. -/
+/-- An `INVALID` update sets no head, and a nonzero latest valid hash is the first valid block. -/
 private theorem latestValidOnChain_of_invalid_update
-    -- The payload tree and the forkchoice state of the call.
+    -- The transition configuration, the payload tree, the call and its response.
     {t : TransitionConfiguration} {tree : PayloadTree} {f : Option Hash32}
     {s : ForkchoiceState} {hs : Option Hash32} {ps : PayloadStatus}
     -- The update returns a payload status and an optional new head.

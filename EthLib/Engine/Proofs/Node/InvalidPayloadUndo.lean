@@ -2,8 +2,9 @@ module
 
 public import EthLib.Consensus.Proofs.ForkChoice.OptimisticInterleave
 public import EthLib.Engine.Proofs.Node.Agreement
-public import EthLib.Engine.Proofs.Node.InvalidForkchoiceView
+import EthLib.Engine.Proofs.Node.InvalidForkchoiceView
 import EthLib.Engine.Proofs.Node.Accepted
+import all EthLib.Engine.Proofs.Node.Grounded
 import EthLib.Engine.Proofs.Node.LatestValid
 import EthLib.Engine.Proofs.Node.Proposal
 
@@ -17,6 +18,8 @@ The beacon node removes from the block, or from a block whose held parent has th
 That removal succeeds, and keeps every block valid at this node or another from the same start.
 
 Otherwise the two execution nodes hold two blocks under one hash, a collision of Keccak-256.
+
+An `INVALID` forkchoice update for a held head, with a nonzero latest valid hash, does the same.
 
 See Paris [payload validation][validation], step 3, and [forkchoice updates][update], steps 4 and 9.
 
@@ -145,7 +148,9 @@ private theorem validPostState_eq_none_of_parent {node : Node} {root hash : Hash
       cases ht
     · exact absurd same ne
 
-/-- The two stores remove from the same root and keep blocks valid at either execution node. -/
+/-- The two stores remove from the same root and keep blocks valid at either execution node.
+
+The block `block` is the reported block, held at the root `root`. -/
 structure InvalidPayloadRemoval
     (config : Consensus.Config) (anchorState : Consensus.BeaconState preset fork)
     (anchorBlock block : Consensus.BeaconBlock preset fork)
@@ -154,9 +159,6 @@ structure InvalidPayloadRemoval
     (next two : Node) (last : Hash32) (root first : Consensus.Root)
     (after : Consensus.Store preset fork)
     (kept : Consensus.OptimisticStore preset fork) : Prop where
-  /-- If the walk finds no parent with the named payload, removal starts at the reported root. -/
-  walk : ∃ found, store.firstInvalidBlock last root block.parentRoot = .ok found ∧
-    first = found.getD root
   /-- The handler removes from the selected root. -/
   handler : store.onInvalidPayload block (some last) = store.removeDescendants first
   /-- Fork choice removes the first invalid block and its descendants. -/
@@ -188,17 +190,6 @@ structure InvalidPayloadRemoval
     next.validPostState (b.body.executionPayload range).blockHash ≠ none ∨
       two.validPostState (b.body.executionPayload range).blockHash ≠ none →
     after.blocks[r]? = some b
-
-/-- A marked payload has the given hash, even for the empty payload marked by zero. -/
-private theorem hash_of_marked {last : Hash32} {p : Consensus.BeaconBlock preset fork}
-    (range : .bellatrix ≤ fork ∧ fork < .glamsterdam)
-    (marked : Consensus.marksLatestValid last p = true) :
-    last = (p.body.executionPayload range).blockHash := by
-  by_cases zero : last = Vector.replicate 32 0
-  · rw [zero, Consensus.marksLatestValid_zero range] at marked
-    rw [zero, marked]
-    rfl
-  · exact ((Consensus.marksLatestValid_of_ne_zero range zero).mp marked).symm
 
 /-- Both stores remove from the root selected on a path of invalid payloads. -/
 private theorem removals_of_invalidDescent {config : Consensus.Config}
@@ -233,7 +224,7 @@ private theorem removals_of_invalidDescent {config : Consensus.Config}
     (names : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b → (b.body.executionPayload range).blockHash = v →
       Consensus.marksLatestValid last b = true)
-    -- Each held payload has the same parent hash in both layers.
+    -- The node `next` holds a block under each held payload hash, with the payload's parent hash.
     (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b →
       ∃ k, next.blocks[(b.body.executionPayload range).blockHash]? = some k ∧
@@ -288,13 +279,13 @@ private theorem removals_of_invalidDescent {config : Consensus.Config}
     | some first =>
       obtain ⟨above, value, firstFound, invalidThere, p, parentFound, marks⟩ := spec first rfl
       exact ⟨above, value, firstFound, invalidThere,
-        .inr ⟨p, parentFound, hash_of_marked range marks⟩⟩
+        .inr ⟨p, parentFound, (Consensus.marksLatestValid_blockHash range marks).symm⟩⟩
   obtain ⟨kept, after, optimisticOk, removed⟩ :=
     steps.removals_ok_of_lt_glamsterdam before anchorSlot first
   have gone := fun {r} {b} (found : store.blocks[r]? = some b) =>
     blocks_removeDescendants_eq_none_iff lower removed firstFound found
   have rootGone : after.blocks[root]? = none := (gone held).mpr above
-  refine ⟨first, after, kept, ⟨⟨found, walked, rfl⟩, removal, removed,
+  refine ⟨first, after, kept, ⟨removal, removed,
     rule.imp_right (fun ⟨p, parentFound, named⟩ => ⟨value, p, firstFound, parentFound, named⟩),
     ⟨value, d, firstFound, hFirst, hi⟩, optimisticOk,
     .invalidatedBefore before steps optimisticOk removed,
@@ -366,7 +357,7 @@ private theorem removals_of_invalidDescent {config : Consensus.Config}
 
 A block valid at this execution node, or another from the same start, stays, or Keccak-256 collides.
 
-The answer is to a request under a held payload hash; a new block and an update are not covered.
+The answer is to a payload request under a held payload hash; a new block is not covered.
 
 The anchor state must hold the anchor payload hash, which a genesis block of default body lacks.
 
@@ -417,34 +408,11 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     (unknownOne : next.blocks[anchor.header.parentHash]? = none)
     -- Assume that the node `two` knows no block under the parent hash of the start.
     (unknownTwo : two.blocks[anchor.header.parentHash]? = none) :
-    -- With the latest valid hash of the answer, the handler removes from a root `first`,
-    (∃ first after kept, store.onInvalidPayload block status.latestValidHash =
-        store.removeDescendants first ∧
-      -- and that removal succeeds with the store `after`.
-      store.removeDescendants first = .ok after ∧
-      -- The root `first` is the root of the block, or its parent is named by the hash.
-      (first = root ∨ ∃ (value parent : Consensus.BeaconBlock preset fork),
-        store.blocks[first]? = some value ∧ store.blocks[value.parentRoot]? = some parent ∧
-        status.latestValidHash = some (parent.body.executionPayload range).blockHash) ∧
-      -- The node `next` knows the payload of the block at `first` as invalid.
-      (∃ (value : Consensus.BeaconBlock preset fork) (d : KnownBlock),
-        store.blocks[first]? = some value ∧
-        next.blocks[(value.body.executionPayload range).blockHash]? = some d ∧
-        d.validity = .invalid) ∧
-      -- The optimistic store removes from the same root, with the store `kept`.
-      optimistic.onInvalidatedPayload first = .ok kept ∧
-      -- Both stores can take further steps together.
-      Consensus.OptimisticStore.Interleaved config anchorState anchorBlock kept after ∧
-      -- The block of the invalid payload is gone, and no block that is left has it as parent.
-      after.blocks[root]? = none ∧
-      (∀ (r : Consensus.Root) b, after.blocks[r]? = some b →
-        store.blocks[r]? = some b ∧ b.parentRoot ≠ root) ∧
-      -- Each block whose payload is valid at either execution node is still there.
-      ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
-        store.blocks[r]? = some b →
-        next.validPostState (b.body.executionPayload range).blockHash ≠ none ∨
-          two.validPostState (b.body.executionPayload range).blockHash ≠ none →
-        after.blocks[r]? = some b) ∨
+    -- The answer names a latest valid hash `last`, and the stores remove from a root `first`,
+    -- keeping each block valid at either node.
+    (∃ last first after kept, status.latestValidHash = some last ∧
+      InvalidPayloadRemoval config anchorState anchorBlock block range store optimistic next two
+        last root first after kept) ∨
     -- Or the two execution nodes hold two colliding blocks under one hash.
     ∃ (hash : Hash32) (b c : KnownBlock), next.blocks[hash]? = some b ∧
       two.blocks[hash]? = some c ∧ BlockCollision b c := by
@@ -474,7 +442,7 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
       (if c.toRecentBlock.fork < .paris then ZERO_HASH else v) block = false := by
     rw [Bool.eq_false_iff]
     intro marks
-    have same := (hash_of_marked range marks).symm
+    have same := Consensus.marksLatestValid_blockHash range marks
     split at same
     · exact nonzero same
     · exact notEnd same
@@ -495,13 +463,13 @@ theorem onInvalidPayload_keeps_valid {config : Consensus.Config}
     descent unmarked names
     (fun r b hb => by obtain ⟨-, k, hk, -, hp⟩ := known r b hb; exact ⟨k, hk, hp⟩)
     unknownOne unknownTwo with result | clash
-  · obtain ⟨first, after, kept, h⟩ := result
-    refine .inl ⟨first, after, kept, h.handler, h.removed, ?_, h.invalid, h.cleared, h.steps,
-      h.gone, h.remaining, h.valid⟩
-    exact h.selection.imp_right fun ⟨b, p, hb, hp, eq⟩ => ⟨b, p, hb, hp, congrArg some eq⟩
+  · obtain ⟨first, after, kept, removal⟩ := result
+    exact .inl ⟨_, first, after, kept, rfl, removal⟩
   · exact .inr clash
 
-/-- From Capella to Fulu, removal after an invalid update with a nonzero hash keeps valid blocks. -/
+/-- From Capella to Fulu, an invalid update removes no valid block, or Keccak-256 collides.
+
+The update names a held payload hash as head, and a nonzero latest valid hash. -/
 theorem onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep
     -- The stores, the execution nodes and the update.
     {config : Consensus.Config}
@@ -532,7 +500,7 @@ theorem onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep
     (held : store.blocks[root]? = some block)
     -- The update parameters decode to this state.
     (decoded : forkchoiceUpdatedParams version params = .ok (state, attributes))
-    -- The requested head is the payload of the held block.
+    -- The requested head is the payload hash of the held block.
     (head : state.headBlockHash = (block.body.executionPayload range).blockHash)
     -- The update returns this response and the next node.
     (answer : one.forkchoiceUpdatedCustodyStep builder version params = (.ok response, next))
@@ -540,9 +508,9 @@ theorem onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep
     (invalid : response.payloadStatus.status = .invalid)
     -- The response names the latest valid hash.
     (named : response.payloadStatus.latestValidHash = some last)
-    -- A zero hash can signal a failed terminal check.
+    -- A failed terminal check or a valid end before Paris would give zero.
     (nonzero : last ≠ ZERO_HASH)
-    -- Before the update each held payload hash gives a block with the same parent hash.
+    -- Assume that `one` holds a block under each held payload hash, with the payload's parent hash.
     (known : ∀ (r : Consensus.Root) (b : Consensus.BeaconBlock preset fork),
       store.blocks[r]? = some b →
       ∃ k, one.blocks[(b.body.executionPayload range).blockHash]? = some k ∧
@@ -566,7 +534,7 @@ theorem onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep
   have unmarked : Consensus.marksLatestValid last block = false := by
     rw [Bool.eq_false_iff]
     intro marks
-    have same := (hash_of_marked range marks).symm
+    have same := Consensus.marksLatestValid_blockHash range marks
     simp [same] at distinct
   have same := full_of_forkchoiceUpdatedCustodyStep answer
   refine removals_of_invalidDescent capella steps anchorSlot genuine starts reached reachedTwo

@@ -13370,18 +13370,18 @@ An `INVALID` answer to `engine_forkchoiceUpdated` can be the first verdict on a 
 For a reachable execution node, suppose the reply names a nonzero latest valid hash.
 `Node.invalidDescent_of_forkchoiceUpdatedCustodyStep` (`Engine/Proofs/Node/InvalidForkchoiceView.lean`) traces the path in the node after the update.
 The requested head and every block between it and the named valid ancestor are invalid, and no hash repeats.
-A zero hash can also signal a failed terminal check, so this result excludes it.
+A zero hash can also mean a failed terminal check or a valid ancestor before Paris, so this result excludes it.
 
 From Capella to Fulu, suppose the requested head hash equals the payload hash of a held beacon block.
 `Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (`Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives the same preservation and collision alternative as for a submission.
 The same beacon anchor, interleaved stores and common execution start are required.
 Before the update the answering node must hold a block under each held payload hash with the parent hash the payload names.
 Neither execution node may hold a block under the parent hash of the starting block.
-Only the returned latest valid hash must be nonzero.
-`Node.InvalidPayloadRemoval` records the walk to the child of the named ancestor, or the reported root if the walk cannot find that ancestor.
+Unlike for a submission, held payload hashes need not be nonzero or from Paris on; only the returned latest valid hash must be nonzero.
+`Node.InvalidPayloadRemoval` records the removal root: the child of a held block with the named payload, or the reported root if the walk finds none.
 Both removals succeed and the stores stay interleaved.
 Fork choice drops the selected block and its descendants.
-The optimistic store clears their optimistic roots and keeps its block data.
+The optimistic store drops the optimistic roots of the removed blocks.
 
 A node that gets the payloads of a valid chain from its starting block recovers on that chain, whatever calls it got before (`Node.validChain_recovery`, `Engine/Proofs/Node/ChainRecovery.lean`).
 It answers each payload `VALID` or `ACCEPTED`, with any other calls in between.
