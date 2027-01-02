@@ -126,11 +126,11 @@ private theorem boostBonus_addEquivocators (d : AttesterSlashing p f)
     simp only [gl, reduceDIte]
     rfl
 
-/-- Sum the effective balances of the entries selected by a vote test. -/
+/-- Sum the balances of the entries whose index passes a vote test. -/
 private def voteSum (entries : List (ValidatorIndex × Gwei)) (test : ValidatorIndex → Bool) : ℕ :=
   (entries.map fun entry => if test entry.1 then entry.2.toNat else 0).sum
 
-/-- Outside a previous-slot payload decision the weight adds the boost to the tally. -/
+/-- Outside a previous-slot payload decision, the weight adds the boost to the tally. -/
 private theorem getWeight_eq_sum_add_bonus
     (source : s.checkpointState s.justifiedCheckpoint = .ok J)
     (no : .glamsterdam ≤ f → s.isPreviousSlotPayloadDecision c x ≠ .ok true)

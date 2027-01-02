@@ -7,13 +7,15 @@ import all EthLib.Consensus.Proofs.ForkChoice.SlashingPivot
 /-!
 # Proofs: why two Gloas heads differ
 
-The stores share the block map, viable nodes, slot, justified root and state.
+The stores share the block map, viable nodes, current slot, justified root and state.
 
 They also agree on payload verification and the boost root.
 
 Votes for different payload statuses at the same root can change both winning margins.
 
-A split with two zero margins needs a change in a payload committee majority under [EIP-7732].
+A split with two zero margins needs a boosted block on the empty node of the previous slot.
+
+It also needs a payload committee majority that holds in only one store, under [EIP-7732].
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
 -/
@@ -69,7 +71,9 @@ private theorem latestNode_ne_of_support (blocks : s.blocks = t.blocks) {i : Val
           exact (isAncestor_congr_blocks blocks _ _).symm.trans anc)
       simp [counts] at no
 
-/-- Each balance can add to both margins only if the two votes support different nodes. -/
+/-- The two winning tallies exceed the two rival tallies by a bounded amount.
+
+That amount is the one-sided stake plus twice the different-node stake. -/
 private theorem voteSum_bound (blocks : s.blocks = t.blocks) (J : BeaconState p f)
     (x y : ForkChoiceNode) :
     let entries := unslashedActiveBalances J
@@ -97,7 +101,7 @@ private theorem voteSum_bound (blocks : s.blocks = t.blocks) (J : BeaconState p 
       grind
     omega
 
-/-- A common boost root can change the margin sum by at most the difference of its scores. -/
+/-- A common boost root can change the margin sum by at most the difference of the boost scores. -/
 private theorem boostBonus_bound (gl : .glamsterdam ≤ f) (blocks : s.blocks = t.blocks)
     (boost : s.proposerBoostRoot = t.proposerBoostRoot) (c : Config) (x y : ForkChoiceNode) :
     let a := s.boostScoreOfGloas c gl
@@ -109,12 +113,13 @@ private theorem boostBonus_bound (gl : .glamsterdam ≤ f) (blocks : s.blocks = 
 
 /-! ## A tie on the previous slot's payload -/
 
-/-- The stores split on a verified payload when only the first has both majorities. -/
+/-- With a boosted child on the empty node, only the first store has both committee majorities. -/
 def PayloadTie (s t : Store p f) (c : Config) (gl : .glamsterdam ≤ f) (r : Root) : Prop :=
   ∃ parent child next ta da tb db,
     -- The parent is from the previous slot and its payload is verified.
     s.blocks[r]? = some parent ∧ Uint64.addChecked parent.slot 1 = .ok next ∧
     s.getCurrentSlot c = .ok next ∧ s.isPayloadVerified gl r = true ∧
+    t.isPayloadVerified gl r = true ∧
     -- The boosted child builds on the empty node, even if the weight boost is off.
     s.proposerBoostRoot ≠ Vector.replicate 32 0 ∧
     s.blocks[s.proposerBoostRoot]? = some child ∧ child.parentRoot = r ∧
@@ -177,7 +182,7 @@ private theorem payloadTie_of_extend {gl : .glamsterdam ≤ f} {r : Root}
   rw [shouldExtendPayload_of_votes found' slot now' verified'
     (payloadTimeliness_of_verified time' verified')
     (payloadDataAvailability_of_verified data' verified'), ← boost] at no
-  -- A negative answer rules out both a joint majority and the zero boost root.
+  -- A negative answer excludes both a joint majority and the zero boost root.
   split at no
   · cases no
   next failed =>
@@ -201,8 +206,8 @@ private theorem payloadTie_of_extend {gl : .glamsterdam ≤ f} {r : Root}
       next passed =>
         have both := passed.resolve_right nonzero
         simp only [Bool.and_eq_true, ptcMajority, decide_eq_true_eq] at both miss
-        exact ⟨parent, child, next, ta, da, tb, db, found, slot, now, verified, nonzero,
-          held, link, empty, time, data, time', data', both.1, both.2, by omega, decisions⟩
+        exact ⟨parent, child, next, ta, da, tb, db, found, slot, now, verified, verified',
+          nonzero, held, link, empty, time, data, time', data', both.1, both.2, by omega, decisions⟩
       next =>
         simp [block_ok_iff.mpr held, link, isParentNodeFull, getParentPayloadStatus,
           block_ok_iff.mpr found, empty, bind, Except.bind, pure, Except.pure] at yes
