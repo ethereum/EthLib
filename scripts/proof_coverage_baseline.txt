@@ -5289,6 +5289,7 @@ touched fusaka EthLib.Consensus.OptimisticStore.latestVerifiedBlock
 touched glamsterdam EthLib.Consensus.OptimisticStore.latestVerifiedBlock
 touched glamsterdam EthLib.Consensus.OptimisticStore.latestVerifiedNode
 touched glamsterdam EthLib.Consensus.OptimisticStore.namesBlockHash
+touched glamsterdam EthLib.Consensus.OptimisticStore.onInvalidReply
 touched phase0 EthLib.Consensus.OptimisticStore.onInvalidatedPayload
 touched altair EthLib.Consensus.OptimisticStore.onInvalidatedPayload
 touched bellatrix EthLib.Consensus.OptimisticStore.onInvalidatedPayload
@@ -7013,6 +7014,7 @@ touched dencun EthLib.Consensus.Store.heaviestChild
 touched pectra EthLib.Consensus.Store.heaviestChild
 touched fusaka EthLib.Consensus.Store.heaviestChild
 touched glamsterdam EthLib.Consensus.Store.heaviestChild
+touched glamsterdam EthLib.Consensus.Store.invalidPayloadRoots
 touched phase0 EthLib.Consensus.Store.isAncestor
 touched altair EthLib.Consensus.Store.isAncestor
 touched bellatrix EthLib.Consensus.Store.isAncestor
@@ -7312,6 +7314,7 @@ touched pectra EthLib.Consensus.Store.removeDescendants
 touched fusaka EthLib.Consensus.Store.removeDescendants
 touched glamsterdam EthLib.Consensus.Store.removeDescendants
 touched glamsterdam EthLib.Consensus.Store.removeFullDescendants
+touched glamsterdam EthLib.Consensus.Store.rootsOfPayload
 touched phase0 EthLib.Consensus.Store.scoreFromTally
 touched altair EthLib.Consensus.Store.scoreFromTally
 touched bellatrix EthLib.Consensus.Store.scoreFromTally
@@ -11109,6 +11112,7 @@ touched shapella EthLib.Consensus.payloadOutcome
 touched dencun EthLib.Consensus.payloadOutcome
 touched pectra EthLib.Consensus.payloadOutcome
 touched fusaka EthLib.Consensus.payloadOutcome
+touched glamsterdam EthLib.Consensus.payloadRoots
 touched phase0 EthLib.Consensus.pendingBalanceToWithdraw
 touched altair EthLib.Consensus.pendingBalanceToWithdraw
 touched bellatrix EthLib.Consensus.pendingBalanceToWithdraw

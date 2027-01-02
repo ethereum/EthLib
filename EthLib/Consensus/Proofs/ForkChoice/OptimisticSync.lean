@@ -2609,6 +2609,102 @@ namespace Store
 
 variable {config : Config} {store : Store preset fork}
 
+/-- A block stays exactly when, in the original store, it descends from no invalid full node. -/
+theorem contains_foldlM_removeFullDescendants_iff
+    -- The fork is Gloas or later.
+    (gloas : .glamsterdam ≤ fork)
+    -- Each known parent sits below its child.
+    (below : store.ParentsBelow)
+    -- Each bid links to the block hash or parent block hash of the parent's bid.
+    (linked : store.LinkedBids) {firsts : List Root} {after : Store preset fork}
+    -- Each step removes a payload and all blocks that descend from its full node.
+    (removed : firsts.foldlM (fun acc first => acc.removeFullDescendants gloas first) store =
+      .ok after) (root : Root) :
+    -- A root stays exactly when the original store held it and the next condition holds.
+    after.blocks.contains root = true ↔ store.blocks.contains root = true ∧
+      -- In the original store its block descended from none of the invalid full nodes.
+      ∀ first ∈ firsts, store.isAncestor { root } { root := first, payloadStatus := .full } ≠
+        .ok true := by
+  -- The payload chains of the original store give one test for the whole run.
+  let optimistic : OptimisticStore preset fork :=
+    { optimisticRoots := [], head := default, blocks := store.blocks }
+  have closed : optimistic.AncestorClosed store := .of_eq rfl
+  obtain ⟨-, -, -, keeps, -⟩ := OptimisticStore.foldlM_removeFullDescendants_facts gloas
+    firsts store closed below linked removed
+  rw [keeps]
+  refine and_congr_right fun held => ?_
+  rw [Std.TreeMap.contains_eq_isSome_getElem?] at held
+  obtain ⟨block, found⟩ := Option.isSome_iff_exists.mp held
+  obtain ⟨roots, walked⟩ := OptimisticStore.payloadChain_exists (store := optimistic) below found
+  obtain ⟨all, chained, rfl⟩ :=
+    OptimisticStore.payloadChain_ok_of_glamsterdam optimistic gloas walked
+  refine forall_congr' fun first => forall_congr' fun _ => ?_
+  -- A root heads its own payload chain, but its pending node is above its full node.
+  by_cases same : root = first
+  · subst first
+    simp [isAncestor_full_self gloas found]
+  have member := OptimisticStore.mem_payloadsOnChain_iff (first := first) (expected := none)
+    gloas closed linked chained found (by simp)
+  simp [OptimisticStore.avoidsFirst, walked, same, member, OptimisticStore.expectedStatus]
+
+/-- Which payloads, votes and proposer boost a run leaves at each known root. -/
+theorem foldlM_removeFullDescendants_kept
+    -- The fork is Gloas or later.
+    {gloas : .glamsterdam ≤ fork} {firsts : List Root} {after : Store preset fork}
+    -- Each step removes a payload and all blocks that descend from its full node.
+    (removed : firsts.foldlM (fun acc first => acc.removeFullDescendants gloas first) store =
+      .ok after)
+    -- The store holds the block before the run.
+    {root : Root} (known : store.blocks.contains root) :
+    -- The payload stays if the block stays and its root is outside the list.
+    (after.payloads gloas)[root]? =
+      (if after.blocks.contains root ∧ root ∉ firsts then (store.payloads gloas)[root]? else none) ∧
+    -- A vote for the block stays when the block stays, except a vote for an invalid payload.
+    (∀ {validator : ValidatorIndex} {message : LatestMessage fork},
+      store.latestMessages[validator]? = some message → message.root = root →
+      after.latestMessages[validator]? =
+        if after.blocks.contains root ∧ (root ∉ firsts ∨ message.payloadPresent gloas = false)
+        then some message else none) ∧
+    -- A boost of the block stays when the block stays.
+    (store.proposerBoostRoot = root →
+      after.proposerBoostRoot =
+        if after.blocks.contains root then root else Vector.replicate 32 0) := by
+  induction firsts using List.reverseRecOn generalizing after with
+  | nil =>
+    cases removed
+    simp [known]
+    exact fun voted _ => voted
+  | append_singleton firsts first ih =>
+    -- Split off the last removal so that the induction hypothesis reads the original votes.
+    rw [List.foldlM_append, bind_ok_iff] at removed
+    obtain ⟨middle, before, last⟩ := removed
+    simp only [List.foldlM_cons, List.foldlM_nil, bind_pure] at last
+    rcases removeFullDescendants_eq last with ⟨unknown, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+    · -- An unknown root has already lost its payload and votes if it was known at the start.
+      by_cases same : root = first
+      · subst first
+        simpa [unknown] using ih before
+      · simpa [same] using ih before
+    obtain ⟨payload, votes, boost⟩ := ih before
+    -- A block present at the previous step leaves exactly when the last removal drops its root.
+    have kept : (middle.removeBlocks roots).blocks.contains root =
+        (middle.blocks.contains root && !roots.contains root) := by
+      simp only [Std.TreeMap.contains_eq_isSome_getElem?, removeBlocks_blocks]
+      cases roots.contains root <;> simp
+    refine ⟨?_, ?_, ?_⟩
+    · simp only [Std.TreeMap.getElem?_filter', removeBlocks_payloads, payload, kept]
+      by_cases dropped : root ∈ roots <;> cases (store.payloads gloas)[root]? <;>
+        simp [dropped, apply_ite (Option.filter _), Option.filter_some, ite_and]
+    · intro validator message voted atRoot
+      simp only [Std.TreeMap.getElem?_filter', removeBlocks_latestMessages, votes voted atRoot,
+        kept, apply_ite (Option.filter _), Option.filter_none,
+        Option.filter_some, atRoot]
+      cases message.payloadPresent gloas <;> by_cases dropped : root ∈ roots <;>
+        simp [dropped, ite_and]
+    · intro boosted
+      simp only [removeBlocks_proposerBoostRoot, boost boosted, kept]
+      cases middle.blocks.contains root <;> simp
+
 variable (config store) in
 /-- A leaf that agrees with the checkpoints, reached from a node through children. -/
 inductive ViableLeafAbove : ForkChoiceNode → ForkChoiceNode → Prop where

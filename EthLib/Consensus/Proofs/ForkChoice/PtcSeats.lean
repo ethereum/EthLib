@@ -240,14 +240,17 @@ private theorem Store.ReachableWithInvalidPayloads.ptcSeatsUniform
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes h
     exact ih
   | invalidPayload _ invalidated ih =>
-    rcases onInvalidPayload_eq invalidated with rfl | ⟨-, _, removed⟩ | ⟨_, _, removed⟩
+    rcases onInvalidPayload_eq invalidated with
+      ⟨-, rfl⟩ | ⟨-, _, removed⟩ | ⟨_, _, _, -, -, removed⟩
     · exact ih
     · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
       · exact ih
       · exact ih.removeBlocks roots
-    · rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
-      · exact ih
-      · exact (ih.removeBlocks roots).of_eq rfl rfl rfl
+    · refine foldlM_ok_invariant (PtcSeatsUniform config gloas)
+        (fun _ _ _ held step => ?_) ih removed
+      rcases removeFullDescendants_eq step with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+      · exact held
+      · exact (held.removeBlocks roots).of_eq rfl rfl rfl
 
 /-- Repeated PTC positions of one validator hold equal payload timeliness votes. -/
 theorem Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator
