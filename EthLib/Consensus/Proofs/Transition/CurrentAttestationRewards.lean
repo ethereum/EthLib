@@ -277,6 +277,8 @@ private theorem newFlagsNumerator_le (flags : ParticipationFlags) (reward : Gwei
 
 /-- The flag fold of a current-epoch attestation succeeds with no bound on any single balance.
 
+It needs an entry for each signer in the current participation list.
+
 Its numerator is at most 54 times the root bound on the signers' base rewards.
 
 The preset bounds are assumptions, which mainnet and minimal satisfy. -/
