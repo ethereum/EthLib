@@ -18,6 +18,7 @@ Not yet released.
   The bound adds the absolute difference between the boost scores, which is the proposer score when only one store applies the boost.
   If both margins are zero, `Store.PayloadTie` (new, same file) identifies a verified block of the previous slot and a boosted child built on its empty node.
   It gives the committee counts that then make one store choose full and the other empty.
+
 - In Lean, other Engine calls can now separate the submissions of a Gloas withdrawal ledger.
   `InterleavedSubmissions` (new, `Engine/Proofs/WithdrawalDeferred.lean`) links the selected requests in order, each with an `ACCEPTED` or fresh `VALID` reply.
   A later forkchoice update must name the closing execution hash and return `VALID`.
