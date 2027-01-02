@@ -1594,6 +1594,7 @@ The theorem models each side reading the other's bytes unchanged.
 `serverFinished_accepted_of_start` (below) gives the client's full step on Finished.
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 The bound of 64 KiB on each of these messages remains a hypothesis here.
+`handshake_completes_of_start` (below) derives it from sizes in the server's configuration.
 
 `serverHello_accepted_of_start` (same file) proves the client's step on the ServerHello alone, without the bound or the authentication.
 It assumes fresh starts, a server that accepts the ClientHello, and that the server sends exactly the six messages of its flight.
@@ -1644,6 +1645,31 @@ Their transcripts are the bytes of ClientHello and ServerHello, and of the seven
 This needs no assumption that the secrets agree: it follows from `handshake_agree_of_start` and the equal transcripts through the server's Finished.
 The six-message hypothesis excludes a HelloRetryRequest, so the result does not cover a handshake with one.
 As for the server's flight, that certificate authentication succeeds is a hypothesis, and an active attacker is out of scope.
+
+`handshake_completes_of_start` (`Networking/Proofs/Quic/Tls/ClientHello.lean`) composes these theorems, from the ClientHello to both completions.
+It assumes no step of either endpoint, and its hypotheses are these:
+
+- Both endpoints start, and the ClientHello fits the handshake message bound of 64 KiB.
+- The two policies share a cipher suite and a group.
+  The client sends a key share of the group that the server selects, so no HelloRetryRequest.
+- If that group is P-256, the server's ephemeral key for it is a scalar in `[1, n - 1]`.
+- The server's transport parameters take at most 65513 bytes, and its policy lists at most 32761 signature schemes.
+  Each side's certificate takes at most 65523 bytes.
+  The theorem proves that every message after the ClientHello then fits 64 KiB.
+- Each side's policy authenticates the other's chain, for the client with the peer ID that it expects.
+
+Both endpoints then complete, when each takes the messages of the other's answer in order and unchanged.
+The client reports the peer ID that it expected and the server's chain, and the server reports the client's peer ID and chain.
+Both hold the same suite, group, ECDHE secret, transcripts and key schedule of RFC 9846 §7.1.
+The conclusion has two other cases, one for each signature.
+In each, `Secp256r1.Ecdsa.sign` returns none for some digest with that side's key, and that side fails with the nonce error.
+`clientHello_accepted_of_start` and `serverFinished_accepted_of_start` give the two digests.
+So the handshake completes if signing finds a nonce for every digest with the two keys, which no theorem proves.
+An endpoint's answer is the output of its last step.
+By their definitions, the steps before it send nothing, but no theorem states this.
+The theorem does not say which suite and group the two sides hold.
+`clientHello_accepted_of_start` gives those that the server saves with its answer.
+An active attacker is out of scope.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.

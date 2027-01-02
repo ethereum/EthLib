@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that two honest libp2p QUIC TLS endpoints complete the handshake with each other's peer ID and the same key schedule.
+  `handshake_completes_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) composes the theorems on each message, from fresh starts and without a HelloRetryRequest.
+  It assumes no step of either endpoint.
+  Each side's policy authenticates the other's chain, and sizes in the two configurations bound every message after the ClientHello.
+  The conclusion has two other cases, one for each signature.
+  In each, some digest has no usable nonce with that side's key, and that side fails with the nonce error.
+  No existing statement changes.
+
 - In Lean, prove that QUIC TLS 1.3 transcripts bind the handshake messages, HelloRetryRequest included ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
   `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/RunTranscript.lean`) show that the transcript of a dialer or listener run is `transcript` of the messages it received and sent, in order.
   `clientRun` and `serverRun` (new, same file) run the steps and record those messages.

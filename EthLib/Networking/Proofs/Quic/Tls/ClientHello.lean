@@ -2,17 +2,18 @@ module
 
 public import EthLib.Networking.Proofs.Quic.Tls.ServerFlight
 import EthLib.Networking.Proofs.Quic.Tls
+import EthLib.Networking.Proofs.Quic.Tls.ClientFlight
 
 /-!
-# Proof: a server accepts the client's ClientHello
+# Proof: a server accepts the client's ClientHello, and both endpoints complete
 
 Two fresh endpoints share a cipher suite and a group, and the client sends a share of that group.
 
 The server then answers the ClientHello with its flight of RFC 9846 §2, ServerHello to Finished.
 
-The server's messages fit their length fields, and its P-256 ephemeral key is in range.
+When each message fits the input bound and each side authenticates the other, both complete.
 
-Its step then fails only when no nonce of RFC 6979 gives a signature.
+A step then fails only when no nonce of RFC 6979 gives its signature.
 
 A HelloRetryRequest and an active attacker are out of scope.
 -/
@@ -130,12 +131,15 @@ private theorem keyShare_of_supportedGroup {group : CodePoint} {secret : Vector 
 
 Its block is `extensions<0..2^16-1>`, RFC 9846 §4.4.1.
 
-The other 17 bytes are the ALPN extension of RFC 7301 §3.1, 13, and a header of 4. -/
+The other 17 bytes are the ALPN extension of RFC 7301 §3.1, 13, and a header of 4.
+
+The message also has its header, 4, and the block length, 2, so 23 other bytes in all. -/
 private theorem encryptedExtensions_encodes {parameters : ByteArray}
     (fit : 17 + parameters.size ≤ 65535) :
     ∃ extensions data,
       [Payload.alpn [libp2pAlpn], .quicTransportParameters parameters].mapM encodedPayload =
-        .ok extensions ∧ encode 32 (.encryptedExtensions extensions) = .ok data := by
+        .ok extensions ∧ encode 32 (.encryptedExtensions extensions) = .ok data ∧
+          data.size = 23 + parameters.size := by
   obtain ⟨extensions, block, made, hblock, length⟩ := encodeExtensions_ok_of_payloads (minimum := 0)
     [(.alpn [libp2pAlpn], 9), (.quicTransportParameters parameters, parameters.size)]
     (by
@@ -143,29 +147,34 @@ private theorem encryptedExtensions_encodes {parameters : ByteArray}
       -- The ALPN list is one name: `00 07`, then `06` and the six letters of libp2p.
       exact ⟨⟨[0, 7, 6, 0x6c, 0x69, 0x62, 0x70, 0x32, 0x70], rfl, rfl⟩, _, rfl, by simp⟩)
     (by simp [Payload.form, PayloadForm.type]) (by simp) (by simp; omega)
-  obtain ⟨data, hdata, _⟩ := encode_ok (hashLength := 32)
+  obtain ⟨data, hdata, size⟩ := encode_ok (hashLength := 32)
     (message := .encryptedExtensions extensions) hblock (by simp at length; omega)
-  exact ⟨extensions, data, made, hdata⟩
+  simp at length
+  exact ⟨extensions, data, made, hdata, by omega⟩
 
 /-- CertificateRequest encodes when its block has room for the signature schemes.
 
 Its block is `extensions<0..2^16-1>`, RFC 9846 §4.4.2.
 
-The other 6 bytes are the header of the extension, 4, and the length of the list, 2. -/
+The other 6 bytes are the header of the extension, 4, and the length of the list, 2.
+
+The message also has its header, 4, the empty context, 1, and the block length, 2, so 13. -/
 private theorem certificateRequest_encodes {schemes : List CodePoint} (nonempty : schemes ≠ [])
     (fit : 6 + 2 * schemes.length ≤ 65535) :
     ∃ extensions data,
       [Payload.signatureAlgorithms schemes].mapM encodedPayload = .ok extensions ∧
-        encode 32 (.certificateRequest { context := .empty, extensions }) = .ok data := by
+        encode 32 (.certificateRequest { context := .empty, extensions }) = .ok data ∧
+          data.size = 13 + 2 * schemes.length := by
   have positive := List.length_pos_iff.mpr nonempty
   obtain ⟨extensions, block, made, hblock, length⟩ := encodeExtensions_ok_of_payloads (minimum := 0)
     [(.signatureAlgorithms schemes, 2 + 2 * schemes.length)]
     (by simpa [encodePayloadBody] using encodeCodePoints_ok (by omega) (by omega) (by omega))
     (by simp) (by simp) (by simp; omega)
-  obtain ⟨data, hdata, _⟩ := encode_ok (hashLength := 32)
+  obtain ⟨data, hdata, size⟩ := encode_ok (hashLength := 32)
     (message := .certificateRequest { context := .empty, extensions })
     (bind_ok_iff.mpr ⟨[0], rfl, bind_ok_iff.mpr ⟨block, hblock, rfl⟩⟩) (by simp at length ⊢; omega)
-  exact ⟨extensions, data, made, hdata⟩
+  simp at length size
+  exact ⟨extensions, data, made, hdata, by omega⟩
 
 /-! ## The server's answer -/
 
@@ -283,8 +292,8 @@ theorem clientHello_accepted_of_start
   obtain ⟨helloExtensions, serverHello, hhelloExtensions, hserverHello, -⟩ :=
     serverHello_encodes serverConfig.random suite (share := { group, keyExchange := bytes })
       (by simp only [size_keyShare hbytes]; split <;> decide)
-  obtain ⟨eeExtensions, ee, heeExtensions, hee⟩ := encryptedExtensions_encodes parameters_fit
-  obtain ⟨requestExtensions, cr, hrequestExtensions, hcr⟩ := certificateRequest_encodes
+  obtain ⟨eeExtensions, ee, heeExtensions, hee, _⟩ := encryptedExtensions_encodes parameters_fit
+  obtain ⟨requestExtensions, cr, hrequestExtensions, hcr, _⟩ := certificateRequest_encodes
     (validateConfig_signatureSchemes serverValid).1 schemes_fit
   obtain ⟨cert, hcert, _⟩ := certificateMessage_encodes chain nonempty
     (certificate_fit certificate (by simp [chain]))
@@ -344,5 +353,141 @@ theorem clientHello_accepted_of_start
     exact hverifyData
   · rw [answered, sendCertificateVerify_eq_error_of_sign serverValid clientValid hkey
       (by simpa only [Transcript.hash, transcript] using unsigned), error_bind]
+
+/-! ## The whole handshake -/
+
+/-- Two honest endpoints complete the handshake with each other's peer ID and one key schedule.
+
+Each takes the messages of the other's answer in order, without a HelloRetryRequest.
+
+The only other cases are that the server or the client has no usable nonce for its signature. -/
+theorem handshake_completes_of_start
+    {clientConfig serverConfig : Config} {expected : ByteArray} {clientStarted : Step}
+    {serverState : State} {clientHello : FlightMessage} {group : CodePoint}
+    {serverPeer clientPeer : Libp2p.Tls.AuthenticatedPeer}
+    -- The client starts with the result `clientStarted`.
+    (clientStarted_ok : clientStart clientConfig = .ok clientStarted)
+    -- Its flight begins with `clientHello`.
+    (clientSent : clientStarted.output.head? = some clientHello)
+    -- `clientHello` fits the server's input bound.
+    (clientHello_small : clientHello.data.size ≤ maxMessageSize)
+    -- The server starts with the state `serverState`.
+    (serverStarted : serverStart serverConfig = .ok serverState)
+    -- The two policies share a cipher suite.
+    (sharedSuite : ∃ suite ∈ serverConfig.policy.cipherSuites,
+      suite ∈ clientConfig.policy.cipherSuites)
+    -- `group` is the first group of the server's policy that the client's policy lists.
+    (sharedGroup : serverConfig.policy.groups.find? (· ∈ clientConfig.policy.groups) = some group)
+    -- The client sends a key share of `group`, so the server needs no HelloRetryRequest.
+    (groupShared : group ∈ clientConfig.initialShares)
+    -- If `group` is P-256, 0x0017, the server's ephemeral key for it is in `[1, n - 1]`.
+    (groupKey : group = 0x0017 → ∀ secret, ephemeral serverConfig group = .ok secret →
+      0 < ByteOrder.ofBE secret.toList ∧ ByteOrder.ofBE secret.toList < Secp256r1.Fn.modulus)
+    -- EncryptedExtensions, 23 bytes more than the transport parameters, fits the input bound.
+    (parameters_small : 23 + serverConfig.transportParameters.size ≤ maxMessageSize)
+    -- CertificateRequest, 13 bytes more than the signature schemes, fits it.
+    (schemes_small : 13 + 2 * serverConfig.policy.signatureSchemes.length ≤ maxMessageSize)
+    -- The server's Certificate, 13 bytes more than its certificate, fits it.
+    (serverCertificate_small : ∀ certificate ∈ serverConfig.certificates,
+      13 + certificate.size ≤ maxMessageSize)
+    -- The client's Certificate fits it too.
+    (clientCertificate_small : ∀ certificate ∈ clientConfig.certificates,
+      13 + certificate.size ≤ maxMessageSize)
+    -- The client's policy authenticates the server's chain, with the peer ID `expected`.
+    (clientAuthenticated :
+      authenticate clientConfig (some expected) serverConfig.certificates = .ok serverPeer)
+    -- The server's policy authenticates the client's chain as `clientPeer`.
+    (serverAuthenticated :
+      authenticate serverConfig none clientConfig.certificates = .ok clientPeer) :
+    -- Either some digest has no usable nonce of RFC 6979 with the server's key,
+    (∃ key digest, key.val = ByteOrder.ofBE serverConfig.signingKey.toList ∧
+        Secp256r1.Ecdsa.sign key digest = none) ∧
+      -- and the server's step on `clientHello` fails with the nonce error,
+      serverStep serverConfig serverState clientHello = .error (.crypto .nonce) ∨
+    -- or the server answers with `serverAnswer`.
+    ∃ serverAnswer, serverStep serverConfig serverState clientHello = .ok serverAnswer ∧
+      -- Then either some digest has no usable nonce with the client's key,
+      ((∃ key digest, key.val = ByteOrder.ofBE clientConfig.signingKey.toList ∧
+          Secp256r1.Ecdsa.sign key digest = none) ∧
+        -- and the client's steps on that answer fail with the nonce error,
+        serverAnswer.output.foldlM (fun step => clientStep clientConfig expected step.state)
+          clientStarted = .error (.crypto .nonce) ∨
+        ∃ clientFinal serverFinal clientResult serverResult,
+          -- or the client accepts that answer message by message, with the last step `clientFinal`.
+          serverAnswer.output.foldlM (fun step => clientStep clientConfig expected step.state)
+            clientStarted = .ok clientFinal ∧
+          -- The server accepts the client's answer alike, with the last step `serverFinal`.
+          clientFinal.output.foldlM (fun step => serverStep serverConfig step.state)
+            serverAnswer = .ok serverFinal ∧
+          -- The client completes with the peer ID that it expected and the server's chain.
+          clientFinal.completion = some clientResult ∧ clientResult.peerId = expected ∧
+            clientResult.peerChain = serverConfig.certificates ∧
+          -- The server completes with the client's peer ID and chain.
+          serverFinal.completion = some serverResult ∧ serverResult.peerId = clientPeer.peerId ∧
+            serverResult.peerChain = clientConfig.certificates ∧
+          -- Both hold the same suite, group, ECDHE secret, transcripts and key schedule.
+          clientResult.negotiated = serverResult.negotiated) := by
+  have bound : maxMessageSize = 65536 := rfl
+  obtain ⟨suite, sharedSuite⟩ : ∃ suite, serverConfig.policy.cipherSuites.find?
+      (· ∈ clientConfig.policy.cipherSuites) = some suite :=
+    Option.isSome_iff_exists.mp (List.find?_isSome.mpr (by simpa using sharedSuite))
+  have serverStarted' := serverStarted
+  simp only [serverStart, bind_ok_iff] at serverStarted'
+  obtain ⟨_, serverValid, _⟩ := serverStarted'
+  obtain ⟨certificate, _, chain, nonempty, _⟩ := validateConfig_credentials serverValid
+  have certificate_small := serverCertificate_small certificate (by simp [chain])
+  -- The server answers, unless no nonce gives its signature.
+  obtain ⟨_, _, _, _, _, ee, cr, cert, serverKey, serverDigest, _, _, _, eeMade, eeEncoded, crMade,
+    crEncoded, certEncoded, serverKey_eq, _, serverSigned, serverUnsigned⟩ :=
+    clientHello_accepted_of_start clientStarted_ok clientSent clientHello_small serverStarted
+      sharedSuite sharedGroup groupShared groupKey (by omega) (by omega) (by simp [chain]; omega)
+  cases signature : Secp256r1.Ecdsa.sign serverKey serverDigest with
+  | none => exact .inl ⟨⟨_, _, serverKey_eq, signature⟩, serverUnsigned signature⟩
+  | some pair =>
+  obtain ⟨serverAnswer, cv, fin, _, verifyData, serverAccepted, serverOutput, cvEncoded, _, _, _, _,
+    finEncoded⟩ := serverSigned pair.1 pair.2 signature
+  -- The configured sizes bound each of its messages.
+  have serverOutput_small : ∀ message ∈ serverAnswer.output,
+      message.data.size ≤ maxMessageSize := by
+    obtain ⟨_, helloAccepted⟩ := serverHello_accepted_of_start (expected := expected)
+      clientStarted_ok clientSent serverStarted serverAccepted serverOutput
+    have eeSize := encryptedExtensions_encodes (parameters := serverConfig.transportParameters)
+      (by omega)
+    have crSize := certificateRequest_encodes (validateConfig_signatureSchemes serverValid).1
+      (by omega)
+    have certSize := certificateMessage_encodes chain nonempty (by omega)
+    have cvSize := certificateVerify_encodes pair.1 pair.2
+    have finSize := finished_encodes verifyData
+    simp only [eeMade, eeEncoded, crMade, crEncoded, certEncoded, cvEncoded, finEncoded,
+      Except.ok.injEq, exists_and_left, exists_eq_left'] at eeSize crSize certSize cvSize finSize
+    simp only [serverOutput, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true]
+    exact ⟨clientStep_size_le helloAccepted, by omega, by omega, by omega, by omega, by omega⟩
+  -- The client accepts the first five messages, and Finished unless no nonce gives its signature.
+  obtain ⟨_, _, _, _, _, _, clientKey, clientDigest, helloAccepted, eeAccepted, crAccepted,
+    certAccepted, cvAccepted, _, _, clientKey_eq, _, clientSigned, clientUnsigned⟩ :=
+    ClientFlight.serverFinished_accepted_of_start clientStarted_ok clientSent serverStarted
+      serverAccepted serverOutput serverOutput_small clientAuthenticated
+      (fun certificate member => by have := clientCertificate_small certificate member; omega)
+  refine .inr ⟨serverAnswer, serverAccepted, ?_⟩
+  simp only [serverOutput, List.foldlM_cons, List.foldlM_nil, helloAccepted, eeAccepted,
+    crAccepted, certAccepted, cvAccepted, ok_bind, bind_pure]
+  cases signature : Secp256r1.Ecdsa.sign clientKey clientDigest with
+  | none => exact .inl ⟨⟨_, _, clientKey_eq, signature⟩, clientUnsigned signature⟩
+  | some pair =>
+  obtain ⟨_, _, _, _, _, finAccepted, _⟩ := clientSigned pair.1 pair.2 signature
+  -- The client signs, so the server accepts its three messages.
+  obtain ⟨clientFinal, _, _, _, _, _, serverFinal, finAccepted, clientOutput, accepted1, accepted2,
+    accepted3, _, _, serverResult, serverCompleted, serverPeerId, serverPeerChain, clientResult,
+    clientCompleted, clientPeerId, clientPeerChain, agreed, _⟩ :=
+    (ClientFlight.clientFlight_accepted_of_start clientStarted_ok clientSent serverStarted
+      serverAccepted serverOutput (fun _ accepted => by
+        cases Except.ok.inj (accepted.symm.trans helloAccepted); exact eeAccepted) crAccepted
+      certAccepted cvAccepted clientCertificate_small serverAuthenticated).resolve_left
+        (by simp [finAccepted])
+  exact .inr ⟨clientFinal, serverFinal, clientResult, serverResult, finAccepted, by
+    simp only [clientOutput, List.foldlM_cons, List.foldlM_nil, accepted1, accepted2, accepted3,
+      ok_bind, pure_eq_ok], clientCompleted, clientPeerId, clientPeerChain, serverCompleted,
+    serverPeerId, serverPeerChain, agreed⟩
 
 end EthLib.Networking.Proofs.Quic.Tls.ClientHello
