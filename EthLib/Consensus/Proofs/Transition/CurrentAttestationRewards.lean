@@ -10,10 +10,12 @@ import EthLib.Consensus.Proofs.Transition.Totality.Supply
 
 Each newly earned flag adds the signer's base reward times the flag weight to the numerator.
 
-The base rewards of distinct active validators sum to at most the reward of the active total.
+The base rewards of distinct active validators sum to at most the factor times (root + 2).
 
-That sum grows as the root of the total, so the numerator of a current-epoch vote never overflows.
+The root is of the total active balance, so under preset bounds a current-epoch numerator fits.
 -/
+
+@[expose] public section
 
 open EthLib.Base
 open EthLib.Base.Uint64
@@ -29,16 +31,18 @@ variable {total : Gwei} {indices : List ValidatorIndex} {earned : List UInt64}
 /-- The effective balances of distinct active validators sum to at most the total active balance. -/
 private theorem sum_balanceAt_le_total
     (ok : getTotalActiveBalance state = .ok total) (distinct : indices.Nodup)
-    (active : indices ⊆ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    (active : ∀ i ∈ indices, i ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
     (indices.map fun i => balanceAt state i.toNat).sum ≤ total.toNat := by
   obtain ⟨-, -, value⟩ := getTotalBalance_ok_iff_stake.mp (getTotalActiveBalance_ok ok)
   rw [← List.sum_toFinset _ distinct, value]
   exact le_max_of_le_right (stake_mono fun i mem =>
-    List.mem_toFinset.mpr (active (List.mem_toFinset.mp mem)))
+    List.mem_toFinset.mpr (active _ (List.mem_toFinset.mp mem)))
 
 /-- From Altair, the base rewards of distinct active validators sum to at most a root bound.
 
-The bound is the reward factor times the integer root of the total active balance, plus 2. -/
+The bound is the reward factor times (root + 2), for the root of the total active balance.
+
+The preset bounds are assumptions, which mainnet and minimal satisfy. -/
 theorem getBaseReward_sum_le_of_active
     -- The fork is Altair or later, where each whole increment earns a common rate.
     (altair : .altair ≤ fork)
@@ -53,7 +57,7 @@ theorem getBaseReward_sum_le_of_active
     -- Each validator counts once.
     (distinct : indices.Nodup)
     -- Each validator is active in the current epoch.
-    (active : indices ⊆ getActiveValidatorIndices state (getCurrentEpoch state)) :
+    (active : ∀ i ∈ indices, i ∈ getActiveValidatorIndices state (getCurrentEpoch state)) :
     -- Each base reward succeeds.
     ∃ base : ValidatorIndex → Gwei, (∀ i ∈ indices, getBaseReward state total i = .ok (base i)) ∧
       -- Together they are at most the root bound.
@@ -90,7 +94,7 @@ theorem getBaseReward_sum_le_of_active
       getBaseReward state total i = .ok (base i) ∧
         (base i).toNat =
           balanceAt state i.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * per.toNat := by
-    have inside := lt_size_of_mem_getActiveValidatorIndices (active mem)
+    have inside := lt_size_of_mem_getActiveValidatorIndices (active i mem)
     have found := Array.getElem?_eq_getElem inside
     have balance :
         balanceAt state i.toNat = state.validators.data[i.toNat].effectiveBalance.toNat := by
@@ -219,9 +223,10 @@ theorem foldlM_addAttesterFlags_ok_iff_of_baseRewards
     (distinct : (indices.map UInt64.toNat).Nodup)
     -- Every attester has a base reward.
     (based : ∀ i ∈ indices, getBaseReward state total i = .ok (base i)) :
-    -- The fold over the attesters succeeds exactly when every attester is in the array.
+    -- The fold over the attesters succeeds exactly when two conditions hold.
     (∃ result, indices.foldlM (addAttesterFlags state total earned) (participation, initial) =
         .ok result) ↔
+      -- Every attester is in the array.
       (∀ i ∈ indices, i.toNat < participation.data.size) ∧
         -- The numerator plus the weights newly earned, read from the old flags, fits in 64 bits.
         initial.toNat + (indices.map fun i =>
@@ -274,7 +279,9 @@ private theorem newFlagsNumerator_le (flags : ParticipationFlags) (reward : Gwei
 
 /-- The flag fold of a current-epoch attestation succeeds with no bound on any single balance.
 
-Its numerator is at most 54 times the root bound on the signers' base rewards. -/
+Its numerator is at most 54 times the root bound on the signers' base rewards.
+
+The preset bounds are assumptions, which mainnet and minimal satisfy. -/
 theorem foldlM_addAttesterFlags_ok_of_currentEpoch
     {attestation : Attestation preset fork}
     -- The state is at Altair or later.
@@ -283,7 +290,7 @@ theorem foldlM_addAttesterFlags_ok_of_currentEpoch
     (positive : 0 < preset.EFFECTIVE_BALANCE_INCREMENT.toNat)
     -- The rate multiplies the increment by the factor before dividing by the root.
     (fits : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
-    -- The root plus 2 is at most `2^32 + 1`, and that bound times 54 factors fits in 64 bits.
+    -- The root plus 2 is at most `2^32 + 1`, and that times 54 times the factor fits in 64 bits.
     (room : (2 ^ 32 + 1) * (preset.BASE_REWARD_FACTOR.toNat * 54) < 2 ^ 64)
     -- The attestation belongs to the current epoch.
     (current : computeEpochAtSlot preset attestation.data.slot = getCurrentEpoch state)
@@ -295,8 +302,9 @@ theorem foldlM_addAttesterFlags_ok_of_currentEpoch
     (covered : ∀ i ∈ indices, i.toNat < (state.currentEpochParticipation altair).data.size) :
     -- The current participation before the fold.
     let p := state.currentEpochParticipation altair
-    -- Every base reward of a signer succeeds.
+    -- Some base rewards, participation and numerator describe the fold.
     ∃ (base : ValidatorIndex → Gwei) (updated : EpochParticipation preset fork) (n : Gwei),
+      -- Every base reward of a signer succeeds.
       (∀ i ∈ indices, getBaseReward state total i = .ok (base i)) ∧
       -- The flag fold from a zero numerator succeeds.
       indices.foldlM (addAttesterFlags state total earned) (p, 0) = .ok (updated, n) ∧
@@ -309,9 +317,9 @@ theorem foldlM_addAttesterFlags_ok_of_currentEpoch
   have small : preset.BASE_REWARD_FACTOR.toNat < 2 ^ 32 := by omega
   -- The signers are strictly increasing and active in the epoch of the vote's slot.
   have distinct := getAttestingIndices_nodup listed
-  have active : indices ⊆ getActiveValidatorIndices state (getCurrentEpoch state) := by
+  have active : ∀ i ∈ indices, i ∈ getActiveValidatorIndices state (getCurrentEpoch state) := by
     rw [← current]
-    exact fun {_} mem => mem_getActiveValidatorIndices_of_getAttestingIndices listed mem
+    exact fun _ mem => mem_getActiveValidatorIndices_of_getAttestingIndices listed mem
   obtain ⟨base, based, sum⟩ := getBaseReward_sum_le_of_active altair positive fits small ok
     (distinct.of_map _) active
   have root : (integerSquareroot total).toNat < 2 ^ 32 := by
