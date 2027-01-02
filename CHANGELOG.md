@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a discv5 FINDNODE result contains no duplicate records ([#7906](https://github.com/ethereum/EthLib/pull/7906)).
+  `findnodeResult_nodup` (new, `Networking/Proofs/Discv5/Exchange.lean`) assumes each verified record matches its node ID.
+  When each entry sits in its bucket and buckets have distinct IDs, `findnodeResult` has no duplicates.
+
 - In Lean, prove what fork choice and Beacon API replays observe during the EIP-8560 pause ([#7904](https://github.com/ethereum/EthLib/pull/7904)).
   From Fulu, `runForkChoiceStep_standalone_of_paused` (new, `Consensus/Proofs/Exports/ForkChoice.lean`) shows that a decodable standalone attester slashing keeps the whole store once the store reads an epoch at or after activation.
   `outcomes_length_of_replayForkChoice` (new, same file) shows that a successful replay gives one outcome list per step.

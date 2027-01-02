@@ -270,6 +270,121 @@ theorem nodesMatch_findnodeResult {ownRecord : Item} {table : Table} {distances 
     have hd := (bucketIndex_eq_some_iff.mp (placed i x hx))
     simp [records i x hx hv, hd, hi]
 
+/-- Equal records forcing equal node IDs preserves uniqueness when mapping entries to records. -/
+private theorem nodup_map_record_of_inj {entries : List Entry}
+    (ids : (entries.map Entry.id).Nodup)
+    (inj : ∀ x ∈ entries, ∀ y ∈ entries, x.record = y.record → x.id = y.id) :
+    (entries.map Entry.record).Nodup := by
+  induction entries with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.map_cons, List.nodup_cons] at ids ⊢
+    refine ⟨?_, ?_⟩
+    · intro hmem
+      rw [List.mem_map] at hmem
+      obtain ⟨y, hy, hrec⟩ := hmem
+      apply ids.1
+      rw [List.mem_map]
+      exact ⟨y, hy, inj y (List.mem_cons_of_mem x hy) x (by simp) hrec⟩
+    · exact ih ids.2 (fun a ha b hb =>
+        inj a (List.mem_cons_of_mem x ha) b (List.mem_cons_of_mem x hb))
+
+/-- A FINDNODE result contains no duplicate records.
+
+Each verified record must match its entry ID, sit in its bucket, and have unique IDs per bucket. -/
+theorem findnodeResult_nodup {ownRecord : Item} {table : Table} {distances : List Nat}
+    -- The own record is a "v4" record that verifies, with the node ID of the table.
+    (own : recordNodeId ownRecord = some table.self)
+    -- Every entry of bucket `i` has bucket index `i`.
+    (placed : ∀ i : Fin BUCKET_COUNT, ∀ x ∈ table.buckets[i].entries,
+      bucketIndex table.self x.id = some i)
+    -- The record of each verified entry is a "v4" record that verifies, with the ID of the entry.
+    (records : ∀ i : Fin BUCKET_COUNT, ∀ x ∈ table.buckets[i].entries,
+      x.verified = true → recordNodeId x.record = some x.id)
+    -- Each bucket holds entries with distinct node IDs.
+    (nodup : ∀ i : Fin BUCKET_COUNT, (table.buckets[i].entries.map Entry.id).Nodup) :
+    -- The FINDNODE result lists every returned record at most once.
+    (findnodeResult ownRecord table distances).Nodup := by
+  -- The records collected from one requested distance.
+  let f : Nat → List Item := fun d =>
+    if h : 0 < d ∧ d ≤ BUCKET_COUNT then
+      ((table.buckets[d - 1]'(by omega)).entries.filter (·.verified)).map (·.record)
+    else []
+  have bucket_mem : ∀ {d : Nat} {item : Item}, item ∈ f d →
+      ∃ (i : Fin BUCKET_COUNT) (x : Entry), i.val + 1 = d ∧
+        x ∈ table.buckets[i].entries ∧ x.verified = true ∧ x.record = item := by
+    intro d item hitem
+    dsimp only [f] at hitem
+    by_cases hd : 0 < d ∧ d ≤ BUCKET_COUNT
+    · rw [dite_eq_left hd, List.mem_map] at hitem
+      obtain ⟨x, hx, rfl⟩ := hitem
+      rw [List.mem_filter] at hx
+      exact ⟨⟨d - 1, by omega⟩, x, by show d - 1 + 1 = d; omega, hx.1, hx.2, rfl⟩
+    · rw [dite_eq_right hd] at hitem
+      simp at hitem
+  have each_nodup : ∀ d ∈ distances.eraseDups, (f d).Nodup := by
+    intro d _
+    dsimp only [f]
+    by_cases hd : 0 < d ∧ d ≤ BUCKET_COUNT
+    · rw [dite_eq_left hd]
+      apply nodup_map_record_of_inj
+      · exact List.Nodup.sublist
+          (List.Sublist.map Entry.id List.filter_sublist) (nodup ⟨d - 1, by omega⟩)
+      · intro x hx y hy hrec
+        rw [List.mem_filter] at hx hy
+        have h1 := records ⟨d - 1, by omega⟩ x hx.1 hx.2
+        have h2 := records ⟨d - 1, by omega⟩ y hy.1 hy.2
+        rw [hrec] at h1
+        exact Option.some.inj (h1.symm.trans h2)
+    · rw [dite_eq_right hd]
+      simp
+  have disjoint : ∀ d₁ ∈ distances.eraseDups, ∀ d₂ ∈ distances.eraseDups, d₁ ≠ d₂ →
+      ∀ x ∈ f d₁, ∀ y ∈ f d₂, x ≠ y := by
+    intro d₁ _ d₂ _ hne x hx y hy hxy
+    obtain ⟨i₁, x₁, hi₁, hx₁, hv₁, rfl⟩ := bucket_mem hx
+    obtain ⟨i₂, x₂, hi₂, hx₂, hv₂, rfl⟩ := bucket_mem hy
+    have h1 := records i₁ x₁ hx₁ hv₁
+    have h2 := records i₂ x₂ hx₂ hv₂
+    rw [hxy] at h1
+    have hid : x₁.id = x₂.id := Option.some.inj (h1.symm.trans h2)
+    have hp1 := placed i₁ x₁ hx₁
+    have hp2 := placed i₂ x₂ hx₂
+    rw [hid] at hp1
+    have hii : i₁ = i₂ := Option.some.inj (hp1.symm.trans hp2)
+    apply hne
+    have hval := congrArg Fin.val hii
+    omega
+  have collected_nodup : (distances.eraseDups.flatMap f).Nodup := by
+    rw [List.nodup_flatMap]
+    refine ⟨each_nodup, ?_⟩
+    exact List.nodup_eraseDups.imp_of_mem fun {d₁ d₂} h₁ h₂ hne =>
+      fun x hx hy => disjoint d₁ h₁ d₂ h₂ hne x hx x hy rfl
+  have own_not_mem : ownRecord ∉ distances.eraseDups.flatMap f := by
+    intro hmem
+    rw [List.mem_flatMap] at hmem
+    obtain ⟨d, _, hd⟩ := hmem
+    obtain ⟨i, x, _, hx, hv, hrec⟩ := bucket_mem hd
+    have h1 := records i x hx hv
+    rw [hrec] at h1
+    have hid : x.id = table.self := Option.some.inj (h1.symm.trans own)
+    have hp := placed i x hx
+    rw [hid] at hp
+    have hnone : bucketIndex table.self table.self = none := by
+      simp [bucketIndex, logDistance, distance]
+    rw [hnone] at hp
+    simp at hp
+  unfold findnodeResult
+  apply List.Nodup.sublist (List.take_sublist _ _)
+  rw [List.nodup_append]
+  refine ⟨?_, collected_nodup, ?_⟩
+  · by_cases h0 : 0 ∈ distances <;> simp [h0]
+  · intro a ha b hb hab
+    by_cases h0 : 0 ∈ distances
+    · simp [h0] at ha
+      subst ha
+      exact own_not_mem (hab ▸ hb)
+    · simp [h0] at ha
+
 /-! ## NODES messages for a result -/
 
 /-- The groups of records, joined, are the records. -/
