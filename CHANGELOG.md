@@ -20,10 +20,7 @@ Not yet released.
   `Run.stakeLocked_of_active` and `Run.slashed_or_slashable_of_active` (new) show that a validator active at a state stays locked, and slashed or slashable, for the minimum withdrawability delay.
   `Run.exit_gt_activation_add_service_of_not_ejected` (new) covers a run from genesis where no slot can eject a validator and the validator ends unslashed.
   It shows that an exit assigned to the validator comes after its activation, the service period and the seed lookahead.
-  `EjectedInRun` (new, `Consensus/Proofs/Transition/StakeLock.lean`) records when a run can eject a validator.
-  `StakeLocked` (new) says it cannot withdraw and no block pays it below 32 ETH.
-  `Run.stakeLocked_of_unactivated` (new) shows that a validator without an activation epoch stays locked for the activation, exit, and withdrawability delays (266 epochs on mainnet if ejected, 522 epochs otherwise).
-  `Run.exit_gt_activation_add_service_of_not_ejected` (new) shows that every non-slashing, non-ejection exit occurs strictly after the shard committee period and the seed lookahead.
+
 - In Lean, prove that a static call writes no logs, however deep its calls ([#7878](https://github.com/ethereum/EthLib/pull/7878)).
   `processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that a static message ends with the logs it started from, at every fork, whether it succeeds or fails.
   From Glamsterdam it assumes that a message moving a nonzero value is sent by its own account, as with CALLCODE.
