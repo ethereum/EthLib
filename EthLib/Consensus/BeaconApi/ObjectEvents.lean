@@ -93,7 +93,7 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
     (signed : SignedExecutionPayloadBid preset fork)
   /-- From Gloas: a payload vote that passed gossip. -/
   | payloadAttestationMessage (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
-  /-- Preferences for a Gloas slot that passed gossip, even at a Fulu node. -/
+  /-- From Fulu: preferences for a Gloas slot that passed gossip. -/
   | proposerPreferences (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
 
 namespace ObjectEvent
@@ -158,14 +158,14 @@ def data (fork : Fork) : ObjectEvent preset fork → Except Err Json
     return .mkObj (payloadFields e ++ [("execution_optimistic", .bool optimistic)])
   | .executionPayloadGossip _ e => return .mkObj (payloadFields e)
   -- The bid, the payload vote and the preferences go under the data key, beside the version.
-  | .executionPayloadBid _ s => (toApiJson s).map (versioned fork)
-  | .payloadAttestationMessage _ m => (toApiJson m).map (versioned fork)
-  -- The version identifies the Gloas object even when the node still holds a Fulu state.
-  | .proposerPreferences _ s => (toApiJson s).map (versioned .glamsterdam)
+  | .executionPayloadBid _ s => (toApiJson s).map (versioned fork.consensusVersion?)
+  | .payloadAttestationMessage _ m => (toApiJson m).map (versioned fork.consensusVersion?)
+  -- Before Gloas, the version is Gloas, the fork of the proposal slot, as the endpoint gives.
+  | .proposerPreferences _ s => (toApiJson s).map (versioned (proposerPreferencesVersion? fork))
 where
   /-- An object under its consensus version. -/
-  versioned (version : Fork) (json : Json) : Json :=
-    { version := version.consensusVersion?, data := json : ApiEnvelope }.toJson
+  versioned (version : Option ConsensusVersion) (json : Json) : Json :=
+    { version, data := json : ApiEnvelope }.toJson
 
 /-- The stream event of an object event: its topic and its data. -/
 def toApiEvent (fork : Fork) (event : ObjectEvent preset fork) : Except Err ApiEvent :=

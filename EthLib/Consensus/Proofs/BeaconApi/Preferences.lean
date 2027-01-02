@@ -153,23 +153,25 @@ theorem mem_selectProposerPreferences {known : List SignedProposerPreferences}
         ∀ wanted ∈ dependentRoot, wanted = signed.message.dependentRoot := by
   cases slot <;> cases dependentRoot <;> simp [selectProposerPreferences]
 
-/-- From Gloas, the proposer preferences answer has the fork version and the matching ones. -/
-theorem proposerPreferencesResponse_of_gloas {fork : Fork} (gloas : .glamsterdam ≤ fork)
+/-- From Fulu, the proposer preferences answer has a version and the matching preferences.
+
+The version is that of the fork of the node, and Gloas before Gloas. -/
+theorem proposerPreferencesResponse_of_fulu {fork : Fork} (fulu : .fusaka ≤ fork)
     (known : List SignedProposerPreferences) (slot : Option Slot) (dependentRoot : Option Root) :
     proposerPreferencesResponse fork known slot dependentRoot =
       (poolJson (selectProposerPreferences known slot dependentRoot)).map
-        fun data => { version := fork.consensusVersion?, data } := by
+        fun data => { version := proposerPreferencesVersion? fork, data } := by
   unfold proposerPreferencesResponse
-  rw [ite_eq_left_iff.mpr (fun no => absurd gloas no)]
+  rw [ite_eq_left_iff.mpr (fun no => absurd fulu no)]
   cases poolJson (selectProposerPreferences known slot dependentRoot) <;> rfl
 
-/-- Before Gloas, the proposer preferences answer is an error with code 400. -/
-theorem proposerPreferencesResponse_of_lt {fork : Fork} (early : fork < .glamsterdam)
+/-- Before Fulu, the proposer preferences answer is an error with code 400. -/
+theorem proposerPreferencesResponse_of_lt {fork : Fork} (early : fork < .fusaka)
     (known : List SignedProposerPreferences) (slot : Option Slot) (dependentRoot : Option Root) :
     proposerPreferencesResponse fork known slot dependentRoot =
       .error
-        { code := 400, message := "proposer preferences start at Gloas", stacktraces := none } := by
-  have : ¬ .glamsterdam ≤ fork := Nat.not_le_of_lt early
+        { code := 400, message := "proposer preferences start at Fulu", stacktraces := none } := by
+  have : ¬ .fusaka ≤ fork := Nat.not_le_of_lt early
   simp [proposerPreferencesResponse, this]
 
 end EthLib.Consensus.BeaconApi

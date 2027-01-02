@@ -15396,8 +15396,9 @@ The source fixes 4096 for a JSON body and gives this formula for an SSZ body, so
 A list over the bound gets code 400 with no indices, also a choice of EthLib, since the code 400 of the source lists failed entries.
 Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
 The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
-The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib.
-`proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
+The proposer preferences answer carries the version of the fork of the node, and Gloas at a Fulu node.
+The source gives the version at the proposal slot of the preferences, so this is a choice of EthLib.
+`proposerPreferencesResponse_of_fulu` and `proposerPreferencesResponse_of_lt` state that answer from Fulu and the code 400 before it.
 `mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
 `selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.
 Which preferences a node keeps is its own matter, so the caller gives them.
@@ -15595,13 +15596,16 @@ The Python suite (`bindings/python/tests/consensus/test_beacon_api_syncing.py`) 
 It checks the head slot against the head of each check, and the distance against the time of the check, with reads where the head is behind the clock.
 It checks that the optimistic flag follows the head block before Gloas, and the full node of the head block from Gloas.
 
-A Fulu node can check [proposer preferences](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-proposer_preferences) for the first Gloas epoch through gossip or [Beacon API submission](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml).
-The node advances the dependent state to the start of the lookahead in Fulu and checks the signature with the fork version of the proposal epoch, Gloas.
+A Fulu node checks [proposer preferences](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-proposer_preferences) in the epoch before Gloas, through gossip or [Beacon API submission](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml), and serves them through the [proposer preferences endpoint](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/proposer_preferences.yaml).
+The node advances the dependent state to the start of the lookahead with Fulu rules, and checks the signature with the fork version of the proposal epoch, Gloas.
+The lookahead of the first two Gloas epochs is computed before the upgrade, which copies it, so Fulu rules give it exactly.
+A later lookahead needs the proposer rules of Gloas, which a Fulu state does not run, so a Fulu store ignores preferences for a later epoch, a choice of EthLib.
+A clock before Gloas never passes the check that the proposer is known for such an epoch, since its lookahead starts at least one epoch after the Gloas fork epoch.
+The topic lives under the Gloas fork digest, so the topics of the node list it only from Gloas, while the store that checks it can still be Fulu.
 `validateProposerPreferences_eq_accept` (`Consensus/Proofs/Gossip/ProposerPreferences.lean`) characterizes acceptance once the clock, block, state, proposer and signature checks return their results.
-`proposerPreferencesFor_of_validateGossipMessage_eq_accept` (`Consensus/Proofs/Gossip/Message.lean`) shows that the record returned by gossip holds the accepted message under the proposal slot and dependent root.
-The caller must carry that record into bid validation at Gloas.
-The Python exports start a fresh record on each call.
-Early submission leaves the separate fee recipient and registration rules in force until Gloas.
+`proposerPreferencesFor_of_validateGossipMessage_eq_accept` (`Consensus/Proofs/Gossip/Message.lean`) shows that the record returned by gossip holds the accepted message under the proposal slot and dependent root, where bid validation at Gloas looks it up.
+No theorem carries that record across the upgrade of the store: the caller keeps it, and the Python exports start a fresh record on each call.
+As the Beacon API requires, the fee recipient and registration endpoints stay required until Gloas (`Consensus/BeaconApi/Preparation.lean`).
 
 The pool endpoints validate each submitted object by the gossip rules of its topic (`Consensus/BeaconApi/Submit.lean`).
 They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossip/Message.lean`).

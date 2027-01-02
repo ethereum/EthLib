@@ -338,6 +338,10 @@ def test_first_gloas_preferences_from_fulu() -> None:
     # A different dependent root misses the cache, as does the next slot at the same root.
     unknown = _signed_preferences(bytes(32), _FIRST_GLOAS, GLOAS_FORK_VERSION)
     following = _signed_preferences(root, _FIRST_GLOAS + 1, GLOAS_FORK_VERSION)
+    # A clock past the fork: Fulu computes the lookahead of the second Gloas epoch, not the third.
+    later = (_FIRST_GLOAS + SLOTS_PER_EPOCH) * 12000
+    second = _signed_preferences(root, _FIRST_GLOAS + SLOTS_PER_EPOCH, GLOAS_FORK_VERSION)
+    third = _signed_preferences(root, _FIRST_GLOAS + 2 * SLOTS_PER_EPOCH, GLOAS_FORK_VERSION)
     duplicate = "already seen preferences for this dependent root and proposal slot"
     # Gloas P2P, proposer_preferences. A repeated key takes priority over a bad signature.
     assert consensus.gossip_validation(
@@ -354,6 +358,8 @@ def test_first_gloas_preferences_from_fulu() -> None:
             (now, 0, wrong),
             (now, 0, unknown),
             (now, 0, following),
+            (later, 0, second),
+            (later, 0, third),
         ],
     ) == [
         ("ignore", "proposer for the proposal slot is not yet known"),
@@ -363,6 +369,8 @@ def test_first_gloas_preferences_from_fulu() -> None:
         ("ignore", duplicate),
         ("ignore", "dependent block has not been seen"),
         ("valid", None),
+        ("valid", None),
+        ("ignore", "proposal epoch needs a gloas state"),
     ]
     # Beacon APIs v5.0.0, validator/proposer_preferences and eventstream.
     answers = consensus.api_post(

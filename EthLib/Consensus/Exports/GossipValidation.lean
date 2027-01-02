@@ -210,7 +210,7 @@ The sync committee has topics from Altair, and changes of BLS credentials from C
 
 Blob sidecars travel at Deneb and Electra, and column sidecars from Fulu on.
 
-A Fulu store can already check preferences on the Gloas topic. -/
+Gloas adds four topics, and a Fulu store already checks the preferences of proposers. -/
 def gossipValidationSpecified (fork : Fork) : String → Bool
   | "attester_slashing" | "proposer_slashing" | "voluntary_exit" | "beacon_block"
   | "beacon_attestation" | "beacon_aggregate_and_proof" => true

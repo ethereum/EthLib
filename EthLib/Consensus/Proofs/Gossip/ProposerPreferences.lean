@@ -81,6 +81,9 @@ theorem validateProposerPreferences_eq_accept
           (signed.message.proposalSlot, signed.message.dependentRoot) = none ∧
         -- The epoch of the proposal slot is at least the Gloas fork epoch.
         config.GLOAS_FORK_EPOCH ≤ computeEpochAtSlot preset signed.message.proposalSlot ∧
+        -- The store is Gloas or later, or that epoch is in the lookahead of the last Fulu epoch.
+        (.glamsterdam ≤ fork ∨ (computeEpochAtSlot preset signed.message.proposalSlot).toNat ≤
+          config.GLOAS_FORK_EPOCH.toNat + preset.MIN_SEED_LOOKAHEAD.toNat) ∧
         -- The proposal slot did not start more than the disparity ago.
         past = false ∧
         -- The slot `start` begins at most the disparity after the clock.
@@ -98,7 +101,7 @@ theorem validateProposerPreferences_eq_accept
     signature, bind, Except.bind, pure, Except.pure, Except.mapError]
   simp only [ignoreUnless, rejectUnless, andThenM]
   repeat' split
-  all_goals simp_all [Option.isNone_iff_eq_none, pure, Except.pure]
+  all_goals simp_all [Option.isNone_iff_eq_none, pure, Except.pure, or_iff_not_imp_left]
 
 end Accept
 

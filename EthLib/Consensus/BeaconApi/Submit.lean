@@ -198,7 +198,7 @@ inductive PoolRequest (preset : Preset) (fork : Fork) where
   /-- From Altair: contributions. -/
   | contributionAndProofs (altair : .altair ≤ fork)
     (items : List (SignedContributionAndProof preset))
-  /-- Validators can submit [preferences] for Gloas slots in the preceding epoch.
+  /-- From Fulu: [preferences] of proposers for Gloas slots, which validators submit before Gloas.
 
   [preferences]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml
   -/

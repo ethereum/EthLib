@@ -73,6 +73,12 @@ structure ApiEnvelope where
   /-- The data. -/
   data : Json
 
+/-- The version that labels proposer preferences at a node: Gloas at a node before Gloas.
+
+A node before Gloas holds only preferences for the first Gloas slots. -/
+def proposerPreferencesVersion? (fork : Base.Fork) : Option ConsensusVersion :=
+  (if .glamsterdam ≤ fork then fork else .glamsterdam : Base.Fork).consensusVersion?
+
 /-- Why a JSON document is not an envelope, or not an envelope of the expected kind. -/
 inductive EnvelopeError where
   /-- The document is not an object. -/

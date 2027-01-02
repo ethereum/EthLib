@@ -58,7 +58,7 @@ inductive GossipMessage (preset : Preset) (fork : Fork) where
   /-- From Fulu: a data column sidecar, on a column subnet. -/
   | dataColumnSidecar (fulu : .fusaka ≤ fork) (sidecar : DataColumnSidecar preset fork)
     (subnetId : UInt64)
-  /-- A Fulu or Gloas store can check signed preferences for Gloas slots. -/
+  /-- From Fulu: the signed preferences of a proposer for a Gloas slot. -/
   | proposerPreferences (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
   /-- From Gloas: a signed envelope that reveals the payload of a block. -/
   | executionPayloadEnvelope (gloas : .glamsterdam ≤ fork)
