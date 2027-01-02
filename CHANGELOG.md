@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove QUIC TLS 1.3 transcript binding for dialer and listener runs, including HelloRetryRequest ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
+  `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/TranscriptBinding.lean`) show that an endpoint's transcript matches the transcript of its ordered sent and received handshake messages.
+  `transcript_hash_binding` and `client_server_transcript_hash_binding` (new, same file) show that equal transcript hashes bind those message lists byte for byte, or name a SHA-256 collision of the transcripts or initial ClientHellos.
 - In Lean, prove that a Fulu node that keeps the verified columns it sampled answers in full each request by root for its custody columns ([#7854](https://github.com/ethereum/EthLib/pull/7854)).
   `length_serveColumnsByRoot_eq_of_advertiseCustody` (new, `Consensus/Proofs/ReqResp/ColumnServingCustody.lean`) covers accepted blocks with blobs from the earliest available slot on, each sampled with the count of an update no earlier than the one in force at its slot.
   It covers any accepted block with blobs when the last custody count is at most `SAMPLES_PER_SLOT`.

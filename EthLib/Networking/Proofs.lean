@@ -81,6 +81,7 @@ public import EthLib.Networking.Proofs.Quic.Tls.ServerFlight
 public import EthLib.Networking.Proofs.Quic.Tls.ClientHello
 public import EthLib.Networking.Proofs.Quic.Tls.ClientFlight
 public import EthLib.Networking.Proofs.Quic.Tls.Transcript
+public import EthLib.Networking.Proofs.Quic.Tls.TranscriptBinding
 public import EthLib.Networking.Proofs.Quic.Varint
 public import EthLib.Networking.Proofs.ReqResp.Bounds
 public import EthLib.Networking.Proofs.ReqResp.Encoding
