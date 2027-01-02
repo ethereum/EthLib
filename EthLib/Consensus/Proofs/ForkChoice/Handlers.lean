@@ -3007,8 +3007,9 @@ theorem onExecutionPayloadEnvelope_sampled {checks : SignatureChecks}
   unfold validatePayloadData at data
   exact sampledColumnsAvailable_sampled blobs (unless_ok_iff.mp data)
 
-/-- From Gloas, for a bid with blobs, the columns are unavailable exactly without a sampled column.
--/
+/-- From Gloas, the handler reports unavailable columns exactly when a sampled column is missing.
+
+This holds for a bid with blobs, when the source answers for the block. -/
 theorem onExecutionPayloadEnvelope_eq_columnsUnavailable_iff {checks : SignatureChecks}
     -- The sources, a proof that the fork is Gloas or later, the envelope and a state.
     {sources : BlockSources preset fork} {gloas : .glamsterdam ≤ fork}
@@ -3021,7 +3022,7 @@ theorem onExecutionPayloadEnvelope_eq_columnsUnavailable_iff {checks : Signature
     (blobs : (state.latestExecutionPayloadBid gloas).blobKzgCommitments.data.size ≠ 0)
     -- The source returns the columns `sidecars` for the block.
     (returned : sources.columns signed.message.beaconBlockRoot = some sidecars) :
-    -- The handler fails because the columns of the block are unavailable.
+    -- The handler fails with unavailable columns.
     store.onExecutionPayloadEnvelope config checks sources gloas signed =
         .error (.columnsUnavailable signed.message.beaconBlockRoot) ↔
       -- The node samples an index that no returned column has.
@@ -3036,7 +3037,7 @@ theorem onExecutionPayloadEnvelope_eq_columnsUnavailable_iff {checks : Signature
     sampledColumnsAvailable, returned, Array.forall_mem_iff_forall_getElem,
     mt Array.size_eq_zero_iff.mpr blobs, throw_eq_error, error_bind] using failed
 
-/-- From Gloas, the handler reads only the returned columns at the sampled indices, in any order.
+/-- From Gloas, when two sources answer, the handler reads only their columns at sampled indices.
 -/
 theorem onExecutionPayloadEnvelope_eq_of_mem_iff {checks : SignatureChecks}
     -- The sources, a proof that the fork is Gloas or later, and the envelope.

@@ -50,7 +50,9 @@ namespace Store
 
 open Networking.Gossip (SubnetID)
 
-/-- A peer that gets the new columns a node rebuilt and published checks them as the full batch. -/
+/-- A peer that gets the columns a node rebuilt and published checks them as the full batch.
+
+It holds when each sampled column is new to the node and on a subnet that the node joined. -/
 theorem onExecutionPayloadEnvelope_of_published_columns {gloas : .glamsterdam ≤ fork}
     {store : Store preset fork} {checks : SignatureChecks}
     {signed : SignedExecutionPayloadEnvelope preset fork} {sources : BlockSources preset fork}

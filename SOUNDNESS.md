@@ -2488,6 +2488,8 @@ Each returned column at a sampled index must also be valid (`columnsValid`), and
 `onExecutionPayloadEnvelope_eq_of_mem_iff` shows that the envelope handler reads only the returned columns at the sampled indices, in any order.
 `onExecutionPayloadEnvelope_of_published_columns` (`Consensus/Proofs/Gossip/PublishedColumns.lean`) applies it to the new columns that a node rebuilds and publishes.
 It assumes that, at its sampled indices, the peer gets exactly the published columns, a model of the network that no theorem states.
+It also assumes that each rebuilt column at a sampled index has a key new to the node and a subnet that the node joined.
+So the peer samples none of the columns that the node already had.
 
 The fork choice vectors give each block the columns that the node samples.
 Their default replay (`Consensus/Exports/ForkChoice.lean`) samples exactly the columns that a step gives.
