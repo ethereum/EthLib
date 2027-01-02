@@ -6,7 +6,7 @@ public import EthLib.Networking.Gossip.Validation
 /-!
 # `Consensus.Gossip.ProposerPreferences`
 
-From Gloas: gossip validation of the preferences of proposers.
+Gossip validation of the [preferences of proposers], which validators [submit] before Gloas.
 
 A proposer signs its preferences under their own domain, at the fork version of the proposal epoch.
 
@@ -27,6 +27,9 @@ The preferences of a validator other than the proposer of the slot are rejected.
 Some steps of the rule can fail, such as a root, or an addition out of range.
 
 Such a failure is an error rather than an outcome.
+
+[preferences of proposers]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#p2p-changes
+[submit]: https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml
 -/
 
 @[expose] public section
@@ -80,9 +83,11 @@ def lookaheadProposer (state : BeaconState preset fork) (fulu : .fusaka ≤ fork
 def Seen.proposerPreferencesFor (seen : Seen) (key : Slot × Root) : Option ProposerPreferences :=
   seen.proposerPreferences.lookup key
 
-/-- From Gloas: the checks of the preferences of a proposer on their topic, at a time in ms. -/
+/-- Check preferences for a Gloas proposal at a time in ms.
+
+A Fulu store checks them for the Gloas epochs in the lookahead of the last Fulu epoch. -/
 def validateProposerPreferences (config : Config) (checks : SignatureChecks) (seen : Seen)
-    (store : Store preset fork) (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+    (store : Store preset fork) (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
     (currentTimeMs : UInt64) : Except ForkChoiceError ValidationResult :=
   let preferences := signed.message
   -- Let `e` be the epoch of the proposal slot.
@@ -93,7 +98,16 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
     "already seen preferences for this dependent root and proposal slot").andThenM fun _ =>
   -- IGNORE unless `e` is at least `GLOAS_FORK_EPOCH`.
   (ignoreUnless (config.GLOAS_FORK_EPOCH ≤ proposalEpoch) "proposal epoch is pre-gloas").andThenM
-    fun _ => do
+    fun _ =>
+  -- EthLib's choice: before Gloas, IGNORE unless `e` is in the lookahead of the last Fulu epoch.
+  --
+  -- A later lookahead is computed at Gloas, by rules that a Fulu state does not run.
+  --
+  -- With a later `e`, a clock before Gloas fails the check that the proposer is known.
+  (ignoreUnless (decide (.glamsterdam ≤ fork) ||
+      decide (proposalEpoch.toNat ≤
+        config.GLOAS_FORK_EPOCH.toNat + preset.MIN_SEED_LOOKAHEAD.toNat))
+    "proposal epoch needs a gloas state").andThenM fun _ => do
   -- IGNORE when the proposal slot started more than `MAXIMUM_GOSSIP_CLOCK_DISPARITY` ago.
   let past ← store.isPastSlot config preferences.proposalSlot currentTimeMs
   (ignoreUnless (!past) "proposal slot has already started").andThenM fun _ => do
@@ -126,8 +140,7 @@ def validateProposerPreferences (config : Config) (checks : SignatureChecks) (se
   -- The state of the dependent block, advanced to `t` when it is earlier.
   let state ← lookaheadState config checks dependentState start
   -- REJECT unless the validator is the proposer of the proposal slot in its lookahead.
-  let proposer ←
-    lookaheadProposer state (Nat.le_trans (by decide) gloas) start preferences.proposalSlot
+  let proposer ← lookaheadProposer state fulu start preferences.proposalSlot
   (rejectUnless (proposer == preferences.validatorIndex)
     "validator is not the proposer for the given slot").andThenM fun _ => do
   -- REJECT unless the validator signed the preferences with its key in that state.

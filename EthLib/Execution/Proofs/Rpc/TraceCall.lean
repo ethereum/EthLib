@@ -21,11 +21,11 @@ open EthLib.Execution.Evm
 open EthLib.Execution.Transactions
 
 /-- A block before both numbers, in the window of both, reads the same hash under either. -/
-theorem blockHash_renumberedHashes_of_lt {before : List Hash32} {hash : Hash32}
+theorem ancestorHash_renumberedHashes_of_lt {before : List Hash32} {hash : Hash32}
     {number current n : Nat} (lt : n < number) (ltCurrent : n < current)
     (window : number ≤ n + 256) (windowCurrent : current ≤ n + 256) :
-    blockHash (renumberedHashes before hash number current) current n =
-      blockHash before number n := by
+    ancestorHash (renumberedHashes before hash number current) current n =
+      ancestorHash before number n := by
   have same : (renumberedHashes before hash number current).reverse[current - n - 1]? =
       before.reverse[number - n - 1]? := by
     unfold renumberedHashes
@@ -39,14 +39,14 @@ theorem blockHash_renumberedHashes_of_lt {before : List Hash32} {hash : Hash32}
         List.getElem?_append_right (by simp; omega), List.length_replicate, List.singleton_append,
         show current - n - 1 - min 256 (current - number - 1) = (number - n - 1) + 1 by omega,
         List.getElem?_cons_succ]
-  unfold blockHash
+  unfold ancestorHash InAncestorWindow recentHash?
   rw [same, ite_eq_left (show n < current ∧ current ≤ n + 256 from ⟨ltCurrent, windowCurrent⟩),
     ite_eq_left (show n < number ∧ number ≤ n + 256 from ⟨lt, window⟩)]
 
 /-- Under a lower number, a block of its window reads the hash that the list holds for it. -/
-theorem blockHash_renumberedHashes_of_le {before : List Hash32} {hash : Hash32}
+theorem ancestorHash_renumberedHashes_of_le {before : List Hash32} {hash : Hash32}
     {number current n : Nat} (le : current ≤ number) (inside : n < current ∧ current ≤ n + 256) :
-    blockHash (renumberedHashes before hash number current) current n =
+    ancestorHash (renumberedHashes before hash number current) current n =
       (before.reverse[number - n - 1]?).elim 0 U256.fromBeBytes := by
   have same : (renumberedHashes before hash number current).reverse[current - n - 1]? =
       before.reverse[number - n - 1]? := by
@@ -56,29 +56,29 @@ theorem blockHash_renumberedHashes_of_le {before : List Hash32} {hash : Hash32}
     · congr 1
       omega
     · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
-  unfold blockHash
+  unfold ancestorHash InAncestorWindow recentHash?
   rw [ite_eq_left inside, same]
   cases before.reverse[number - n - 1]? <;> rfl
 
 /-- Under a lower number, a read of its window fails exactly when the list lacks the hash. -/
-theorem hashKnown_renumberedHashes_of_le {before : List Hash32} {hash : Hash32}
+theorem ancestorHashKnown_renumberedHashes_of_le {before : List Hash32} {hash : Hash32}
     {number current n : Nat} (le : current ≤ number) (inside : n < current ∧ current ≤ n + 256) :
-    hashKnown (renumberedHashes before hash number current) current n =
+    ancestorHashKnown (renumberedHashes before hash number current) current n =
       (before.reverse[number - n - 1]?).isSome := by
-  unfold hashKnown renumberedHashes
+  unfold ancestorHashKnown InAncestorWindow recentHash? renumberedHashes
   rw [ite_eq_left le, List.reverse_take, List.getElem?_drop]
-  simp only [inside, decide_true, Bool.and_self, Bool.not_true, Bool.false_or]
+  simp only [inside, and_self, decide_true, Bool.not_true, Bool.false_or]
   by_cases short : number - current ≤ before.length
   · congr 2
     omega
   · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp; omega)]
 
 /-- Under a later number, the named block reads its own hash. -/
-theorem blockHash_renumberedHashes_self {before : List Hash32} {hash : Hash32}
+theorem ancestorHash_renumberedHashes_self {before : List Hash32} {hash : Hash32}
     {number current : Nat} (lt : number < current) (window : current ≤ number + 256) :
-    blockHash (renumberedHashes before hash number current) current number =
+    ancestorHash (renumberedHashes before hash number current) current number =
       U256.fromBeBytes hash := by
-  unfold blockHash renumberedHashes
+  unfold ancestorHash InAncestorWindow recentHash? renumberedHashes
   rw [ite_eq_left ⟨lt, window⟩,
     ite_eq_right (Nat.not_le_of_lt lt), List.reverse_append, List.reverse_cons,
     List.reverse_replicate, List.append_assoc, List.getElem?_append_right (by simp; omega),
@@ -87,10 +87,10 @@ theorem blockHash_renumberedHashes_self {before : List Hash32} {hash : Hash32}
   rfl
 
 /-- A block after the named one does not exist and reads 0. -/
-theorem blockHash_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
+theorem ancestorHash_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
     {number current n : Nat} (gt : number < n) :
-    blockHash (renumberedHashes before hash number current) current n = 0 := by
-  unfold blockHash
+    ancestorHash (renumberedHashes before hash number current) current n = 0 := by
+  unfold ancestorHash InAncestorWindow recentHash?
   split
   · next inside =>
     unfold renumberedHashes
@@ -101,10 +101,10 @@ theorem blockHash_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
   · rfl
 
 /-- A block after the named one needs no hash that the list lacks, so the read never fails. -/
-theorem hashKnown_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
+theorem ancestorHashKnown_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
     {number current n : Nat} (gt : number < n) :
-    hashKnown (renumberedHashes before hash number current) current n = true := by
-  unfold hashKnown
+    ancestorHashKnown (renumberedHashes before hash number current) current n = true := by
+  unfold ancestorHashKnown InAncestorWindow recentHash?
   by_cases inside : n < current ∧ current ≤ n + 256
   · unfold renumberedHashes
     rw [ite_eq_right (by omega), List.reverse_append, List.reverse_cons, List.reverse_replicate,
@@ -113,7 +113,7 @@ theorem hashKnown_renumberedHashes_of_gt {before : List Hash32} {hash : Hash32}
     simp
   · rw [Bool.or_eq_true]
     left
-    simp only [Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    simp only [Bool.not_eq_true', decide_eq_false_iff_not]
     omega
 
 private theorem transactionStart_blockEnv {fork : Fork} {env : BlockEnvironment fork}
@@ -171,7 +171,7 @@ theorem prepareTraceCall_blockHashes {v : ChainView} {tx : GenericTransaction} {
         (·.trans (by simp [BlockOverrides.apply, set])) (·.trans rfl)
 
 /-- With a later number in its window, BLOCKHASH of the named block reads its own hash. -/
-theorem prepareTraceCall_blockHash_self {v : ChainView} {tx : GenericTransaction}
+theorem prepareTraceCall_ancestorHash_self {v : ChainView} {tx : GenericTransaction}
     {p : BlockParam} {config : TraceCallConfig} {choices : CallChoices} {r : BlockRecord}
     {setup : CallSetup} {current : Nat}
     -- The trace reads the block `r`.
@@ -185,11 +185,11 @@ theorem prepareTraceCall_blockHash_self {v : ChainView} {tx : GenericTransaction
     -- The call prepares.
     (prepared : v.prepareTraceCall tx p config choices = .ok setup) :
     -- BLOCKHASH of the number of `r` reads the hash of `r`.
-    blockHash setup.message.blockEnv.blockHashes setup.message.blockEnv.number
+    ancestorHash setup.message.blockEnv.blockHashes setup.message.blockEnv.number
       r.block.header.number = U256.fromBeBytes r.hash := by
   obtain ⟨number, hashes⟩ := prepareTraceCall_blockHashes found set prepared
   rw [number, hashes]
-  exact blockHash_renumberedHashes_self lt window
+  exact ancestorHash_renumberedHashes_self lt window
 
 end ChainView
 

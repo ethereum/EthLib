@@ -4,6 +4,8 @@ public import EthLib.Base.U256
 public import EthLib.Execution.ErrorFormat
 public import EthLib.Cryptography.Hash.Keccak
 public import EthLib.Execution.Network.Blocks
+public import EthLib.Execution.Network.Bodies
+public import EthLib.Execution.Network.Receipts
 public import EthLib.Networking.Snappy.FrameEncode
 public import EthLib.Serialization.E2store
 public import EthLib.Serialization.Rlp.Decode
@@ -340,6 +342,46 @@ def decodeEra1 (bytes : ByteArray) : Except Era1Error Era1 := do
   let root ← accumulatorRoot blocks
   unless root = accumulator do throw (.accumulator root accumulator)
   return ⟨index.startingNumber, index.offsets, blocks, others, accumulator⟩
+
+/-! ### The body and the receipts against the header -/
+
+/-- Why the body or the receipts of a block do not match its header. -/
+inductive Era1BodyReceiptsError where
+  /-- The header of the block `i` is not one RLP item, or does not decode at its fork. -/
+  | header (i : Nat) (e : Rlp.RlpError)
+  /-- The body of the block `i` is not one RLP item, or fails the check against its header. -/
+  | body (i : Nat) (e : Network.BodyError)
+  /-- The receipts of the block `i` do not read, or do not have the receipts root of the header. -/
+  | receipts (i : Nat)
+
+/-- Check the body and the receipts of the block `i` against its header.
+
+`forkOf` is the fork that the caller's chain gives to a block number.
+
+[EIP-2718][eip-2718] gives the consensus form of a receipt, the one that the receipts root covers.
+
+[eip-2718]: https://eips.ethereum.org/EIPS/eip-2718#receipts -/
+def checkEra1BodyReceipts (forkOf : Nat → Fork) (i : Nat) (block : Era1Block) :
+    Except Era1BodyReceiptsError Unit := do
+  -- The header, decoded at the fork of its own number.
+  let ⟨fork, header⟩ ← (Rlp.decode block.header >>= Blocks.Header.ofItemAtNumber forkOf).mapError
+    (.header i)
+  let body ← (Rlp.decode block.body).mapError (.body i ∘ .decoding)
+  -- The body check of eth.md: the roots and the ommers hash, the ommers and the transactions.
+  (Network.checkBody header { item := body, bytes := block.body }).mapError (.body i)
+  -- EthLib's reading: `rlp(receipts)` lists the receipts in their consensus form.
+  let receipts ← (Rlp.decode block.receipts >>= Rlp.Item.toItems).mapError fun _ => .receipts i
+  -- eth/68 sends that form, and the receipts root of the header is the trie root over it.
+  unless Network.receiptsMatch .eth68 fork header.receiptRoot receipts do throw (.receipts i)
+
+/-- Check the body and the receipts of each block of a file against its header.
+
+The accumulator covers only the headers, so it does not tie a body or receipts to their header.
+
+This check does, with a fork for each block number. -/
+def checkEra1BodiesReceipts (forkOf : Nat → Fork) (era1 : Era1) :
+    Except Era1BodyReceiptsError Unit :=
+  era1.blocks.zipIdx.forM fun (block, i) => checkEra1BodyReceipts forkOf i block
 
 /-! ### The writer -/
 

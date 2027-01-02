@@ -49,6 +49,15 @@ def StandaloneSlashingsOpen (config : Config) (store : Store preset fork) : Prop
   .fusaka ≤ fork → ∃ epoch, store.getCurrentStoreEpoch config = .ok epoch ∧
     epoch < config.ATTESTER_SLASHINGS_DISABLED_EPOCH
 
+/-- The predicate holds exactly when the check that fork choice replays answers true. -/
+theorem standaloneSlashingsOpen_iff {config : Config} {store : Store preset fork} :
+    StandaloneSlashingsOpen config store ↔ standaloneSlashingsOpen config store = .ok true := by
+  unfold StandaloneSlashingsOpen standaloneSlashingsOpen
+  by_cases fulu : .fusaka ≤ fork
+  · cases read : store.getCurrentStoreEpoch config <;>
+      simp [fulu, bind, Except.bind, pure, Except.pure]
+  · simp [fulu, pure, Except.pure]
+
 /-- From Fulu, a store that reads the disabled epoch or a later one is in the pause. -/
 theorem not_standaloneSlashingsOpen_of_le {config : Config} {store : Store preset fork}
     {epoch : Epoch}

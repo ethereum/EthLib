@@ -156,7 +156,7 @@ private theorem clientFinished_flight {config : Config} {expected : ByteArray} {
   rw [appendReceived_eq_of_read read rfl appended] at bounded
   obtain ⟨negotiated, secrets, hsaved, hsecrets, rfl⟩ := serverBoundary_eq bounded
   -- The three emissions keep the negotiated values that the boundary saved.
-  obtain ⟨_, emitted⟩ := emit_eq certified
+  obtain ⟨_, -, emitted⟩ := emit_eq certified
   have finishedNegotiated : finishedState.negotiated = some { negotiated with
       serverTranscript := state.transcript.bytes ++ input.data, secrets := secrets } := by
     rw [sendFinished_eq sent, sendCertificateVerify_eq verified, emitted]

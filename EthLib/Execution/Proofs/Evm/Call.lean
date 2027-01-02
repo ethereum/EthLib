@@ -74,6 +74,7 @@ public import EthLib.Execution.Proofs.Evm.Call.StateAborts
 public import EthLib.Execution.Proofs.Evm.Call.StateErrors
 public import EthLib.Execution.Proofs.Evm.Call.StateGasRepaid
 public import EthLib.Execution.Proofs.Evm.Call.StateGasRestore
+public import EthLib.Execution.Proofs.Evm.Call.StaticLogs
 public import EthLib.Execution.Proofs.Evm.Call.StaticMessage
 public import EthLib.Execution.Proofs.Evm.Call.StaticStep
 public import EthLib.Execution.Proofs.Evm.Call.StepRules

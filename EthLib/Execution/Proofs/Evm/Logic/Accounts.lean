@@ -88,7 +88,7 @@ theorem blockhash_rule {number : U256} (hlt : pc < code.size) (hbyte : code[pc] 
     (hgas : 20 ≤ gas) :
     Hoare fork (At code message pc (number :: rest) memory gas state substate returnData)
       (At code message (pc + 1)
-        (blockHash message.blockEnv.blockHashes message.blockEnv.number number.toNat :: rest)
+        (ancestorHash message.blockEnv.blockHashes message.blockEnv.number number.toNat :: rest)
         memory (gas - 20) state substate returnData) := by
   apply At.rule hlt hbyte (ofByte_of_decode (op := .blockhash) rfl (Fork.frontier_le _)) rfl
   rintro evm ⟨hcode, hj, hm, hpc, hst, hmem, hg, hrun, herr, hout, hs, hss, hrd⟩

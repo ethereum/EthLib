@@ -156,7 +156,7 @@ theorem collision_of_extractLayouts {cache : HashOracle.QueryCache}
     exact collision_of_cached hdistinct hequal ((cached_of_extractLayouts hf hrun).1 _ ha)
       ((cached_of_extractLayouts hf hrun).2 _ hb)
 
-/-- Two legal progressive containers with different layouts and one root, at most `Q^2 / N`. -/
+/-- Two legal progressive containers with different layouts and one root, at most `Q^2 / (2N)`. -/
 theorem prEvent_layoutWins_le [SampleableType Hash32]
     -- The adversary samples privately, queries the hash, and outputs two shapes with values.
     (adversary : OracleComp (unifSpec + HashOracle) ((Desc × Value) × (Desc × Value))) {Q : Nat}
@@ -168,17 +168,17 @@ theorem prEvent_layoutWins_le [SampleableType Hash32]
     Pr{let z ← (simulateQ HashOracle.romImpl
       -- The extraction roots each output whole and to its last hash, then queries each such input.
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
-      -- The probability is at most `Q * Q / N`, where `N` is the number of digests.
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      -- The probability is at most `Q^2 / (2N)`, where `N` is the number of digests.
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   prEvent_experimentWith_le extractLayouts LayoutWins collision_of_extractLayouts adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
+/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_layoutWins_le_two_pow
     (adversary : OracleComp (unifSpec + HashOracle) ((Desc × Value) × (Desc × Value))) {Q : Nat}
     (hQ : IsQueryBoundP (experimentWith extractLayouts adversary) (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl
       (experimentWith extractLayouts adversary)).run ∅}[LayoutWins z.1] ≤
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_layoutWins_le adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound

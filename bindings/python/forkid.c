@@ -1,4 +1,4 @@
-/* Fork identifier wrappers around the `eth_fork_id*` and `eth_mainnet_fork_id` Lean exports. */
+/* Fork identifier wrappers around the `eth_fork_id*` and per-network `eth_*_fork_id` Lean exports. */
 #include "wrappers.h"
 
 /* ---- Lean externs ----------------------------------------------------- */
@@ -12,6 +12,16 @@ eth_fork_id(
 
 extern lean_object*
 eth_mainnet_fork_id(
+  lean_object* args
+);
+
+extern lean_object*
+eth_sepolia_fork_id(
+  lean_object* args
+);
+
+extern lean_object*
+eth_hoodi_fork_id(
   lean_object* args
 );
 
@@ -49,6 +59,22 @@ py_mainnet_fork_id(
   PyObject* args
 ) {
   return call_pyvalue_export(eth_mainnet_fork_id, args, 2, FORK_ID_ERROR);
+}
+
+PyObject*
+py_sepolia_fork_id(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_sepolia_fork_id, args, 2, FORK_ID_ERROR);
+}
+
+PyObject*
+py_hoodi_fork_id(
+  PyObject* self,
+  PyObject* args
+) {
+  return call_pyvalue_export(eth_hoodi_fork_id, args, 2, FORK_ID_ERROR);
 }
 
 PyObject*

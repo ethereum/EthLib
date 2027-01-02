@@ -10,7 +10,7 @@ A signing root is also the root of the signing data whose first field holds the 
 
 So a collision of the signing root is two different such values with one root.
 
-With the node hash a random oracle, finding one has probability at most `Q^2 / 2^256`.
+With the node hash a random oracle, finding one has probability at most `Q^2 / (2 * 2^256)`.
 
 Source: Bellare and Rogaway, "Random Oracles are Practical", CCS 1993, section 2.
 
@@ -50,7 +50,7 @@ theorem wins_signingValue_iff {shape : Desc} {first second : Value}
   simp only [Wins, wellFormed_signingShape_iff, fits_signingValue_iff,
     commitmentSized_signingValue_iff, ne_eq, signingValue_inj, Prod.mk.injEq]
 
-/-- A collision of the signing root, at probability at most `Q^2 / 2^256`. -/
+/-- A collision of the signing root, at probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_signingRoot_le_two_pow (shape : Desc)
     -- The adversary outputs two objects of one type, each with a domain; the domains may differ.
     (adversary : OracleComp (unifSpec + HashOracle) ((Value × Domain) × (Value × Domain)))
@@ -63,7 +63,7 @@ theorem prEvent_signingRoot_le_two_pow (shape : Desc)
     Pr{let z ← (simulateQ HashOracle.romImpl
         (experiment (signingShape shape) (signingValues <$> adversary))).run ∅}[
       -- The pairs win: they differ, fit the well-formed type, have 256-bit counts and share a root.
-      Wins (signingShape shape) z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) :=
+      Wins (signingShape shape) z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) :=
   prEvent_wins_le_two_pow _ _ budget
 
 /-- Two messages of a lawful type with one signing root give a win on their signing values. -/

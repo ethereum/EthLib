@@ -258,7 +258,7 @@ def hashGuard {M : Type → Type} [Monad M] [MonadExceptOf EvmError M] :
     | .ok _, some byte, number :: _ =>
       let env := evm.message.blockEnv
       if Op.ofByte fork byte = some .blockhash ∧
-          hashKnown env.blockHashes env.number number.toNat = false then
+          ancestorHashKnown env.blockHashes env.number number.toNat = false then
         throw (.unknownBlockHash number.toNat)
       else pure ()
     | _, _, _ => pure ()

@@ -224,6 +224,30 @@ theorem canBuilderCoverBid_eq_ok_true_iff {state : BeaconState preset fork}
     rw [UInt64.le_iff_toNat_le, UInt64.toNat_sub_of_le _ _ fits, sum]
     omega
 
+/-- A builder in the registry covers a bid exactly when its balance holds the bid and its debt.
+
+It must also hold the minimum deposit. -/
+theorem canBuilderCoverBid_eq_ok_true_iff_of_getBuilder {state : BeaconState preset fork}
+    {gloas : .glamsterdam ≤ fork} {index : BuilderIndex} {builder : Builder}
+    (found : getBuilder state gloas index = .ok builder) (bid : Gwei) :
+    canBuilderCoverBid state gloas index bid = .ok true ↔
+      preset.MIN_DEPOSIT_AMOUNT.toNat + pendingBuilderTotal state gloas index + bid.toNat ≤
+        builder.balance.toNat := by
+  rw [canBuilderCoverBid_eq_ok_true_iff]
+  constructor
+  · rintro ⟨same, pending, found', owed, enough⟩
+    rw [found, Except.ok.injEq] at found'
+    subst found'
+    have := (getPendingBalanceToWithdrawForBuilder_ok_iff.mp owed).2
+    omega
+  · intro enough
+    have bound := builder.balance.toNat_lt
+    have fits : pendingBuilderTotal state gloas index < 2 ^ 64 := by omega
+    refine ⟨builder, UInt64.ofNat (pendingBuilderTotal state gloas index), found,
+      getPendingBalanceToWithdrawForBuilder_ok_iff.mpr ⟨fits, UInt64.toNat_ofNat_of_lt' fits⟩, ?_⟩
+    rw [UInt64.toNat_ofNat_of_lt' fits]
+    exact enough
+
 /-- A preset whose payment quorum is at least one gwei on every state.
 
 Every total active balance is at least one effective balance increment.
@@ -535,6 +559,17 @@ theorem amount_le_owedBy : ∀ {queue : List BuilderPendingWithdrawal}
 theorem owedBy_filter_le {index : BuilderIndex} {keep : BuilderPendingPayment → Bool}
     (payments : List BuilderPendingPayment) :
     owedBy index ((payments.filter keep).map (·.withdrawal)) ≤
+      owedBy index (payments.map (·.withdrawal)) := by
+  induction payments with
+  | nil => simp [owedBy]
+  | cons first rest step =>
+    cases kept : keep first <;> simp [owedBy, kept] at step ⊢ <;> omega
+
+/-- What a builder owes splits between the payments that pass a filter and those that fail it. -/
+theorem owedBy_filter_add_owedBy_filter_not {index : BuilderIndex}
+    {keep : BuilderPendingPayment → Bool} (payments : List BuilderPendingPayment) :
+    owedBy index ((payments.filter keep).map (·.withdrawal)) +
+        owedBy index ((payments.filter (!keep ·)).map (·.withdrawal)) =
       owedBy index (payments.map (·.withdrawal)) := by
   induction payments with
   | nil => simp [owedBy]

@@ -182,7 +182,7 @@ That holds when the optimistic store knows the block.
 
 Both read a block before Gloas, by the epoch of its slot, by its root.
 
-From Gloas both read a payload that no known block names as verified. -/
+From Gloas both read a payload whose status the store cannot tell as verified. -/
 theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
     {block : BeaconBlock preset fork} (bellatrix : .bellatrix ≤ fork)
     (known : optimistic.blocks[root]? = some block) :
@@ -194,25 +194,9 @@ theorem isPendingOptimistic_eq_isExecutionOptimistic {root : Root}
     · rw [optimistic.isNodeOptimisticAtFork_of_gloas gloas known late]
       simp only [OptimisticStore.isPendingOptimistic, gloas, late, and_self, ↓reduceDIte,
         OptimisticStore.isNodeOptimistic, known]
-      cases knows : optimistic.knowsPayload gloas
-          (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
-      · -- No known block names the payload, so no optimistic root does either.
-        have none : optimistic.isOptimisticPayload gloas
-            (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = false := by
-          rw [Bool.eq_false_iff]
-          intro optimisticPayload
-          simp only [OptimisticStore.isOptimisticPayload, List.any_eq_true] at optimisticPayload
-          obtain ⟨other, -, names⟩ := optimisticPayload
-          have : optimistic.knowsPayload gloas
-              (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true := by
-            simp only [OptimisticStore.knowsPayload, List.any_eq_true]
-            refine ⟨other, ?_, names⟩
-            simp only [OptimisticStore.namesBlockHash, Option.any_eq_true] at names
-            obtain ⟨_, found, -⟩ := names
-            exact Std.TreeMap.mem_keys.mpr
-              (Std.TreeMap.mem_iff_isSome_getElem?.mpr (by simp [found]))
-          simp [this] at knows
-        simp [none, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+      -- Both read the status of the payload that the block builds on, unknown as verified.
+      cases optimistic.parentPayloadOptimistic? config gloas block
+      · simp [throw, throwThe, MonadExceptOf.throw]
       · simp
         rfl
     · -- A block before Gloas, by its epoch, reads its root.
@@ -234,6 +218,33 @@ theorem isNodeExecutionOptimistic_of_blockFork_lt {node : ForkChoiceNode}
   by_cases gloas : .glamsterdam ≤ fork
   · rw [optimistic.isNodeOptimisticAtFork_of_blockFork_lt gloas known early]
   · rw [optimistic.isNodeOptimisticAtFork_of_lt_glamsterdam config (Nat.lt_of_not_le gloas)]
+
+/-- A block event of a first block of Gloas reads whether its parent before Gloas is optimistic.
+
+The parent carries the payload that the block builds on, so its root gives the flag. -/
+theorem blockEvent_of_preGloasParent {signed : SignedBeaconBlock preset fork}
+    {events : List (ObjectEvent preset fork)} {event : BlockEvent}
+    {parent : BeaconBlock preset fork}
+    -- The import of the block gives a block event.
+    (imported : eventsOfBlockImport config checks sources store optimistic signed =
+      .ok (after, events))
+    -- This is the event for the block.
+    (emitted : .block event ∈ events)
+    -- The store and the block are from Gloas, the block by the epoch of its slot.
+    (gloas : .glamsterdam ≤ fork) (late : .glamsterdam ≤ blockFork config signed.message)
+    -- The parent is known.
+    (parentFound : optimistic.blocks[signed.message.parentRoot]? = some parent)
+    -- The parent is from before Gloas, by the epoch of its slot.
+    (early : blockFork config parent < .glamsterdam) :
+    -- The event reports whether the root of the parent is optimistic.
+    event.executionOptimistic = optimistic.isOptimistic signed.message.parentRoot := by
+  obtain ⟨root, -, -, rfl⟩ := eventsOfBlockImport_ok imported
+  split at emitted
+  · simp at emitted
+  · simp only [List.mem_singleton, ObjectEvent.block.injEq] at emitted
+    subst event
+    simp [OptimisticStore.isPendingOptimistic, gloas, late,
+      optimistic.parentPayloadOptimistic?_of_blockFork_lt gloas parentFound early]
 
 /-- A block event of a block from Gloas names the builder and the block hash of its bid. -/
 theorem blockEvent_gloas {signed : SignedBeaconBlock preset fork}

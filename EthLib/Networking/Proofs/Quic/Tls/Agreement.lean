@@ -187,7 +187,7 @@ theorem sendCertificateVerify_negotiated {config : Config} {server : Bool}
     after.negotiated = state.negotiated := by
   simp only [sendCertificateVerify, bind_ok_iff] at sent
   obtain ⟨_, _, _, _, emitted⟩ := sent
-  obtain ⟨_, rfl⟩ := emit_eq emitted
+  obtain ⟨_, -, rfl⟩ := emit_eq emitted
   rfl
 
 private theorem sendFinished_negotiated {server : Bool} {state after : State}
@@ -195,7 +195,7 @@ private theorem sendFinished_negotiated {server : Bool} {state after : State}
     after.negotiated = state.negotiated := by
   simp only [sendFinished, bind_ok_iff] at sent
   obtain ⟨_, _, _, _, emitted⟩ := sent
-  obtain ⟨_, rfl⟩ := emit_eq emitted
+  obtain ⟨_, -, rfl⟩ := emit_eq emitted
   rfl
 
 /-- An accepted server flight exposes its six emissions and all intermediate states. -/
@@ -417,14 +417,14 @@ private theorem clientServerHello_retry_negotiated {config : Config} {state : St
   split at rest
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨_, _, received, hreceived, emitted, hemitted, rfl⟩ := rest
-    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
-    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    obtain ⟨_, -, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, -, rfl⟩ := appendReceived_eq hreceived
     rw [hemittedState]
   · simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at rest
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, received, hreceived, emitted, hemitted, rfl⟩ :=
       rest
-    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
-    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    obtain ⟨_, -, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, -, rfl⟩ := appendReceived_eq hreceived
     rw [hemittedState]
 
 /-- A first ClientHello gets the flight of an offered suite and share, or a HelloRetryRequest. -/
@@ -471,8 +471,8 @@ theorem serverClientHello_cases {config : Config} {state : State} {hello : Clien
     simp only [bind_ok_iff, Except.ok.injEq] at rest
     obtain ⟨_, _, _, _, emitted, hemitted, rfl⟩ := rest
     refine Or.inr ⟨?_, _, _, emitted.2, rfl, hemitted, rfl⟩
-    obtain ⟨_, hemittedState⟩ := emit_eq hemitted
-    obtain ⟨_, rfl⟩ := appendReceived_eq hreceived
+    obtain ⟨_, -, hemittedState⟩ := emit_eq hemitted
+    obtain ⟨_, -, rfl⟩ := appendReceived_eq hreceived
     rw [hemittedState]
 
 /-- After fresh starts and without a retry, both sides save the same ClientHello-ServerHello bytes.

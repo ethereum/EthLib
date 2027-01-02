@@ -15,6 +15,7 @@ Write `c` for `⌈numerator / denominator⌉`, which is `(numerator + denominato
 - Up to 46 update fractions of at most `2^24`, the accumulators, products and sums fit 128 bits.
 - The EIP-7918 reserve holds exactly below an excess of at most `F * ((b - 1) / 16)`.
   Here `F` is the update fraction and `b` the parent execution base fee.
+- An excess `k` fractions higher multiplies the blob base fee by at least a constant, 2 at `k = 1`.
 
 The bounds read the loop through the real exponential, and the threshold uses Mathlib's search.
 -/
@@ -67,6 +68,14 @@ theorem accum_mul_le (factor numerator denominator k : Nat) :
       _ ≤ factor * denominator * numerator ^ k * numerator := Nat.mul_le_mul_right _ ih
       _ = factor * denominator * numerator ^ (k + 1) := by rw [Nat.pow_succ, Nat.mul_assoc]
 
+/-- The sum of the first `m` accumulators is their finite sum. -/
+theorem partialSum_eq_sum (factor numerator denominator m : Nat) :
+    partialSum factor numerator denominator m =
+      ∑ k ∈ Finset.range m, accum factor numerator denominator k := by
+  induction m with
+  | zero => rfl
+  | succ m ih => rw [partialSum, Finset.sum_range_succ, ih]
+
 /-- The sum of any number of accumulators is at most `factor * denominator * 3^c`.
 
 Here `c` is `⌈numerator / denominator⌉`.
@@ -101,9 +110,7 @@ theorem partialSum_le (hd : 0 < denominator) (m : Nat) :
           (Real.exp_one_lt_d9.le.trans (by norm_num)) _
   have hsum : (partialSum factor numerator denominator m : ℝ) =
       ∑ k ∈ Finset.range m, (accum factor numerator denominator k : ℝ) := by
-    induction m with
-    | zero => simp [partialSum]
-    | succ m ih => rw [partialSum, Finset.sum_range_succ, ← ih]; push_cast; rfl
+    rw [partialSum_eq_sum]; push_cast; rfl
   have hR : (partialSum factor numerator denominator m : ℝ) ≤ factor * denominator * 3 ^ c := by
     rw [hsum]
     calc ∑ k ∈ Finset.range m, (accum factor numerator denominator k : ℝ)
@@ -301,5 +308,127 @@ theorem exists_belowReserve_threshold (blobSchedule : BlobSchedule) (parentBaseF
     ⟨fun below => ?_, fun lt => Decidable.not_not.mp (Nat.find_min escapes lt)⟩⟩
   -- The reserve fails at the threshold, so it fails at every larger excess.
   exact Nat.lt_of_not_le fun ge => Nat.find_spec escapes (belowReserve_of_le ge below)
+
+/-! ## Whole update fractions of excess -/
+
+open Finset
+
+/-- If `a` and `b` step like accumulators at numerators `x` and `y`, so does their convolution.
+
+The convolution steps like an accumulator at numerator `x + y`. -/
+private theorem conv_succ_mul_le (a b : Nat → Nat) (x y d n : Nat)
+    (ha : ∀ i, a (i + 1) * (d * (i + 1)) ≤ a i * x)
+    (hb : ∀ i, b (i + 1) * (d * (i + 1)) ≤ b i * y) :
+    (∑ i ∈ range (n + 2), a i * b (n + 1 - i)) * (d * (n + 1)) ≤
+      (∑ i ∈ range (n + 1), a i * b (n - i)) * (x + y) := by
+  -- Split `d * (n + 1)` as `d * i + d * (n + 1 - i)` in each term.
+  have hsplit : (∑ i ∈ range (n + 2), a i * b (n + 1 - i)) * (d * (n + 1)) =
+      ∑ i ∈ range (n + 2), a i * b (n + 1 - i) * (d * i) +
+        ∑ i ∈ range (n + 2), a i * b (n + 1 - i) * (d * (n + 1 - i)) := by
+    rw [sum_mul, ← sum_add_distrib]
+    refine sum_congr rfl fun i hi => ?_
+    rw [← Nat.mul_add, ← Nat.mul_add, Nat.add_sub_of_le (by simp at hi; omega)]
+  -- The first part drops its term at 0 and steps `a`.
+  have hleft : ∑ i ∈ range (n + 2), a i * b (n + 1 - i) * (d * i) ≤
+      ∑ i ∈ range (n + 1), a i * b (n - i) * x := by
+    rw [sum_range_succ', Nat.mul_zero, Nat.mul_zero, Nat.add_zero]
+    refine sum_le_sum fun i _ => ?_
+    rw [Nat.add_sub_add_right]
+    calc _ = a (i + 1) * (d * (i + 1)) * b (n - i) := by ac_rfl
+      _ ≤ a i * x * b (n - i) := Nat.mul_le_mul_right _ (ha i)
+      _ = _ := by ac_rfl
+  -- The second part drops its term at `n + 1` and steps `b`.
+  have hright : ∑ i ∈ range (n + 2), a i * b (n + 1 - i) * (d * (n + 1 - i)) ≤
+      ∑ i ∈ range (n + 1), a i * b (n - i) * y := by
+    rw [sum_range_succ, Nat.sub_self, Nat.mul_zero, Nat.mul_zero, Nat.add_zero]
+    refine sum_le_sum fun i hi => ?_
+    rw [show n + 1 - i = n - i + 1 by simp at hi; omega]
+    calc _ = a i * (b (n - i + 1) * (d * (n - i + 1))) := by ac_rfl
+      _ ≤ a i * (b (n - i) * y) := Nat.mul_le_mul_left _ (hb _)
+      _ = _ := by ac_rfl
+  rw [hsplit, Nat.mul_add, sum_mul, sum_mul]
+  exact Nat.add_le_add hleft hright
+
+/-- Each term of the convolution of two accumulators is at most an accumulator of a larger loop.
+
+The first loop has `factor`, `numerator` and `denominator`, and the second 1, `fractions` and 1.
+
+The larger loop has numerator `numerator + fractions * denominator`. -/
+private theorem conv_accum_le (factor numerator fractions denominator : Nat)
+    (hd : 0 < denominator) (n : Nat) :
+    ∑ i ∈ range (n + 1), accum factor numerator denominator i * accum 1 fractions 1 (n - i) ≤
+      accum factor (numerator + fractions * denominator) denominator n := by
+  induction n with
+  | zero => simp [accum]
+  | succ n ih =>
+    rw [accum]
+    apply (Nat.le_div_iff_mul_le (Nat.mul_pos hd (Nat.succ_pos n))).mpr
+    refine Nat.le_trans (conv_succ_mul_le _ _ numerator (fractions * denominator) denominator n
+      (fun i => ?_) (fun i => ?_)) (Nat.mul_le_mul_right _ ih)
+    · exact Nat.div_mul_le_self _ _
+    · rw [accum, Nat.one_mul]
+      calc _ = (accum 1 fractions 1 i * fractions / (i + 1) * (i + 1)) * denominator := by ac_rfl
+        _ ≤ accum 1 fractions 1 i * fractions * denominator :=
+          Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
+        _ = _ := Nat.mul_assoc _ _ _
+
+/-- Adding `fractions` denominators to the numerator scales the fake exponential by at least `c`.
+
+Here `c` is the fake exponential at factor 1, numerator `fractions` and denominator 1. -/
+theorem fakeExponential_mul_le (factor numerator fractions denominator : Nat)
+    (hd : 0 < denominator) :
+    fakeExponential 1 fractions 1 (by decide) * fakeExponential factor numerator denominator hd ≤
+      fakeExponential factor (numerator + fractions * denominator) denominator hd := by
+  -- From these steps on, the accumulators of the three loops are 0.
+  let a := fakeExponentialFuel factor numerator denominator
+  let b := fakeExponentialFuel 1 fractions 1
+  let c := a + b + fakeExponentialFuel factor (numerator + fractions * denominator) denominator
+  have ha : accum factor numerator denominator a = 0 := accum_eq_zero_of_fuel_le (Nat.le_succ _)
+  have hb : accum 1 fractions 1 b = 0 := accum_eq_zero_of_fuel_le (Nat.le_succ _)
+  have hc : accum factor (numerator + fractions * denominator) denominator c = 0 :=
+    accum_eq_zero_of_fuel_le (by unfold c; omega)
+  rw [fakeExponential_eq_partialSum hb, fakeExponential_eq_partialSum ha,
+    fakeExponential_eq_partialSum hc, Nat.div_one]
+  apply (Nat.le_div_iff_mul_le hd).mpr
+  rw [Nat.mul_assoc]
+  calc
+    _ ≤ partialSum 1 fractions 1 b * partialSum factor numerator denominator a :=
+      Nat.mul_le_mul_left _ (Nat.div_mul_le_self _ _)
+    _ = (∑ i ∈ range a, accum factor numerator denominator i) *
+          ∑ j ∈ range b, accum 1 fractions 1 j := by
+      rw [partialSum_eq_sum, partialSum_eq_sum, Nat.mul_comm]
+    -- Expand the product and enlarge both ranges.
+    _ ≤ ∑ i ∈ range (a + b), ∑ j ∈ range (a + b - i),
+          accum factor numerator denominator i * accum 1 fractions 1 j := by
+      rw [sum_mul_sum]
+      refine Nat.le_trans (sum_le_sum fun i hi => sum_le_sum_of_subset ?_)
+        (sum_le_sum_of_subset (range_subset_range.mpr (Nat.le_add_right a b)))
+      exact range_subset_range.mpr (by simp at hi; omega)
+    -- Group the terms by the sum of their two indices.
+    _ = ∑ n ∈ range (a + b), ∑ i ∈ range (n + 1),
+          accum factor numerator denominator i * accum 1 fractions 1 (n - i) :=
+      (sum_range_diag_flip _ fun i j =>
+        accum factor numerator denominator i * accum 1 fractions 1 j).symm
+    _ ≤ ∑ n ∈ range (a + b),
+          accum factor (numerator + fractions * denominator) denominator n :=
+      sum_le_sum fun n _ => conv_accum_le factor numerator fractions denominator hd n
+    _ ≤ partialSum factor (numerator + fractions * denominator) denominator c := by
+      rw [← partialSum_eq_sum]
+      exact partialSum_le_of_le (Nat.le_add_right _ _)
+
+/-- EIP-4844: an excess `fractions` update fractions higher multiplies the blob fee by at least `c`.
+
+Here `c` is the fake exponential at factor 1, numerator `fractions` and denominator 1.
+
+That value is 2 for one fraction and 6 for two.
+
+A larger rise of the excess keeps the bound. -/
+theorem fakeExponential_mul_getBaseFeePerBlobGas_le (blobSchedule : BlobSchedule)
+    {excessBlobGas excessBlobGas' fractions : Nat}
+    (h : excessBlobGas + fractions * blobSchedule.baseFeeUpdateFraction ≤ excessBlobGas') :
+    fakeExponential 1 fractions 1 (by decide) * getBaseFeePerBlobGas blobSchedule excessBlobGas ≤
+      getBaseFeePerBlobGas blobSchedule excessBlobGas' :=
+  Nat.le_trans (fakeExponential_mul_le _ _ fractions _ blobSchedule.baseFeeUpdateFraction_pos)
+    (getBaseFeePerBlobGas_mono blobSchedule h)
 
 end EthLib.Execution.Fees.BlobBaseFee

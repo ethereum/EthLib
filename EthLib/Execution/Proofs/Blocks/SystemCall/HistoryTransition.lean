@@ -267,7 +267,7 @@ structure Opening (start chain : BlockChain) (parent : RecentBlock)
     block.header.number ≤ q + HISTORY_SERVE_WINDOW → ∃ hash,
       storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS (slot q) =
         U256.fromBeBytes hash ∧
-      (block.header.number ≤ q + 256 → blockHash hashes block.header.number q =
+      (block.header.number ≤ q + 256 → ancestorHash hashes block.header.number q =
         U256.fromBeBytes hash) ∧ ParentHashOn HistoryBlock start chain block q hash
   /-- An earlier number in range keeps its initial word. -/
   unwritten : ∀ q, q < parent.header.number → q < block.header.number →
@@ -377,7 +377,7 @@ theorem opening_of_chainRunTo
           storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS (slot q) =
             U256.fromBeBytes writer.2.header.parentHash ∧
           -- BLOCKHASH gives the same hash for 256 blocks and zero beyond them.
-          blockHash hashes block.header.number q =
+          ancestorHash hashes block.header.number q =
             if block.header.number ≤ q + 256 then U256.fromBeBytes writer.2.header.parentHash
             else 0 := by
   have reached := reaches_of_chainRunTo (P := HistoryBlock) run allowed
@@ -396,11 +396,11 @@ theorem opening_of_chainRunTo
     (read := storageOf (.ofBlock body.blockState) HISTORY_STORAGE_ADDRESS)
     (fun pre h step => (transition h.1 (installed pre) step).1.2)
     named ok first tr opened.recent update.2 lt within).1 written
-  have answer : blockHash hashes block.header.number q =
+  have answer : ancestorHash hashes block.header.number q =
       if block.header.number ≤ q + 256 then U256.fromBeBytes hash else 0 := by
     split
     · exact recent ‹_›
-    · exact blockHash_of_not_mem (by omega)
+    · exact ancestorHash_of_not_mem (by omega)
   rcases source with ⟨height, rfl⟩ | ⟨_, f, b, _, _, _, h, _, _, height, rfl⟩
   · exact ⟨⟨fork, block⟩, by simp, height, stored, answer⟩
   · exact ⟨⟨f, b⟩, List.mem_append_left _ h.2, height, stored, answer⟩

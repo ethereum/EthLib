@@ -54,6 +54,7 @@ public import EthLib.Execution.Proofs.Blocks.Overflow
 public import EthLib.Execution.Proofs.Blocks.ProofOfWork
 public import EthLib.Execution.Proofs.Blocks.Header
 public import EthLib.Execution.Proofs.Blocks.GasAdmission
+public import EthLib.Execution.Proofs.Blocks.GasFloors
 public import EthLib.Execution.Proofs.Blocks.GasLimitChain
 public import EthLib.Execution.Proofs.Blocks.History
 public import EthLib.Execution.Proofs.Blocks.Ommers
@@ -70,6 +71,7 @@ public import EthLib.Execution.Proofs.Blocks.SelfAuthorizationReceipt
 public import EthLib.Execution.Proofs.Blocks.SimulatedLogs
 public import EthLib.Execution.Proofs.Blocks.Size
 public import EthLib.Execution.Proofs.Blocks.StateAborts
+public import EthLib.Execution.Proofs.Blocks.StateGasStorageBound
 public import EthLib.Execution.Proofs.Blocks.StorageAt
 public import EthLib.Execution.Proofs.Blocks.StorageInvariant
 public import EthLib.Execution.Proofs.Blocks.StorageIsolation
@@ -105,6 +107,7 @@ public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueFifo
 public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueReader
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueue
 public import EthLib.Execution.Proofs.Blocks.SystemCall.RequestQueueServed
+public import EthLib.Execution.Proofs.Blocks.SystemCall.SenderReads
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalFrames
 public import EthLib.Execution.Proofs.Blocks.SystemCall.WithdrawalRequests
 public import EthLib.Execution.Proofs.Blocks.SystemCallFollow

@@ -71,7 +71,7 @@ A block whose payload a child skipped, by building on that block alone, is not o
 
 So a valid payload clears itself and only the payloads that it builds on.
 
-An invalid one clears itself and only the payloads that build on it.
+An invalid verdict clears the first invalid payload at each root and only the payloads built on it.
 
 From Gloas the first invalid block is the block of the earliest invalid payload.
 
@@ -83,19 +83,29 @@ It stops at the genesis block, whose node is the last one of the walk.
 
 From Gloas the store may lack the payload that a block builds on.
 
-A node without its own payload is then neither optimistic nor not, and the rules fail.
+A first block of Gloas builds on the payload that its parent before Gloas carries.
 
-That happens at an empty first block of Gloas, which builds on a payload of Fulu.
+The store reads the status of that payload by the root of that parent.
 
-It happens too at an empty anchor of a store started from a checkpoint.
+A node without its own payload is otherwise neither optimistic nor not, and the rules fail.
+
+That happens at an empty anchor of a store started from a checkpoint.
 
 From Gloas the status of a node is trusted: a full node must name a payload that the store holds.
 
 From Gloas an invalid payload drops only the blocks built on it and their descendants.
 
-The block of that payload stays, so its node without the payload can keep a branch viable.
+Each block committing to it stays, unless it descends from another such full node.
 
-The store holds the blocks of one fork, so a payload chain never crosses into Fulu.
+Its node without the payload can then keep a branch viable.
+
+A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on.
+
+An invalid payload before Gloas keeps earlier payloads from Gloas built on it, unlike the source.
+
+It also keeps the blocks before Gloas built on it whose stored bids do not link.
+
+That is not the cautious side: those payloads stay optimistic.
 -/
 
 @[expose] public section
@@ -250,16 +260,57 @@ def isOptimisticPayload (gloas : .glamsterdam ≤ fork) (hash : Hash32) : Bool :
 def knowsPayload (gloas : .glamsterdam ≤ fork) (hash : Hash32) : Bool :=
   store.blocks.keys.any (store.namesBlockHash gloas hash)
 
-/-- From Gloas: whether a node of the fork choice is optimistic.
+/-- From Gloas: the root of the block before Gloas whose payload a block from Gloas builds on.
+
+The parent of the block carries it when that parent is from before Gloas, by its epoch.
+
+A parent from Gloas whose bid builds on the same payload leads to the same block.
+
+It is none at an unknown parent, or at a parent from Gloas at no lower slot or on another payload.
+
+It trusts the bid to name the payload of that block, as a valid block's bid does. -/
+def preGloasPayloadRoot? (config : Config) (gloas : .glamsterdam ≤ fork)
+    (block : BeaconBlock preset fork) : Option Root :=
+  match store.blocks[block.parentRoot]? with
+  | none => none
+  | some parent =>
+    -- A parent before Gloas carries its own payload.
+    if blockFork config parent < .glamsterdam then some block.parentRoot
+    -- A parent from Gloas, built on without its payload, builds on the same payload.
+    else if _lower : parent.slot < block.slot ∧
+        (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash =
+          (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash then
+      preGloasPayloadRoot? config gloas parent
+    else none
+termination_by block.slot.toNat
+decreasing_by exact UInt64.lt_iff_toNat_lt.mp _lower.1
+
+/-- From Gloas: whether the payload that a block from Gloas builds on is optimistic, if known.
+
+A block before Gloas that carries it reads by its root, as before Gloas.
+
+Else a payload that a known block names reads by the bids, which may be bids of blocks before Gloas.
+
+It is none when neither gives the payload. -/
+def parentPayloadOptimistic? (config : Config) (gloas : .glamsterdam ≤ fork)
+    (block : BeaconBlock preset fork) : Option Bool :=
+  let hash := (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash
+  -- The carrier comes first: the bid of a block before Gloas in the store may name the same hash.
+  match store.preGloasPayloadRoot? config gloas block with
+  | some root => some (store.isOptimistic root)
+  | none =>
+    if store.knowsPayload gloas hash then some (store.isOptimisticPayload gloas hash) else none
+
+/-- From Gloas: whether a node of a block from Gloas is optimistic.
 
 A full node reads the payload of its block, by the block hash of its bid.
 
-An empty or pending node reads the payload that its block builds on, by the parent block hash.
+An empty or pending node reads the payload that its block builds on.
 
 It fails when the store does not know the block of the node.
 
-It also fails when no known block names the payload that the node builds on, a choice of EthLib. -/
-def isNodeOptimistic (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
+It also fails when the store cannot tell the status of the payload that the node builds on. -/
+def isNodeOptimistic (config : Config) (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
     Except ForkChoiceError Bool := do
   let some block := store.blocks[node.root]? | throw (.unknownBlock node.root)
   let bid := (block.body.signedExecutionPayloadBid gloas).message
@@ -268,10 +319,10 @@ def isNodeOptimistic (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
   | .full => return store.isOptimisticPayload gloas bid.blockHash
   -- An empty or pending node reads the payload that its block builds on.
   | .empty | .pending =>
-    -- The store must know a block that names that payload, else it cannot tell its status.
-    unless store.knowsPayload gloas bid.parentBlockHash do
-      throw (.payloadNotVerified node.root)
-    return store.isOptimisticPayload gloas bid.parentBlockHash
+    match store.parentPayloadOptimistic? config gloas block with
+    | some optimistic => return optimistic
+    -- EthLib's choice: the node fails, where the source reads the hash.
+    | none => throw (.payloadNotVerified node.root)
 
 /-- Whether the pending node of a block, given with its root, is optimistic.
 
@@ -281,20 +332,17 @@ A block before Gloas, by the epoch of its slot, reads its root, even in a store 
 
 That is EthLib's reading: the source tracks the payload of such a block, which the block carries.
 
-A block from Gloas reads the payload that its bid builds on.
+A block from Gloas reads the payload that its bid builds on, as the check of a node does.
 
-Unlike the check of a node, a payload that no known block names counts as not optimistic.
+Unlike that check, a payload whose status the store cannot tell counts as not optimistic.
 
 The anchor's parent payload is such a payload, and optimistic sync may take it as valid.
 
-The payload of Fulu that the first block of Gloas builds on is another.
-
-It counts as not optimistic even when it is, unlike the source, a choice of EthLib. -/
+Any other such payload counts as verified too, unlike the source, a choice of EthLib. -/
 def isPendingOptimistic (config : Config) (root : Root) (block : BeaconBlock preset fork) : Bool :=
   if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block then
     -- A block from Gloas, by its epoch: the payload that the bid builds on.
-    store.isOptimisticPayload gloas.1
-      (block.body.signedExecutionPayloadBid gloas.1).message.parentBlockHash
+    (store.parentPayloadOptimistic? config gloas.1 block).getD false
   -- From Bellatrix, a block before Gloas: the block itself.
   else if .bellatrix ≤ fork then store.isOptimistic root
   -- In a store before Bellatrix, no block.
@@ -313,7 +361,7 @@ def isNodeOptimisticAtFork (config : Config) (node : ForkChoiceNode) :
     if (store.blocks[node.root]?).any (blockFork config · < .glamsterdam) then
       return store.isOptimistic node.root
     -- Else the payload of the node, by the bids, as the check of a node does.
-    else store.isNodeOptimistic gloas node
+    else store.isNodeOptimistic config gloas node
   -- Before Gloas, whether the block of the node is optimistic.
   else return store.isOptimistic node.root
 
@@ -368,16 +416,24 @@ An optimistic node reads next as the pending node of its block.
 
 An optimistic pending node climbs to its parent, full when it builds on the payload of the parent.
 
+A parent before Gloas reads as pending, a choice of EthLib.
+
 The walk stops at a node that is not optimistic, or at a node of the genesis block.
+
+A node of a block before Gloas, by its epoch, walks on by root and keeps its status.
 
 Away from genesis it fails as the optimism of a node on the way does.
 
 It also fails when a parent is not known, or not at a lower slot. -/
-def latestVerifiedNode (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
+def latestVerifiedNode (config : Config) (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
     Except ForkChoiceError ForkChoiceNode :=
   match _found : store.blocks[node.root]? with
   | none => throw (.unknownBlock node.root)
   | some block =>
+    -- A block before Gloas carries its payload, so the walk reads roots, as before Gloas.
+    if blockFork config block < .glamsterdam then
+      return { root := ← store.latestVerifiedBlock node.root, payloadStatus := node.payloadStatus }
+    else
     let bid := (block.body.signedExecutionPayloadBid gloas).message
     -- A full node whose payload is not optimistic ends the walk.
     if node.payloadStatus = .full ∧ !store.isOptimisticPayload gloas bid.blockHash then pure node
@@ -391,21 +447,25 @@ def latestVerifiedNode (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
       --
       -- Else it is the pending node of its block.
       if block.parentRoot = Vector.replicate 32 0 then
-        pure (if node.payloadStatus ≠ .full ∧ !store.isOptimisticPayload gloas bid.parentBlockHash
+        pure (if node.payloadStatus ≠ .full ∧
+            !(store.parentPayloadOptimistic? config gloas block).getD false
           then node else { root := node.root })
-      -- The store must know a block that names the payload that the node builds on.
-      else if !store.knowsPayload gloas bid.parentBlockHash then
-        throw (.payloadNotVerified node.root)
+      else match store.parentPayloadOptimistic? config gloas block with
+      -- The store must know the status of the payload that the node builds on.
+      | none => throw (.payloadNotVerified node.root)
       -- A node that builds on a payload that is not optimistic ends the walk.
-      else if !store.isOptimisticPayload gloas bid.parentBlockHash then pure current
+      | some false => pure current
       -- Else the walk climbs to the node of the parent, which is known and at a lower slot.
-      else
+      | some true =>
         match _parentFound : store.blocks[block.parentRoot]? with
         | none => throw (.unknownBlock block.parentRoot)
         | some parent =>
           if _lower : parent.slot < block.slot then
-            latestVerifiedNode gloas
-              { root := block.parentRoot, payloadStatus := Store.parentPayloadStatus block parent }
+            latestVerifiedNode config gloas
+              -- EthLib's choice: a parent before Gloas has no bid, so the walk reads it pending.
+              { root := block.parentRoot,
+                payloadStatus := if blockFork config parent < .glamsterdam then .pending
+                  else Store.parentPayloadStatus block parent }
           else throw (.parentSlotNotLower node.root)
 termination_by (store.blocks[node.root]?.map (·.slot.toNat)).getD 0
 decreasing_by
@@ -417,32 +477,59 @@ decreasing_by
 Before Gloas it walks the chain of the block of the node, and keeps the status of the node.
 
 From Gloas it walks the nodes of the fork choice. -/
-def latestVerifiedAncestor (node : ForkChoiceNode) : Except ForkChoiceError ForkChoiceNode :=
-  if gloas : .glamsterdam ≤ fork then store.latestVerifiedNode gloas node
+def latestVerifiedAncestor (config : Config) (node : ForkChoiceNode) :
+    Except ForkChoiceError ForkChoiceNode :=
+  if gloas : .glamsterdam ≤ fork then store.latestVerifiedNode config gloas node
   -- Before Gloas, the walk of the chain of the block.
   else return { root := ← store.latestVerifiedBlock node.root, payloadStatus := node.payloadStatus }
 
+/-- Whether a root names a known block before Gloas, by its epoch. -/
+def isBlockBeforeGloas (config : Config) (root : Root) : Bool :=
+  (store.blocks[root]?).any (blockFork config · < .glamsterdam)
+
+/-- The roots of a known block and of the known blocks whose payloads its payload builds on.
+
+Before Gloas, and for a block before Gloas by its epoch, those are all its known ancestors.
+
+From Gloas it is the payload chain of the blocks from Gloas at the top of its chain.
+
+The blocks before Gloas below follow when the earliest of that chain builds on their payload.
+
+It reads no bid of a block before Gloas.
+
+It fails as the chain of the block, or of that block before Gloas, does. -/
+def validPayloadChain (config : Config) (root : Root) : Except ForkChoiceError (List Root) := do
+  if gloas : .glamsterdam ≤ fork then
+    -- A block before Gloas carries its payload, and builds on the payloads of all its ancestors.
+    if store.isBlockBeforeGloas config root then store.chain root
+    else
+      -- The blocks from Gloas at the top of the chain, linked by the block hashes of their bids.
+      let roots := store.payloadsOnChain gloas none
+        ((← store.chain root).takeWhile (!store.isBlockBeforeGloas config ·))
+      -- The block before Gloas whose payload the earliest block of the chain builds on, if any.
+      let below := (roots.getLast? >>= (store.blocks[·]?)).bind
+        (store.preGloasPayloadRoot? config gloas)
+      match below with
+      | some carrier => return roots ++ (← store.chain carrier)
+      | none => return roots
+  else store.payloadChain root
+
 /-- The optimistic roots after the payload of a known block is found valid.
 
-The roots of its payload chain leave the set.
-
-Those are the block and the ancestors whose payloads it builds on.
+The roots of the chain of payloads that it builds on leave the set, with the block itself.
 
 Every other root stays.
 
-Before Gloas those are all its known ancestors.
-
-It fails as the chain of the block does. -/
-def onValidPayload (root : Root) : Except ForkChoiceError (OptimisticStore preset fork) := do
-  -- The roots of the payload chain of the block leave the set, and every other root stays.
-  let ancestors ← store.payloadChain root
+It fails as that chain does. -/
+def onValidPayload (config : Config) (root : Root) :
+    Except ForkChoiceError (OptimisticStore preset fork) := do
+  -- The roots of the chain of valid payloads leave the set, and every other root stays.
+  let ancestors ← store.validPayloadChain config root
   return { store with
     optimisticRoots := store.optimisticRoots.filter fun optimistic =>
       !ancestors.contains optimistic }
 
 /-- The optimistic roots after the execution layer finds a block to be the first invalid one.
-
-The rule of the latest valid hash names that block.
 
 It leaves the set, with each known descendant whose payload chain holds it.
 
@@ -452,6 +539,8 @@ From Gloas it is the block of the earliest invalid payload.
 
 The removal from the store of the fork choice finds it.
 
+From Gloas an invalid verdict takes this step at every root whose bid names that payload.
+
 Every other root stays.
 
 It fails when an optimistic root is not a known block, or as the chain of one fails. -/
@@ -460,6 +549,20 @@ def onInvalidatedPayload (first : Root) : Except ForkChoiceError (OptimisticStor
   let kept ← store.optimisticRoots.filterMapM fun optimistic => do
     return if (← store.payloadChain optimistic).contains first then none else some optimistic
   return { store with optimisticRoots := kept }
+
+/-- From Gloas, apply an invalid verdict to the optimistic store beside the fork choice store.
+
+Use the fork choice store before removal, since it still holds every affected branch.
+
+At envelope import a null hash rejects only that envelope, so the caller skips this step. -/
+def onInvalidReply (gloas : .glamsterdam ≤ fork) (forkChoice : Store preset fork)
+    (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :
+    Except ForkChoiceError (OptimisticStore preset fork) := do
+  let root ← (SszType.hashTreeRoot block).mapError .ssz
+  -- The fork choice walk selects all roots that commit to the first invalid payload.
+  let firsts ← forkChoice.invalidPayloadRoots gloas root block latestValidHash
+  -- Remove each occurrence and the optimistic payloads that build on it.
+  firsts.foldlM onInvalidatedPayload store
 
 end OptimisticStore
 

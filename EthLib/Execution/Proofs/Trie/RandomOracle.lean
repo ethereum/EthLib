@@ -509,21 +509,21 @@ theorem prEvent_wins_le [SampleableType Hash32]
     (adversary : OracleComp (unifSpec + HashOracle) (Trie × Trie × ByteArray)) {Q : Nat}
     -- `Q` bounds every hash query of the experiment, repeats included, but not private sampling.
     (hQ : IsQueryBoundP (experiment adversary) (fun t => t.isRight = true) Q) :
-    -- From an empty oracle cache, a win has probability at most `Q^2 / N`, for `N` digests.
+    -- From an empty oracle cache, a win has probability at most `Q^2 / (2N)`, for `N` digests.
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment adversary)).run ∅}[Wins z.1] ≤
-      Q * ((Q : ℝ≥0∞) / Nat.card Hash32) :=
+      (Q : ℝ≥0∞) ^ 2 / (2 * Nat.card Hash32) :=
   -- The extraction makes many of the queries, since each proof level rebuilds its subtree.
   prEvent_experimentWith_le
     (fun claim : Trie × Trie × ByteArray => extract claim.1 claim.2.1 claim.2.2) Wins
     (fun {_} {claim} {_} hrun hwins => collision_of_extract (first := claim.1)
       (second := claim.2.1) (key := claim.2.2) hrun hwins) adversary hQ
 
-/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / 2^256`. -/
+/-- The same bound for 32 uniform bytes per answer: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_wins_le_two_pow
     (adversary : OracleComp (unifSpec + HashOracle) (Trie × Trie × ByteArray)) {Q : Nat}
     (hQ : IsQueryBoundP (experiment adversary) (fun t => t.isRight = true) Q) :
     Pr{let z ← (simulateQ HashOracle.romImpl (experiment adversary)).run ∅}[Wins z.1] ≤
-      Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_wins_le adversary hQ
   rw [Cryptography.Merkle.RandomOracle.card_bytes32, Nat.cast_pow, Nat.cast_ofNat] at bound
   exact bound

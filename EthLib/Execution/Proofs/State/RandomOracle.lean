@@ -155,7 +155,9 @@ theorem collision_of_extractStorage {cache : HashOracle.QueryCache} {first secon
   · exact absurd (hwords key) hkey
   · exact collision_of_queryStorageWitnesses hf hwitnesses hfind
 
-/-- Two storages with one root that give a key two words: probability at most `Q^2 / 2^256`. -/
+/-- Two storages with one root that give a key two words: a bounded probability.
+
+The probability is at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_storageWins_le
     (adversary : OracleComp (unifSpec + HashOracle) (Storage × Storage))
     -- Each key rebuilds both proofs, so the bound `Q` grows as the square of the storage size.
@@ -164,8 +166,8 @@ theorem prEvent_storageWins_le
     (hQ : IsQueryBoundP (storageExperiment adversary) (fun t => t.isRight = true) Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl (storageExperiment adversary)).run ∅}[
-      -- Each oracle answer is 32 uniform bytes; a win has probability at most `Q * (Q / 2^256)`.
-      StorageWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      -- Each oracle answer is 32 uniform bytes; a win has probability at most `Q^2 / (2 * 2^256)`.
+      StorageWins z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_experimentWith_le (fun claim : Storage × Storage =>
     extractStorage claim.1 claim.2) StorageWins
     (fun hrun hwins => collision_of_extractStorage hrun hwins) adversary hQ
@@ -292,7 +294,7 @@ theorem collision_of_extractState {cache : HashOracle.QueryCache} {first second 
     · exact absurd (hwords hmem key) hkey
   · exact collision_of_queryStateWitnesses hf hwitnesses hfind
 
-/-- Two states with one root that differ at an address: probability at most `Q^2 / 2^256`. -/
+/-- Two states with one root that differ at an address: probability at most `Q^2 / (2 * 2^256)`. -/
 theorem prEvent_stateWins_le
     (adversary : OracleComp (unifSpec + HashOracle) (State × State))
     -- Each address rebuilds proofs, so the bound `Q` grows as the square of the state size.
@@ -301,8 +303,8 @@ theorem prEvent_stateWins_le
     (hQ : IsQueryBoundP (stateExperiment adversary) (fun t => t.isRight = true) Q) :
     -- The oracle cache starts empty, and the adversary's private sampling is not counted.
     Pr{let z ← (simulateQ HashOracle.romImpl (stateExperiment adversary)).run ∅}[
-      -- Each oracle answer is 32 uniform bytes; a win has probability at most `Q * (Q / 2^256)`.
-      StateWins z.1] ≤ Q * ((Q : ℝ≥0∞) / 2 ^ 256) := by
+      -- Each oracle answer is 32 uniform bytes; a win has probability at most `Q^2 / (2 * 2^256)`.
+      StateWins z.1] ≤ (Q : ℝ≥0∞) ^ 2 / (2 * 2 ^ 256) := by
   have bound := prEvent_experimentWith_le (fun claim : State × State =>
     extractState claim.1 claim.2) StateWins
     (fun hrun hwins => collision_of_extractState hrun hwins) adversary hQ

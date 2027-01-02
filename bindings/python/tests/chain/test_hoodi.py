@@ -1,4 +1,4 @@
-"""The active fork of Hoodi at the boundaries that its genesis file and the meta EIPs give."""
+"""The active fork and fork IDs of Hoodi, at the boundaries of its genesis file and the EIPs."""
 
 import json
 
@@ -8,6 +8,7 @@ import archives
 from ethlib.chain import ChainError, hoodi_active_fork
 from ethlib.cryptography.keccak import keccak256
 from ethlib.execution import blocks
+from ethlib.networking import forkid
 from ethlib.serialization import rlp
 from raising import raises
 from rlp_items import as_list
@@ -86,3 +87,27 @@ def test_genesis_hash_is_the_published_one() -> None:
     # Hoodi starts at Dencun, so its genesis header has the fields of Shapella and Dencun.
     block = blocks.genesis_block_of_file("dencun", GENESIS)
     assert keccak256(rlp.encode(as_list(rlp.decode(block))[0])).hex() == PUBLISHED_GENESIS_HASH
+
+
+# The fork hash of Hoodi at each fork from Dencun to BPO2.
+# EIP-7910 gives Dencun and Pectra in "Hoodi Cancun Config" and "Hoodi Prague Config".
+# EIP-7607 gives Fusaka, BPO1 and BPO2 in its "Activation" tables.
+#
+# Repository: ethereum/EIPs
+# Commit: edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d
+FORK_HASHES = ["bef71d30", "0929e24e", "e7e0e7ff", "3893353e", "23aa1351"]
+
+
+def test_fork_ids() -> None:
+    """Each head from genesis to BPO2 has the published fork hash and the next fork time."""
+    starts = [GENESIS_TIME] + [time for time, _, _ in TIMES]
+    following = [time for time, _, _ in TIMES] + [GLAMSTERDAM]
+    for index, (start, fork_hash, fork_next) in enumerate(
+        zip(starts, FORK_HASHES, following, strict=True)
+    ):
+        # The genesis block is block 0, and every later head is at block 1 or more.
+        number = 0 if index == 0 else 1
+        assert forkid.hoodi_fork_id(number, start) == (bytes.fromhex(fork_hash), fork_next)
+        assert forkid.hoodi_fork_id(1, fork_next - 1) == (bytes.fromhex(fork_hash), fork_next)
+    # From Glamsterdam, the last fork, no next fork is known.
+    assert forkid.hoodi_fork_id(1, GLAMSTERDAM)[1] == 0

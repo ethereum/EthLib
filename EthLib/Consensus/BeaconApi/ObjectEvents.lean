@@ -93,8 +93,8 @@ inductive ObjectEvent (preset : Preset) (fork : Fork) where
     (signed : SignedExecutionPayloadBid preset fork)
   /-- From Gloas: a payload vote that passed gossip. -/
   | payloadAttestationMessage (gloas : .glamsterdam ≤ fork) (message : PayloadAttestationMessage)
-  /-- From Gloas: proposer preferences that passed gossip. -/
-  | proposerPreferences (gloas : .glamsterdam ≤ fork) (signed : SignedProposerPreferences)
+  /-- From Fulu: preferences for a Gloas slot that passed gossip. -/
+  | proposerPreferences (fulu : .fusaka ≤ fork) (signed : SignedProposerPreferences)
 
 namespace ObjectEvent
 
@@ -158,13 +158,14 @@ def data (fork : Fork) : ObjectEvent preset fork → Except Err Json
     return .mkObj (payloadFields e ++ [("execution_optimistic", .bool optimistic)])
   | .executionPayloadGossip _ e => return .mkObj (payloadFields e)
   -- The bid, the payload vote and the preferences go under the data key, beside the version.
-  | .executionPayloadBid _ s => (toApiJson s).map versioned
-  | .payloadAttestationMessage _ m => (toApiJson m).map versioned
-  | .proposerPreferences _ s => (toApiJson s).map versioned
+  | .executionPayloadBid _ s => (toApiJson s).map (versioned fork.consensusVersion?)
+  | .payloadAttestationMessage _ m => (toApiJson m).map (versioned fork.consensusVersion?)
+  -- Before Gloas, the version is Gloas, the fork of the proposal slot, as the endpoint gives.
+  | .proposerPreferences _ s => (toApiJson s).map (versioned (proposerPreferencesVersion? fork))
 where
   /-- An object under its consensus version. -/
-  versioned (json : Json) : Json :=
-    { version := fork.consensusVersion?, data := json : ApiEnvelope }.toJson
+  versioned (version : Option ConsensusVersion) (json : Json) : Json :=
+    { version, data := json : ApiEnvelope }.toJson
 
 /-- The stream event of an object event: its topic and its data. -/
 def toApiEvent (fork : Fork) (event : ObjectEvent preset fork) : Except Err ApiEvent :=
@@ -223,7 +224,7 @@ def objectEventOf : GossipMessage preset fork → Except Err (Option (ObjectEven
   | .executionPayloadBid gloas signed => return some (.executionPayloadBid gloas signed)
   | .payloadAttestationMessage gloas message =>
     return some (.payloadAttestationMessage gloas message)
-  | .proposerPreferences gloas signed => return some (.proposerPreferences gloas signed)
+  | .proposerPreferences fulu signed => return some (.proposerPreferences fulu signed)
   -- The source lists no event for these three topics.
   | .aggregateAndProof _ | .syncCommitteeMessage _ _ _ | .blobSidecar _ _ _ => return none
 
@@ -284,11 +285,11 @@ A block from Gloas reads the payload that its bid builds on.
 
 So the optimistic store need not know the block.
 
-A payload that no block of the optimistic store names reads as verified, as in the head event.
+A payload before Gloas under a first block of Gloas reads by the root of the parent that carries it.
 
-That includes the payload of Fulu that the first block of Gloas builds on.
+A payload whose status the store cannot tell reads as verified, as in the head event.
 
-It reads as verified even when it is not, unlike the source, a choice of EthLib.
+Beyond the payload before the anchor, that is EthLib's choice, unlike the source.
 
 It fails when the root of the block cannot be computed. -/
 def blockEvent? (config : Config) (store : Store preset fork)

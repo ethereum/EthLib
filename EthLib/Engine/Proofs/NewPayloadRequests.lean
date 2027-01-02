@@ -131,14 +131,8 @@ theorem requests_eq_or_collision_of_newPayloadOnChain {transition : TransitionCo
   have hEq := requestsHash_of_newPayloadOnChain h hDecode hCheck hHashes hBody hf
   obtain ⟨rs, hrs, hValid, -⟩ := requests_of_checkNewPayload hDecode hCheck hf
   obtain rfl : requests = rs := Option.some.inj hrs
-  -- Every produced request has data, so the hash keeps them all.
-  have hOut : output.requests.filter (·.size > 1) = output.requests :=
-    List.filter_eq_self.mpr fun r hr => by simpa using size_of_applyBody hBody r hr
-  -- Every decoded request passed the check of size, so the hash keeps them all too.
-  have hReq : requests.filter (·.size > 1) = requests :=
-    List.filter_eq_self.mpr fun r hr => by simpa using (validRequests_iff.mp hValid).1 r hr
-  have hCases := eq_or_collision_of_requestsHash_eq hEq
-  rw [hOut, hReq] at hCases
-  exact hCases
+  -- Every produced request has data, and every decoded one passed the check of size.
+  exact eq_or_requestHashCollision_of_requestsHash_eq (size_of_applyBody hBody)
+    (validRequests_iff.mp hValid).1 hEq
 
 end EthLib.Engine

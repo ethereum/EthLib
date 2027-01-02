@@ -160,16 +160,15 @@ private theorem canonical_parent
     lookup_hashes_eq_recent view _ (fun _ h => List.mem_of_mem_take (List.mem_of_mem_drop h)),
     List.map_drop]
 
-/-- The node and the view use the same configuration, with no earlier history or pending block. -/
-private theorem config_history_pending_of_chainView
+/-- The view has no earlier history and no pending block. -/
+theorem history_pending_of_chainView
     (view : node.chainView networkId setup = some v) :
-    v.config = node.config ∧ v.history = [] ∧ v.pending = none := by
+    v.history = [] ∧ v.pending = none := by
   obtain ⟨hc, hs⟩ := mapM_of_chainView view
   unfold chainView at view
   simp only [hc, hs, Option.bind_eq_bind, Option.bind_some, v.nonempty, ↓reduceDIte,
     Option.some.injEq] at view
-  exact ⟨congrArg ChainView.config view.symm, congrArg ChainView.history view.symm,
-    congrArg ChainView.pending view.symm⟩
+  exact ⟨congrArg ChainView.history view.symm, congrArg ChainView.pending view.symm⟩
 
 /-- The state and the body of a valid record come from the transition on the full prefix. -/
 private theorem Runs.follows
@@ -188,7 +187,8 @@ private theorem Runs.follows
       ((v.canonical.take (i + 1)).map BlockRecord.recent).drop (i + 1 - 255)) :
     -- The second record follows the first, with or without a seal check.
     ChainView.Follows (v.chainAt i (by omega)) checkSeal v.canonical[i + 1] := by
-  obtain ⟨cfg, hist, -⟩ := config_history_pending_of_chainView view
+  have cfg := config_of_chainView view
+  obtain ⟨hist, -⟩ := history_pending_of_chainView view
   have prev : i < v.canonical.length := by omega
   obtain ⟨pow, hb⟩ := lookup_of_mem_chainView view (List.mem_append_left _ (List.getElem_mem hi))
   obtain ⟨_, hp⟩ := lookup_of_mem_chainView view (List.mem_append_left _ (List.getElem_mem prev))
@@ -242,7 +242,7 @@ private theorem Runs.fork_stateRoot
     v.config.activeFork r.block.header.number r.block.header.timestamp.toNat = some r.fork ∧
       -- The root of its stored state matches its header.
       stateRoot keccak256 r.postState = .ok r.block.header.stateRoot := by
-  rw [(config_history_pending_of_chainView view).1]
+  rw [config_of_chainView view]
   obtain ⟨pow, hb⟩ := lookup_of_mem_chainView view mem
   rcases runs _ _ _ hb rfl with ⟨_, _, _, hst⟩ | ⟨ha, eq, -⟩
   · exact of_stateTransition hst
@@ -275,7 +275,7 @@ theorem valid_of_chainView
   have fields {r : BlockRecord} (mem : r ∈ v.canonical ++ v.side) :=
     runs.fork_stateRoot (by rw [cfg]; exact fork) state view mem
   have lowest : v.lowest ∈ v.canonical := List.head_mem v.nonempty
-  obtain ⟨_, hist, pending⟩ := config_history_pending_of_chainView view
+  obtain ⟨hist, pending⟩ := history_pending_of_chainView view
   refine ⟨?_, ?_, by simp [hist], (fields (List.mem_append_left _ lowest)).2, ?_,
     by simp [pending]⟩
   · intro r mem
@@ -291,6 +291,69 @@ theorem valid_of_chainView
     rw [← canonical_hashes_of_chainView view] at walk
     obtain ⟨link, recent⟩ := canonical_parent view walk i hi
     exact runs.follows root view i hi link recent
+
+/-! ## The chain below a canonical block -/
+
+/-- The walk from a canonical block of the view reads the canonical hashes from it, newest first.
+
+It assumes that the node knows no block under the parent hash of the anchor. -/
+theorem Reachable.ancestors_eq_take_canonical
+    -- The node starts at the anchor with the supplied state.
+    (hStart : ofAnchor config transition anchor initial total = some start)
+    -- The steps reach the node from the starting node.
+    (hr : Reachable start node)
+    -- The node knows no block under the parent hash of the anchor.
+    (root : node.blocks[anchor.header.parentHash]? = none)
+    -- The node returns the view.
+    (view : node.chainView networkId setup = some v)
+    -- The blocks `below` and `above`, and the block `r` between them.
+    {below above : List BlockRecord} {r : BlockRecord}
+    -- The canonical chain is the blocks `below`, then the block `r`, then the blocks `above`.
+    (split : v.canonical = below ++ r :: above)
+    -- The walk takes at most `n` hashes.
+    (n : Nat) :
+    -- The walk from `r` reads `r`, then the blocks below it, newest first.
+    ancestors node.payloadTree n r.hash = ((r :: below.reverse).map (·.hash)).take n := by
+  obtain ⟨_, hs⟩ := hr.head_valid hStart
+  have walk := (hr.runs hStart root).ancestors_eq_take_chainOf root hs
+  rw [← canonical_hashes_of_chainView view, split] at walk
+  simp only [List.map_append, List.map_cons, List.reverse_append, List.reverse_cons,
+    List.append_assoc, List.singleton_append] at walk
+  obtain ⟨pow, hb⟩ := lookup_of_mem_chainView view
+    (List.mem_append_left _ (split ▸ List.mem_append_right _ List.mem_cons_self))
+  have hp := (payloadTree_lookup node r.hash).trans (by rw [hb, Option.map_some])
+  cases n with
+  | zero => simp [ancestors]
+  | succ n =>
+    simp only [ancestors, hp, List.map_cons, List.take_succ_cons, List.cons.injEq, true_and]
+    rw [ancestors_parentHash_eq_take hp walk n, ← List.map_reverse]
+
+/-- The lowest block of the view of a reachable node sits on the parent hash of the anchor.
+
+It assumes that the node knows no block under that parent hash. -/
+theorem lowest_parentHash_of_chainView
+    -- The node starts at the anchor with the supplied state.
+    (hStart : ofAnchor config transition anchor initial total = some start)
+    -- The steps reach the node from the starting node.
+    (hr : Reachable start node)
+    -- The node knows no block under the parent hash of the anchor.
+    (root : node.blocks[anchor.header.parentHash]? = none)
+    -- The node returns the view.
+    (view : node.chainView networkId setup = some v) :
+    -- The parent of the lowest block is the parent of the anchor.
+    v.lowest.block.header.parentHash = anchor.header.parentHash := by
+  have split : v.canonical = [] ++ v.lowest :: v.canonical.tail := by
+    rw [List.nil_append, ChainView.lowest, List.cons_head_tail]
+  obtain ⟨pow, hb⟩ := lookup_of_mem_chainView view
+    (List.mem_append_left _ (List.head_mem v.nonempty))
+  -- The walk stops after the lowest block, so the node does not know its parent.
+  have walk := hr.ancestors_eq_take_canonical hStart root view split 2
+  rcases (hr.validParents (validParents_of_ofAnchor hStart)).parent _ _ _ hb rfl with
+    ⟨s, hp⟩ | hp
+  · obtain ⟨c, hc, -⟩ := validPostState_eq_some_iff.mp hp
+    simp [ancestors, payloadTree_lookup, hb, hc, KnownBlock.toKnownPayload,
+      ChainView.lowest] at walk
+  · exact hp
 
 end Node
 

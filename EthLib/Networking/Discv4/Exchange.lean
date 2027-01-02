@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Networking.Discv4.Packet
+public import EthLib.Networking.Discv5.Distance
 
 /-!
 # `Networking.Discv4.Exchange`
@@ -92,6 +93,39 @@ def proven (now : Nat) (state : PeerState) (remote : Remote) : Bool :=
   | some time => time ≤ now && now ≤ time + ENDPOINT_PROOF_SECONDS
   -- No such Pong, so the sender is not verified.
   | none => false
+
+/-- The Keccak-256 hash of a public key, taken on its 64 bytes `x || y`.
+
+The key itself is the node ID, and [§Node Identities][ids] measures distance on its hash.
+
+[ids]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#node-identities -/
+def keyHash (key : Vector UInt8 64) : Vector UInt8 32 :=
+  keccak key.toList
+
+/-- The distance between two public keys: the XOR of their hashes, read as big-endian numbers.
+
+[§Node Identities][ids] writes `distance(n₁, n₂) = keccak256(n₁) XOR keccak256(n₂)`.
+
+[ids]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#node-identities -/
+def keyDistance (a b : Vector UInt8 64) : Nat :=
+  Discv5.distance (keyHash a) (keyHash b)
+
+/-- How many nodes answer a FindNode: the closest 16 of [§FindNode Packet][findnode].
+
+[findnode]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#findnode-packet-0x03 -/
+def FIND_NODE_RESULTS : Nat := 16
+
+/-- The nodes of a table closest to a target key: at most 16, nearest first.
+
+It is the answer to a FindNode of [§FindNode Packet][findnode].
+
+[findnode]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/discovery/discv4/discv4.md#findnode-packet-0x03 -/
+def closestNodes (target : Vector UInt8 64) (table : List Node) : List Node :=
+  -- FindNode: the recipient replies with the closest 16 nodes to `target` in its local table.
+  --
+  -- Not in the source: nodes at the same distance keep their order in the table, by a stable sort.
+  (table.mergeSort fun a b => keyDistance a.id target ≤ keyDistance b.id target).take
+    FIND_NODE_RESULTS
 
 /-- The most nodes of one Neighbors packet.
 

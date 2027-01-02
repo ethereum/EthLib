@@ -877,8 +877,131 @@ def _wrong_state_root(outcome: object, expected: bytes) -> bool:
     )
 
 
-# The four votes for block 1 weigh four effective balances of 32 ETH, in Gwei.
+# Four votes weigh four effective balances of 32 ETH, in Gwei.
 _FOUR_VOTES = 128_000_000_000
+_LATE = (
+    _FULU / "on_block/pyspec_tests/on_block_attester_slashing_before_activation_slot_received_late"
+)
+
+
+def _late_slashing() -> tuple[bytes, dict[str, Any]]:
+    """The signed slot-7 block and its slashing of the four voters in committee 0 at slot 6."""
+    # The pinned Fulu case sets the EIP-8560 activation epoch to 1 and receives the block at 48 s.
+    steps = yaml_values.load(_LATE / "steps.yaml")
+    block = _read(_LATE, as_str(steps, 2, "block"))
+    signed = consensus.api_json("minimal", "fusaka", "SignedBeaconBlock", block)
+    (slashing,) = signed["message"]["body"]["attester_slashings"]
+    return block, slashing
+
+
+def _anchor_vote(slashing: dict[str, Any]) -> bytes:
+    """The first signed vote of the slashing as a vote for the anchor."""
+    first = slashing["attestation_1"]
+    # Committee 0 supplies all four votes, so the aggregation bits are four ones and a delimiter.
+    vote = {
+        "data": first["data"],
+        "signature": first["signature"],
+        "aggregation_bits": "0x1f",
+        "committee_bits": "0x01",
+    }
+    return consensus.api_ssz("minimal", "fusaka", "Attestation", vote)
+
+
+@pytest.mark.parametrize(
+    "second, kind, epoch, weight",
+    [
+        (47, "standalone_attester_slashing", 1, 0),
+        (48, "standalone_attester_slashing", 1, _FOUR_VOTES),
+        (48, "standalone_attester_slashing", 2**64 - 1, 0),
+        (48, "attester_slashing", 1, 0),
+    ],
+)
+def test_standalone_slashing_weight(
+    second: int,
+    kind: Literal["standalone_attester_slashing", "attester_slashing"],
+    epoch: int,
+    weight: int,
+) -> None:
+    # EIP-8560, Activation and End, uses the store epoch even within the gossip allowance.
+    # The raw step runs the handler as the fork choice fixture format requires.
+    # At 47 s, a clock allowance of 1000 ms already reaches epoch 1, but the store epoch does not.
+    config = {"ATTESTER_SLASHINGS_DISABLED_EPOCH": epoch, "MAXIMUM_GOSSIP_CLOCK_DISPARITY": 1000}
+    case = ("minimal", "fusaka", _read(_LATE, "anchor_state"), _read(_LATE, "anchor_block"))
+    _, slashing = _late_slashing()
+    evidence = consensus.api_ssz("minimal", "fusaka", "AttesterSlashing", slashing)
+    root = _hex(slashing["attestation_1"]["data"]["beacon_block_root"])
+    read: consensus.ForkChoiceStep = ("checks", (False, True, None))
+    steps: list[consensus.ForkChoiceStep] = [
+        ("tick", second),
+        ("attestation", _anchor_vote(slashing)),
+        read,
+        (kind, evidence),
+        ("tick", 54),
+        read,
+    ]
+    tick, voted, before, received, later, after = consensus.fork_choice(*case, steps, config=config)
+    assert tick == voted == received == later == [None]
+    assert _weight(before[0], root) == _FOUR_VOTES
+    assert _weight(after[0], root) == weight
+    if weight == _FOUR_VOTES:
+        control = consensus.fork_choice(*case, steps[:3] + steps[4:], config=config)
+        assert after == control[-1]
+        sampled = consensus.fork_choice_with_sampling(0, 4, *case, steps, config=config)
+        assert sampled[-1] == after
+    debug = consensus.api_fork_choice(*case, steps, config=config)
+    (node,) = debug["data"]["fork_choice_nodes"]
+    assert int(node["weight"]) == weight
+
+
+def test_standalone_slashing_before_late_block() -> None:
+    # The paused step keeps its position, then the same evidence runs under the block's slot.
+    case = ("minimal", "fusaka", _read(_LATE, "anchor_state"), _read(_LATE, "anchor_block"))
+    config = replacements(as_object(yaml_values.load(_LATE / "config.yaml")), "minimal")
+    block, slashing = _late_slashing()
+    evidence = consensus.api_ssz("minimal", "fusaka", "AttesterSlashing", slashing)
+    steps: list[consensus.ForkChoiceStep] = [
+        ("tick", 48),
+        ("attestation", _anchor_vote(slashing)),
+        ("standalone_attester_slashing", evidence),
+        ("block", block),
+    ]
+    outcomes = consensus.fork_choice(*case, steps, config=config)
+    assert outcomes == [[None], [None], [None], [None, None]]
+    genesis = slashing["attestation_1"]["data"]["beacon_block_root"]
+    debug = consensus.api_fork_choice(*case, steps, config=config)
+    nodes = debug["data"]["fork_choice_nodes"]
+    assert next(n["weight"] for n in nodes if n["block_root"] == genesis) == "0"
+    quiet, changed = consensus.api_chain_event_batches(
+        *case, steps, counts=[2, 3, 4], genesis_root=_hex(genesis), config=config
+    )
+    assert quiet == []
+    assert [topic for topic, _ in changed] == ["head_v2"]
+    assert (
+        consensus.api_chain_events(*case, steps, first=3, genesis_root=_hex(genesis), config=config)
+        == changed
+    )
+
+
+@pytest.mark.parametrize("fork", ["electra", "fulu", "gloas"])
+def test_standalone_slashing_pause_starts_at_fulu(fork: str) -> None:
+    # Repeating one signed vote cannot prove a double vote, so the raw handler gives code 21.
+    _, slashing = _late_slashing()
+    slashing["attestation_2"] = slashing["attestation_1"]
+    data = consensus.api_ssz("minimal", "fusaka", "AttesterSlashing", slashing)
+    case = next((FILES / "minimal" / fork / "fork_choice/get_head").rglob("steps.yaml")).parent
+    arrival, raw = consensus.fork_choice(
+        "minimal",
+        FORKS[fork],
+        _read(case, "anchor_state"),
+        _read(case, "anchor_block"),
+        [("standalone_attester_slashing", data), ("attester_slashing", data)],
+        config={"ATTESTER_SLASHINGS_DISABLED_EPOCH": 0},
+    )
+    assert isinstance(raw[0], consensus.ForkChoiceError) and raw[0].code == 21
+    if fork == "electra":
+        assert isinstance(arrival[0], consensus.ForkChoiceError) and arrival[0].code == 21
+    else:
+        assert arrival == [None]
 
 
 def test_rejected_block_runs_no_carried_handlers():

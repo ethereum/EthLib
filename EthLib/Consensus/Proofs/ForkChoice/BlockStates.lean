@@ -873,6 +873,25 @@ theorem Store.Reachable.parent_of_ne_anchor
   exact ⟨parent, parentFound, UInt64.lt_of_le_of_lt
     (reachable.slot_le_of_blockState anchorSlot parentFound parentStateFound) lower⟩
 
+/-- In a reachable store, a walk from a known block to the anchor slot or later succeeds. -/
+theorem Store.Reachable.getAncestor_ok
+    -- The anchor block is no later than the anchor state.
+    (anchorSlot : anchorBlock.slot ≤ anchorState.slot)
+    -- The handlers build the store from the anchor block and the anchor state.
+    (reachable : Store.Reachable config anchorState anchorBlock store)
+    -- The store does not hold the parent of the anchor block.
+    (absent : store.blocks[anchorBlock.parentRoot]? = none) {node : ForkChoiceNode}
+    -- The store holds the block of the node.
+    {block : BeaconBlock preset fork} (held : store.blocks[node.root]? = some block)
+    -- The slot is at or after the anchor block.
+    {slot : Slot} (above : anchorBlock.slot ≤ slot) :
+    -- The walk from the node to the slot returns an ancestor.
+    ∃ ancestor, store.getAncestor node slot = .ok ancestor := by
+  obtain ⟨_, _, kept⟩ := reachable.anchor_known
+  exact Store.getAncestor_ok_of_orphans_le (reachable.parentsBelow anchorSlot absent)
+    (fun _ _ known orphan =>
+      UInt64.le_trans (reachable.orphans_le anchorSlot known orphan kept) above) held
+
 /-- One slot step starts the next epoch or keeps the justified and finalized checkpoints. -/
 private theorem advanceSlot_checkpoints {checks : SignatureChecks}
     {state after : BeaconState preset fork}

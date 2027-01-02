@@ -1,9 +1,12 @@
 """The Beacon API pool endpoints of EthLib against the gossip validation vectors."""
 
+import hashlib
+import struct
 from pathlib import Path
 from typing import Any
 
 import pytest
+from py_ecc.bls import G2ProofOfPossession
 
 from ethlib import consensus
 from raising import raises
@@ -18,6 +21,13 @@ from .test_gossip_validation import (
     gossip_meta,
     read,
     valid_case,
+)
+from .test_honest_validator import (
+    DOMAIN_PROPOSER_PREFERENCES,
+    GAS_LIMIT,
+    GLOAS_FORK_VERSION,
+    SLOTS_PER_EPOCH,
+    altair_state,
 )
 
 # The pool endpoint of each gossip handler whose objects a client may submit.
@@ -246,7 +256,11 @@ def test_one_object_per_request(endpoint: str, message: str, count: int) -> None
             "the endpoint of changes of BLS credentials serves only from Capella",
         ),
         ("payload_attestations", [], "the payload attestation endpoint serves only from Gloas"),
-        ("proposer_preferences", [], "the proposer preferences endpoint serves only from Gloas"),
+        (
+            "proposer_preferences",
+            [],
+            "the proposer preferences endpoint needs a Fulu or later store",
+        ),
         ("execution_payload_bids", [], "the bid endpoint serves only from Gloas"),
     ],
 )
@@ -278,3 +292,97 @@ def test_one_bid_per_request() -> None:
             **case_store("minimal", case, meta),
         )
     assert info.value.code == 0
+
+
+# Mainnet at consensus-specs 6d0669e6a6c7a5b985a95e518f4e991a412422cd, configs/mainnet.yaml.
+# The Gloas gossip vectors use Gloas objects even for the dependent block before the fork.
+# Build a Fulu anchor instead, with one active validator, the proposer at every slot (EIP-7917).
+_FIRST_GLOAS = 505600 * SLOTS_PER_EPOCH
+_LOOKAHEAD_START = _FIRST_GLOAS - SLOTS_PER_EPOCH
+_FULU_VERSION = bytes([6, 0, 0, 0])
+
+
+def _fulu_anchor() -> tuple[bytes, bytes, bytes]:
+    """A Fulu checkpoint at the start of epoch 505598 with no later blocks."""
+    state = altair_state(1, slot=411392 * SLOTS_PER_EPOCH)
+    for fork in ("bellatrix", "shapella", "dencun", "pectra", "fusaka"):
+        state = consensus.upgrade_state("mainnet", fork, state)
+    # The first block of epoch 505598 is also the last at or before the dependent slot.
+    slot = struct.pack("<Q", _LOOKAHEAD_START - SLOTS_PER_EPOCH)
+    state = state[:40] + slot + state[48:]
+    # Use the empty block with this state root. Its message follows the offset and signature.
+    anchor = consensus.genesis_block("mainnet", "fusaka", state)
+    block = slot + anchor[108:]
+    root, _ = consensus.ssz_static("mainnet", "fusaka", "BeaconBlock", block)
+    return state, anchor[:100] + block, root
+
+
+def _signed_preferences(root: bytes, slot: int, version: bytes) -> bytes:
+    """Sign the EIP-7732 preferences with validator 0's key and the given fork version."""
+    message = root + struct.pack("<QQ", slot, 0) + bytes([5]) * 20 + struct.pack("<Q", GAS_LIMIT)
+    object_root, _ = consensus.ssz_static("mainnet", "glamsterdam", "ProposerPreferences", message)
+    # The genesis validators root of this state is zero.
+    fork_data = hashlib.sha256(version + bytes(28) + bytes(32)).digest()
+    domain = DOMAIN_PROPOSER_PREFERENCES + fork_data[:28]
+    return message + G2ProofOfPossession.Sign(1, hashlib.sha256(object_root + domain).digest())
+
+
+def test_first_gloas_preferences_from_fulu() -> None:
+    """Gossip and submission check the proposal domain and keep only the first valid message."""
+    state, anchor, root = _fulu_anchor()
+    now = _LOOKAHEAD_START * 12000
+    topic = "proposer_preferences"
+    early = _signed_preferences(root, _FIRST_GLOAS - 1, _FULU_VERSION)
+    wrong = _signed_preferences(root, _FIRST_GLOAS, _FULU_VERSION)
+    valid = _signed_preferences(root, _FIRST_GLOAS, GLOAS_FORK_VERSION)
+    # A different dependent root misses the cache, as does the next slot at the same root.
+    unknown = _signed_preferences(bytes(32), _FIRST_GLOAS, GLOAS_FORK_VERSION)
+    following = _signed_preferences(root, _FIRST_GLOAS + 1, GLOAS_FORK_VERSION)
+    # A clock past the fork: Fulu computes the lookahead of the second Gloas epoch, not the third.
+    later = (_FIRST_GLOAS + SLOTS_PER_EPOCH) * 12000
+    second = _signed_preferences(root, _FIRST_GLOAS + SLOTS_PER_EPOCH, GLOAS_FORK_VERSION)
+    third = _signed_preferences(root, _FIRST_GLOAS + 2 * SLOTS_PER_EPOCH, GLOAS_FORK_VERSION)
+    duplicate = "already seen preferences for this dependent root and proposal slot"
+    # Gloas P2P, proposer_preferences. A repeated key takes priority over a bad signature.
+    assert consensus.gossip_validation(
+        "mainnet",
+        "fusaka",
+        state,
+        anchor,
+        topic,
+        [
+            (now - 12000, 0, valid),
+            (now, 0, early),
+            (now, 0, wrong),
+            (now, 0, valid),
+            (now, 0, wrong),
+            (now, 0, unknown),
+            (now, 0, following),
+            (later, 0, second),
+            (later, 0, third),
+        ],
+    ) == [
+        ("ignore", "proposer for the proposal slot is not yet known"),
+        ("ignore", "proposal epoch is pre-gloas"),
+        ("reject", "invalid proposer preferences signature"),
+        ("valid", None),
+        ("ignore", duplicate),
+        ("ignore", "dependent block has not been seen"),
+        ("valid", None),
+        ("valid", None),
+        ("ignore", "proposal epoch needs a gloas state"),
+    ]
+    # Beacon APIs v5.0.0, validator/proposer_preferences and eventstream.
+    answers = consensus.api_post(
+        "mainnet",
+        "fusaka",
+        state,
+        anchor,
+        [(now, topic, [item]) for item in (early, wrong, valid, wrong)],
+    )
+    assert parsed(answers) == [
+        (400, [(0, "proposal epoch is pre-gloas")], []),
+        (400, [(0, "invalid proposer preferences signature")], []),
+        (200, [], event("mainnet", "gloas", "gossip_proposer_preferences", valid)),
+        (400, [(0, duplicate)], []),
+    ]

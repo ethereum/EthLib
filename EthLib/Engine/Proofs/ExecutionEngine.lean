@@ -425,6 +425,25 @@ theorem withdrawals_of_payloadBlock {config : ChainConfig}
     exact Option.some.inj kept
   · cases structured
 
+/-- From Pectra, the header of the block of a payload commits to the request lists sent with it. -/
+theorem requestsHash_of_payloadBlock {config : ChainConfig}
+    -- A payload, its parent beacon root and its request lists.
+    {payload : Consensus.ExecutionPayload preset fork} {root : Since .dencun fork Consensus.Root}
+    {requests : Since .pectra fork (List ByteArray)}
+    -- A fork of the execution layer and a block at that fork.
+    {executionFork : Fork} {block : Block executionFork Transaction}
+    -- Both forks are Pectra or later, where the engine receives request lists.
+    (pectra : .pectra ≤ fork) (prague : .pectra ≤ executionFork)
+    -- The payload builds that block at that fork.
+    (built : payloadBlock config payload root requests = some ⟨executionFork, block⟩) :
+    -- The header's requests hash is the hash of the lists sent with the payload.
+    block.header.requestsHash prague = Execution.Blocks.requestsHash (requests pectra) := by
+  obtain ⟨-, -, -, -, _, _, lists, _, _, -, -, given, -, -, made⟩ :=
+    payloadBlock_eq_some_iff.mp built
+  have same := Json.sinceValue_of_sinceOfOption given
+  simp only [sinceValue, dite_eq_left prague, dite_eq_left pectra, Option.some.injEq] at same
+  rw [ExecutionPayload.toBlock_requestsHash made prague, same]
+
 /-- Two structures that give one payload at some fork give the same result at every fork.
 
 The payload at a fork reads only the common fields and the optional fields, never the version. -/
@@ -928,5 +947,28 @@ theorem verifyAndNotifyNewPayload_ne_of_envelopeBlockHash_eq_none
     simp only [Consensus.ExecutionPayloadEnvelope.newPayloadRequest, dite_eq_left electra, h] at hr
     cases hr
   | ok r => intro _ hsome; exact absurd (hsome ⟨⟨r, rfl⟩, hempty⟩) (by simp)
+
+/-- The import action of an Engine API payload status, per status and latest valid hash. -/
+theorem importAction_toAnswer (payloadStatus : PayloadStatus) :
+    -- The import action of the answer is chosen by the status and the latest valid hash.
+    Consensus.importAction payloadStatus.toAnswer =
+      match payloadStatus.status, payloadStatus.latestValidHash with
+      -- `VALID`, `SYNCING` and `ACCEPTED` accept the unit.
+      | .valid, _ | .syncing, _ | .accepted, _ => .accept
+      -- An invalid status invalidates from its latest valid hash.
+      | .invalid, some hash | .invalidBlockHash, some hash => .invalidate hash
+      -- Without that hash it rejects the unit only.
+      | .invalid, none | .invalidBlockHash, none => .reject := by
+  obtain ⟨status, latestValidHash⟩ := payloadStatus
+  cases status <;> cases latestValidHash <;>
+    simp [PayloadStatus.toAnswer, Status.validationStatus, Consensus.importAction,
+      Consensus.PAYLOAD_STATUS_VALID, Consensus.PAYLOAD_STATUS_NOT_VALIDATED,
+      Consensus.PAYLOAD_STATUS_INVALIDATED]
+
+/-- No Engine API payload status defers the import. -/
+theorem importAction_toAnswer_ne_defer (payloadStatus : PayloadStatus) :
+    Consensus.importAction payloadStatus.toAnswer ≠ .defer := by
+  rw [importAction_toAnswer]
+  split <;> simp
 
 end EthLib.Engine

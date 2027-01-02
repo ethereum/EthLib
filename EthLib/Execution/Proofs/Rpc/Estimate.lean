@@ -92,13 +92,13 @@ theorem searchGas_least
     simp only [hlt, ↓reduceIte]
     omega
 
-/-- Two requests that complete with the same gas limits give the same search. -/
-private theorem searchGas_congr {tx' : GenericTransaction}
-    (hc : ∀ g, v.Completes tx p c g ↔ v.Completes tx' p c g) (lo hi : Nat) :
-    v.searchGas tx p c lo hi = v.searchGas tx' p c lo hi := by
+/-- Two requests that complete with the same gas limits, in two views, give the same search. -/
+theorem searchGas_congr {w : ChainView} {tx' : GenericTransaction}
+    (hc : ∀ g, v.Completes tx p c g ↔ w.Completes tx' p c g) (lo hi : Nat) :
+    v.searchGas tx p c lo hi = w.searchGas tx' p c lo hi := by
   rw [searchGas, searchGas]
   split
-  · by_cases h : v.Completes tx' p c ((lo + hi) / 2)
+  · by_cases h : w.Completes tx' p c ((lo + hi) / 2)
     · rw [ite_eq_left ((hc _).mpr h), ite_eq_left h]
       exact searchGas_congr hc lo _
     · rw [ite_eq_right (fun h' => h ((hc _).mp h')), ite_eq_right h]

@@ -125,6 +125,12 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
   | .attesterSlashing data => do
     let slashing ← decodeInput (AttesterSlashing preset fork) data
     return (·, none) <$> store.onAttesterSlashing config checks slashing
+  | .standaloneAttesterSlashing data => do
+    let slashing ← decodeInput (AttesterSlashing preset fork) data
+    return do
+      -- During the EIP-8560 pause, the handler does not run and the store stays as it was.
+      unless (← standaloneSlashingsOpen config store) do return (store, none)
+      return (← store.onAttesterSlashing config checks slashing, none)
   | .checks read => return (fun r => (store, some (.store r))) <$> storeRead config store read
   | .executionPayload data | .executionPayloadWithColumns data _ => do
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
@@ -169,11 +175,13 @@ Each of these handlers commits independently, so a rejected one undoes no earlie
 
 A rejected block gives only its error, and its attestations and slashings do not run.
 
-An invalid verdict applies its removal after the step, whether the step is admitted or not.
+An invalid verdict can remove blocks or payloads even after a rejected step.
 
 For an admitted block, that removal follows its attestations and slashings.
 
 If that removal fails, the step gives only the error and leaves the store as it was.
+
+A null latest valid hash at envelope import rejects only that envelope.
 
 Other steps give one outcome.
 
@@ -281,7 +289,7 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
           carried := carried.push (.ok none)
         | .error e => carried := carried.push (toResult none (.error e))
       outcome := .ok (next, read)
-    -- An invalid verdict removes blocks, whether the step itself fails or not.
+    -- A verdict can invalidate earlier payloads even when this step fails.
     if let some latestValidHash := invalid then
       let after := match outcome with
         | .ok (next, _) => next
@@ -293,6 +301,11 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
         | .executionPayload data | .executionPayloadWithColumns data _ => do
           let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
           if gloas : .glamsterdam ≤ fork then
+            -- At import a null hash rejects only this envelope, since the fault may lie in its bid.
+            --
+            -- EthLib reads a repeated import the same way.
+            let answer := PayloadAnswer.status PAYLOAD_STATUS_INVALIDATED latestValidHash
+            let .invalidate _ := importAction answer | pure none
             pure (after.blocks[signed.message.beaconBlockRoot]?.filter fun block =>
               (block.body.signedExecutionPayloadBid gloas).message.blockHash ==
                 signed.message.payload.blockHash)
@@ -411,7 +424,9 @@ A rejected block gives only its error.
 
 A rejected handler changes nothing itself, and later handlers still run.
 
-An invalid verdict still applies its removal, even when the step is rejected.
+An invalid verdict can remove blocks or payloads even after a rejected step.
+
+A null latest valid hash at envelope import rejects only that envelope.
 
 The arguments are the preset, the fork, the anchor state and the anchor block in SSZ, and the steps.
 

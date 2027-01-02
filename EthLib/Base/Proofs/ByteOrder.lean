@@ -190,6 +190,39 @@ theorem ofBE_replicate_zero_append (k : Nat) (bytes : List UInt8) :
   rw [ofBE_eq_foldl, List.foldl_append, ← ofBE_eq_foldl]
   rfl
 
+/-- The XOR of two numbers, each split at bit `k`, is the XOR of each part. -/
+private theorem xor_two_pow_mul_add {p q r s k : Nat} (hr : r < 2 ^ k) (hs : s < 2 ^ k) :
+    (2 ^ k * p + r) ^^^ (2 ^ k * q + s) = 2 ^ k * (p ^^^ q) + (r ^^^ s) := by
+  apply Nat.eq_of_testBit_eq
+  intro j
+  rw [Nat.testBit_xor, Nat.testBit_two_pow_mul_add _ hr, Nat.testBit_two_pow_mul_add _ hs,
+    Nat.testBit_two_pow_mul_add _ (Nat.xor_lt_two_pow hr hs)]
+  split <;> simp [Nat.testBit_xor]
+
+/-- Byte-wise XOR of two lists of one length reads big-endian as the XOR of their numbers. -/
+theorem ofBE_zipWith_xor {a b : List UInt8} (length : a.length = b.length) :
+    ofBE (List.zipWith (· ^^^ ·) a b) = ofBE a ^^^ ofBE b := by
+  induction a generalizing b with
+  | nil =>
+    cases b with
+    | nil => rfl
+    | cons _ _ => simp at length
+  | cons x a ih =>
+    cases b with
+    | nil => simp at length
+    | cons y b =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at length
+      have ha := ofBE_lt a
+      have hb := ofBE_lt b
+      rw [length] at ha
+      have hpow : (256 : Nat) ^ b.length = 2 ^ (8 * b.length) := by rw [Nat.pow_mul]
+      rw [hpow] at ha hb
+      -- The first byte sits above `8 * length` bits, where both rests stay below.
+      rw [List.zipWith_cons_cons, ofBE_cons, ofBE_cons, ofBE_cons, List.length_zipWith, length,
+        Nat.min_self, ih length, UInt8.toNat_xor, hpow, Nat.mul_comm x.toNat, Nat.mul_comm y.toNat,
+        Nat.mul_comm _ (2 ^ _)]
+      exact (xor_two_pow_mul_add ha hb).symm
+
 /-- A vector reads big-endian as its reversal reads little-endian. -/
 theorem ofBE_toList_eq_ofLE_reverse {n : Nat} (v : Vector UInt8 n) :
     ofBE v.toList = ofLE v.reverse := by

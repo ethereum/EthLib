@@ -1923,6 +1923,9 @@ touched pectra EthLib.Consensus.BeaconApi.proposerPreferencesResponse
 touched fusaka EthLib.Consensus.BeaconApi.proposerPreferencesResponse
 touched glamsterdam EthLib.Consensus.BeaconApi.proposerPreferencesResponse
 touched heze EthLib.Consensus.BeaconApi.proposerPreferencesResponse
+touched fusaka EthLib.Consensus.BeaconApi.proposerPreferencesVersion?
+touched glamsterdam EthLib.Consensus.BeaconApi.proposerPreferencesVersion?
+touched heze EthLib.Consensus.BeaconApi.proposerPreferencesVersion?
 characterized phase0 EthLib.Consensus.BeaconApi.proposerSlashingReward
 characterized altair EthLib.Consensus.BeaconApi.proposerSlashingReward
 characterized bellatrix EthLib.Consensus.BeaconApi.proposerSlashingReward
@@ -5939,6 +5942,8 @@ touched pectra EthLib.Consensus.OptimisticStore.invalidatedAbove
 touched fusaka EthLib.Consensus.OptimisticStore.invalidatedAbove
 touched glamsterdam EthLib.Consensus.OptimisticStore.invalidatedAbove
 touched heze EthLib.Consensus.OptimisticStore.invalidatedAbove
+touched glamsterdam EthLib.Consensus.OptimisticStore.isBlockBeforeGloas
+touched heze EthLib.Consensus.OptimisticStore.isBlockBeforeGloas
 touched phase0 EthLib.Consensus.OptimisticStore.isHeadOptimistic
 touched altair EthLib.Consensus.OptimisticStore.isHeadOptimistic
 touched bellatrix EthLib.Consensus.OptimisticStore.isHeadOptimistic
@@ -5977,8 +5982,8 @@ touched pectra EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched fusaka EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched heze EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
-touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
-touched heze EthLib.Consensus.OptimisticStore.isOptimisticPayload
+characterized glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
+characterized heze EthLib.Consensus.OptimisticStore.isOptimisticPayload
 characterized phase0 EthLib.Consensus.OptimisticStore.isPendingOptimistic
 characterized altair EthLib.Consensus.OptimisticStore.isPendingOptimistic
 characterized bellatrix EthLib.Consensus.OptimisticStore.isPendingOptimistic
@@ -6012,6 +6017,8 @@ touched glamsterdam EthLib.Consensus.OptimisticStore.latestVerifiedNode
 touched heze EthLib.Consensus.OptimisticStore.latestVerifiedNode
 touched glamsterdam EthLib.Consensus.OptimisticStore.namesBlockHash
 touched heze EthLib.Consensus.OptimisticStore.namesBlockHash
+touched glamsterdam EthLib.Consensus.OptimisticStore.onInvalidReply
+touched heze EthLib.Consensus.OptimisticStore.onInvalidReply
 touched phase0 EthLib.Consensus.OptimisticStore.onInvalidatedPayload
 touched altair EthLib.Consensus.OptimisticStore.onInvalidatedPayload
 touched bellatrix EthLib.Consensus.OptimisticStore.onInvalidatedPayload
@@ -6030,6 +6037,8 @@ touched pectra EthLib.Consensus.OptimisticStore.onValidPayload
 touched fusaka EthLib.Consensus.OptimisticStore.onValidPayload
 touched glamsterdam EthLib.Consensus.OptimisticStore.onValidPayload
 touched heze EthLib.Consensus.OptimisticStore.onValidPayload
+touched glamsterdam EthLib.Consensus.OptimisticStore.parentPayloadOptimistic?
+touched heze EthLib.Consensus.OptimisticStore.parentPayloadOptimistic?
 touched phase0 EthLib.Consensus.OptimisticStore.payloadChain
 touched altair EthLib.Consensus.OptimisticStore.payloadChain
 touched bellatrix EthLib.Consensus.OptimisticStore.payloadChain
@@ -6041,6 +6050,17 @@ touched glamsterdam EthLib.Consensus.OptimisticStore.payloadChain
 touched heze EthLib.Consensus.OptimisticStore.payloadChain
 touched glamsterdam EthLib.Consensus.OptimisticStore.payloadsOnChain
 touched heze EthLib.Consensus.OptimisticStore.payloadsOnChain
+touched glamsterdam EthLib.Consensus.OptimisticStore.preGloasPayloadRoot?
+touched heze EthLib.Consensus.OptimisticStore.preGloasPayloadRoot?
+touched phase0 EthLib.Consensus.OptimisticStore.validPayloadChain
+touched altair EthLib.Consensus.OptimisticStore.validPayloadChain
+touched bellatrix EthLib.Consensus.OptimisticStore.validPayloadChain
+touched shapella EthLib.Consensus.OptimisticStore.validPayloadChain
+touched dencun EthLib.Consensus.OptimisticStore.validPayloadChain
+touched pectra EthLib.Consensus.OptimisticStore.validPayloadChain
+touched fusaka EthLib.Consensus.OptimisticStore.validPayloadChain
+touched glamsterdam EthLib.Consensus.OptimisticStore.validPayloadChain
+touched heze EthLib.Consensus.OptimisticStore.validPayloadChain
 touched phase0 EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched altair EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched bellatrix EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
@@ -7093,6 +7113,7 @@ touched pectra EthLib.Consensus.Seen.executionPayloadBidCount
 touched fusaka EthLib.Consensus.Seen.executionPayloadBidCount
 touched glamsterdam EthLib.Consensus.Seen.executionPayloadBidCount
 touched heze EthLib.Consensus.Seen.executionPayloadBidCount
+touched fusaka EthLib.Consensus.Seen.proposerPreferencesFor
 touched glamsterdam EthLib.Consensus.Seen.proposerPreferencesFor
 touched heze EthLib.Consensus.Seen.proposerPreferencesFor
 touched phase0 EthLib.Consensus.Seen.recordAggregateAndProof
@@ -7188,6 +7209,7 @@ touched glamsterdam EthLib.Consensus.Seen.recordGloasDataColumnSidecar
 touched heze EthLib.Consensus.Seen.recordGloasDataColumnSidecar
 touched glamsterdam EthLib.Consensus.Seen.recordPayloadAttestationMessage
 touched heze EthLib.Consensus.Seen.recordPayloadAttestationMessage
+touched fusaka EthLib.Consensus.Seen.recordProposerPreferences
 touched glamsterdam EthLib.Consensus.Seen.recordProposerPreferences
 touched heze EthLib.Consensus.Seen.recordProposerPreferences
 touched phase0 EthLib.Consensus.Seen.recordProposerSlashing
@@ -7965,6 +7987,8 @@ touched pectra EthLib.Consensus.Store.heaviestChild
 touched fusaka EthLib.Consensus.Store.heaviestChild
 touched glamsterdam EthLib.Consensus.Store.heaviestChild
 touched heze EthLib.Consensus.Store.heaviestChild
+touched glamsterdam EthLib.Consensus.Store.invalidPayloadRoots
+touched heze EthLib.Consensus.Store.invalidPayloadRoots
 touched phase0 EthLib.Consensus.Store.isAncestor
 touched altair EthLib.Consensus.Store.isAncestor
 touched bellatrix EthLib.Consensus.Store.isAncestor
@@ -8312,6 +8336,8 @@ touched glamsterdam EthLib.Consensus.Store.removeDescendants
 touched heze EthLib.Consensus.Store.removeDescendants
 touched glamsterdam EthLib.Consensus.Store.removeFullDescendants
 touched heze EthLib.Consensus.Store.removeFullDescendants
+touched glamsterdam EthLib.Consensus.Store.rootsOfPayload
+touched heze EthLib.Consensus.Store.rootsOfPayload
 touched phase0 EthLib.Consensus.Store.scoreFromTally
 touched altair EthLib.Consensus.Store.scoreFromTally
 touched bellatrix EthLib.Consensus.Store.scoreFromTally
@@ -12315,6 +12341,7 @@ touched pectra EthLib.Consensus.lightClientUpdatesLimit
 touched fusaka EthLib.Consensus.lightClientUpdatesLimit
 touched glamsterdam EthLib.Consensus.lightClientUpdatesLimit
 touched heze EthLib.Consensus.lightClientUpdatesLimit
+touched fusaka EthLib.Consensus.lookaheadProposer
 touched glamsterdam EthLib.Consensus.lookaheadProposer
 touched heze EthLib.Consensus.lookaheadProposer
 touched fusaka EthLib.Consensus.lookaheadSchedule
@@ -12647,6 +12674,8 @@ touched shapella EthLib.Consensus.payloadOutcome
 touched dencun EthLib.Consensus.payloadOutcome
 touched pectra EthLib.Consensus.payloadOutcome
 touched fusaka EthLib.Consensus.payloadOutcome
+touched glamsterdam EthLib.Consensus.payloadRoots
+touched heze EthLib.Consensus.payloadRoots
 touched phase0 EthLib.Consensus.pendingBalanceToWithdraw
 touched altair EthLib.Consensus.pendingBalanceToWithdraw
 touched bellatrix EthLib.Consensus.pendingBalanceToWithdraw
@@ -13752,6 +13781,15 @@ touched pectra EthLib.Consensus.sortedSet
 touched fusaka EthLib.Consensus.sortedSet
 touched glamsterdam EthLib.Consensus.sortedSet
 touched heze EthLib.Consensus.sortedSet
+touched phase0 EthLib.Consensus.standaloneSlashingsOpen
+touched altair EthLib.Consensus.standaloneSlashingsOpen
+touched bellatrix EthLib.Consensus.standaloneSlashingsOpen
+touched shapella EthLib.Consensus.standaloneSlashingsOpen
+touched dencun EthLib.Consensus.standaloneSlashingsOpen
+touched pectra EthLib.Consensus.standaloneSlashingsOpen
+touched fusaka EthLib.Consensus.standaloneSlashingsOpen
+touched glamsterdam EthLib.Consensus.standaloneSlashingsOpen
+touched heze EthLib.Consensus.standaloneSlashingsOpen
 touched phase0 EthLib.Consensus.stateBeforeOperations
 touched altair EthLib.Consensus.stateBeforeOperations
 touched bellatrix EthLib.Consensus.stateBeforeOperations
@@ -14224,6 +14262,7 @@ touched heze EthLib.Consensus.validateNextSyncCommitteeBranch
 touched fusaka EthLib.Consensus.validatePartialDataColumnSidecar
 touched glamsterdam EthLib.Consensus.validatePayloadAttestationMessage
 touched heze EthLib.Consensus.validatePayloadAttestationMessage
+touched fusaka EthLib.Consensus.validateProposerPreferences
 touched glamsterdam EthLib.Consensus.validateProposerPreferences
 touched heze EthLib.Consensus.validateProposerPreferences
 touched phase0 EthLib.Consensus.validateProposerSlashing

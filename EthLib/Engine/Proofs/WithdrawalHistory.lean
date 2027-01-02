@@ -36,7 +36,7 @@ variable {preset : Preset} {config : Config} {checks : SignatureChecks}
   {parents : List (VerifiedParent preset config checks)}
 
 /-- Slots since the last block keep its execution hash and bid. -/
-private theorem VerifiedParents.latestBlockHash_and_bid_eq
+theorem VerifiedParents.latestBlockHash_and_bid_eq
     (selected : VerifiedParents run post parents) :
     last.latestBlockHash = post.latestBlockHash ∧
     last.latestExecutionPayloadBid = post.latestExecutionPayloadBid := by

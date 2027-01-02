@@ -33,12 +33,15 @@ public import EthLib.Engine.Proofs.Node.Grounded
 public import EthLib.Engine.Proofs.Node.InvalidForkchoiceView
 public import EthLib.Engine.Proofs.Node.InvalidPayloadUndo
 public import EthLib.Engine.Proofs.Node.LatestValid
+public import EthLib.Engine.Proofs.Node.PinnedCalls
 public import EthLib.Engine.Proofs.Node.Proposal
 public import EthLib.Engine.Proofs.Node.ProposalReplay
+public import EthLib.Engine.Proofs.Node.ReceiptHistory
 public import EthLib.Engine.Proofs.Node.Replay
 public import EthLib.Engine.Proofs.Node.ReplayRuns
 public import EthLib.Engine.Proofs.Node.ValidView
 public import EthLib.Engine.Proofs.Node.View
+public import EthLib.Engine.Proofs.ParentDeposits
 public import EthLib.Engine.Proofs.PayloadBodies
 public import EthLib.Engine.Proofs.PreparePayload
 public import EthLib.Engine.Proofs.RpcView

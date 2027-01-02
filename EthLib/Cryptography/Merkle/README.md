@@ -88,13 +88,13 @@ The oracle assigns independent uniform answers to distinct `(level, position, le
 The bounds exclude position-ignoring hashes, including that of SSZ.
 They make no security claim about a concrete hash or quantum queries.
 
-With an empty initial cache and `N` possible answers, `prEvent_collision_le` bounds the probability of a collision among queried inputs by `q^2 / N` for at most `q` classical hash calls.
-This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `2q / (q - 1)`: at most 4 for `q >= 2`, and close to 2 for large `q`.
+With an empty initial cache and `N` possible answers, `prEvent_collision_le` bounds the probability of a collision among queried inputs by `q^2 / (2N)` for at most `q` classical hash calls.
+This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `q / (q - 1)`: at most 2 for `q >= 2`, and close to 1 for large `q`.
 For one fixed tree of height `t`, `Proofs/Merkle/RandomOracle/SecondPreimage.lean` bounds a second preimage by `(q + t) / N` for a forger with `q` hash calls.
 The forger sees the root and all honest paths.
 
 `findCollision_queryBound` gives at most `2h` calls, where `h` is the shorter path length.
-For paths and leaves fixed before the oracle is sampled, `prEvent_findCollision_queryNode_le` bounds the success probability of the search by `(2h)^2 / N`.
+For paths and leaves fixed before the oracle is sampled, `prEvent_findCollision_queryNode_le` bounds the success probability of the search by `(2h)^2 / (2N)`.
 For fixed honest leaves, `findSecondPreimage_queryBound` counts all calls, including repeated honest-node computations:
 
 ```text
@@ -102,7 +102,7 @@ Q(l, 0) = 0
 Q(l, n+1) = 1 + 2*(2^l - 1) + (2^(l+1) - 1) + Q(l+1, n)
 ```
 
-For a path of length `n` from level `l`, fixed with the leaves before the oracle is sampled, `prEvent_findSecondPreimage_queryNode_le` bounds the success probability by `Q(l, n)^2 / N`.
+For a path of length `n` from level `l`, fixed with the leaves before the oracle is sampled, `prEvent_findSecondPreimage_queryNode_le` bounds the success probability by `Q(l, n)^2 / (2N)`.
 The budget `Q(l, n)` equals `2^(l+n+2) - 2^(l+2) - 2n`, because the search recomputes the honest nodes on every level.
 The search queries at most `2^(l+n) - 1 + n` distinct inputs.
 On a path of length at least 1, the budget is between one and four times that count: under two for a path of length 1, and near four only for long paths.

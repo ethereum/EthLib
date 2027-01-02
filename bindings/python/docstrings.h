@@ -1292,6 +1292,12 @@
 #define DOC_mainnet_fork_id \
   "The fork identifier of a mainnet node at a head: its hash and its next fork."
 
+#define DOC_sepolia_fork_id \
+  "The fork identifier of a Sepolia node at a head: its hash and its next fork."
+
+#define DOC_hoodi_fork_id \
+  "The fork identifier of a Hoodi node at a head: its hash and its next fork."
+
 #define DOC_fork_id_validate \
   "Whether a node at a head accepts the fork identifier of a peer, by the rules of EIP-2124."
 

@@ -24,7 +24,7 @@ namespace EthLib.Execution.Blocks
 open EthLib.Base
 open EthLib.Execution.Transactions
 open EthLib.Execution.State (State)
-open EthLib.Execution.Evm (blockHash blockHash_of_length_lt)
+open EthLib.Execution.Evm (InAncestorWindow ancestorHash ancestorHash_of_length_lt recentHash?)
 
 /-- Two recent blocks are linked when the second is numbered one above the first.
 
@@ -189,7 +189,7 @@ theorem HistoryOk.eq_of_number {chain : BlockChain} {last : RecentBlock}
   rfl
 
 /-- BLOCKHASH reads the hash of each of the last 256 blocks before the current one. -/
-theorem blockHash_ancestor {chain : BlockChain} {hashes : List Hash32} {last : RecentBlock}
+theorem ancestorHash_of_historyOk {chain : BlockChain} {hashes : List Hash32} {last : RecentBlock}
     -- The chain has its history in order.
     (hok : HistoryOk chain)
     -- The last recent block of the chain is `last`.
@@ -203,7 +203,7 @@ theorem blockHash_ancestor {chain : BlockChain} {hashes : List Hash32} {last : R
     -- The list of hashes has an entry `h` for `n`, so the fallback to 0 for a short list is unused.
     ∃ h, hashes.reverse[last.header.number + 1 - n - 1]? = some h ∧
       -- In the current block, BLOCKHASH of `n` gives `h` read as a big-endian word.
-      blockHash hashes (last.header.number + 1) n = U256.fromBeBytes h ∧
+      ancestorHash hashes (last.header.number + 1) n = U256.fromBeBytes h ∧
       -- The entry for `n` is the hash of the last recent block when `n` is its number.
       ((n = last.header.number ∧ last.header.hash = .ok h) ∨
         -- Otherwise it is the parent hash of the recent block numbered `n + 1`.
@@ -225,12 +225,12 @@ theorem blockHash_ancestor {chain : BlockChain} {hashes : List Hash32} {last : R
       ((chain.recent.drop (chain.recent.length - 255)).map (·.header.parentHash)).reverse := by
     rw [hhs]
     simp
-  have hbh : blockHash hashes (last.header.number + 1) n =
+  have hbh : ancestorHash hashes (last.header.number + 1) n =
       match hashes.reverse[last.header.number + 1 - n - 1]? with
       | some hash => U256.fromBeBytes hash
       | none => 0 := by
     have hc : n < last.header.number + 1 ∧ last.header.number + 1 ≤ n + 256 := ⟨hlt, hwin⟩
-    simp only [blockHash, hc, and_self, ↓reduceIte]
+    simp only [ancestorHash, InAncestorWindow, recentHash?, hc, and_self, ↓reduceIte]
     rfl
   by_cases hk : last.header.number = n
   · -- The block is the last one, whose hash comes first.
@@ -284,7 +284,7 @@ def Window (chain : BlockChain) (current : Nat) : Prop :=
   ∀ hashes, recentHashes chain.recent = .ok hashes → ∀ n, n < current → current ≤ n + 256 →
     -- For each such block number `n`, the list of hashes has an entry, and BLOCKHASH reads it.
     ∃ h, hashes.reverse[current - n - 1]? = some h ∧
-      blockHash hashes current n = U256.fromBeBytes h ∧
+      ancestorHash hashes current n = U256.fromBeBytes h ∧
       -- The entry is the hash of the last recent block when `n` is its number.
       ((∃ last, chain.recent.getLast? = some last ∧ n = last.header.number ∧
           last.header.hash = .ok h) ∨
@@ -302,7 +302,8 @@ theorem stateTransition_window {chain : BlockChain} {block : Block fork Transact
   obtain ⟨parent, hblockState, hnumber, -⟩ := checkBlock_link run.checksOk
   intro hashes hhashes n hlt hwin
   rw [hnumber] at hlt hwin ⊢
-  obtain ⟨h, hget, hhash, hwhich, hall⟩ := blockHash_ancestor hok hblockState hhashes hlt hwin
+  obtain ⟨h, hget, hhash, hwhich, hall⟩ :=
+    ancestorHash_of_historyOk hok hblockState hhashes hlt hwin
   refine ⟨h, hget, hhash, ?_, hall⟩
   rcases hwhich with ⟨hn, hh⟩ | hb
   · exact .inl ⟨parent, hblockState, hn, hh⟩
@@ -356,7 +357,7 @@ theorem ChainRun.linkedList {chain : BlockChain}
 /-! ## Too few recent blocks -/
 
 /-- A chain with fewer recent blocks than a history in order needs gives 0 inside the window. -/
-theorem blockHash_of_short {chain : BlockChain} {hashes : List Hash32} {last : RecentBlock}
+theorem ancestorHash_of_short {chain : BlockChain} {hashes : List Hash32} {last : RecentBlock}
     -- The last recent block of the chain is `last`.
     (hlast : chain.recent.getLast? = some last)
     -- The recent blocks of the chain give the list of hashes `hashes`.
@@ -368,9 +369,9 @@ theorem blockHash_of_short {chain : BlockChain} {hashes : List Hash32} {last : R
       -- The next block is at most 256 blocks above block `m - k - 1`, inside the window.
       last.header.number + 1 ≤ last.header.number - chain.recent.length - 1 + 256 ∧
       -- The list of hashes holds no entry for it, so BLOCKHASH gives 0.
-      blockHash hashes (last.header.number + 1)
+      ancestorHash hashes (last.header.number + 1)
         (last.header.number - chain.recent.length - 1) = 0 := by
-  refine ⟨by omega, by omega, blockHash_of_length_lt ?_⟩
+  refine ⟨by omega, by omega, ancestorHash_of_length_lt ?_⟩
   rcases recentHashes_eq_ok_iff.mp hhashes with ⟨hnil, -⟩ | ⟨l, hash, -, -, hh⟩
   · simp [hnil] at hlast
   · rw [hh, List.length_append, List.length_map, List.length_drop, List.length_singleton]
