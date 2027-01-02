@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, a builder can replay a batch after a prefix that paid the fee recipient.
+  `Blocks.applyTransactions_append_totals_and_balance` (new, `Execution/Proofs/Blocks/MixedBatchReplay.lean`) covers ordinary transactions from Paris and frame transactions from Hegotá.
+  The two states must agree on the rest of the standalone block access list.
+  Each transaction must access the fee recipient only to pay its tip, and the tips must fit the new balance.
+  The result gives the first reservation error at its new index or the combined gas counts, results, logs and final fee recipient balance.
+  `transactionMessage_agrees` (new on this branch, `Execution/Proofs/Transactions/NoninterferenceRun.lean`) gives agreement before ordinary fee settlement.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

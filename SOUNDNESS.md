@@ -4255,6 +4255,27 @@ The builder puts a key with a recorded change among the changes only, even if a 
 A read counts when the final state of the transaction records it, even if its call or frame reverted.
 The theorem does not show that the state tracker records every access of the EVM.
 
+### Replaying a transaction batch after a prefix
+
+From Paris, a builder can run a batch on its own and then place it after a successful prefix in the same block environment.
+`applyTransactions_append_totals` (`Execution/Proofs/Blocks/MixedBatchReplay.lean`) needs the state after the prefix to agree with the start of the batch on its whole standalone block access list.
+That includes the fee recipient even for a zero tip in a nonempty batch.
+
+`applyTransactions_append_totals_and_balance` (same file) allows a different fee recipient balance.
+The two states must still agree on every other named account, its code and the listed storage keys.
+`BeneficiaryFeeOnly` checks each standalone transaction before the tip.
+An ordinary transaction must have a different sender and no write or deletion mark at the fee recipient.
+A frame transaction must have a different payer.
+Neither may record a read of the account or its storage before settlement, even in a reverted call.
+The final access list alone cannot show this.
+
+The first reservation that exceeds the remaining execution, state or blob gas gives the error at the transaction's new index.
+Otherwise the gas counts add, and the batch results and logs follow those of the prefix in order.
+The fee recipient gets the balance after the prefix plus `batchTips`, the sum of the tips on the gas each transaction adds to cumulative gas used.
+For a frame transaction the tip is capped by the escrow left after the base fees burn.
+The sum of the prefix balance and all tips must be below `2^256`, since a balance credit can fail on overflow.
+The result covers the transaction list in this order and makes no claim about the validity of the rest of the block.
+
 ### The authorizations of EIP-7702
 
 `Execution/Proofs/Transactions/Authorization.lean` covers every case of one authorization, at every fork.

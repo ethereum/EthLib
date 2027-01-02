@@ -361,6 +361,70 @@ private theorem createdAccounts_buyGas {env : BlockEnvironment fork} {tx tx' : T
   exact (TransactionState.createdAccounts_modifyState h).trans
     (TransactionState.createdAccounts_modifyState hmid)
 
+/-- Up to the end of its message, a transaction gives the same output on an agreeing block.
+
+The sender must be in the account set, and every read of the message in the sets. -/
+theorem transactionMessage_agrees {Meter : Type} [GasMeter Meter] [LawfulGasMeter Meter]
+    {env : BlockEnvironment fork} {block other : BlockState} {included : Included}
+    {tx : Transaction} {target : Address} {bought : TransactionState} {message : Message fork}
+    {output : CallOutput}
+    {account : Address → Prop} {slot : Address → Bytes32 → Prop} {code : Hash32 → Prop}
+    -- The code set holds the code hash in `block` of each account in the account set.
+    (covers : CoversBlock block account code)
+    -- The two block states agree on the three sets.
+    (hagree : BlockState.AgreesOn account slot code block other)
+    -- On `block`, the message goes to `target`.
+    (htarget : messageTarget included.sender
+      ((TransactionState.ofBlock block).getAccount included.sender).nonce.toNat tx = .ok target)
+    -- The sender buys the gas, which gives the state `bought`.
+    (hbought : buyGas env (.ofBlock block) included.sender tx = .ok bought)
+    -- The message of the transaction is `message`.
+    (hmessage : transactionMessage env
+      { origin := included.sender, gasPrice := included.gasPrice,
+        blobVersionedHashes := fun _ => tx.blobHashes }
+      included.sender target (allocateGas fork tx included.intrinsicGas).execution tx =
+        .ok message)
+    -- The message call gives `output`.
+    (hout : processMessageCall (Meter := Meter) env.chainId.toNat
+      { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir } bought
+      (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+      (paidWrites included.sender target tx) = .ok output)
+    -- The sender is in the account set.
+    (hs : account included.sender)
+    -- Every read of the message is in the sets.
+    (hreads : ReadsIn account slot output.state) :
+    -- The target is the same on `other`.
+    messageTarget included.sender
+        ((TransactionState.ofBlock other).getAccount included.sender).nonce.toNat tx = .ok target ∧
+      -- The purchase of gas succeeds on `other`.
+      ∃ bought' state', buyGas env (.ofBlock other) included.sender tx = .ok bought' ∧
+        -- The message gives the same output there, apart from its state.
+        processMessageCall (Meter := Meter) env.chainId.toNat
+          { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+          bought' (startSubstate fork env.coinbase included.sender target tx) tx.authorizations
+          (paidWrites included.sender target tx) = .ok { output with state := state' } ∧
+        -- The two states agree on the sets.
+        AgreesOn account slot code output.state state' := by
+  have hfresh := AgreesOn.ofBlock hagree
+  refine ⟨by rw [hfresh.getAccount_eq (.inr hs)]; exact htarget, ?_⟩
+  obtain ⟨bought', hbought', hagreeB⟩ := buyGas_agrees hfresh hs hbought
+  -- The message reads no state, so both runs build the same one.
+  let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
+  have hrecipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
+    recipient_of_transactionMessage (message := message) htarget hmessage
+  have hblockState := blockState_buyGas hbought
+  have hnone : message.txEnv.frame = none := by rw [txEnv_transactionMessage hmessage]
+  obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
+    (by rw [hblockState]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
+      (keepsCodeOrigin_buyGas hbought))
+    (fun _ a ha => by
+      rw [pendingCode_buyGas hbought] at ha
+      simp [TransactionState.ofBlock] at ha)
+    hrecipient (.of_none hnone) hout hreads
+  refine ⟨bought', out'.state, hbought', ?_, hagreeO⟩
+  rw [← hsame]
+  exact hout'
+
 /-- A transaction whose reads end in the sets gives the same output on an agreeing block. -/
 theorem runTransaction_agrees {Meter : Type} [GasMeter Meter]
     -- The gas meter is any lawful one.
@@ -406,30 +470,13 @@ theorem runTransaction_agrees {Meter : Type} [GasMeter Meter]
   have hreadsOut := ReadsIn.of_readsLe hleSettle hreadsSettled
   have hs := hreadsSettled.account _ hsender
   have hc := hreadsSettled.account _ (hcoinbase (.inr hfork))
-  -- The target and the purchase of gas.
-  have hfresh := AgreesOn.ofBlock hagree
-  have htarget' : messageTarget included.sender
-      ((TransactionState.ofBlock other).getAccount included.sender).nonce.toNat
-        tx = .ok target := by
-    rw [hfresh.getAccount_eq (.inr hs)]
-    exact htarget
-  obtain ⟨bought', hbought', hagreeB⟩ := buyGas_agrees hfresh hs hbought
   -- The message reads no state, so both runs build the same one.
   let msg := { message with reservoir := (allocateGas fork tx included.intrinsicGas).reservoir }
   have hrecipient : ∀ t, msg.target = some t → t = msg.currentTarget :=
     recipient_of_transactionMessage (message := message) htarget hmessage
-  have hblockState := blockState_buyGas hbought
   have hcreated := createdAccounts_buyGas hbought
-  have hnone : message.txEnv.frame = none := by rw [txEnv_transactionMessage hmessage]
-  obtain ⟨out', hout', hsame, hagreeO⟩ := processMessageCall_agrees covers hagreeB
-    (by rw [hblockState]; rfl) ((CodeOrigin.ofBlock block).of_keepsCodeOrigin
-      (keepsCodeOrigin_buyGas hbought))
-    (fun _ a ha => by
-      rw [pendingCode_buyGas hbought] at ha
-      simp [TransactionState.ofBlock] at ha)
-    hrecipient (.of_none hnone) hout hreadsOut
-  generalize out'.state = s' at hsame hagreeO
-  subst hsame
+  obtain ⟨htarget', bought', s', hbought', hout', hagreeO⟩ :=
+    transactionMessage_agrees covers hagree htarget hbought hmessage hout hs hreadsOut
   -- The settlement and the deletions.
   obtain ⟨settled', hsettle', hagreeS⟩ := settleGas_agrees hfork hagreeO hs hc hsettle
   have hcr := createdRead_processMessageCall (fun a ha => by
