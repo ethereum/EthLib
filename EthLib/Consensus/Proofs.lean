@@ -13,7 +13,6 @@ public import EthLib.Consensus.Proofs.BeaconApi.BlockRewards
 public import EthLib.Consensus.Proofs.BeaconApi.Blocks
 public import EthLib.Consensus.Proofs.BeaconApi.CachedAttester
 public import EthLib.Consensus.Proofs.BeaconApi.Committees
-public import EthLib.Consensus.Proofs.BeaconApi.AttesterTarget
 public import EthLib.Consensus.Proofs.BeaconApi.ChainEvents
 public import EthLib.Consensus.Proofs.BeaconApi.CheckpointSync
 public import EthLib.Consensus.Proofs.BeaconApi.Duties
