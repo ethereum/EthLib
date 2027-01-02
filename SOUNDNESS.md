@@ -1469,6 +1469,9 @@ The transcript proofs (`Networking/Proofs/Quic/Tls/Transcript.lean`) state that 
 A retry replaces one saved ClientHello with a synthetic `message_hash`, then appends the received retry bytes.
 A retry after another message or a second retry is rejected.
 The transcript always hashes with SHA-256; the steps must reject a suite with another hash.
+`transcript_hash_binding` proves that two message lists with equal transcript hashes are equal, or names a SHA-256 collision.
+The collision is of the two transcripts, or, when both retried, of the first ClientHellos, since a retry keeps only their hash.
+`transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (`Networking/Proofs/Quic/Tls/RunTranscript.lean`) prove that a run's transcript is that of the messages it received and sent, in order.
 
 The Python suite checks the RFC 8448 §3 transcript, and its SHA-256 hash against an independent SHA-256.
 It also checks the CertificateVerify signed content of RFC 9846 §4.5.2, including the zero separator and the role's context string.
