@@ -17828,11 +17828,12 @@ Here `ACCEPTED` replies need it too, because their blocks can run during interve
 The closing update must name the closing execution hash and return `VALID`; it need not change the head.
 
 For example, B selects A, C skips B and D selects C.
-The node accepts A off the head, takes a submission on another branch and then validates A in an update that makes A the head.
-It can now give C a fresh `VALID` reply.
-After further calls, a `VALID` update for C gives the state from which the proof works backwards.
+The node accepts A's payload off the head and takes a submission on another branch.
+An update then validates A's payload and makes it the head.
+It can now give C's payload a fresh `VALID` reply.
+After further calls, a `VALID` update for C's payload gives the state from which the proof works backwards.
 
-Another submission can replace an accepted block before it runs.
+A later submission of a different block under the same hash, which needs a Keccak-256 collision, would replace an accepted block before it runs.
 `Node.Reachable.stateTransition_or_collision_of_accepted` (`Engine/Proofs/Node/Accepted.lean`) compares the accepted entry with the later valid entry at that hash.
 If the full blocks agree, the transition on the final node's chain gives the stored state.
 Otherwise the two entries give a Keccak-256 collision in the header encodings, transaction tries or withdrawal tries (`Node.BlockCollision`).
