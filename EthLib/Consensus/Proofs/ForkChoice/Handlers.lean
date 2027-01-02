@@ -1513,12 +1513,17 @@ theorem sampledColumnsAvailable_ok_of_subset {sources : BlockSources preset fork
 
 /-- Two answers with the same columns at the sampled indices, in any order, give the same check. -/
 private theorem sampledColumnsAvailable_eq_of_mem_iff {sources : BlockSources preset fork}
+    -- The root of the block, the commitments of its blobs and the sampled indices.
     {root : Root} {commitments : BlobKZGCommitments preset fork}
     {sampled : List DataAvailability.ColumnIndex}
+    -- Another answer for each block, and the columns that each answer returns for this one.
     {inbox : Root → Option (Array (DataColumnSidecar preset fork))}
     {first second : Array (DataColumnSidecar preset fork)}
+    -- The source returns `first`, and the other answer returns `second`.
     (returned : sources.columns root = some first) (answer : inbox root = some second)
+    -- At each sampled index, both return the same columns.
     (same : ∀ sidecar, sidecar.index ∈ sampled → (sidecar ∈ second ↔ sidecar ∈ first)) :
+    -- The sampled check gives the same result with either answer.
     sampledColumnsAvailable config { sources with columns := inbox } root commitments sampled =
       sampledColumnsAvailable config sources root commitments sampled := by
   -- Both answers cover the sampled indices, or neither does.

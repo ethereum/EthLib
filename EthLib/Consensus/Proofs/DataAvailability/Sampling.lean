@@ -19,8 +19,6 @@ On mainnet a node with the minimum custody of 4 groups samples 8 groups, so 8 co
 The Fulu data availability sampling core specification sets 4 and 8, §Configs, Custody setting.
 
 On mainnet, a node that custodies every group samples every column, whatever its ID and its fuel.
-
-With one column per group, the sampled columns are the indices of the sampled groups.
 -/
 
 @[expose] public section

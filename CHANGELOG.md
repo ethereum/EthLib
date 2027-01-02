@@ -9,8 +9,9 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, show that a Gloas payload envelope checks the same with the new columns that a node rebuilds and publishes as with the full rebuilt batch ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
-  `Store.onExecutionPayloadEnvelope_of_published_columns` (new, `Consensus/Proofs/Gossip/PublishedColumns.lean`) assumes that, at its sampled indices, the peer gets exactly the published columns, and that each rebuilt column there has a new key and a subnet that the node joined.
+- In Lean, show that the columns that a node rebuilds and publishes serve a Gloas payload envelope as the full batch does ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
+  `Store.onExecutionPayloadEnvelope_of_published_columns` (new, `Consensus/Proofs/Gossip/PublishedColumns.lean`) assumes that, at its sampled indices, the peer gets exactly the published columns.
+  It also assumes that each rebuilt column there has a new key and a subnet that the node joined.
   `Store.onExecutionPayloadEnvelope_eq_of_mem_iff` (new, `Consensus/Proofs/ForkChoice/Handlers.lean`) shows that the handler reads only the returned columns at the sampled indices, in any order.
   `getSamplingColumns_eq_getCustodyGroups` (new, `Consensus/Proofs/DataAvailability/Sampling.lean`) shows that, with one column per custody group, the sampled columns are the sampled groups.
 - In Lean, characterize when published PeerDAS columns preserve the Gloas payload envelope result.

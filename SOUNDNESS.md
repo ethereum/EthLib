@@ -2483,7 +2483,8 @@ Each returned column at a sampled index must also be valid (`columnsValid`), and
 `sampledColumnsAvailable_ok_of_subset` shows that the check also passes for any list whose indices all lie in the sampled list.
 `validateDataAvailability_ok_of_fulu` and `validatePayloadData_ok_iff` characterize the checks of the handlers, and `validateDataAvailability_of_missing` and `validatePayloadData_of_missing` give their error on a missing sampled column.
 `onBlock_sampled` shows that, at Fulu, a new block with blobs that the handler accepts has every sampled column among the returned columns, each valid, and `onBlock_of_missing` shows that the handler rejects it without one.
-`onExecutionPayloadEnvelope_sampled` states the same for the envelope of a new payload whose bid has blobs, and `onExecutionPayloadEnvelope_eq_columnsUnavailable_iff` shows that its handler fails with unavailable columns exactly when a sampled column is missing.
+`onExecutionPayloadEnvelope_sampled` states the same for the envelope of a new payload whose bid has blobs.
+`onExecutionPayloadEnvelope_eq_columnsUnavailable_iff` shows that its handler then fails with unavailable columns exactly when a sampled column is missing.
 `onExecutionPayloadEnvelope_eq_of_mem_iff` shows that the envelope handler reads only the returned columns at the sampled indices, in any order.
 `onExecutionPayloadEnvelope_of_published_columns` (`Consensus/Proofs/Gossip/PublishedColumns.lean`) applies it to the new columns that a node rebuilds and publishes.
 It assumes that, at its sampled indices, the peer gets exactly the published columns, a model of the network that no theorem states.
