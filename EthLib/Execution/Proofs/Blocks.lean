@@ -119,6 +119,7 @@ public import EthLib.Execution.Proofs.Blocks.Validity
 public import EthLib.Execution.Proofs.Blocks.Withdrawal
 public import EthLib.Execution.Proofs.Blocks.WithdrawalCodec
 public import EthLib.Execution.Proofs.Blocks.WithdrawalFollow
+public import EthLib.Execution.Proofs.Blocks.WithdrawalStorage
 
 /-!
 # `EthLib.Execution.Proofs.Blocks`

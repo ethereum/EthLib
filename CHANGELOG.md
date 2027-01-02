@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize storage preservation across block withdrawals and all withdrawal orders.
+  `getStorage_processWithdrawals`, `getStorage_processWithdrawals_of_perm_iff`, `exists_getStorage_processWithdrawals_of_perm_iff` and `getStorage_processWithdrawals_of_rebuildable` (new, `Execution/Proofs/Blocks/WithdrawalStorage.lean`) show how the first withdrawal to each address determines surviving storage words.
+  `ApplyBodyRun.processWithdrawals_eq_ok`, `ApplyBodyRun.getStorage_withdrawn_iff`, `ApplyBodyRun.getStorage_withdrawn_of_perm` and `ApplyBodyRun.getStorage_withdrawn` (new) show that every withdrawal order preserves storage when empty accounts hold no storage.
+
 - In Lean, bound how long a blob fee cap read from `eth_feeHistory` lasts ([#7890](https://github.com/ethereum/EthLib/pull/7890)).
   `Valid.feeHistory_one_latest` (new, `Execution/Proofs/Rpc/BlobFeeCap.lean`) shows that a one-block fee history at the head gives the head's blob price first.
   `Valid.blobFeeCap` (new) shows that twice a block's blob price covers the next 5 blocks when the later block is at Pectra or later (3 at Dencun).
