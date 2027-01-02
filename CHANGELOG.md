@@ -9568,7 +9568,7 @@ Not yet released.
 
 - The execution exports read the fork name `heze`, and the parity tests replay the Heze fixtures of `tests-heze-devnet@v4.1.0` ([#7887](https://github.com/ethereum/EthLib/pull/7887)).
   - The exports of `Execution/Exports/` that stopped at Glamsterdam stop at Heze instead; those that stop at BPO5 keep that bound.
-    `eth_block_access_list_check` keeps the Glamsterdam limit, without the system items of EIP-8483.
+    `eth_block_access_list_check` kept the Glamsterdam limit in this change; [#7893](https://github.com/ethereum/EthLib/pull/7893) makes it take the fork (see Changes that break callers).
   - `forkOfNetwork` (`Execution/Exports/StateTest.lean`) reads the network `Heze`.
   - `tests/sources.toml` pins the devnet archive `tests-heze-devnet@v4.1.0` instead of `v3.0.0`, which named Heze `Bogota`.
   - The reorg tests of peer sync do not run: the node fetches a branch from a peer, and the runner drives only the Engine API.
@@ -10065,6 +10065,11 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- The block access list check takes the fork, so a Heze list gets the 12,000 system items of EIP-8483 ([#7893](https://github.com/ethereum/EthLib/pull/7893)).
+  `check_block_access_list` (`ethlib.execution.blocks`) and the export `eth_block_access_list_check` (`Execution/Exports/Blocks.lean`) take the fork name first.
+  They take a fork from Glamsterdam to Heze, and fail with code 0 on another one.
+  Migration: pass the fork of the block first, or `"glamsterdam"` to keep the old limit.
 
 - In Lean, the Engine API takes Heze payloads in Amsterdam's versions, and `eth_config` reports Heze, as the heze-devnet-0 note keeps Amsterdam's versions ([#7885](https://github.com/ethereum/EthLib/pull/7885)).
   - `acceptsNewPayloadFork` version 5, `acceptsGetPayloadFork` version 6 and `attributesTakeFork` version 4 take Glamsterdam and Heze.
