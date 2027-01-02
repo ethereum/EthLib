@@ -1,8 +1,7 @@
 module
 
 public import EthLib.Execution.Network.SnapSync
-public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
-public import EthLib.Execution.Proofs.Blocks.Replay
+public import EthLib.Execution.Proofs.Blocks.AccessListChain
 import EthLib.Execution.Proofs.State.Root
 
 /-!
@@ -18,7 +17,7 @@ Without that, an entry can delete the slots that the node holds at an account th
 
 Sources: Synchronization Algorithm of [EIP-8189][eip8189] and of [snap][snap].
 
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip8189]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8189.md#synchronization-algorithm
 [snap]: https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm
 -/
 
@@ -312,6 +311,111 @@ private theorem Synced.applyAccessList {pre post state : State} (builder : Acces
 
 /-! ## The whole sync -/
 
+/-- Downloaded accounts and slots agree at the last pivot unless one of the lists collides. -/
+theorem agreesOn_snapSync_of_ready
+    -- The first pivot and the last one, the blocks after the first, and what the node takes in.
+    {first last : BlockChain} {blocks : List ((fork : Fork) × Block fork Transaction)}
+    {held : State} {moves : List (BlockAccessList × State)}
+    -- The addresses and the slots that the node downloads after `i` blocks.
+    {account : Nat → Address → Prop} {slot : Nat → Address → Bytes32 → Prop}
+    -- Each block passes its transition on the chain after the blocks before it.
+    (run : ChainRunTo first blocks last)
+    -- The first pivot and the blocks meet the rebuild conditions.
+    (ready : AccessListReady first blocks)
+    -- Each block is from Glamsterdam or later, and has one list, with the hash in its header.
+    (hbals : List.Forall₂ (fun move entry => ∃ hFork : .glamsterdam ≤ entry.1,
+      BlockAccessList.hash move.1 = .ok (entry.2.header.blockAccessListHash hFork)) moves blocks)
+    -- The first download is a part of the state of the first pivot.
+    (start : held.PartOf (account 0) (slot 0) first.state)
+    -- What the node downloads after some more blocks is a part of the state there.
+    (parts : ∀ i bal part pivot, moves[i]? = some (bal, part) →
+      ChainRunTo first (blocks.take (i + 1)) pivot →
+        part.PartOf (account (i + 1)) (slot (i + 1)) pivot.state)
+    -- Since EthLib applies each entry, the account of a slot comes before the slot, or with it.
+    (owned : ∀ i ≤ blocks.length, ∀ address key, slot i address key →
+      ∃ j ≤ i, account j address) :
+    -- Case 1: what the node downloaded at some block is as in the state of the last pivot.
+    (snapSync held moves).AgreesOn (fun address => ∃ i ≤ blocks.length, account i address)
+        (fun address key => ∃ i ≤ blocks.length, slot i address key) last.state ∨
+      -- Case 2: take a position `i` of the run, with the block `block`.
+      ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
+        (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+        -- The list given for that block is `bal`.
+        (moves.map Prod.fst)[i]? = some bal ∧
+        -- The blocks before it lead from the first pivot to `before`.
+        ChainRunTo first (blocks.take i) before ∧
+        -- That list and the one that the block built on `before` are a Keccak-256 collision.
+        CollidesWithBuilt before block bal := by
+  -- Take what the node holds at a pivot, and the downloads after it.
+  have all : ∀ {known : Address → Prop} {knownSlots : Address → Bytes32 → Prop},
+      Synced known knownSlots held first.state →
+      (∀ i < blocks.length, ∀ address key, slot (i + 1) address key →
+        known address ∨ ∃ j ≤ i, account (j + 1) address) →
+      (snapSync held moves).AgreesOn
+          (fun address => known address ∨ ∃ i < blocks.length, account (i + 1) address)
+          (fun address key =>
+            knownSlots address key ∨ ∃ i < blocks.length, slot (i + 1) address key)
+          last.state ∨
+        ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
+          (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
+          (moves.map Prod.fst)[i]? = some bal ∧ ChainRunTo first (blocks.take i) before ∧
+          CollidesWithBuilt before block bal := by
+    clear start owned
+    induction run generalizing held moves account slot with
+    | nil =>
+      cases hbals
+      exact fun h _ => .inl ⟨fun address asked => h.agrees.account address (by simpa using asked),
+        fun address key asked => h.agrees.slot address key (by simpa using asked)⟩
+    | cons checkSeal transition tail ih =>
+      cases hbals with
+      | @cons move _ _ _ listed rest =>
+        obtain ⟨bal, part⟩ := move
+        obtain ⟨hFork, hbal⟩ := listed
+        have wipes := ready.wipes 0 _ _ _ rfl (.nil _)
+        have apart := ready.apart 0 _ _ _ rfl (.nil _)
+        have nonempty := ready.nonempty _ List.mem_cons_self
+        have delegations := ready.delegations _ rfl
+        intro known knownSlots h owned
+        obtain ⟨hashes, output, hhashes, hbody, hhash, rebuilt⟩ :=
+          stateTransition_rebuild_of_wipeAllowed hFork apart nonempty ready.code
+            delegations wipes transition
+        rcases BlockAccessList.hash_binding hbal hhash with
+          rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
+        · -- The list is the one that the block built, so the two do not collide.
+          have agrees := (agreesOn_applyAccessList_of_stateTransition hFork ready.noEmpty
+            ready.noStorage apart nonempty ready.code delegations wipes transition hbal h.owned
+            h.agrees).resolve_right (not_collidesWithBuilt_build hhashes hbody)
+          have remaining := ready.tail hFork transition tail
+          have next := (h.applyAccessList _ agrees rebuilt).writePart
+            (parts 0 _ _ _ rfl (.cons checkSeal transition (.nil _))) remaining.noEmpty
+            fun address key asked =>
+              (owned 0 (Nat.zero_lt_succ _) address key asked).imp_right
+                fun ⟨j, le, found⟩ => Nat.le_zero.mp le ▸ found
+          refine (ih (account := fun i => account (i + 1)) (slot := fun i => slot (i + 1))
+            remaining rest
+            (fun i bal part pivot found first =>
+              parts (i + 1) bal part pivot found (.cons checkSeal transition first)) next
+            fun i inside address key asked => ?_).imp (fun agrees => ?_) ?_
+          · rcases owned (i + 1) (Nat.succ_lt_succ inside) address key asked with
+              old | ⟨_ | j, le, found⟩
+            · exact .inl (.inl old)
+            · exact .inl (.inr found)
+            · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
+          · simp only [List.length_cons, Nat.exists_lt_succ_left, ← or_assoc]
+            exact agrees
+          · rintro ⟨i, _, _, _, _, found, given, first, collided⟩
+            exact ⟨i + 1, _, _, _, _, found, given, .cons checkSeal transition first, collided⟩
+        · exact .inr ⟨0, _, _, _, _, rfl, rfl, .nil _, hashes, output, bytes, built, hhashes,
+            hbody, hbytes, hbuilt, hcollide⟩
+  refine (all (synced_of_partOf start ready.noEmpty fun address key asked => ?_)
+    fun i inside address key asked => ?_).imp_left fun agrees => ?_
+  · obtain ⟨j, le, found⟩ := owned 0 (Nat.zero_le _) address key asked
+    exact Nat.le_zero.mp le ▸ found
+  · rcases owned (i + 1) inside address key asked with ⟨_ | j, le, found⟩
+    · exact .inl found
+    · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
+  · simpa only [← Nat.lt_succ_iff, Nat.exists_lt_succ_left] using agrees
+
 /-- From Glamsterdam, each account and each slot that a node downloaded is right at its last pivot.
 
 The blocks of the run come before Hegotá.
@@ -381,88 +485,9 @@ theorem agreesOn_snapSync
         -- The blocks before it lead from the first pivot to `before`.
         ChainRunTo first (blocks.take i) before ∧
         -- That list and the one that the block built on `before` are a Keccak-256 collision.
-        CollidesWithBuilt before block bal := by
-  -- Take what the node holds at a pivot, and the downloads after it.
-  have all : ∀ {known : Address → Prop} {knownSlots : Address → Bytes32 → Prop},
-      Synced known knownSlots held first.state →
-      (∀ i < blocks.length, ∀ address key, slot (i + 1) address key →
-        known address ∨ ∃ j ≤ i, account (j + 1) address) →
-      (snapSync held moves).AgreesOn
-          (fun address => known address ∨ ∃ i < blocks.length, account (i + 1) address)
-          (fun address key =>
-            knownSlots address key ∨ ∃ i < blocks.length, slot (i + 1) address key)
-          last.state ∨
-        ∃ (i : Nat) (fork : Fork) (block : Block fork Transaction) (bal : BlockAccessList)
-          (before : BlockChain), blocks[i]? = some ⟨fork, block⟩ ∧
-          (moves.map Prod.fst)[i]? = some bal ∧ ChainRunTo first (blocks.take i) before ∧
-          CollidesWithBuilt before block bal := by
-    clear start owned
-    induction run generalizing held moves account slot with
-    | nil =>
-      cases hbals
-      exact fun h _ => .inl ⟨fun address asked => h.agrees.account address (by simpa using asked),
-        fun address key asked => h.agrees.slot address key (by simpa using asked)⟩
-    | cons checkSeal transition tail ih =>
-      cases hbals with
-      | @cons move _ _ _ listed rest =>
-        obtain ⟨bal, part⟩ := move
-        obtain ⟨hFork, hbal⟩ := listed
-        have paris := Nat.le_trans (by decide : Fork.paris ≤ .glamsterdam) hFork
-        have wipes := hwipes 0 _ _ _ rfl (.nil _)
-        -- Before Hegotá, the premises of Hegotá hold, and a delegation is ruled out by its hash.
-        have late := hlate _ List.mem_cons_self
-        have early := Nat.not_le_of_lt late
-        have nonempty : Fork.hegota ≤ _ → IndicatorsNotEmpty := fun hf => absurd hf early
-        have delegations : DelegationsHaveNonce _ _ :=
-          ⟨fun _ => hdelegations, fun hf => absurd hf early⟩
-        intro known knownSlots h owned
-        obtain ⟨hashes, output, hhashes, hbody, hhash, rebuilt⟩ :=
-          stateTransition_rebuild_of_wipeAllowed hFork (fun hf => absurd hf early) nonempty hcode
-            delegations wipes transition
-        rcases BlockAccessList.hash_binding hbal hhash with
-          rfl | ⟨bytes, built, hbytes, hbuilt, hcollide⟩
-        · -- The list is the one that the block built, so the two do not collide.
-          have agrees := (agreesOn_applyAccessList_of_stateTransition hFork noEmpty noStorage
-            (fun hf => absurd hf early) nonempty hcode delegations wipes transition hbal h.owned
-            h.agrees).resolve_right
-            (not_collidesWithBuilt_build hhashes hbody)
-          -- The block keeps each premise on the state, so the rest of the run meets them too.
-          have noEmptyPost := stateTransition_noEmptyAccount paris nonempty noEmpty transition
-          have ready := rebuildReady_stateTransition (Nat.le_trans (by decide) hFork) late
-            (.start hcode delegations) transition
-          have next := (h.applyAccessList _ agrees rebuilt).writePart
-            (parts 0 _ _ _ rfl (.cons checkSeal transition (.nil _))) noEmptyPost
-            fun address key asked =>
-              (owned 0 (Nat.zero_lt_succ _) address key asked).imp_right
-                fun ⟨j, le, found⟩ => Nat.le_zero.mp le ▸ found
-          refine (ih (account := fun i => account (i + 1)) (slot := fun i => slot (i + 1))
-            noEmptyPost (emptyAccountsHoldNoStorage_stateTransition paris noStorage nonempty
-              transition) ready.code (ready.delegations.1 late) rest
-            (fun entry member => hlate entry (List.mem_cons_of_mem _ member))
-            (fun i fork block before found first =>
-              hwipes (i + 1) fork block before found (.cons checkSeal transition first))
-            (fun i bal part pivot found first =>
-              parts (i + 1) bal part pivot found (.cons checkSeal transition first)) next
-            fun i inside address key asked => ?_).imp (fun agrees => ?_) ?_
-          · rcases owned (i + 1) (Nat.succ_lt_succ inside) address key asked with
-              old | ⟨_ | j, le, found⟩
-            · exact .inl (.inl old)
-            · exact .inl (.inr found)
-            · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
-          · simp only [List.length_cons, Nat.exists_lt_succ_left, ← or_assoc]
-            exact agrees
-          · rintro ⟨i, _, _, _, _, found, given, first, collided⟩
-            exact ⟨i + 1, _, _, _, _, found, given, .cons checkSeal transition first, collided⟩
-        · exact .inr ⟨0, _, _, _, _, rfl, rfl, .nil _, hashes, output, bytes, built, hhashes,
-            hbody, hbytes, hbuilt, hcollide⟩
-  refine (all (synced_of_partOf start noEmpty fun address key asked => ?_)
-    fun i inside address key asked => ?_).imp_left fun agrees => ?_
-  · obtain ⟨j, le, found⟩ := owned 0 (Nat.zero_le _) address key asked
-    exact Nat.le_zero.mp le ▸ found
-  · rcases owned (i + 1) inside address key asked with ⟨_ | j, le, found⟩
-    · exact .inl found
-    · exact .inr ⟨j, Nat.le_of_succ_le_succ le, found⟩
-  · simpa only [← Nat.lt_succ_iff, Nat.exists_lt_succ_left] using agrees
+        CollidesWithBuilt before block bal :=
+  agreesOn_snapSync_of_ready run (.of_lt_hegota noEmpty noStorage hcode hdelegations hlate hwipes)
+    hbals start parts owned
 
 end EthLib.Execution.Network
 

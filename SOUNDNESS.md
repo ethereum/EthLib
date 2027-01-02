@@ -5954,7 +5954,7 @@ A requester cannot tell that a list is available when the node sent the empty st
 The rule judges one answer, so it cannot ask that a node always answers.
 It takes the available lists as an input, so it says nothing on how long a node must keep one.
 
-A node that syncs over snap/2 asks a peer for the lists of the blocks that it missed, and applies them ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
+A node that syncs over snap/2 asks a peer for the lists of the blocks that it missed, and applies them ([EIP-8189](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8189.md#synchronization-algorithm)).
 `catchUp` (`Execution/Network/SnapCatchUp.lean`) takes the entries of an answer, and the hash in the header of each block that the node asked for.
 It checks the whole answer against these hashes with `accessListsAnswer`.
 It then decodes each list from the bytes that the check hashed, and applies the lists in block order.
@@ -5965,17 +5965,21 @@ A peer sends the RLP empty string for a list that it does not have ([GetBlockAcc
 EIP-8189 does not say what to do with the other lists of an answer when one is wrong or absent.
 EthLib chooses to refuse an answer with a wrong list, and to leave out every list after an absent one.
 The check still covers the entries after an absent list, but `catchUp` never decodes them.
+If the entry at index `i` marks an absent list, the node applies at most `i` lists (`count_le_of_catchUp_of_missing`, `Execution/Proofs/Network/SnapCatchUp.lean`).
 The snap/2 spec says that a peer that sends a list with another hash is misbehaving ([BlockAccessLists](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#blockaccesslists-0x09), Caveats).
 It says nothing on the other lists of its answer either.
 A node can also keep the other lists of such an answer, and apply them in block order later.
-`ChainRunTo.agreesOn_foldl_applyAccessList` (`Execution/Proofs/Blocks/AccessListChain.lean`) covers that node, since it takes any lists with the hashes in the headers.
+`ChainRunTo.agreesOn_foldl_applyAccessList_of_ready` (`Execution/Proofs/Blocks/AccessListChain.lean`) covers that node, since it takes any lists with the hashes in the headers.
 
 Take an answer that `catchUp` accepts, and the blocks from Glamsterdam whose lists it applies.
 These blocks must be valid, and the hashes given to `catchUp` must be those in their headers.
 So the node must have the right headers first.
 While it downloads the state, a node holds only a part of it.
-If that part is right before these blocks, it is right after them (`ChainRunTo.agreesOn_of_catchUp`, `Execution/Proofs/Network/SnapCatchUp.lean`).
-The theorem also takes the hypotheses of `ChainRunTo.agreesOn_foldl_applyAccessList` on the state and on wiped storage.
+If that part is right before these blocks, it is right after them (`ChainRunTo.agreesOn_of_catchUp_of_ready`, `Execution/Proofs/Network/SnapCatchUp.lean`).
+Each held slot must belong to a held account.
+Given the whole run and its list hashes, `ChainRunTo.agreesOn_take_of_catchUp` gives the pivot after exactly the number of blocks that `catchUp` reports.
+Agreement and the collision case concern only this prefix.
+`AccessListReady` gives the hypotheses on the initial chain state, indicators and storage wipes (see A2).
 The only other case is a Keccak-256 collision of an entry before the first absent list with the list that its block built (`AnswerCollides`, same file).
 So whatever a peer sends for these blocks, that part stays right, the node refuses the answer, or an applied entry collides in this way.
 The collision case fails when each entry before the first absent list encodes the list that its block built (`not_answerCollides_of_built`, same file).
@@ -6000,10 +6004,9 @@ The paragraph on `snapSync` under A2 covers step 7 of EIP-8189, the check of the
 The paragraphs on the flat state under A2 cover the lists on a node that keeps accounts and slots under their hashes.
 
 A peer can also leave out entries at the end of an answer, so the blocks that a node missed can take several answers.
-`ChainRunTo.agreesOn_of_catchUp` applies to each answer in turn, from the state after the answer before it.
-Its four hypotheses on the state before the blocks hold there too, since a block from Glamsterdam keeps each of them.
-Three theorems show this for one block, and applied block by block they cover a run: `stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`), `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) and `rebuildReady_stateTransition` (`Execution/Proofs/Blocks/BodyFollow.lean`).
-The hypothesis on wiped storage is on each block, so it stays an assumption on the blocks of the next answer.
+`ChainRunTo.agreesOn_of_catchUp_of_ready` applies to each answer in turn, from the state after the answer before it.
+For a run that covers all the answers, `AccessListReady.tail` gives the hypotheses for the remaining blocks after each successful transition.
+The conditions on authorizations and wipes refer to the state reached by the preceding blocks.
 After an answer that holds a collision, no theorem speaks of the part that the node holds.
 The paragraphs on snap/2 under A2 explain the hypotheses on the state and on wiped storage.
 
@@ -15462,7 +15465,7 @@ A creation reaches one only through a spent nonce of its deployer, or a preimage
 A chain whose genesis allocates such an account reaches the case too.
 [EIP-8037](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8037.md#gas-accounting-for-new-accounts) still describes the storage collision of EIP-7610, and [EIPs#12732](https://github.com/ethereum/EIPs/pull/12732), still open, removes it.
 
-From Dencun, two theorems show that no block adds an account to those that hold storage with nonce 0 and no code.
+From Dencun until Hegotá, two theorems show that no block adds an account to those that hold storage with nonce 0 and no code.
 An account with a nonce above 0 or a code before the block has one of them after it (`hasNonceOrCode_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
 An account that the block leaves with neither keeps the storage that it had, or loses it whole (`keptOrWiped_stateTransition`, same file).
 [EIP-8253](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8253.md#account-list) says that only a creation before EIP-161 or a genesis makes such an account.
@@ -15479,7 +15482,7 @@ An authorization writes a delegation indicator, `0xef0100 || address`, and raise
 Code at nonce 0 comes only from a creation before EIP-161 or from a genesis.
 From EIP-161, a creation raises the nonce before its init code runs ([EIP-161](https://eips.ethereum.org/EIPS/eip-161#specification)).
 No contract on mainnet started with the byte 0xef in May 2021 ([EIP-3541](https://eips.ethereum.org/EIPS/eip-3541#rationale)).
-A block from Dencun keeps the premise for the next one (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+A block from Dencun until Hegotá keeps the premise for the next one (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
 
 Empty accounts in the state before a block are a case that no source after Paris defines.
 [EIP-7523](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7523.md#specification) states that none exists on a chain past Paris.
@@ -16426,7 +16429,7 @@ These theorems have no other hypothesis on the states, and no collision case.
 They ignore each code that no account has: a state can lack it, or hold another code under its hash.
 
 A node can check the code of an account only by its hash.
-From Glamsterdam, two states with the same accounts and words pass the same runs of blocks, if both hold their codes (`chainRun_iff_of_agreesOn`, same file).
+From Glamsterdam until Hegotá, two states with the same accounts and words pass the same runs of blocks if both hold their codes (`chainRun_iff_of_agreesOn`, same file).
 Each state must hold the code of each account, and each of its codes must match its hash.
 The only other case is a Keccak-256 collision of two codes in the two states before the run (`CodesCollide`, `Execution/Proofs/Blocks/ApplyAccessList.lean`).
 A call can fail on a state that lacks the code that it runs, so the hypotheses on codes stay.
@@ -16434,7 +16437,7 @@ A state of EthLib drops no code (`getCode_applyChanges`, `Execution/Proofs/State
 A list records no code for that contract, since its code after the transaction is the one before ([EIP-7928](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#edge-cases-normative)).
 So a node that syncs after that transaction does not get this code, and it does not need it.
 
-A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm)).
+A node that syncs over snap/2 does not run the blocks that it missed ([EIP-8189](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8189.md#synchronization-algorithm)).
 It checks the list of each block against its header, and applies the list while it still downloads the state.
 So it applies the list to the part of the state that it holds, and it verifies the state root at the end.
 `applyAccessList` (`Execution/Blocks/ApplyAccessList.lean`) applies one list to a state.
@@ -16460,20 +16463,36 @@ Each code read still has the hash that it is read under, if that held before (`k
 
 A node applies the lists of all the blocks that it missed, in block order.
 Take a run of blocks from Glamsterdam that each pass their transition, and for each block a list with the hash in its header.
-After the lists, the held part agrees with the state after the run (`ChainRunTo.agreesOn_foldl_applyAccessList`, `Execution/Proofs/Blocks/AccessListChain.lean`).
+The run can include Hegotá frame transactions.
+At the start, the node agrees with the chain state at each held address and slot.
+After the lists, the held part agrees with the state after the run (`ChainRunTo.agreesOn_foldl_applyAccessList_of_ready`, `Execution/Proofs/Blocks/AccessListChain.lean`).
 The only other case is a collision of one of the lists with the one that its block built.
-The hypotheses on the state are on the state before the run alone, since a block keeps each of them.
-From Dencun, a block keeps each code matching its hash (`rebuildReady_stateTransition`, `Execution/Proofs/Blocks/BodyFollow.lean`).
-It also keeps every account with nonce 0 free of the code hash of a delegation indicator (same theorem).
-From Paris, if no account is empty before a block, none is after it (`stateTransition_noEmptyAccount`, `Execution/Proofs/Blocks/NoEmptyAccount.lean`).
-From Paris, if no empty or absent account holds a word of storage other than 0 before a block, none does after it (`emptyAccountsHoldNoStorage_stateTransition`, `Execution/Proofs/Blocks/EmptyStorage.lean`).
-The hypothesis on wiped storage is on each block.
-The held part is fixed during a run.
-EIP-8189 repeats the update for the blocks produced after a new pivot (step 6).
-The theorem applies again to that run, from the new pivot, with any held part that agrees with the state at that pivot.
-Its hypotheses on the state hold there, by the three theorems above, block by block.
+The held part is fixed during this run, and the node holds the account of each held slot.
 
-From Glamsterdam, whatever a field held before, it is right after the lists of a run, if one of them writes it (`ChainRunTo.same_foldl_applyAccessList`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
+`AccessListReady` (same file) puts the state conditions on the whole state before the run.
+No account is empty, and no empty or absent account holds a nonzero word.
+Each code read has the hash under which the state stores it.
+At nonce 0, the rule depends on the first block.
+Before Hegotá, a code hash other than the empty code hash must differ from the hash of every EIP-7702 indicator.
+From Hegotá, the code of each account with nonce 0 must be available and cannot be an EIP-7702 indicator.
+If the run crosses into Hegotá, the initial chain state must hold the code of every account.
+The node need not have downloaded those codes.
+
+Each block must meet the condition on wiped storage at the state reached by the preceding blocks.
+From Hegotá, no EIP-7851 indicator may have the hash of the empty code (`IndicatorsNotEmpty`).
+From Hegotá, consider the code of each listed authorization, the EIP-7702 indicator or the empty code for the zero address.
+It must not collide with another code that the state before the transaction returns under its hash (`IndicatorsApartIn`, `Execution/Proofs/Blocks/BodyFollow.lean`).
+Under these conditions `rebuildReady_stateTransition_of_indicatorsApart` (same file) carries the code and delegation rules through the block, including its frames.
+`stateTransition_noEmptyAccount` (`Execution/Proofs/Blocks/NoEmptyAccount.lean`) and `emptyAccountsHoldNoStorage_stateTransition` (`Execution/Proofs/Blocks/EmptyStorage.lean`) carry the two rules on empty accounts.
+`stateTransition_hasCodes` (`Execution/Proofs/Blocks/Codes.lean`) preserves code availability.
+At the fork boundary this lets `AccessListReady.tail` derive the rule on stored code from the rule on hashes.
+
+EIP-8189 repeats the update for the blocks produced after a new pivot (step 6).
+The theorem applies again to the rest of the run.
+The node can hold a different part if it agrees at that pivot and includes the account of each held slot.
+For a run before Hegotá, `ChainRunTo.agreesOn_foldl_applyAccessList` and `ChainRunTo.agreesOn_of_catchUp` need only the rule on delegation hashes, with no assumption that each account has its code.
+
+From Glamsterdam until Hegotá, whatever a field held before, it is right after the lists of a run, if one of them writes it (`ChainRunTo.same_foldl_applyAccessList`, `Execution/Proofs/Blocks/AccessListRepair.lean`).
 A field that no list writes must be right before the run.
 The only other case is a collision of one of the lists with the one that its block built.
 A field is a nonce, a balance, a code (by its hash) or one word of storage.
@@ -16534,7 +16553,7 @@ No theorem covers these steps of the node.
 The theorems above, for one block, a run or two forks, do not cover the download itself.
 The next paragraphs do.
 
-A node on snap/2 downloads the state in parts while its pivot block moves ([EIP-8189](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm), steps 3 to 6).
+A node on snap/2 downloads the state in parts while its pivot block moves ([EIP-8189](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8189.md#synchronization-algorithm), steps 3 to 6).
 The specification of [snap](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm) describes the same algorithm, steps 2 to 4.
 `snapSync` (`Execution/Network/SnapSync.lean`) gives the state that the node holds after these steps, and does not model the messages.
 For each new block, it applies the list of the block, and then writes what the node downloads there (`writePart`, same file).
@@ -16548,7 +16567,7 @@ For it, this is the only right choice.
 snap does not restart the iteration of the state when the pivot moves.
 So such an account reaches the node only through the lists.
 
-From Glamsterdam, each account and each slot that the node downloaded is as in the state of the last pivot (`agreesOn_snapSync`, `Execution/Proofs/Network/SnapSync.lean`).
+From Glamsterdam, even across Hegotá, each account and each slot that the node downloaded is as in the state of the last pivot (`agreesOn_snapSync_of_ready`, `Execution/Proofs/Network/SnapSync.lean`).
 The only other case is a collision of one of the lists with the one that its block built.
 The proof shows that at an account that the node lacks, each field is right after the lists, or it is unset.
 Unset means 0, or the hash of the empty code.
@@ -16570,6 +16589,7 @@ The transition of the last block checks that root against its header (`of_stateT
 So the comparison of step 7 of the EIP passes, if the pivot moved at least once.
 No single theorem joins these three steps.
 The codes are not covered, since a state root holds only their hashes.
+The theorem on running blocks after sync covers runs from Glamsterdam until Hegotá.
 With the right accounts and words, the code of each account is enough to go on from the last pivot (`chainRun_iff_of_agreesOn`, `Execution/Proofs/Blocks/ReadsAlike.lean`).
 Both states must hold the code of each account, and each of their codes must match its hash.
 Then the node passes the same runs of blocks as the state of the pivot.
@@ -16592,7 +16612,8 @@ EthLib takes the store of the node to be the flat state of the state in the mode
 For the lists, the paragraphs on the flat state below join the store to the model.
 No theorem does so for `writePart`, which writes each downloaded part.
 
-The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList`, on the state of the first pivot and on each block.
+The other hypotheses are those of `ChainRunTo.agreesOn_foldl_applyAccessList_of_ready`, on the state of the first pivot and on each block.
+`agreesOn_snapSync` covers the case before Hegotá with the hypotheses of `ChainRunTo.agreesOn_foldl_applyAccessList`.
 A reorganization during the download is not covered.
 
 The specification of snap calls the state that a node downloads a flat state ([Synchronization algorithm](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/snap.md#synchronization-algorithm), step 2).

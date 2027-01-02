@@ -9,6 +9,17 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that snap/2 catch-up preserves agreement through Hegotá frame transactions.
+  `ChainRunTo.agreesOn_foldl_applyAccessList_of_ready` (new, `Execution/Proofs/Blocks/AccessListChain.lean`) applies the lists of a successful run in order.
+  `AccessListReady` (new) collects the initial state conditions and the assumptions on indicators and storage wipes.
+  A run that crosses into Hegotá needs the code of each account in the initial chain state.
+  `ChainRunTo.agreesOn_of_catchUp_of_ready` (new, `Execution/Proofs/Network/SnapCatchUp.lean`) covers the lists that the node applies from an accepted answer.
+  `ChainRunTo.agreesOn_take_of_catchUp` (new) gives the pivot that the answer reaches, even for a short reply.
+  `count_le_of_catchUp_of_missing` (new) shows that the node stops before the first missing list.
+  `agreesOn_snapSync_of_ready` (new, `Execution/Proofs/Network/SnapSync.lean`) covers downloads as the pivot moves.
+  Each agreement theorem requires the list hashes in the headers and allows a Keccak-256 collision with a list that a block built.
+  The theorems for runs before Hegotá keep their statements.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

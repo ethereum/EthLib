@@ -17,11 +17,13 @@ It needs codes that match their hashes and no delegation at nonce 0.
 
 It also needs that the block wipes no storage of an account that had nonce 0, no code and storage.
 
-From Dencun, each block keeps such codes and delegations, and a nonzero nonce or code.
+From Dencun, blocks keep the code and delegation rules, with conditions on indicators from Hegotá.
+
+From Dencun until Hegotá, a block also preserves a nonzero nonce or code.
 
 Source: [EIP-7928, Recording Semantics by Change Type][eip7928].
 
-[eip7928]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#recording-semantics-by-change-type
+[eip7928]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#recording-semantics-by-change-type
 -/
 
 @[expose] public section
@@ -353,7 +355,7 @@ theorem stateTransition_rebuild_upTo_of_wipeAllowed
 
 /-! ## The next block -/
 
-/-- Each code read has its hash, and no account with nonce 0 has a delegation indicator's hash. -/
+/-- Each code read has its hash, and delegations meet the nonce rule at this fork. -/
 private def CodesFit (fork : Fork) (tx : TransactionState) : Prop :=
   (∀ hash code, tx.getCode hash = .ok code → keccak256 code = hash) ∧
     DelegationsHaveNonce fork tx
@@ -406,7 +408,7 @@ private theorem FitStep.of_rebuildEnd {fork : Fork} {block : BlockState} {tx : T
 
 /-- From Dencun to before Hegotá, the steps of a block body make one step from the state `start`.
 
-The tracking of the builder drops its property after the requests, so this pass is separate. -/
+This pass also tracks which accounts keep their storage or lose it to a wipe. -/
 private theorem bodyInvariant_fitStep {fork : Fork} (hfork : .dencun ≤ fork)
     (hlate : fork < .hegota) (start : TransactionState) :
     BodyInvariant fork (fun b => FitStep fork start (.ofBlock b.blockState))
@@ -488,6 +490,45 @@ theorem rebuildReady_stateTransition {fork : Fork} {chain : BlockChain}
         storageClears := ∅ } :=
   let fits := (fitStep_stateTransition hfork hlate ready h).codes
   .start fits.1 fits.2
+
+/-- A block with the indicator safeguards leaves the state ready to rebuild at its fork. -/
+theorem rebuildReady_stateTransition_of_indicatorsApart {fork : Fork} {chain : BlockChain}
+    {block : Block fork Transaction} {checkSeal : Bool} {post : State}
+    -- From Fusaka the block checks bound the positions of the transactions.
+    (hfork : .fusaka ≤ fork)
+    -- From Hegotá no listed indicator collides with code the transaction finds.
+    (apart : IndicatorsApartIn chain block)
+    -- From Hegotá no EIP-7851 indicator hashes to the empty code hash.
+    (nonempty : .hegota ≤ fork → IndicatorsNotEmpty)
+    -- The state before the block is ready at this fork.
+    (ready : RebuildReady fork chain.state
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ })
+    -- The transition succeeds.
+    (h : stateTransition chain block checkSeal = .ok post) :
+    -- The next block starts with the same code and delegation guarantees.
+    RebuildReady fork post
+      { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ } := by
+  have bound := length_transactions_lt_of_stateTransition hfork h
+  obtain ⟨run, rfl⟩ := stateTransition_steps h
+  obtain ⟨hashes, recent, body, -⟩ := runBody_eq_ok.mp run.bodyOk
+  -- The builder follows ordinary and frame transactions with the same invariant.
+  have kept := (applyBody_keeps_and_tracks (Nat.le_trans (by decide) hfork)
+    (keepsFollowable_rebuildReady (Nat.le_trans (by decide) hfork) chain.state _ nonempty)
+    (apart.meet hashes recent) ready bound body).1
+  -- Applying the writes leaves the same account and code reads under an empty overlay.
+  have codes (hash : Hash32) :
+      (TransactionState.ofBlock ⟨run.result, ∅, ∅, ∅, ∅⟩).getCode hash =
+        (TransactionState.ofBlock run.body.output.block).getCode hash := by
+    rw [← BlockState.getCode_applyChanges, BlockState.applyChanges_ofPreState]
+    exact BlockState.getCode_applyChanges _ _
+  refine .start (fun hash code read => kept.code hash code ((codes hash) ▸ read))
+    (kept.delegations.of_unchanged ?_ codes)
+  intro address zero _
+  dsimp only [StateTransitionRun.result, BodyResult.postState] at zero ⊢
+  rw [BlockState.getAccount_applyChanges] at zero ⊢
+  exact ⟨zero, rfl⟩
 
 /-! ## Accounts with no nonce or code
 
