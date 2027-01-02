@@ -126,10 +126,10 @@ They open the same values, or `findMultiproofCollision` returns a collision of t
 That search walks both rebuilds down from the root, and returns nothing on one rebuild compared with itself (`findMultiproofCollision_self`).
 
 `Proofs/Merkle/RandomOracle/Collision.lean` bounds classical searches against an ideal random oracle with `N` outputs and an empty initial cache.
-`prEvent_collision_le` bounds a collision among queried inputs by `q^2 / N` for at most `q` hash calls, and private uniform sampling is not counted.
-This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `2q / (q - 1)`: at most 4 for `q >= 2`, and close to 2 for large `q`.
+`prEvent_collision_le` bounds a collision among queried inputs by `q^2 / (2N)` for at most `q` hash calls, and private uniform sampling is not counted.
+This bound exceeds the standard birthday bound `q(q - 1) / (2N)` by the factor `q / (q - 1)`: at most 2 for `q >= 2`, and close to 1 for large `q`.
 `prEvent_experimentWith_le` applies it to an experiment where the adversary outputs a claim and an extraction then runs on it with the oracle alone.
-It bounds a win by `q^2 / N` when every replayed win of the extraction leaves a collision in the cache.
+It bounds a win by `q^2 / (2N)` when every replayed win of the extraction leaves a collision in the cache.
 `prEvent_experimentWith_eq_zero` gives a win probability of zero when no replay of the extraction wins, with no count of oracle calls.
 
 `prEvent_secondPreimageGame_le` bounds a second preimage of one fixed tree of height `h` by `(Q_f + h) / N`, for a forger with `Q_f` hash calls.
@@ -138,8 +138,8 @@ The forger sees the root and all honest paths.
 The Merkle applications model the tuple `(level, position, left, right)` as the oracle input.
 They require an injective encoding of that tuple, for levels and positions inside the encodable range, not a hash that ignores the position.
 The bounds run `findCollision` and `findSecondPreimage` themselves, with an oracle query as the node hash.
-For paths and leaves fixed before the oracle is sampled, `prEvent_findCollision_queryNode_le` bounds the first search by `(2h)^2 / N`, where `h` is the shorter path length.
-For the same fixed inputs, `prEvent_findSecondPreimage_queryNode_le` bounds the second by `Q^2 / N`, with `Q = secondPreimageQueries level path.length`.
+For paths and leaves fixed before the oracle is sampled, `prEvent_findCollision_queryNode_le` bounds the first search by `(2h)^2 / (2N)`, where `h` is the shorter path length.
+For the same fixed inputs, `prEvent_findSecondPreimage_queryNode_le` bounds the second by `Q^2 / (2N)`, with `Q = secondPreimageQueries level path.length`.
 Its budget counts every hash call, including repeated honest-node computations:
 
 ```text
@@ -207,12 +207,12 @@ The experiment computes both roots, then hashes every node of both expanded comp
 The adversary wins when the two values differ, fit the well-formed type, are `CommitmentSized`, and have one root.
 `collision_of_extract` shows that every win leaves two different cached inputs with one answer.
 Its proof finds them with `findMessageCollision`, run with a table that agrees with the cache.
-`prEvent_wins_le` bounds a win by `Q^2 / N`, applying `prEvent_experimentWith_le` to `collision_of_extract`, and `prEvent_wins_le_two_pow` states the bound with `N = 2^256`.
+`prEvent_wins_le` bounds a win by `Q^2 / (2N)`, applying `prEvent_experimentWith_le` to `collision_of_extract`, and `prEvent_wins_le_two_pow` states the bound with `N = 2^256`.
 `Q` counts every oracle call of the experiment, repeats included.
 The extraction makes many: the expanded computations hash every node of the padded tree of each value, one query each.
 So `Q` grows with the capacity of the type, not with the length of the values.
 A list with a capacity of `2^38` nodes costs about `2^38` queries for each value, so about `2^39` for the two.
-For an Electra beacon state the padded trees hold about `2^40.6` nodes for each value, so `Q` is at least about `2^41.6`, and with `Q = 2^42` the bound is `2^-172`.
+For an Electra beacon state the padded trees hold about `2^40.6` nodes for each value, so `Q` is at least about `2^41.6`, and with `Q = 2^42` the bound is `2^-173`.
 `Desc.hashBound` (`Proofs/Ssz/HashBound.lean`) gives the count of a type: an upper bound on these hashes, not an exact number.
 It counts each inner node of each bounded padded tree and one hash per mixed-in word.
 It adds the count of a nested type once per position that can hold a value of it, sums the fields of a container and takes the largest option of a union.
@@ -228,7 +228,7 @@ The bound on the root holds for every value, also one that does not fit the type
 For the Electra beacon state on the mainnet preset, `n` is 10516278374516, about `2^43.3`, so `4 * n` is about `2^45.3`.
 At Fulu the proposer lookahead adds 15, so `n` is 10516278374531, the largest count of a fork before Gloas.
 `prEvent_wins_beaconState_le_mainnet` (`Consensus/Proofs/StateRandomOracle.lean`) states the bound with this value, at every fork before Gloas.
-With `Q` about `2^45.3`, the bound is about `2^-165.5`.
+With `Q` about `2^45.3`, the bound is about `2^-166.5`.
 The count is loose in two ways: the rehash repeats the inputs of the root, and a nested type counts at every position up to the limit, also an empty one.
 So the figure at `Q = 2^42` above needs a smaller bound on the calls of the experiment, which no theorem gives.
 A rehash that shares the all-zero subtrees would bring `Q` down to the size of the values, and is left for later.
@@ -245,7 +245,7 @@ The adversary wins when both types are legal progressive containers with differe
 `collision_of_extractLayouts` shows that every win leaves two different cached inputs with one answer.
 Its proof applies `hashTreeRootM_progressiveContainer_layouts_separate` to a table that agrees with the cache, and takes the inputs that `findMixinCollision` returns.
 The extraction queried both inputs again, so the cache holds them, by `cached_of_extractLayouts`.
-`prEvent_experimentWith_le` then gives `prEvent_layoutWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_layoutWins_le_two_pow` states it with `N = 2^256`.
+`prEvent_experimentWith_le` then gives `prEvent_layoutWins_le`, which bounds a win by `Q^2 / (2N)`, and `prEvent_layoutWins_le_two_pow` states it with `N = 2^256`.
 The layout extraction expands no padded tree, so `Q` grows with the data and with the depth of each tree, since a zero subtree costs one query per level, not with the capacity of the type.
 
 `Proofs/Ssz/BranchRandomOracle.lean` bounds the binding of `isValidMerkleBranch`, the branch check by depth and index, with the same oracle.
@@ -256,7 +256,7 @@ The adversary wins when the leaves differ, both branches have `depth` nodes, and
 `collision_of_extractBranches` shows that every win leaves two different cached inputs with one answer.
 Its proof applies `climbBranchM_binding` to a table that agrees with the cache, and takes the messages that `findBranchCollision` returns.
 The climbs queried every message they hash, so the cache holds both, by `cached_of_climbBranchM`.
-`prEvent_experimentWith_le` then gives `prEvent_branchWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_branchWins_le_two_pow` states it with `N = 2^256`.
+`prEvent_experimentWith_le` then gives `prEvent_branchWins_le`, which bounds a win by `Q^2 / (2N)`, and `prEvent_branchWins_le_two_pow` states it with `N = 2^256`.
 `Q` counts the adversary's queries and one query for each branch node that a climb hashes, so the extraction adds at most `2 * depth`.
 `experimentWith_extractBranches_queryBound` proves this count.
 `prEvent_branchWins_le_of_adversary` states the bound with `Q = q + 2 * depth`, for an adversary that makes at most `q` queries.
@@ -275,7 +275,7 @@ A win needs no count of the helper nodes, so it also covers multiproofs that the
 Its proof applies `multiproofRoot_binding` (`Cryptography/Proofs/Merkle/Multiproof/Binding.lean`) to a table that agrees with the cache, and takes the pairs that `findMultiproofCollision` returns.
 Each pair is one that its own rebuild hashed, by `findMultiproofCollision_recorded`.
 A rebuild replayed from the cache caches every pair it hashes, by `rebuild_go_of_replay` (`Cryptography/Proofs/Merkle/RandomOracle/Multiproof.lean`).
-`prEvent_experimentWith_le` then gives `prEvent_multiproofWins_le`, which bounds a win by `Q^2 / N`.
+`prEvent_experimentWith_le` then gives `prEvent_multiproofWins_le`, which bounds a win by `Q^2 / (2N)`.
 A rebuild from `n` given nodes hashes at most `n - 1` times, by `isQueryBoundP_rebuild_go` in the same file.
 So the extraction makes at most `2 * (size - 1)` queries, by `extractMultiproofs_queryBound`.
 `prEvent_multiproofWins_le_of_adversary` states the bound with `Q = q + 2 * (size - 1)` and `N = 2^256`, for an adversary that makes at most `q` queries.
@@ -300,11 +300,11 @@ So the extraction reads no subtree index and climbs neither proof, and `not_blob
 By `hashTreeRootM_bytes48` (`Serialization/Proofs/Ssz/Typed/FieldRoots.lean`), the root of a commitment is one hash of its 48 bytes and 16 zero bytes.
 So equal roots of two different commitments are two such inputs.
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
-`prEvent_experimentWith_le` then gives `prEvent_blobWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_blobWins_le_two_pow` states it with `N = 2^256`.
+`prEvent_experimentWith_le` then gives `prEvent_blobWins_le`, which bounds a win by `Q^2 / (2N)`, and `prEvent_blobWins_le_two_pow` states it with `N = 2^256`.
 `extractBlobSidecars_queryBound` shows that the extraction makes one query per commitment root and at most `2 * depth` for the climbs.
 `experimentWith_extractBlobSidecars_queryBound` adds the adversary's queries, through `experimentWith_queryBound`, which the branch bound shares.
 `prEvent_blobWins_le_of_adversary` states the bound with `Q = q + 2 + 2 * depth`, for an adversary that makes at most `q` queries.
-At the mainnet depth of 17, `prEvent_blobWins_le_mainnet` bounds a win by `(q + 36)^2 / 2^256`.
+At the mainnet depth of 17, `prEvent_blobWins_le_mainnet` bounds a win by `(q + 36)^2 / (2 * 2^256)`.
 Beyond the adversary's own queries, `Q` grows with the depth only, not with the blobs or the body.
 With SHA-256 in place of the oracle, `blobWins_sha256_iff` shows that a win is two such sidecars that `verifyBlobSidecarInclusionProof` accepts.
 
@@ -323,10 +323,10 @@ The withdrawal credentials and the amount take none, by `hashTreeRootM_bytes32` 
 Three more hashes join the four field roots.
 So equal roots of two different data give two such inputs, which a chase from the root down to the fields finds with `collision_or_eq_of_queryHash`.
 Two different roots that climb to one deposit root give the inputs that `collision_of_extractBranches` finds.
-`prEvent_experimentWith_le` then gives `prEvent_depositWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_depositWins_le_two_pow` states it with `N = 2^256`.
+`prEvent_experimentWith_le` then gives `prEvent_depositWins_le`, which bounds a win by `Q^2 / (2N)`, and `prEvent_depositWins_le_two_pow` states it with `N = 2^256`.
 `extractDeposits_queryBound` shows that the extraction makes seven queries per root of deposit data and at most 33 per climb, 80 in all.
 `experimentWith_extractDeposits_queryBound` adds the adversary's queries, through `experimentWith_queryBound`.
-`prEvent_depositWins_le_of_adversary` bounds a win by `(q + 80)^2 / 2^256`, for an adversary that makes at most `q` queries.
+`prEvent_depositWins_le_of_adversary` bounds a win by `(q + 80)^2 / (2 * 2^256)`, for an adversary that makes at most `q` queries.
 Beyond the adversary's own queries, `Q` grows by at most 80, not with the number of deposits in the tree.
 With SHA-256 in place of the oracle, `depositWins_sha256_iff` shows that a win is two deposits with different data that the check accepts.
 Both checks read the index and the deposit root of the claim.
@@ -352,14 +352,14 @@ By `hashTreeRootM_bytes48List` (`Serialization/Proofs/Ssz/BranchRandomOracle.lea
 The replay of that tree caches every message it hashes, by `cached_of_subtreeAtM` (`Serialization/Proofs/Ssz/RandomOracle.lean`).
 So `collision_of_hashTreeRootM_bytes48List` finds two such inputs for two different lists with one root, through `CommitmentTree.binding` and `uintBytes_injective`.
 Two different roots that climb to one body root give the inputs that `collision_of_extractBranches` finds.
-`prEvent_experimentWith_le` then gives `prEvent_columnWins_le`, which bounds a win by `Q^2 / N`, and `prEvent_columnWins_le_two_pow` states it with `N = 2^256`.
+`prEvent_experimentWith_le` then gives `prEvent_columnWins_le`, which bounds a win by `Q^2 / (2N)`, and `prEvent_columnWins_le_two_pow` states it with `N = 2^256`.
 `hashTreeRootM_bytes48List_queryBound` shows that the root of a list makes at most `limit + 2^d` queries, where `2^d` is the width of its tree.
 That is one query per commitment, at most `2^d - 1` for the tree and one for the count, by `hashTreeRootAtM_queryBound` and the count of the list type.
 `extractColumnHeaders_queryBound` counts both roots and at most `2 * depth` queries for the climbs.
 `experimentWith_extractColumnHeaders_queryBound` adds the adversary's queries, through `experimentWith_queryBound`.
 `prEvent_columnWins_le_of_adversary` states the bound with `Q = q + 2 * (limit + 2^d) + 2 * depth`, for an adversary of `q` queries.
 There `limit` is the most blob commitments of a block, and `depth` is the inclusion proof depth.
-At the mainnet limit of 4096 and depth of 4, `prEvent_columnWins_le_mainnet` bounds a win by `(q + 16392)^2 / 2^256`.
+At the mainnet limit of 4096 and depth of 4, `prEvent_columnWins_le_mainnet` bounds a win by `(q + 16392)^2 / (2 * 2^256)`.
 Beyond the adversary's own queries, `Q` grows with the limit and the depth, not with the commitments that the headers carry.
 The collision lemma, the bounds and the count of the extraction need a fork before Gloas, where the list has a limit.
 From Gloas the list is progressive, and neither a sidecar nor a partial sidecar carries the proof.
@@ -382,12 +382,12 @@ By `hashTreeRootM_syncCommittee`, the root of a committee is one hash of the roo
 By `hashTreeRootM_bytes48Vector` (`Serialization/Proofs/Ssz/BranchRandomOracle.lean`), the root of the keys is the perfect tree over the roots of the keys.
 So equal roots of two different committees give two such inputs, which a chase from the root down finds with `collision_or_eq_of_queryHash` and `collision_or_eq_of_hashTreeRootM_bytes48Vector`.
 Two different roots that climb to one state root give the inputs that `collision_of_extractBranches` finds.
-`prEvent_experimentWith_le` then gives `prEvent_syncCommitteeWins_le`, which bounds a win by `Q^2 / N`.
+`prEvent_experimentWith_le` then gives `prEvent_syncCommitteeWins_le`, which bounds a win by `Q^2 / (2N)`.
 `extractSyncCommittees_queryBound` shows that the extraction makes at most `2 * (size + 2^d + 1) + 2 * depth` queries, where `2^d` is the width of the tree of keys.
 Each root of a committee takes one query per key and at most `2^d - 1` for the tree, by `hashTreeRootM_bytes48Vector_queryBound`, and two more.
 `experimentWith_extractSyncCommittees_queryBound` adds the adversary's queries, through `experimentWith_queryBound`.
 `prEvent_syncCommitteeWins_le_of_adversary` states the bound with `N = 2^256`, for an adversary of `q` queries.
-At the mainnet size of 512, `prEvent_syncCommitteeWins_le_mainnet` bounds a win by `(q + 2050 + 2 * depth)^2 / 2^256`.
+At the mainnet size of 512, `prEvent_syncCommitteeWins_le_mainnet` bounds a win by `(q + 2050 + 2 * depth)^2 / (2 * 2^256)`.
 The depth of both indices is 5 before Electra, 6 from Electra and 11 from Gloas.
 With SHA-256 in place of the oracle, `syncCommitteeWins_sha256_iff` shows that a win is two different committees whose branches `isValidNormalizedMerkleBranch` accepts.
 It needs a committee of at least one member, and holds at every index.
@@ -409,7 +409,7 @@ A win with an empty header also needs two different leaves.
 By `hashTreeRootM_beaconBlockHeader`, the root of a beacon header is seven hashes over its five fields.
 So one leaf of two different headers that are not empty gives two such inputs, which a chase from the root down finds with `collision_or_eq_of_queryHash`.
 Two different leaves that climb to one state root give the inputs that `collision_of_extractBranches` finds.
-`prEvent_experimentWith_le` then gives `prEvent_finalityWins_le`, which bounds a win by `Q^2 / N`.
+`prEvent_experimentWith_le` then gives `prEvent_finalityWins_le`, which bounds a win by `Q^2 / (2N)`.
 `extractFinality_queryBound` shows that the extraction makes at most `14 + 2 * depth` queries, seven per leaf and one per climbed node.
 `experimentWith_extractFinality_queryBound` adds the adversary's queries, through `experimentWith_queryBound`.
 `prEvent_finalityWins_le_of_adversary` states the bound with `N = 2^256`, for an adversary of `q` queries.
@@ -439,7 +439,7 @@ The adversary wins when the headers differ, both branches have 4 nodes, and both
 `collision_of_extractExecution` shows that every win leaves two different cached inputs with one answer.
 Two different leaves that climb to one body root give the inputs that `collision_of_extractBranches` finds.
 One leaf for two different headers is a win of the extraction of whole values, whose collision `collision_of_extract` finds.
-`prEvent_experimentWith_le` then gives `prEvent_executionWins_le`, which bounds a win by `Q^2 / N`.
+`prEvent_experimentWith_le` then gives `prEvent_executionWins_le`, which bounds a win by `Q^2 / (2N)`.
 `extractExecution_queryBound` shows that the extraction makes at most four times the count of the header type, and at most 8 more calls, one per climbed node.
 `hashBound_executionPayloadHeader` shows that the header type has a count, `headerHashBound`, at every fork, since none of its fields is a progressive list.
 `prEvent_executionWins_le_of_adversary` states the bound with `Q = q + 4 * n + 8` and `N = 2^256`, for an adversary of `q` queries, with `n` that count.
@@ -454,7 +454,7 @@ The headers keep their fork, and the claim of the experiment, `capellaClaim`, ho
 The cuts differ because the check accepts such a header only with both blob gas fields zero, and `isValidLightClientHeader_eq_upgrade_toCapella` (`Proofs/LightClient/Execution.lean`) then rebuilds each execution payload header from its cut.
 That win is the fixed SHA-256 one.
 In the random oracle model, `prEvent_executionWins_capellaClaim_le` bounds the probability of a win of `capellaClaim`.
-It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / 2^256`, with `Q = q + 4 * n + 8`.
+It takes an adversary of at most `q` hash queries that outputs any two headers of a fork from Deneb to Fulu, and gives `Q^2 / (2 * 2^256)`, with `Q = q + 4 * n + 8`.
 Here `n` is the `headerHashBound` at Capella, an upper bound on the hashes per root of a Capella header.
 On the mainnet preset the count of 23 above makes `Q = q + 100`, and `prEvent_executionWins_capellaClaim_le_mainnet` states the bound with that value.
 No theorem covers two headers of which one is at a slot from Capella and before Deneb and the other at a slot from Deneb, in either order: their leaves are the roots of two different header types.
@@ -465,7 +465,7 @@ Its slot picks the generalized index: 2856 from Gloas, else 812 from Deneb, else
 It reads them as a win of the branch experiment at the depth of that index, with SHA-256 as the node hash.
 `branchWins_of_isValidLightClientHeader` (`Consensus/Proofs/LightClient/ExecutionRandomOracle.lean`) gives such a win for two valid headers of a fork from Gloas with one body root and different block hashes.
 It assumes that each slot is from Capella and that both slots pick one index.
-The depths of the three indices are 11, 9 and 8, so `prEvent_branchWins_le_of_adversary` bounds a win by `(q + 22)^2 / 2^256`, `(q + 18)^2 / 2^256` or `(q + 16)^2 / 2^256` for an adversary of at most `q` queries.
+The depths of the three indices are 11, 9 and 8, so `prEvent_branchWins_le_of_adversary` bounds a win by `(q + 22)^2 / (2 * 2^256)`, `(q + 18)^2 / (2 * 2^256)` or `(q + 16)^2 / (2 * 2^256)` for an adversary of at most `q` queries.
 The leaf is the block hash itself, so no extraction of whole values runs, and no call count is left open.
 Each bound holds for an adversary that picks any index among the nodes at the depth of that index.
 No theorem bounds an adversary that may choose the depth, which the slots of its headers fix.
@@ -1470,6 +1470,11 @@ The transcript proofs (`Networking/Proofs/Quic/Tls/Transcript.lean`) state that 
 A retry replaces one saved ClientHello with a synthetic `message_hash`, then appends the received retry bytes.
 A retry after another message or a second retry is rejected.
 The transcript always hashes with SHA-256; the steps must reject a suite with another hash.
+`transcript_hash_binding` proves that two message lists with equal transcript hashes are equal, or names a SHA-256 collision.
+The collision is of the two transcripts, or, when both retried, of the first ClientHellos, since a retry keeps only their hash.
+For transcripts of 2^61 bytes or more, the colliding pair is one of the Lean function, which is not SHA-256 there (FIPS 180-4 §1).
+`transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (`Networking/Proofs/Quic/Tls/RunTranscript.lean`) prove that a run's transcript is that of its inputs and outputs, in the order that `clientRun` and `serverRun` record them.
+A dialer records nothing after completion, because its steps there keep the transcript.
 
 The Python suite checks the RFC 8448 §3 transcript, and its SHA-256 hash against an independent SHA-256.
 It also checks the CertificateVerify signed content of RFC 9846 §4.5.2, including the zero separator and the role's context string.
@@ -1590,6 +1595,7 @@ The theorem models each side reading the other's bytes unchanged.
 `serverFinished_accepted_of_start` (below) gives the client's full step on Finished.
 `clientHello_accepted_of_start` gives the server's step and its six messages from the configurations, when signing finds a nonce.
 The bound of 64 KiB on each of these messages remains a hypothesis here.
+`handshake_completes_of_start` (below) derives it from sizes in the server's configuration.
 
 `serverHello_accepted_of_start` (same file) proves the client's step on the ServerHello alone, without the bound or the authentication.
 It assumes fresh starts, a server that accepts the ClientHello, and that the server sends exactly the six messages of its flight.
@@ -1640,6 +1646,31 @@ Their transcripts are the bytes of ClientHello and ServerHello, and of the seven
 This needs no assumption that the secrets agree: it follows from `handshake_agree_of_start` and the equal transcripts through the server's Finished.
 The six-message hypothesis excludes a HelloRetryRequest, so the result does not cover a handshake with one.
 As for the server's flight, that certificate authentication succeeds is a hypothesis, and an active attacker is out of scope.
+
+`handshake_completes_of_start` (`Networking/Proofs/Quic/Tls/ClientHello.lean`) composes these theorems, from the ClientHello to both completions.
+It assumes no step of either endpoint, and its hypotheses are these:
+
+- Both endpoints start, and the ClientHello fits the handshake message bound of 64 KiB.
+- The two policies share a cipher suite and a group.
+  The client sends a key share of the group that the server selects, so no HelloRetryRequest.
+- If that group is P-256, the server's ephemeral key for it is a scalar in `[1, n - 1]`.
+- The server's transport parameters take at most 65513 bytes, and its policy lists at most 32761 signature schemes.
+  Each side's certificate takes at most 65523 bytes.
+  The theorem proves that every message after the ClientHello then fits 64 KiB.
+- Each side's policy authenticates the other's chain, for the client with the peer ID that it expects.
+
+Both endpoints then complete, when each takes the messages of the other's answer in order and unchanged.
+The client reports the peer ID that it expected and the server's chain, and the server reports the client's peer ID and chain.
+Both hold the same suite, group, ECDHE secret, transcripts and key schedule of RFC 9846 §7.1.
+The conclusion has two other cases, one for each signature.
+In each, `Secp256r1.Ecdsa.sign` returns none for some digest with that side's key, and that side fails with the nonce error.
+`clientHello_accepted_of_start` and `serverFinished_accepted_of_start` give the two digests.
+So the handshake completes if signing finds a nonce for every digest with the two keys, which no theorem proves.
+An endpoint's answer is the output of its last step.
+By their definitions, the steps before it send nothing, but no theorem states this.
+The theorem does not say which suite and group the two sides hold.
+`clientHello_accepted_of_start` gives those that the server saves with its answer.
+An active attacker is out of scope.
 
 The cryptographic proofs (`Networking/Proofs/Quic/Tls/Crypto.lean`) prove agreement of honest X25519 and P-256 exchanges, rejection of all-zero X25519 output, and verification of a generated P-256 CertificateVerify under the matching certificate key.
 `sharedSecret_p256_eq_ok_iff` gives the P-256 shared secret as SEC 1 v2 §3.3.1 computes it.
@@ -3205,6 +3236,7 @@ P256VERIFY answers an invalid signature with an empty output and no error, so th
 From every frame of `P`, the steps of `StepBy` reach a stopped frame of `Q`, or a frame whose runner fails on its message.
 So `SpecUnder.runFrame` concludes that `runFrame` returns a stopped frame of `Q`, or fails with an error that aborts.
 `hoareUnder_iff_triple` states each triple under an assumption as a `Triple` over `StepBy` under each runner that meets it, so the two share their rules.
+`SpecUnder.iff_independent_runners` states the same triple with a runner chosen at each step, so it does not rest on one runner for the whole run.
 The code that a message runs is arbitrary and may call the caller again.
 So the assumption is all that a triple says about a frame that ends a message, and about the state after it.
 `Logic.callWith` (`Logic/Call.lean`) is the rule for CALL with no value, a range of input and a range of output.
@@ -3550,7 +3582,7 @@ So the two agree when the recent blocks are linked and reach back far enough.
 Each one is numbered one above the one before it and names the hash of that one as its parent hash.
 The chain also holds at least as many recent blocks as the number of its last block, or 255 when that number is higher.
 `stateTransition_historyOk` proves that a block that passes the transition keeps `HistoryOk`, and `genesis_historyOk` gives the start.
-On such a chain, `blockHash_ancestor` proves that each of the last 256 blocks has an entry in the list, and that BLOCKHASH reads it.
+On such a chain, `ancestorHash_of_historyOk` proves that each of the last 256 blocks has an entry in the list, and that BLOCKHASH reads it.
 For a block number `n` in the window, the entry is the hash of the last block when `n` is its number.
 Otherwise it is the parent hash of the recent block numbered `n + 1`.
 When a recent block is numbered `n`, the entry is its hash.
@@ -3558,7 +3590,7 @@ When a recent block is numbered `n`, the entry is its hash.
 
 The theorems assume `HistoryOk` of the first chain.
 A chain with too few recent blocks does not meet it.
-`blockHash_of_short` proves that on such a chain, BLOCKHASH gives 0 for a block inside the window that the list does not reach.
+`ancestorHash_of_short` proves that on such a chain, BLOCKHASH gives 0 for a block inside the window that the list does not reach.
 For example, from block 100 with only that block recent, BLOCKHASH in block 101 gives 0 for block 98, where the Yellow Paper gives the hash of block 98.
 No theorem relates the recent blocks of a chain to a real network.
 
@@ -3770,7 +3802,7 @@ The state before each transaction keeps the code and storage of the opening (`Sa
 Given a list of accepted blocks and the current accepted block, `HistoryStorage.opening_of_chainRunTo` also identifies the writer in that list or the current block.
 For each written number `q` still in range, the stored word is the parent hash in the header at height `q + 1`.
 
-In block `n`, `HistoryStorage.Opening.response_eq_blockHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
+In block `n`, `HistoryStorage.Opening.response_eq_ancestorHash` (`Execution/Proofs/Blocks/SystemCall/HistoryAgreement.lean`) proves agreement for written ancestors from `n - 1` through `n - 256`.
 The direct call is a top-level call without authorizations, in the block environment, from a state with that code and storage.
 The state before each transaction is such a state.
 The theorems do not cover the state after the purchase of gas, a call with authorizations or a nested call.
@@ -4487,7 +4519,7 @@ So the state root binds no storage at an address without an account, does not se
 The storage and state searches are proved to return only collisions, and none for an input compared with itself.
 `Execution/Proofs/State/RandomOracle.lean` bounds the probability of finding two storages or two states with one root that differ, with the hash a random oracle.
 The storage and state roots take their hash in any monad, so the experiments run the roots of the specification with a hash that queries the oracle.
-`prEvent_storageWins_le` bounds by `Q^2 / 2^256` the probability that an adversary outputs two storages with one root that give a key two words.
+`prEvent_storageWins_le` bounds by `Q^2 / (2 * 2^256)` the probability that an adversary outputs two storages with one root that give a key two words.
 `prEvent_stateWins_le` gives the same bound for two states with one root that differ at an address, in its account or in a word of its storage.
 Each experiment then queries the inputs of the binding search at every key of either storage, or at every address of either state.
 So the pair that `findStorageCollision` or `findStateCollision` returns, run with a table that agrees with the cache, is a collision of the oracle.
@@ -4510,7 +4542,7 @@ The path searches return nothing there, since the trie is not secured.
 It is the Keccak-256 case of `indexedRootM_binding`, which states the same for any plain hash.
 Two transactions, or two withdrawals, with the same bytes are equal, so `transactionsRoot_binding` and `withdrawalsRoot_binding` conclude the same for the lists themselves.
 `receiptsRoot_binding` does so for receipts, since the byte of every transaction type is below `0x80` and a list starts at `0xc0`.
-`prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
+`prEvent_indexedWins_le` (`Execution/Proofs/Blocks/RootsRandomOracle.lean`) bounds by `Q^2 / (2 * 2^256)` the probability that an adversary outputs two different lists with one root, with the hash a random oracle.
 The root of a list takes its hash in any monad, so the experiment runs it with a hash that queries the oracle.
 It then queries the inputs of the binding search at the key of every index below the longer length.
 Such lists then leave a collision of the oracle among the queried proof nodes.
@@ -4524,12 +4556,12 @@ The experiment computes both roots and both proofs of the key, then queries the 
 The adversary wins when the tries are both secured or both plain, each has distinct keys, and they have one root, yet give the key different values.
 `collision_of_extract` shows that every win leaves two different cached inputs with one answer.
 The searches `findCollision`, `findPathCollision` and `findLookupCollision` name them, run with a table that agrees with the cache.
-`prEvent_wins_le` then bounds a win by `Q^2 / N` through `prEvent_experimentWith_le`, where `Q` bounds the queries of the whole experiment.
+`prEvent_wins_le` then bounds a win by `Q^2 / (2N)` through `prEvent_experimentWith_le`, where `Q` bounds the queries of the whole experiment.
 `prEvent_wins_le_two_pow` states it with `N = 2^256`.
 The bound needs no hypothesis that the cache covers the witnesses, since the experiment queries them itself.
 One oracle answers keys and nodes alike, so a collision between a key and a node counts too.
 The first trie may be fixed before the run, so the same bound covers a second trie with the root of a given one.
-That bound is still `Q^2 / N`, not a sharper fixed-target bound.
+That bound is still `Q^2 / (2N)`, not a sharper fixed-target bound.
 `Q` counts every hash call of the experiment, repeats included, and the extraction makes many: each proof level rebuilds its subtree.
 
 `verifyProof_indexedRoot` (`Execution/Proofs/Blocks/Roots.lean`) applies `verifyProof_sound` to the plain trie of a list.
@@ -4559,7 +4591,7 @@ It is not a claim about the trie.
 `prEvent_rangeWins_le` (`Execution/Proofs/Trie/RangeRandomOracle.lean`) bounds the probability that `findCrossCollision` finds a pair, with the hash a random oracle.
 The adversary chooses the trie, the ends of the range and the sent proof.
 The experiment builds the honest proof of each end with a hash that queries the oracle, then queries every honest and every sent node.
-The search, run with the recorded answers, finds a pair with probability at most `Q^2 / 2^256`, where `Q` counts every hash call of the experiment.
+The search, run with the recorded answers, finds a pair with probability at most `Q^2 / (2 * 2^256)`, where `Q` counts every hash call of the experiment.
 Building a proof hashes the subtrees on its path, so `Q` grows with the size of the trie.
 The adversary chooses the 32-byte keys freely, so the bound covers the hashed keys of a secured trie too.
 Two keys with one hash stay outside it, since the completeness theorems assume increasing hashed keys.
@@ -6106,7 +6138,7 @@ The step loses no valid block: `checkBody_complete` covers it.
 The proof of `checkBody_complete` uses `stateTransition_type_since_le` and `stateTransition_txGas_le` (`Execution/Proofs/Blocks/BodyGas.lean`).
 They show that each transaction of a block that passes has a type of its fork, and a gas limit at most the block's.
 `checkBody_tooManyOmmers` and `checkBody_tooManyOmmers_shapella` show that a body with three ommers is rejected once the earlier checks pass.
-`prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / 2^256` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
+`prEvent_bodyWins_le` (`Execution/Proofs/Network/BodiesRandomOracle.lean`) bounds by `Q^2 / (2 * 2^256)` the probability that an adversary outputs a header and two different bodies that keep their encodings and pass for it, with the hash a random oracle.
 The experiment runs the check of the specification with a hash that queries the oracle.
 It then queries the binding inputs of the tries of the transactions and of the withdrawals, and both encodings of the ommers.
 Two such bodies then leave a collision of the oracle among the queried inputs.
@@ -7934,7 +7966,8 @@ The fast confirmation vectors of consensus-specs `v1.7.0-beta.5` weigh the commi
 From Gloas the discount for empty slots also counts the votes for the pending node of the parent, as consensus-specs does from that release.
 The one-confirmation check of a block requires that its status is valid under optimistic sync, as the fast confirmation specification of that release requires.
 The pending node of the block must not be optimistic: from Bellatrix to Fulu that is the block itself, and from Gloas the payload that the bid of the block builds on.
-A payload that no known block names, such as the parent payload of the anchor, counts as not optimistic.
+A payload of Fulu under a first block of Gloas reads by the root of the parent that carries it.
+A payload whose status the store cannot tell, such as the parent payload of the anchor, counts as not optimistic.
 The start of a walk, which is the stored, finalized or observed justified block, does not pass that check, as in the specification.
 The safety proofs read a confirmed block only through its support and its threshold, so they hold for any optimistic store.
 The honest model lets each run of the rule read any optimistic store.
@@ -10398,7 +10431,7 @@ The collision theorems above compute the signing roots with SHA-256, while this 
 Its adversary outputs two objects of one type, each with a domain, and the two domains may differ.
 `computeSigningRoot_eq_hashTreeRoot` (`Consensus/Proofs/Signing.lean`) shows that the signing root of an object of a lawful type is the root of one value.
 That value is the signing data with the object in place of its root.
-So the experiment of the SSZ root bound runs on that value, and `prEvent_wins_le_two_pow` bounds a win by `Q^2 / 2^256`.
+So the experiment of the SSZ root bound runs on that value, and `prEvent_wins_le_two_pow` bounds a win by `Q^2 / (2 * 2^256)`.
 By `wins_signingValue_iff`, a win is two different pairs of an object and a domain whose objects fit one well-formed type, whose variable-size counts fit their 256-bit words, and whose signing values have one root.
 `wins_of_computeSigningRoot_eq` shows that two such pairs of a lawful type with one signing root are a win, with SHA-256 roots.
 It needs every variable-size count in them to fit its 256-bit word, which `BeaconBlockHeader.commitmentSized` and `AttestationData.commitmentSized` give for headers and votes.
@@ -10733,10 +10766,10 @@ From Gloas, take a store that the handlers build and apply any list of invalid p
 Fork choice can then compute a head exactly when the store still holds the justified block.
 `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that each removal succeeds and the justified checkpoint stays the same.
 The roots may be any roots, and an unknown root removes nothing.
-A Gloas `onInvalidPayload` that succeeds removes nothing or runs one such removal, from the block that it takes as the first invalid one (`Store.onInvalidPayload_eq`).
+A successful Gloas `onInvalidPayload` runs such removals at the roots that the verdict selects (`Store.onInvalidPayload_eq`).
 Histories that import blocks after a removal, as `OptimisticStore.Interleaved` allows, are not covered.
 
-Removing the justified block's own payload keeps its empty node, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
+Removing the justified block's own payload keeps its empty node when no other invalid full node is its ancestor, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
 Removing an ancestor's payload can drop the justified block itself, in which case even the tree cannot be built.
 The Bellatrix optimistic sync guide requires that a node can remove blocks from fork choice ("Fork Choice"), and lets it exit when the justified checkpoint becomes invalid ("Re-Orgs").
 If the tree builds but has no viable nodes, the head is the empty node of the justified block.
@@ -10785,11 +10818,21 @@ From Gloas, `OptimisticStore.Interleaved.removals_of_invalid_reply` takes the la
 It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the anchor's bid.
 The fork choice store must hold the reported block, and the hash must not name the payload of that block.
 The first invalid root is then the first root of the block's payload chain whose bid builds on the hash, or the block itself when there is none.
-The fork choice handler removes at that root, both removals succeed there, and the stores stay interleaved.
-The caller still identifies the block that the reply concerns.
-A null hash at envelope import is the case of the rejection above, and runs neither removal.
-The theorem does not check the execution verdict.
-The removals follow only the chain of the reported block, so another block whose bid names the same payload keeps it until a reply concerns that block.
+The fork choice store holds that first block.
+Its bid gives the hash of the invalid payload.
+`payloadRoots` selects exactly the roots in the original fork choice store whose bids name that hash, including roots on other branches (`mem_payloadRoots_iff`).
+`Store.invalidPayloadRoots` returns those roots from the verdict.
+The caller identifies the reported block and supplies no list of roots.
+
+`Store.onInvalidPayload` and `OptimisticStore.onInvalidReply` use the same fork choice store before removal.
+Both updates succeed and the stores stay interleaved.
+An optimistic root stays exactly when its block stays and its bid names a different payload.
+The theorem takes the execution verdict as given.
+`OptimisticStore.Interleaved.removals_of_null_invalid_reply` covers a later verdict without a hash, for a reported block held or not.
+Applying that verdict to every bid that names the hash is EthLib's reading of the status per payload.
+Both updates then start at every held root whose bid names the reported payload, and the stores stay interleaved.
+At envelope import a null latest valid hash runs neither removal, even when the node already holds the payload, a reading of EthLib.
+The caller makes that decision; the fork choice replay of the Python bindings makes it with `importAction`.
 
 From Gloas a builder of an optimistic node submits no bid; `mayBuilderSubmitBid_eq_ok_iff` shows that its node lets it bid exactly when the node is not optimistic.
 The rule restricts bids, not the builder domain, since a builder also signs its envelope under that domain and the guide forbids only the bid.
@@ -10810,33 +10853,49 @@ A payload that builds on an invalid payload in that way leaves the set.
 A block built on its parent without the payload of the parent does not hold that payload on its payload chain.
 So its own optimistic payload stays when only the payload of the parent is invalid.
 From Gloas the head of the fork choice is a block with or without its payload, so the optimistic store keeps the status of the head.
-A full head reads the payload of its block, and an empty or pending head the payload its block builds on, each by its block hash; `isHeadOptimistic_of_full` and `isHeadOptimistic_of_not_full` state it.
+A full head reads the payload of its block by its block hash, and an empty or pending head the payload its block builds on; `isHeadOptimistic_of_full` and `isHeadOptimistic_of_not_full` state it.
 Both need the head block, by the epoch of its slot, to be from Gloas.
 A block before Gloas carries its own payload, so EthLib reads a head at such a block by its root, also in a store from Gloas (`isHeadOptimistic_of_blockFork_lt`).
 `isNodeOptimisticAtFork_of_blockFork_lt` and `isNodeOptimisticAtFork_of_gloas` state the same split for any node of a known block.
-A node of a block from Gloas still reads bids, also the bid that a store from Gloas holds for a block before Gloas.
 A pending head reads as an empty one, as the source states.
 A payload is optimistic when an optimistic root names a block whose bid has its block hash (`isOptimisticPayload_eq_true_iff`).
 That stands for the source's set of optimistic payload hashes under two assumptions: each optimistic root names a block whose payload was imported optimistically, and the hashes are those of payloads of this fork.
-The updates of the set act on roots along payload chains, so when two blocks carry one bid, a payload may stay optimistic after the source has cleared it, the cautious side.
+The update for a valid payload follows one chain, so another root for that payload can keep it optimistic after the source has cleared it, the cautious side.
+For an invalid reply, `onInvalidatedPayload` is one step at one root.
+`onInvalidReply` runs that step at every root that commits to the first invalid payload.
 `isOptimisticPayload_eq_isOptimistic` shows that the read by block hash agrees with the read by root when no other optimistic root names the hash.
-`isHeadOptimistic_of_not_full_of_unknown_payload` shows that an empty or pending head fails with `payloadNotVerified` when no known block names the payload it builds on.
-That is the case of an empty first block of Gloas, whose bid builds on a payload of Fulu that no bid of the store names, and of an empty anchor.
-The rule fails there rather than call that payload verified, a choice of EthLib: the source reads the hash, which may name an optimistic payload of Fulu.
+A first block of Gloas builds on the payload of Fulu that its parent carries, and no bid of the store names that payload.
+The source tracks it by its block hash; EthLib reads it by the root of that parent, as a node of that parent reads it.
+An empty or pending node of such a block is optimistic exactly when that root is (`isNodeOptimisticAtFork_of_preGloasParent`).
+A later block of Gloas built on an empty first block reads the same parent, through the parents from Gloas that build on the same payload (`preGloasPayloadRoot?_of_gloas_parent`).
+That parent comes before any bid of the store that names the same hash, since such a bid need not hold the payload.
+EthLib assumes, without a check, that the bid of the first block of Gloas names the payload of that parent.
+A valid block meets it: `process_execution_payload_bid` requires the parent block hash of the bid to be `latest_block_hash`, which `upgrade_to_gloas` sets to the block hash of the last payload before Gloas.
+`isHeadOptimistic_of_not_full_of_unknown_payload` shows that an empty or pending head fails with `payloadNotVerified` when neither such a parent nor a bid gives the payload.
+That is the case of an empty anchor; the rule fails there rather than call that payload verified, a choice of EthLib.
 `isHeadOptimistic_of_unknown` shows that from Gloas the rule fails at a head block that the store does not know.
 From Gloas the latest verified ancestor walks the nodes of the fork choice, as the source does, and returns a node.
 An optimistic node reads as the pending node of its block, and an optimistic pending node climbs to its parent: full when it builds on the payload of the parent, else empty.
 `latestVerifiedNode_of_not_optimistic`, `latestVerifiedNode_of_full_optimistic` and `latestVerifiedNode_climb` state each step.
 `latestVerifiedAncestor_of_glamsterdam` and `latestVerifiedNode_spec` show that the answer has a known block, and is not optimistic or is a node of the genesis block, pending or on a payload that is not optimistic.
+An answer that the walk by root gives has a block before Gloas, and keeps the status of a node before Gloas or is pending.
 So a pending node reads as an empty one for the head, and the walk reads an optimistic empty node as pending, as the source does.
 The status of a node is an assumption: a full node must name a payload that the store holds, and the rules do not check it.
 The optimistic store follows the fields of the guide, which do not record the payloads held; the search of the head returns a full node only for a held payload.
 Before Gloas the walk returns an optimistic genesis block, and from Gloas a node of the genesis block, as the source does.
-Away from genesis, the walk fails with `payloadNotVerified` where a node builds on a payload that no known block names, as the head rule does.
+Away from genesis, the walk fails with `payloadNotVerified` where the store cannot tell the payload a node builds on, as the head rule does.
+A node of a block before Gloas, by its epoch, walks on by root and keeps its status (`latestVerifiedNode_of_blockFork_lt`), so the walk never reads the bid of a block before Gloas that it visits; a lookup of a payload by its hash still scans every bid of the store.
+The climb from a block of Gloas to a parent before Gloas reaches the pending node of that parent, a choice of EthLib: the source reads the bid of that parent, which it does not have.
+A valid payload from Gloas also clears the blocks before Gloas below the earliest block of its payload chain from Gloas, when that block builds on their payload (`validPayloadChain_of_preGloasPayloadRoot`), as the source's rule for ancestors requires.
+That chain reads no bid of a block before Gloas; when the parents from Gloas do not lead to such a block, those blocks stay optimistic, the cautious side.
+Every root it clears is on the chain of the block (`validPayloadChain_mem`).
+An invalid payload before Gloas does not clear the earlier payloads from Gloas built on it, nor the blocks before Gloas built on it whose stored bids do not link, unlike the source; the removal from the store of the fork choice reads the bids of a store of one fork.
+That is not the cautious side: those payloads stay optimistic where the source drops them.
+The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, the fork at which they decode it.
 The Gloas guide says that the full node of an invalid payload and every node built on it are not viable and carry no weight.
 EthLib defines the removal from its store as follows, a reading of its own that follows the fork choice of Gloas.
 A block and its payload are two nodes, and the state of a block does not depend on the block's own payload.
-So an invalid payload leaves its block valid, and the node of that block without its payload stays.
+Each block that commits to the invalid payload keeps its empty node unless the block itself descends from another occurrence of that full node.
 A block whose bid builds on the invalid payload starts from a state that assumes that payload, so it leaves the store with its descendants.
 The votes for the block with its invalid payload are dropped too, so their weight reaches neither that node nor its ancestors, as the guide asks of invalid blocks.
 The records that the store keeps by block root, such as the votes of the payload committee, leave with each dropped block.
@@ -10852,7 +10911,19 @@ For a block that the store does not hold, the step theorems reduce the walk to i
 `removeFullDescendants_self` shows that the first invalid block stays and loses its payload.
 `removeFullDescendants_of_empty` shows that every block built on the first invalid block without its payload stays.
 `removeFullDescendants_getSupportedNode` shows that no vote left supports the first invalid block with its payload.
-`onInvalidPayload_of_gloas_none` shows that without a hash the removal starts at the block itself.
+`onInvalidPayload_of_gloas_none` shows that a later verdict without a hash removes every occurrence of the reported payload.
+
+For a successful run of removals, `Store.contains_foldlM_removeFullDescendants_iff` assumes linked bids and each known parent below its child.
+A block stays exactly when the original store holds it and it descends from none of the selected full nodes in that store.
+For each originally held block, `Store.foldlM_removeFullDescendants_kept` gives the payload, latest messages and proposer boost root after the run.
+A dropped block loses its payload and all its votes.
+If it was the boosted block, the boost root becomes zero.
+A surviving block at a selected root loses its payload and exactly the messages for that root whose `payloadPresent` bit is set.
+A surviving block outside the selection keeps its payload and votes.
+If the boosted block stays, the boost root stays.
+Whether the boost applies still depends on `shouldApplyProposerBoost`.
+Removing a descendant can change the total weight of a surviving ancestor.
+
 `firstInvalidPayload_of_named`, `firstInvalidPayload_of_orphan`, `firstInvalidPayload_of_full`, `firstInvalidPayload_of_empty` and `firstInvalidPayload_of_not_lower` give each step of the walk.
 For a block in the store, when every known block sits at a later slot than its known parent, `firstInvalidPayload_of_absent` shows that the walk finds nothing when no block of the chain builds on the hash.
 Otherwise take the nearest block of the chain that builds on the hash.
@@ -10879,6 +10950,8 @@ The export rejects such a status before any step runs.
 The Python suite checks each rule on Bellatrix blocks built in the test, with roots from the SSZ export.
 At Gloas it checks the execution block, the candidate rule, the two payload answers and the latest verified ancestor.
 It checks the optimistic head of each status on a pinned Gloas fork choice case, and that the second case is refused.
+A second block with different graffiti and the same payload tests removal across branches and rejection of an envelope with a null latest valid hash.
+That test recomputes the state root and skips signature checks.
 
 ### Light client
 
@@ -12327,9 +12400,22 @@ A block from before activation can still carry an attester slashing when it arri
 A block whose root the store already holds passes `onBlock` without being validated again, so the check covers only new blocks.
 
 The attester slashing topic ignores every slashing from that epoch, by the clock plus `MAXIMUM_GOSSIP_CLOCK_DISPARITY`, before any other check (`validateAttesterSlashing_of_closed`, `Consensus/Proofs/Gossip/Operations.lean`).
-The raw handler `Store.onAttesterSlashing` still marks the validators common to both attestations of a valid slashing.
-The replay step `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) still calls this handler directly.
-A caller that enforces the pause must exclude standalone slashings from replay during the pause.
+The raw handler `Store.onAttesterSlashing` marks the validators common to both attestations of a valid slashing.
+The fixture step `attester_slashing` calls this handler directly, even during the pause.
+
+For a slashing received outside a block, fork choice and Beacon API replays take the step `standalone_attester_slashing`.
+After decoding the slashing, `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) asks `standaloneSlashingsOpen` (`Consensus/ForkChoice/Handlers.lean`).
+From Fulu, that check reads the store epoch without the gossip allowance, and compares it with activation.
+It answers true exactly when the network model's `StandaloneSlashingsOpen` holds (`standaloneSlashingsOpen_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
+If the read fails, the step gives the error.
+During the pause the step skips the handler and leaves the store unchanged, including any earlier exclusions.
+The skipped step still counts as one step for store reads and chain events.
+No Lean theorem states these two facts about the step; the Python tests check them.
+Before Fulu or before activation the handler runs as usual.
+An admitted block supplies its own slashings even when the store clock has reached activation.
+EthLib has no separate switch for enforcement (EIP-8560, §Configuration).
+A configuration with `ATTESTER_SLASHINGS_DISABLED_EPOCH` set to `FAR_FUTURE_EPOCH` keeps every epoch before activation.
+The step still reads the store clock then, so a failed read gives an error where the raw handler would run.
 
 From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End and §Attester Slashings Outside Blocks).
 This check uses the store clock without the gossip allowance.
@@ -12414,7 +12500,29 @@ The voter need not be on either list of equivocators.
 With the agreement on latest messages, D is empty and E counts only validators on exactly one list.
 So this bound is never weaker than the one above, but it gives no equation like `M + A(y) + B(x) = A(x) + B(y)`.
 
-Both bounds stop before Gloas.
+A network version of this bound holds for two honest nodes before Gloas, for instance Fulu nodes during the pause.
+`Execution.headSplit_of_partiallySynchronous` (`Consensus/Proofs/ForkChoice/HeadAgreement.lean`) starts with two successful head reads by up-to-date honest nodes.
+It keeps the common anchor, timing, block admission, block quietness, clock, checkpoint, ancestry and boost premises of `Execution.getHead_eq_of_partiallySynchronous` (same file).
+It drops agreement on exclusions and allows dishonest voters to sign conflicting votes.
+
+Take an event since which neither node added a block; both reads come at least one network delay after it and after GST.
+Consider an active unslashed voter in the justified state that neither store excludes.
+If the latest messages differ, each node must have seen, by that event, a standalone attestation for each latest message it holds for that voter.
+The other store must accept the attestation and read the voter among its signers.
+
+The heads agree, `HonestCollision` holds by the last admission time, or the walks choose different children at a common parent (`Store.HeadSplit`, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`).
+In the last case the proof derives a common filtered tree and justified state.
+Outside the shared tree, which lies above the first slot of the finalized epoch, the two block maps can differ.
+
+For each active unslashed voter that neither node excludes, delivery in both directions gives agreement on whether a vote is present and on its rank.
+So E is at most the stake X of the active unslashed voters that exactly one node excludes (`Store.disputedVoters`, `Consensus/Proofs/ForkChoice/Supporters.lean`).
+For each voter whose stake D counts, the proof finds a statement in each view that gives the corresponding latest vote.
+The two statements name different block roots for the same target epoch, and the voter is outside the honest set.
+This evidence does not imply an automatic penalty.
+
+The split satisfies `0 < M <= X + 2D`.
+
+These bounds stop before Gloas.
 From Gloas, the boost test of a weak head counts listed equivocators.
 So one disputed voter can decide the whole boost, which its stake does not bound.
 
@@ -12436,8 +12544,8 @@ If the activation slot is empty, a walk to that slot can end at a block from bef
 The blocks run from the child of the returned ancestor to the starting node of the walk, oldest first.
 They exclude the ancestor itself and blocks on competing branches.
 Before Gloas, a removal drops the first invalid block of the chain and every block that descends from it.
-From Gloas, it drops the blocks built on the payload of the first invalid block and their descendants.
-It keeps that block and the branches built on it without its payload.
+From Gloas, the removal starts at every full node of the first invalid payload.
+It keeps exactly the blocks whose branches avoid all those full nodes.
 The walk reads the blocks that survive in the final store, including any later imports on that path.
 
 Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).
@@ -12732,6 +12840,25 @@ The extracted bytes must decode to the block's deposit requests.
 From Gloas the same conditions apply to the parent requests in the child block, empty when the child skips the parent payload.
 The proof does not authenticate the supplied logs against a receipt root or verify execution of the contract in the EVM.
 Requests without this backing fall outside the result.
+
+For a signed Gloas run, `VerifiedParents.validatorDeposits` (`Engine/Proofs/ParentDeposits.lean`) derives the logs, bytes and decoding of that step from a verified envelope for each full parent.
+`GloasHistory.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) supplies the run and envelopes under the branch conditions given in section A2.
+For a child on a full parent, the envelope's position in the list of verified parents is the number of full parents before it.
+The envelope's execution chain supplies the deposit contract address and the receipts of the successful block execution.
+The [deposit filter](https://eips.ethereum.org/EIPS/eip-6110#block-validity) checks the address and first topic of each log in receipt order and log order.
+Unless SHA-256 collides, the resulting bytes decode to the child's validator deposit requests, including duplicates.
+The child's request rows are then also the rows that the execution produces, for every request type.
+A child that skips the parent payload carries no execution requests.
+As for the withdrawal accounting, the opening state must directly follow a block.
+So a run from the upgrade to Gloas or from genesis with a block on a full parent falls outside the result.
+
+For a full parent, the only alternatives to this decoding are SHA-256 collisions.
+The child and the envelope can give different SSZ inputs with one digest when computing the request root in the bid.
+The execution and the envelope can also give different request rows or different concatenations of row digests with one digest in the [header check](https://eips.ethereum.org/EIPS/eip-7685#block-header).
+When each envelope's chain configuration has the consensus deposit contract address, `DepositHistory` uses the same filter.
+No theorem yet builds the logs condition of `DepositHistory` from this result.
+The caller must still match the filtered events to successful calls of the deposit contract model.
+The theorem does not show that the deployed bytecode implements that model.
 
 `DepositHistory.exists_prefix` gives each prefix of the run its own prefix of the calls.
 Even when a slot processes an earlier deposit, `Run.depositsWitnessed` traces the key to an input of that prefix.
@@ -13776,7 +13903,7 @@ The view may lack some of the 256 blocks before the block, as a node started fro
 A call fails with code `4444`, the code of pruned history, only when BLOCKHASH reads the hash of such a block.
 That code is a choice of EthLib.
 An observer of the run, `hashGuard` (`Execution/Evm/Interpreter.lean`), stops the run at that read; the run of a block reads 0 there instead.
-A call that reads no such hash runs, and its answer is that of the run (`hashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
+A call that reads no such hash runs, and its answer is that of the run (`ancestorHashKnown_eq_false_iff` gives the hashes that the observer counts as missing).
 `eth_estimateGas` answers `4444` when the call reads such a hash at its highest gas limit; a lower limit at which it reads one counts as a limit at which the call does not complete.
 A revert has the message `"execution reverted"`, the only text that the source gives, though the fixtures append the reason.
 A halt that is not a revert has code 801 for an out-of-gas error, 4 for an invalid opcode, and `-32000` otherwise.
@@ -14248,10 +14375,10 @@ The source leaves these points of the call tracer open, and EthLib picks:
 - From Glamsterdam, `gas` and `gasUsed` of a nested frame count execution gas only, as the opcode logger does, and a frame holds only the logs of LOG0 to LOG4.
   The place of the transfer logs of EIP-7708 is open upstream ([ethereum/execution-apis#1050](https://github.com/ethereum/execution-apis/issues/1050)); their indices still count in the `index` of the other logs.
 - A block override of `debug_traceCall` keeps the fork of the block.
-  With an override of the number, BLOCKHASH reads the hash of the block of each number, the named block included, and 0 for a number between the named block and the new one (`blockHash_renumberedHashes_of_lt`, `blockHash_renumberedHashes_self`, `blockHash_renumberedHashes_of_gt` and `hashKnown_renumberedHashes_of_gt`, `Proofs/Rpc/TraceCall.lean`).
+  With an override of the number, BLOCKHASH reads the hash of the block of each number, the named block included, and 0 for a number between the named block and the new one (`ancestorHash_renumberedHashes_of_lt`, `ancestorHash_renumberedHashes_self`, `ancestorHash_renumberedHashes_of_gt` and `ancestorHashKnown_renumberedHashes_of_gt`, `Proofs/Rpc/TraceCall.lean`).
   The source does not say what BLOCKHASH reads there, so this is a choice of EthLib.
   It reads the call as a block on top of the named block: the walk `P(h, n, a)` of the Yellow Paper then finds the named block and its ancestors, and no block between the two, since the call runs alone.
-  With a number below that of the block, BLOCKHASH reads the 256 blocks before that number, and gets `4444` only for a block that the view lacks (`blockHash_renumberedHashes_of_le` and `hashKnown_renumberedHashes_of_le`).
+  With a number below that of the block, BLOCKHASH reads the 256 blocks before that number, and gets `4444` only for a block that the view lacks (`ancestorHash_renumberedHashes_of_le` and `ancestorHashKnown_renumberedHashes_of_le`).
   The hashes come from the view, not from the environment that the node chooses.
 
 The same entries also give the lines of [EIP-3155](https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-3155.md#specification) (`Execution/Rpc/Eip3155.lean`).
@@ -14355,7 +14482,8 @@ From Gloas the check with code 503 reads the node of the fork choice that a requ
 A node of a known block before Gloas, by the epoch of its slot, whose root is optimistic is refused with code 503 in a store of any fork (`checkNodeVerified_of_blockFork_lt`).
 The attestation data reads the head node, and the sync committee contribution reads the pending node of its block.
 The aggregate reads the node that its data votes for: the full node for an index of 1 from Gloas, else the pending node, which reads the same payload as the empty node.
-A payload that no known block names counts as verified, as the debug endpoint reads it, and a node of a block that the store does not know reads its root.
+A pending or empty node of a first block of Gloas on an optimistic parent of Fulu is refused with code 503 (`checkNodeVerified_of_preGloasParent`).
+A payload whose status the store cannot tell counts as verified, as the debug endpoint reads it, and a node of a block that the store does not know reads its root.
 
 The answers that describe the chain are in `Consensus/BeaconApi/Config.lean`: the spec map, the fork schedule, the deposit contract and the genesis.
 The spec map writes each value of the configuration and of the presets under its name, from one enumeration that the preset and configuration exports also use.
@@ -15292,6 +15420,11 @@ The reward is the effective balance of the validator over the whistleblower rewa
 An earlier slashing of the block marks its validator slashed (`slashValidator_slashedFlag`), and `attesterSlashingIndexReward_of_slashed` shows that a validator already slashed adds nothing.
 `slashingIndices_nodup` shows that an attester slashing names each validator once.
 `blockRewards_slashings` shows that the two slashing parts are these sums over the slashings of the block, and `blockRewards_proposerSlashings_of_single` gives the part of a block with one proposer slashing.
+`blockRewards_slashings_eq_sum` (`Consensus/Proofs/BeaconApi/BlockRewards.lean`) gives both parts in closed form, with the credits read in the state before the operations.
+The credit of a validator, `whistleblowerCredit`, is its whistleblower reward if that state can slash it, and zero otherwise, as `whistleblowerCredit_of_getValidator` shows.
+The proposer part sums the credits of the validators that the proposer slashings slash.
+The attester part sums them over the validators that the attester slashings name in both attestations and no proposer slashing slashes.
+So no slashed validator counts twice, even when several slashings of the block name it.
 `processBlock` itself runs these steps through `stateBeforeOperations`; `processBlock_stateBeforeOperations` shows that it then runs its operations and its sync aggregate on that state.
 `stateBeforeOperations_ok_iff` shows that this state is the input that `processBlock` gives its operations, and `blockRewardsResponse_ok` that an answer is the JSON of `blockRewards`.
 `blockRewards_total` shows that the total is the sum of the four parts and that the answer names the proposer of the block, as the source says.
@@ -15408,8 +15541,9 @@ The source fixes 4096 for a JSON body and gives this formula for an SSZ body, so
 A list over the bound gets code 400 with no indices, also a choice of EthLib, since the code 400 of the source lists failed entries.
 Before Gloas the node answers code 400, a choice of EthLib, as for the payload attestations.
 The fork stands for the required version header of the submission; EthLib does not model the header, nor the answers 415, 500 and 503.
-The proposer preferences answer carries the version of the fork of the node, where the source gives the version at the proposal slot of the preferences, a choice of EthLib.
-`proposerPreferencesResponse_of_gloas` and `proposerPreferencesResponse_of_lt` state that answer from Gloas and the code 400 before it.
+The proposer preferences answer carries the version of the fork of the node, and Gloas at a Fulu node.
+The source gives the version at the proposal slot of the preferences, so this is a choice of EthLib.
+`proposerPreferencesResponse_of_fulu` and `proposerPreferencesResponse_of_lt` state that answer from Fulu and the code 400 before it.
 `mem_selectProposerPreferences` shows that the proposer preferences answer lists exactly the known preferences that match each filter that is present.
 `selectProposerPreferences_sublist` and `selectProposerPreferences_none` show that it keeps the order of the node, and holds every known one with no filter.
 Which preferences a node keeps is its own matter, so the caller gives them.
@@ -15511,7 +15645,8 @@ The source leaves these points open, decided here:
 - The example of the `attestation` event has the form of Electra, with committee bits, but from Electra the attestation subnets carry single attestations. Turning one into an attestation needs its committee, which the source does not specify for the event. So the `attestation` event comes before Electra, and the `single_attestation` event from Electra.
 - The aggregate and sync committee message topics have no event in the source, so they give none. The release removed the blob sidecar event, so blob sidecars give none at Deneb and Electra.
 - The slot of a payload event is the slot number of its payload, which gossip and the envelope handler check to equal the slot of its block.
-- The bid, payload vote and proposer preferences events name the consensus version of the fork, as their examples do.
+- The bid and payload vote events name the consensus version of the fork.
+  The proposer preferences event names Gloas even when a Fulu node accepts the message for a Gloas slot.
 
 The flags of the block and payload events read an optimistic store, an input, as for the events of the fork choice.
 EthLib applies to them the nodes that the source names for a request for a block and for an envelope (`eventsOfBlockImport_ok` and `envelopeEvent?_eq_some`).
@@ -15520,11 +15655,10 @@ Before Bellatrix it reads false.
 From Bellatrix, a block before Gloas, by the epoch of its slot, reads whether its root is optimistic, also in a store from Gloas, so the optimistic store must be the one after the import.
 A block from Gloas reads the payload that its bid builds on, so the optimistic store need not know the block.
 `isNodeExecutionOptimistic_of_blockFork_lt` shows that every answer that reads a node of a known block before Gloas reads its root, at every fork of the store.
-A payload that no block of the optimistic store names reads as verified, as in the head event, the syncing answer and the debug endpoint.
+The payload of Fulu that a first block of Gloas builds on reads by the root of its parent (`blockEvent_of_preGloasParent`).
+A payload whose status the store cannot tell reads as verified, as in the head event, the syncing answer and the debug endpoint.
 That covers the payload before an empty anchor, which optimistic sync may take as valid.
-It also covers the payload of Fulu that the first block of Gloas builds on, which no bid of the store names.
-The source tracks that payload by its block hash and reads it as optimistic when it is not verified.
-EthLib reads it as verified there, a choice of EthLib on the unsafe side, which the other answers of the API share; the head rule of the fork choice fails instead (`isHeadOptimistic_of_not_full_of_unknown_payload`).
+Any other such payload reads as verified too, a choice of EthLib on the unsafe side, unlike the source; the head rule of the fork choice fails instead (`isHeadOptimistic_of_not_full_of_unknown_payload`).
 The payload event reads the full node of its block: the payload that the bid of the block names, or whether the root of the block is optimistic when the optimistic store does not know the block.
 The two readings differ only when another optimistic root names a block whose bid has the same block hash (`isOptimisticPayload_eq_isOptimistic`).
 The pool and publish export gives the events of each request, and another export gives the event of one object that gossip accepts.
@@ -15605,6 +15739,17 @@ The pinned [`syncing.yaml`](https://github.com/ethereum/beacon-APIs/blob/0145e00
 The Python suite (`bindings/python/tests/consensus/test_beacon_api_syncing.py`) builds the stores of pinned fork choice cases of Capella, Electra, Fulu and Gloas.
 It checks the head slot against the head of each check, and the distance against the time of the check, with reads where the head is behind the clock.
 It checks that the optimistic flag follows the head block before Gloas, and the full node of the head block from Gloas.
+
+A Fulu node checks [proposer preferences](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/gloas/p2p-interface.md#new-proposer_preferences) in the epoch before Gloas, through gossip or [Beacon API submission](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/validator/proposer_preferences.yaml), and serves them through the [proposer preferences endpoint](https://github.com/ethereum/beacon-APIs/blob/0145e001d497de23313ea9263469f43077067afd/apis/beacon/proposer_preferences.yaml).
+The node advances the dependent state to the start of the lookahead with Fulu rules, and checks the signature with the fork version of the proposal epoch, Gloas.
+The lookahead of the last Fulu epoch, which covers the first Gloas epochs, is computed before the upgrade, which copies it, so Fulu rules give it exactly.
+A later lookahead needs the proposer rules of Gloas, which a Fulu state does not run, so a Fulu store ignores preferences for a later epoch, a choice of EthLib.
+A clock before Gloas never passes the check that the proposer is known for such an epoch, since its lookahead starts at least one epoch after the Gloas fork epoch.
+The topic lives under the Gloas fork digest, so the topics of the node list it only from Gloas, while the store that checks it can still be Fulu.
+`validateProposerPreferences_eq_accept` (`Consensus/Proofs/Gossip/ProposerPreferences.lean`) characterizes acceptance once the clock, block, state, proposer and signature checks return their results.
+`proposerPreferencesFor_of_validateGossipMessage_eq_accept` (`Consensus/Proofs/Gossip/Message.lean`) shows that the record returned by gossip holds the accepted message under the proposal slot and dependent root, where bid validation at Gloas looks it up.
+No theorem carries that record across the upgrade of the store: the caller keeps it, and the Python exports start a fresh record on each call.
+The Beacon API keeps the fee recipient and registration endpoints in force until Gloas, and this early path leaves them as they are.
 
 The pool endpoints validate each submitted object by the gossip rules of its topic (`Consensus/BeaconApi/Submit.lean`).
 They call the same dispatch as gossip, `validateGossipMessage` (`Consensus/Gossip/Message.lean`).
