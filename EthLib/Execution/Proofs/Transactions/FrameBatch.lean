@@ -11,9 +11,11 @@ A failing frame of an open batch rolls the batch back, and the rest of the batch
 
 The frames then resume after the batch, with no batch open.
 
+Running a prefix through such a boundary gives the starting state for the remaining frames.
+
 Source: [EIP-8141][eip-8141].
 
-[eip-8141]: https://github.com/ethereum/EIPs/blob/4ac9c0fd0002975c199cfdecc49f9c025d036bd6/EIPS/eip-8141.md#behavior
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#behavior
 -/
 
 @[expose] public section
@@ -138,5 +140,131 @@ theorem runFrames_resume_after_execution_failure {failed closing : Frame}
   dsimp only [FrameRun.rollback] at resumes ⊢
   simpa only [List.map_drop, List.map_append, List.map_cons, List.map_nil, opened,
     List.append_assoc] using resumes
+
+/-! ## The run at a batch boundary -/
+
+/-- Every refill so far has already reached its receipt, also at the saved checkpoint. -/
+private def RefillsApplied (loop : FrameLoop) : Prop :=
+  loop.run.st.refunds = ∅ ∧ ∀ point, loop.batch = some point → point.run.st.refunds = ∅
+
+/-- A step fixes the continuation and an unflagged frame closes the batch, even on a skip. -/
+private theorem runFrames_continuation {frame : Frame} {rest : List Frame} {index : Nat}
+    {loop : FrameLoop} {final : FrameRun}
+    -- The loop has no pending refills.
+    (ready : RefillsApplied loop)
+    -- The loop finishes.
+    (ok : runFrames fork blockEnv env gasPrice precompiles (frame :: rest) index loop =
+      .ok final) :
+    -- The next loop state has no pending refills.
+    ∃ next, RefillsApplied next ∧
+      -- The next state does not depend on the remaining frames.
+      (∀ more, runFrames fork blockEnv env gasPrice precompiles (frame :: more) index loop =
+        runFrames fork blockEnv env gasPrice precompiles more (index + 1) next) ∧
+      -- An unflagged frame ends any open batch and any skip.
+      (frame.flags.atomicBatch = false → next.batch = none ∧ next.skip = false) := by
+  have step := fun more =>
+    runFrames.eq_2 fork blockEnv env gasPrice precompiles index loop frame more
+  -- Opening a batch saves a run whose refills have already reached its receipts.
+  have saved : RefillsApplied (if frame.flags.atomicBatch ∧ loop.batch.isNone then
+      { loop with batch := some { first := index, run := loop.run } } else loop) := by
+    split
+    · exact ⟨ready.1, fun _ eq => by cases eq; exact ready.1⟩
+    · exact ready
+  generalize (if frame.flags.atomicBatch ∧ loop.batch.isNone then
+    { loop with batch := some { first := index, run := loop.run } } else loop) = opened
+    at step saved
+  cases skip : opened.skip with
+  | true =>
+    simp only [skip, ↓reduceIte] at step
+    refine ⟨_, ?_, step, fun last => by simp [last]⟩
+    split
+    · exact saved
+    · exact ⟨saved.1, fun _ h => nomatch h⟩
+  | false =>
+    simp only [skip, Bool.false_eq_true, ↓reduceIte] at step
+    -- A denial, abort or failed proof or verification would have stopped the loop.
+    have ran := (step rest).symm.trans ok
+    split at ran
+    · cases ran
+    rename_i allowed
+    obtain ⟨outcome, exec, ran⟩ := bind_ok_iff.mp ran
+    split at ran
+    · cases ran
+    rename_i claim
+    split at ran
+    · cases ran
+    rename_i verify
+    replace step := fun more => (step more).trans (ite_eq_right allowed)
+    replace step := fun more => (step more).trans (by rw [exec])
+    replace step := fun more => (step more).trans (ite_eq_right claim)
+    replace step := fun more => (step more).trans (ite_eq_right verify)
+    refine ⟨_, ?_, step, ?_⟩
+    · -- A step restores the saved run or clears the pending refills.
+      cases h : opened.batch with
+      | none => exact ⟨rfl, fun _ hp => nomatch hp⟩
+      | some point =>
+        have back := saved.2 point h
+        dsimp only
+        split <;> split <;> simp [RefillsApplied, FrameRun.rollback, back]
+    · intro last
+      cases opened.batch <;> simp [last]
+      split <;> simp
+
+/-- A prefix ending at a batch boundary leaves neither an open batch nor a skip. -/
+private theorem runFrames_boundary {pre rest : List Frame} {index : Nat}
+    {loop : FrameLoop} {final : FrameRun}
+    -- The initial loop has no pending refills.
+    (ready : RefillsApplied loop)
+    -- An empty prefix starts outside a batch.
+    (start : pre = [] → loop.batch = none ∧ loop.skip = false)
+    -- The last frame of a nonempty prefix has no batch flag.
+    (last : ∀ front f, pre = front ++ [f] → f.flags.atomicBatch = false)
+    -- The complete run succeeds.
+    (ok : runFrames fork blockEnv env gasPrice precompiles (pre ++ rest) index loop =
+      .ok final) :
+    -- The prefix determines the next run with no pending refills.
+    ∃ run : FrameRun, run.st.refunds = ∅ ∧
+      -- The loop resumes from this run for every continuation.
+      ∀ more, runFrames fork blockEnv env gasPrice precompiles (pre ++ more) index loop =
+        runFrames fork blockEnv env gasPrice precompiles more (index + pre.length)
+          { run, batch := none, skip := false } := by
+  induction pre generalizing index loop with
+  | nil =>
+    obtain ⟨closed, running⟩ := start rfl
+    refine ⟨loop.run, ready.1, fun more => ?_⟩
+    rw [← closed, ← running]
+    rfl
+  | cons frame pre ih =>
+    rw [List.cons_append] at ok
+    obtain ⟨next, fresh, step, boundary⟩ := runFrames_continuation ready ok
+    rw [step] at ok
+    obtain ⟨run, clear, resume⟩ := ih fresh
+      (fun empty => boundary (last [] frame (by rw [empty]; rfl)))
+      (fun front f eq => last (frame :: front) f (by rw [eq]; rfl)) ok
+    refine ⟨run, clear, fun more => ?_⟩
+    rw [List.cons_append, step, resume, List.length_cons, Nat.add_comm pre.length,
+      ← Nat.add_assoc]
+
+/-- An unflagged last frame lets the transaction resume from the run of its whole prefix. -/
+theorem runFrames_split_of_boundary {pre rest : List Frame} {state : State.TransactionState}
+    {final : FrameRun}
+    -- The last frame before the split, if any, has no batch flag.
+    (last : ∀ front f, pre = front ++ [f] → f.flags.atomicBatch = false)
+    -- The transaction runs to completion.
+    (ok : runFrames fork blockEnv env gasPrice precompiles (pre ++ rest) 0
+      (.start env.tx state) = .ok final) :
+    -- No pending refill crosses the boundary.
+    ∃ run : FrameRun, run.st.refunds = ∅ ∧
+      -- Running the prefix alone gives the checkpoint.
+      runFrames fork blockEnv env gasPrice precompiles pre 0 (.start env.tx state) = .ok run ∧
+      -- The suffix starts at that checkpoint, outside any batch.
+      runFrames fork blockEnv env gasPrice precompiles rest pre.length
+        { run, batch := none, skip := false } = .ok final := by
+  obtain ⟨run, clear, resume⟩ := runFrames_boundary (loop := .start env.tx state)
+    ⟨rfl, fun _ h => nomatch h⟩ (fun _ => ⟨rfl, rfl⟩) last ok
+  refine ⟨run, clear, ?_, ?_⟩
+  · simpa only [List.append_nil, runFrames.eq_1] using resume []
+  · rw [resume, Nat.zero_add] at ok
+    exact ok
 
 end EthLib.Execution.Transactions

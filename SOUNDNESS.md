@@ -3342,6 +3342,25 @@ A frame transaction runs no deletion at its end: `processFrameTransaction_eq_ok`
 From Hegotá, the only fork with frame transactions, each frame starts with no account to delete and, by `not_mem_accountsToDelete_processMessage`, ends with none.
 `processFrameTransaction_hasNonceOrCode` (`Execution/Proofs/Transactions/FrameNoAccount.lean`) proves that an account with a nonce or code in the block keeps one, since no call creates it.
 
+A failed receipt in the final atomic batch of a settled frame transaction identifies the state to which the batch rolls back.
+`processFrameTransaction_of_failed_final_batch` (`Execution/Proofs/Transactions/FrameReceiptTransport.lean`) takes a successful transaction run and the flags that delimit the batch.
+The suffix consists of one or more consecutive flagged frames and a final unflagged frame.
+The frame just before this suffix, if any, must also have its flag clear.
+Running the prefix alone gives the checkpoint.
+Rollback restores its writes, approvals, warm accesses and refund counter.
+It also restores the earlier receipts, undoing any state gas refills that the batch gave them.
+
+`FrameExecutions` ties each execution through the failure to the run up to that frame.
+Settlement retains those account and storage reads.
+The executed frames keep their statuses and execution gas but lose their logs and state gas.
+Every remaining frame gets a skipped receipt with no logs and zero gas.
+Only the prefix contributes logs and state gas.
+After rollback the payer gets the refund and the coinbase gets the tip, so every other account reads as it did at the checkpoint.
+
+An unflagged last frame stands alone if it has no predecessor or its predecessor also has the flag clear.
+`processFrameTransaction_of_failed_unbatched_last` proves that failure then leaves the earlier receipts intact.
+Before the two credits, the state reads as it did at entry to that frame, after the loop cleared transient storage.
+
 `runFrames_clearTransient` (`Execution/Proofs/Transactions/FrameTransientStorage.lean`) compares two loop states, from any frame index, that are equal once the transient storage of their run and of their checkpoints is cleared.
 The frames give the same error, or runs equal once their transient storage is cleared, so no frame reads the transient storage that an earlier frame or a rolled-back checkpoint left.
 `processFrameTransaction_transient_noninterference` states it for the whole transaction, at every fork, from two starting states that differ only in transient storage, with the block, validation, transaction and fees the same for both.

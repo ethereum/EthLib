@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, recover the checkpoint of a failed final atomic batch from a settled frame transaction.
+  `processFrameTransaction_of_failed_final_batch` (new, `Execution/Proofs/Transactions/FrameReceiptTransport.lean`) takes the batch boundaries and a failed receipt in that batch.
+  It gives the earlier receipts unchanged, the executed frames with their statuses and execution gas, and a zero gas receipt for each skip.
+  `FrameExecutions` (new) connects each outcome to its frame and shows that settlement keeps its reads.
+  `processFrameTransaction_of_failed_unbatched_last` (new) shows that a failed last frame outside a batch preserves earlier receipts and persistent writes before the fee credits.
+  `runFrames_split_of_boundary` (new, `Execution/Proofs/Transactions/FrameBatch.lean`) splits a successful run after a frame with its batch flag clear or at the start.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.
