@@ -106,6 +106,14 @@ def test_v2_access_list() -> None:
     assert _by_hash(2, [_hash(5), _hash(9)]) == [expected[4], B9 | {"blockAccessList": None}]
 
 
+def test_v2_at_heze() -> None:
+    """Heze keeps version 2, so a block of Heze is served with its access list."""
+    store: list[engine.BodyEntry] = [(_hash(1), 1, "heze", [_tx(5)], [WITHDRAWAL], ACCESS_LIST)]
+    method = "engine_getPayloadBodiesByRangeV2"
+    answer = engine.get_payload_bodies(store, 1, method, [hex(1), hex(1)], max_request=32)
+    assert answer == [B5 | {"blockAccessList": _hex(ACCESS_LIST)}]
+
+
 def test_uppercase_hex() -> None:
     """Hashes and numbers in uppercase hex read as in lowercase, as the Engine encoding allows."""
     unknown = "0x" + "AB" * 32

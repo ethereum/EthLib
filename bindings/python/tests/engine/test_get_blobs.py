@@ -134,6 +134,15 @@ def test_v4_selected_cells() -> None:
     ]
 
 
+def test_v4_at_heze() -> None:
+    """Heze keeps version 4, so a pool at Heze answers as one at Glamsterdam."""
+    params = [REQUEST, _bitarray(5, 0)]
+    answer = engine.get_blobs(POOL, "heze", "engine_getBlobsV4", params)
+    assert answer == engine.get_blobs(POOL, "glamsterdam", "engine_getBlobsV4", params)
+    assert answer is not None
+    assert answer[0] is not None
+
+
 def test_v4_last_cell() -> None:
     """Cell 127 is the top bit of the last byte of the bitarray."""
     answer = engine.get_blobs(

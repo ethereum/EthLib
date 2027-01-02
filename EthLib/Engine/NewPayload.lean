@@ -17,6 +17,16 @@ Sources, at commit `074c220` of execution-apis:
 - the updates of earlier versions by [Cancun][cancun], [Prague][prague] and [Osaka][osaka]
 - the update of version 4 by [Amsterdam][amsterdam]
 
+The Engine API's [Bogota file][bogota] holds EIP-7805 and ends Amsterdam's versions at Bogota.
+
+Heze holds no EIP-7805: the Hegotá meta EIP [schedules][eip-8081] EIP-8015, EIP-8365 and EIP-8483.
+
+The [heze-devnet-0 note][devnet] activates Heze at Bogota's time and keeps Amsterdam's versions.
+
+EthLib follows the note: version 5 takes Heze.
+
+The note reads "The Engine API stays at Amsterdam's versions", naming versions 5 and 4.
+
 [v1]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_newpayloadv1
 [v2]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/shanghai.md#engine_newpayloadv2
 [cancun]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/cancun.md#update-the-methods-of-previous-forks
@@ -26,6 +36,9 @@ Sources, at commit `074c220` of execution-apis:
 [osaka]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/osaka.md#prague-api
 [amsterdam]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#update-the-methods-of-previous-forks
 [v5]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
+[devnet]: https://notes.ethereum.org/@ethpandaops/heze-devnet-0
+[bogota]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/bogota.md#amsterdam-api
+[eip-8081]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8081.md#eips-scheduled-for-inclusion
 -/
 
 @[expose] public section
@@ -68,7 +81,11 @@ def acceptsNewPayloadFork (version : Nat) (fork : Fork) : Bool :=
   -- So here it takes every fork from Pectra before Glamsterdam, BPO1 to BPO5 included.
   | 4 => decide (.pectra ≤ fork) && decide (fork < .glamsterdam)
   -- Version 5, step 1: the time frame of Amsterdam, here Glamsterdam.
-  | 5 => fork == .glamsterdam
+  --
+  -- The heze-devnet-0 note keeps version 5 for Heze, despite the bound of the Bogota file.
+  --
+  -- No source names a later fork, so the version stops at Heze.
+  | 5 => decide (.glamsterdam ≤ fork) && decide (fork ≤ .heze)
   -- No other version of the method exists.
   | _ => false
 

@@ -39,7 +39,7 @@ def storedPayloadOf (entry : PayloadEntry) : Result (PayloadId × StoredPayload)
   -- Then come the network blob transactions, the override flag and the block access list.
   let (id, forkName, block, accounts, requests, blockValue, sidecars, shouldOverrideBuilder,
     accessList) := entry
-  let fork ← EthLib.Exports.forkUpTo .glamsterdam forkName.toUTF8
+  let fork ← EthLib.Exports.forkUpTo .heze forkName.toUTF8
   let items : Block fork Serialization.Rlp.Item ← toResult none
     ((Block.decode (fun _ => fork) block).mapError
       fun e => UnreadArgument.mk s!"store: block rejected: {reprStr e}")
@@ -123,7 +123,7 @@ def getPayloadExport (args : PyValue) : Result PyValue := pyExport getPayloadOf 
 def readGetPayloadResultOf (args : String × String × PyValue) : Result PyValue := do
   let (method, forkName, result) := args
   let some version := getPayloadVersion method | rejectArgument none s!"no method {method}"
-  let fork ← EthLib.Exports.forkUpTo .glamsterdam forkName.toUTF8
+  let fork ← EthLib.Exports.forkUpTo .heze forkName.toUTF8
   let r ← toResult "engine error" (getPayloadResultOfJson version fork result.toJson)
   return .ofJson (getPayloadResultJson r)
 
@@ -133,7 +133,7 @@ The arguments are the method name, the fork name and the result, as `json.loads`
 
 A result that does not decode is an invalid parameter, with code 32602.
 
-An unknown method name, or a fork after Glamsterdam, has code 0. -/
+An unknown method name, or a fork after Heze, has code 0. -/
 @[export eth_engine_read_get_payload_result]
 def readGetPayloadResultExport (args : PyValue) : Result PyValue :=
   pyExport readGetPayloadResultOf args

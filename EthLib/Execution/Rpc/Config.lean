@@ -15,7 +15,7 @@ The configurations are those of the forks by timestamp, the named BPO forks incl
 
 The fork ID is the fork hash of [EIP-6122][eip-6122] that the node announces at that activation.
 
-The report covers Dencun (Cancun) through Glamsterdam (Amsterdam), and no later fork.
+The report covers Dencun (Cancun) through Heze, and no later fork.
 
 Before Cancun, EIP-7910 [permits nonstandard reports][compat], and EthLib gives none.
 
@@ -146,7 +146,7 @@ structure ConfigObject where
 
 An activation time of zero stands for genesis, whose timestamp can be nonzero.
 
-It fails when no fork is active, or when the fork is outside Dencun to Glamsterdam.
+It fails when no fork is active, or when the fork is outside Dencun to Heze.
 
 It fails on a chain ID of 0, or on a passed fork block or time of `2^64` or more.
 
@@ -161,8 +161,10 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
   let some fork := s.config.activeFork number timestamp
     | throw (resourceNotFound.toRpcError (some "eth_config: no active fork"))
   if h : .dencun ≤ fork then
-    -- A fork after Glamsterdam, which the report does not cover: EthLib's code -32004.
-    unless fork ≤ .glamsterdam do
+    -- A fork after Heze, which the report does not cover: EthLib's code -32004.
+    --
+    -- No such fork exists yet, so the check guards the forks that later join the list.
+    unless fork ≤ .heze do
       throw (methodNotSupported.toRpcError (some "eth_config: unsupported fork"))
     -- EIP-7910 supports no chain ID of 0, and EthLib answers code -32603.
     unless s.config.chainId ≠ 0 do
@@ -192,11 +194,11 @@ def configObject (s : ForkSchedule) (number activationTime : Nat) :
 
 /-- Whether the node supports the fork that is active at a fork time, at a head's block number.
 
-The supported forks run up to Glamsterdam. -/
+The supported forks run up to Heze. -/
 def configSupported (s : ForkSchedule) (number time : Nat) : Bool :=
-  -- EthLib's choice: the report covers the forks up to Glamsterdam.
+  -- EthLib's choice: the report covers the forks up to Heze.
   match s.config.activeFork number (max s.genesisTime time) with
-  | some fork => decide (fork ≤ .glamsterdam)
+  | some fork => decide (fork ≤ .heze)
   | none => false
 
 /-- The fork times after a head whose forks the node supports, in ascending order. -/

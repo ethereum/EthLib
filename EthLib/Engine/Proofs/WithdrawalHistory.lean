@@ -17,6 +17,8 @@ Each selected payload names the one selected before it as parent, by the [state 
 
 A fresh [valid answer][api] from the node gives the state after each payload.
 
+The node must run Amsterdam at each payload, so a Heze execution layer is not covered.
+
 [epbs]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 [api]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
 -/
@@ -87,7 +89,9 @@ variable {start node : Node} {chainConfig : ChainConfig} {transition : Transitio
 
 /-- Between two nodes, a fresh `VALID` answer to the engine request of the envelope.
 
-The request carries the versioned hashes of the bid at the parent's post-state. -/
+The request carries the versioned hashes of the bid at the parent's post-state.
+
+The node runs Amsterdam at the payload, not a later fork of the execution layer. -/
 def VerifiedParent.AnsweredFreshValid (parent : VerifiedParent preset config checks)
     (start node : Node) : Prop :=
   let envelope := parent.signed.message
@@ -100,6 +104,9 @@ def VerifiedParent.AnsweredFreshValid (parent : VerifiedParent preset config che
       some params ∧
     -- The node knows the payload at most as accepted, so the answer is not a stored one.
     (∀ b, before.blocks[envelope.payload.blockHash]? = some b → b.validity.isAccepted = true) ∧
+    -- The node runs Amsterdam at the number and the timestamp of the payload.
+    before.config.activeFork envelope.payload.blockNumber.toNat envelope.payload.timestamp.toNat =
+      some .glamsterdam ∧
     -- The call gives this answer and the next node.
     before.newPayloadStep (newPayloadVersion .glamsterdam) params = (.ok answer, after) ∧
     -- The answer is valid.
@@ -120,6 +127,9 @@ private theorem VerifiedParent.checked_eq
     (json : ∃ bound, newPayloadRequestJson (parent.signed.message.newPayloadRequest
       (parent.post.latestExecutionPayloadBid (by decide)).blobKzgCommitments.data bound) =
         some params)
+    -- The configuration runs Amsterdam at the number and the timestamp of the payload.
+    (amsterdam : cfg.activeFork parent.signed.message.payload.blockNumber.toNat
+      parent.signed.message.payload.timestamp.toNat = some .glamsterdam)
     -- The result of the checks.
     {checked : CheckedBlock (newPayloadVersion .glamsterdam)}
     -- The node checks that request before execution.
@@ -132,13 +142,11 @@ private theorem VerifiedParent.checked_eq
   obtain ⟨_, lists', encoded', built'⟩ := paid.1
   rw [encoded, Except.ok.injEq] at encoded'
   subst lists'
-  -- Both configurations chose Amsterdam, the only configuration input to block construction.
+  -- Both configurations choose Amsterdam, the only configuration input to block construction.
   obtain ⟨any, payload, -, rest⟩ := payloadBlock_eq_some_iff.mp built'
-  obtain ⟨_, -, active', -⟩ := payloadBlock_eq_some_iff.mp built
-  rw [fork_of_payloadBlock_of_gloas (by decide) built] at active'
   have same : payloadBlock cfg parent.signed.message.payload
       (fun _ => parent.signed.message.parentBeaconBlockRoot) lists = some ⟨.glamsterdam, block⟩ :=
-    payloadBlock_eq_some_iff.mpr ⟨any, payload, active', rest⟩
+    payloadBlock_eq_some_iff.mpr ⟨any, payload, amsterdam, rest⟩
   exact Option.some.inj (built.symm.trans same)
 
 /-- The answered call ran the same block that the envelope's request builds. -/
@@ -164,10 +172,11 @@ private theorem VerifiedParent.transition_of_answered
         stateTransition (node.chainAt payload.parentHash pre) block false = .ok post ∧
         -- The node retains the result under the payload hash.
         node.validPostState payload.blockHash = some post := by
-  obtain ⟨bound, before, after, params, answer, prior, json, fresh, step, valid, later⟩ := answered
+  obtain ⟨bound, before, after, params, answer, prior, json, fresh, amsterdam, step, valid,
+    later⟩ := answered
   obtain ⟨checked, check, pre, post, known, passed, recorded⟩ :=
     Node.stateTransition_of_fresh_valid (by decide) json fresh step valid
-  have eq := VerifiedParent.checked_eq paid ⟨bound, json⟩ check
+  have eq := VerifiedParent.checked_eq paid ⟨bound, json⟩ amsterdam check
   obtain ⟨_, _, -, built⟩ := paid.1
   obtain ⟨parentHash, hash⟩ := header_of_payloadBlock built
   -- The call itself is a step between the two nodes.

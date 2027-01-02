@@ -279,6 +279,20 @@ def test_unsupported_fork(version: int, network: str) -> None:
     assert e.value.code == 38005
 
 
+def test_version_6_at_heze() -> None:
+    """Version 6 returns a build of Heze, as the heze-devnet-0 note keeps it for Heze."""
+    amsterdam = _call("Amsterdam", 6, [_entry("Amsterdam")])
+    assert _call("Heze", 6, [_entry("Amsterdam", fork="heze")]) == amsterdam
+
+
+def test_version_5_at_heze() -> None:
+    """Version 5 rejects a build of Heze as an unsupported fork."""
+    unsupported = 'engine error: EthLib.Engine.EngineError.unsupportedFork (some "heze")'
+    with raises(engine.EngineError, unsupported) as e:
+        _call("Heze", 5, [_entry("Amsterdam", fork="heze")])
+    assert e.value.code == 38005
+
+
 def _blob_transaction(hashes: list[bytes], nonce: int = 0) -> list[bytes | list[bytes]]:
     """The RLP fields of an unsigned type-3 transaction body with these versioned hashes."""
     return [
