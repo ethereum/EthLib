@@ -38,7 +38,7 @@ private theorem sum_balanceAt_le_total
   exact le_max_of_le_right (stake_mono fun i mem =>
     List.mem_toFinset.mpr (active _ (List.mem_toFinset.mp mem)))
 
-/-- From Altair, the base rewards of distinct active validators sum to at most a root bound.
+/-- From Altair, distinct validators active in the current epoch have a bounded base reward sum.
 
 The bound is the reward factor times (root + 2), for the root of the total active balance.
 
@@ -62,7 +62,7 @@ theorem getBaseReward_sum_le_of_active
     ∃ base : ValidatorIndex → Gwei, (∀ i ∈ indices, getBaseReward state total i = .ok (base i)) ∧
       -- Together they are at most the root bound.
       (indices.map fun i => (base i).toNat).sum ≤
-        ((integerSquareroot total).toNat + 2) * preset.BASE_REWARD_FACTOR.toNat := by
+        preset.BASE_REWARD_FACTOR.toNat * (total.toNat.sqrt + 2) := by
   have low := le_getTotalBalance (getTotalActiveBalance_ok ok)
   obtain ⟨per, perOk, perValue⟩ := getBaseRewardPerIncrement_eq positive fits low
   have totalPositive : 0 < total.toNat :=
@@ -73,19 +73,17 @@ theorem getBaseReward_sum_le_of_active
   -- Rounding each balance down pays at most the reward of the rounded total.
   have pooled : (indices.map fun i =>
       balanceAt state i.toNat / preset.EFFECTIVE_BALANCE_INCREMENT.toNat * per.toNat).sum ≤
-      ((integerSquareroot total).toNat + 2) * preset.BASE_REWARD_FACTOR.toNat := by
-    rw [sum_map_mul_right, toNat_integerSquareroot, Nat.mul_comm _ preset.BASE_REWARD_FACTOR.toNat]
+      preset.BASE_REWARD_FACTOR.toNat * (total.toNat.sqrt + 2) := by
+    rw [sum_map_mul_right]
     refine Nat.le_trans (Nat.mul_le_mul_right _ (sum_map_div_le _ _ indices)) ?_
     refine Nat.le_trans (Nat.mul_le_mul_right _
       (Nat.div_le_div_right (sum_balanceAt_le_total ok distinct active))) ?_
     rw [perValue]
     exact div_mul_div_sqrt_le totalPositive _
-  have root : (integerSquareroot total).toNat < 2 ^ 32 := by
-    rw [toNat_integerSquareroot]
-    exact Nat.sqrt_lt'.mpr total.toNat_lt
-  have room : ((integerSquareroot total).toNat + 2) * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64 :=
-    Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt_succ (Nat.add_lt_add_right root 2))
-      (Nat.le_pred_of_lt small)) (by decide)
+  have root : total.toNat.sqrt < 2 ^ 32 := Nat.sqrt_lt'.mpr total.toNat_lt
+  have room : preset.BASE_REWARD_FACTOR.toNat * (total.toNat.sqrt + 2) < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_pred_of_lt small)
+      (Nat.le_of_lt_succ (Nat.add_lt_add_right root 2))) (by decide)
   let base (i : ValidatorIndex) : Gwei :=
     (state.validators.data[i.toNat]?.map (·.effectiveBalance)).getD 0 /
       preset.EFFECTIVE_BALANCE_INCREMENT * per
@@ -292,7 +290,7 @@ theorem foldlM_addAttesterFlags_ok_of_currentEpoch
     (fits : preset.EFFECTIVE_BALANCE_INCREMENT.toNat * preset.BASE_REWARD_FACTOR.toNat < 2 ^ 64)
     -- The root plus 2 is at most `2^32 + 1`, and that times 54 times the factor fits in 64 bits.
     (room : (2 ^ 32 + 1) * (preset.BASE_REWARD_FACTOR.toNat * 54) < 2 ^ 64)
-    -- The attestation belongs to the current epoch.
+    -- The slot of the attestation is in the current epoch, as the target check makes its target.
     (current : computeEpochAtSlot preset attestation.data.slot = getCurrentEpoch state)
     -- The attesting indices read successfully.
     (listed : getAttestingIndices state attestation = .ok indices)
@@ -312,7 +310,7 @@ theorem foldlM_addAttesterFlags_ok_of_currentEpoch
       n.toNat = (indices.map fun i =>
         newFlagsNumerator earned (p.data[i.toNat]?.getD 0) (base i)).sum ∧
       -- The flag weights sum to 54, so the numerator is at most 54 times the root bound.
-      n.toNat ≤ ((integerSquareroot total).toNat + 2) * (preset.BASE_REWARD_FACTOR.toNat * 54) := by
+      n.toNat ≤ preset.BASE_REWARD_FACTOR.toNat * 54 * (total.toNat.sqrt + 2) := by
   intro p
   have small : preset.BASE_REWARD_FACTOR.toNat < 2 ^ 32 := by omega
   -- The signers are strictly increasing and active in the epoch of the vote's slot.
@@ -322,19 +320,17 @@ theorem foldlM_addAttesterFlags_ok_of_currentEpoch
     exact fun _ mem => mem_getActiveValidatorIndices_of_getAttestingIndices listed mem
   obtain ⟨base, based, sum⟩ := getBaseReward_sum_le_of_active altair positive fits small ok
     (distinct.of_map _) active
-  have root : (integerSquareroot total).toNat < 2 ^ 32 := by
-    rw [toNat_integerSquareroot]
-    exact Nat.sqrt_lt'.mpr total.toNat_lt
+  have root : total.toNat.sqrt < 2 ^ 32 := Nat.sqrt_lt'.mpr total.toNat_lt
   let amount := (indices.map fun i => newFlagsNumerator earned (p.data[i.toNat]?.getD 0)
     (base i)).sum
-  have weighted : amount ≤ ((integerSquareroot total).toNat + 2) *
-      (preset.BASE_REWARD_FACTOR.toNat * 54) := by
-    rw [← Nat.mul_assoc]
+  have weighted : amount ≤ preset.BASE_REWARD_FACTOR.toNat * 54 * (total.toNat.sqrt + 2) := by
+    rw [Nat.mul_right_comm]
     refine Nat.le_trans ?_ (Nat.mul_le_mul_right 54 sum)
     rw [← sum_map_mul_right]
     exact sum_map_le_sum_map fun _ _ => newFlagsNumerator_le _ _
   have bounded : amount < 2 ^ 64 := Nat.lt_of_le_of_lt weighted (Nat.lt_of_le_of_lt
-    (Nat.mul_le_mul_right _ (show (integerSquareroot total).toNat + 2 ≤ 2 ^ 32 + 1 by omega)) room)
+    (Nat.mul_le_mul_left _ (show total.toNat.sqrt + 2 ≤ 2 ^ 32 + 1 by omega))
+    (Nat.mul_comm (2 ^ 32 + 1) _ ▸ room))
   obtain ⟨⟨updated, n⟩, folded⟩ :=
     (foldlM_addAttesterFlags_ok_iff_of_baseRewards (earned := earned) (participation := p)
       (initial := 0) distinct based).mpr
