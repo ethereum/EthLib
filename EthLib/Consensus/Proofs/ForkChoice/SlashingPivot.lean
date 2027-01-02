@@ -301,7 +301,7 @@ private theorem exists_pivot_of_getHeadFrom_ne
     (right : t.getHeadFrom c b nodes parent = .ok h')
     -- The two heads differ.
     (moved : h ≠ h') :
-    -- From some node the two walks reach those heads,
+    -- From some node of the shared tree the two walks reach those heads,
     ∃ q x y, inside q.root ∧ q ∈ nodes ∧
       s.getHeadFrom c a nodes q = .ok h ∧ t.getHeadFrom c b nodes q = .ok h' ∧
       -- but choose different children there.
@@ -594,7 +594,7 @@ theorem supportersOf_sdiff_equivocatingIndices_eq
 private theorem getWeight_add_nodeSupport_eq {n : ForkChoiceNode} {w u : Gwei}
     -- The fork precedes Gloas, so the boost decision uses only the boost root.
     (before : f < .glamsterdam)
-    -- Both stores agree on whether the boosted block descends from this node.
+    -- If a block is boosted, both stores agree on whether it descends from this node.
     (above : s.proposerBoostRoot ≠ Vector.replicate 32 0 →
       s.isAncestor { root := s.proposerBoostRoot } n =
         t.isAncestor { root := s.proposerBoostRoot } n)
@@ -691,7 +691,7 @@ def differentRootVoters (a b : Store p f) (state : BeaconState p f) : Finset Val
   ((unslashedActiveBalances state).map (·.1)).toFinset.filter fun i =>
     (a.latestVote i).isSome ∧ (b.latestVote i).isSome ∧ a.latestVote i ≠ b.latestVote i
 
-/-- A root named by both latest messages has the same ancestry at the node in question. -/
+/-- A root named by both latest messages has the same ancestry at the given node. -/
 private def SameVoteAncestry (s t : Store p f) (n : ForkChoiceNode) : Prop :=
   ∀ {i : ValidatorIndex} {m k}, s.latestMessages[i]? = some m → t.latestMessages[i]? = some k →
     k.root = m.root → s.isAncestor { root := m.root } n = t.isAncestor { root := m.root } n
@@ -700,7 +700,7 @@ private def SameVoteAncestry (s t : Store p f) (n : ForkChoiceNode) : Prop :=
 private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
     -- The fork precedes Gloas.
     (before : f < .glamsterdam)
-    -- The stores agree on the ancestry of shared votes at each winning child.
+    -- The stores agree on the ancestry of shared votes at x and at y.
     {x y : ForkChoiceNode} (left : SameVoteAncestry s t x) (right : SameVoteAncestry t s y) :
     -- Each voter weighs its effective balance in the given state.
     let bal := fun i : ValidatorIndex => balanceAt state i.toNat
@@ -757,7 +757,7 @@ private theorem stake_supportersOf_sdiff_add_le (state : BeaconState p f)
   change stake bal A + stake bal B ≤ _
   omega
 
-/-- Two walks choose different children at a common parent, with margin sum `swing`. -/
+/-- Two walks choose different children at a common parent, with the given margin sum. -/
 def HeadSplit (s t : Store p f) (c : Config) (h h' : ForkChoiceNode) (swing : ℕ) : Prop :=
   ∃ (nodes : List ForkChoiceNode) (q x y : ForkChoiceNode) (w z u v : Gwei),
     -- Each margin compares the winner to the other store's choice.
@@ -805,7 +805,7 @@ private theorem exists_pivot_on_tree
     (tree : s.getFilteredNodeTree c = t.getFilteredNodeTree c)
     -- They start from the same justified root.
     (justified : s.justifiedCheckpoint.root = t.justifiedCheckpoint.root)
-    -- Weighing a child in both stores gives a shared justified state.
+    -- Weighing a node in both stores gives a shared justified state.
     (states : ∀ {n w u}, s.getWeight c s.justifiedTally n = .ok w →
       t.getWeight c t.justifiedTally n = .ok u →
       ∃ J, s.checkpointState s.justifiedCheckpoint = .ok J ∧

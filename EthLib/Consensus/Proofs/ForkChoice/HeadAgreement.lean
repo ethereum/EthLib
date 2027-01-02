@@ -24,7 +24,7 @@ From Gloas, it also needs the same verified payloads and agreement on what decid
 
 With no boosted block, the payload committee votes do not change the head.
 
-Before Gloas, disputed stake bounds the winning margins when two quiet honest nodes disagree.
+Before Gloas, disputed stake bounds how far two quiet honest nodes can disagree on the head.
 -/
 
 @[expose] public section
@@ -663,7 +663,7 @@ private theorem read_child {store : Store preset fork}
     Store.getCheckpointBlock_of_isAncestor (node := { root := next }) parentHeld
       (Store.isAncestor_pending_parent_of_slot_lt held parentHeld lower) startOk above read⟩
 
-/-- Mutual delivery gives the same vote rank, including absence, even for a dishonest voter. -/
+/-- Latest messages that bound each other in rank have equal rank, or are both absent. -/
 private theorem vote_rank_eq {i : ValidatorIndex}
     -- Each vote at the first node has a counterpart of at least its rank at the second.
     (toB : ∀ message, a.latestMessages[i]? = some message →
@@ -954,7 +954,7 @@ private theorem shared_tree
       a.isPayloadVerified g root = b.isPayloadVerified g root) :
     -- Use the first slot of the finalized epoch as the lower bound on the tree.
     ∃ first, computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first ∧
-      -- The stores agree on its children and on which leaves survive the filter.
+      -- The stores agree on the children of each tree node and on which leaves survive the filter.
       Shared config fork (Tree fork a b first) a b ∧
       -- The walk starts in the tree.
       Tree fork a b first a.justifiedCheckpoint.root := by
@@ -1247,7 +1247,9 @@ private theorem delivered {GST Δ last : ℕ}
 
 /-- A counted vote is a latest message of a validator outside the store's exclusion list. -/
 private theorem counted_vote {s : Store preset fork} {i : ValidatorIndex}
+    -- The store counts a vote of the validator.
     (present : (s.latestVote i).isSome) :
+    -- The validator is not excluded and has a latest message.
     s.equivocatingIndices.contains i = false ∧ ∃ m, s.latestMessages[i]? = some m := by
   unfold Store.latestVote at present
   split at present
@@ -1339,7 +1341,7 @@ variable
     (room : ∀ block first, a.blocks[a.justifiedCheckpoint.root]? = some block →
       computeStartSlotAtEpoch preset a.finalizedCheckpoint.epoch = .ok first →
       first ≤ block.slot)
-    -- For a voter that neither excludes, the latest messages agree or were seen by `m`.
+    -- An assumption: for a voter neither excludes, the latest messages agree or were seen by `m`.
     --
     -- In the latter case the other store accepts each vote and reads the voter among its signers.
     (quietVotes : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
@@ -1371,7 +1373,7 @@ theorem Models.Network.Execution.headSplit_of_partiallySynchronous
     -- Otherwise both stores use the same justified state.
     ∃ base, a.checkpointState a.justifiedCheckpoint = .ok base ∧
       b.checkpointState b.justifiedCheckpoint = .ok base ∧
-      -- Each voter counted for different roots has two statements in the respective views.
+      -- Each voter counted for different roots is dishonest and has a statement in each view.
       (∀ i ∈ a.differentRootVoters b base, i ∉ J ∧
         ∃ x y : Attestation preset fork, ∃ one ∈ wn.view v, ∃ two ∈ wk.view u,
           -- These attestations give the two latest messages.
@@ -1519,29 +1521,6 @@ theorem Models.Network.Execution.headSplit_of_partiallySynchronous
     e.exists_signed_origin_of_latestMessages anchored start hu right
   refine ⟨x, y, msg, seen, msg', seen', left, right, signed, signed', ?_, roots⟩
   simpa [LatestMessage.rank, LatestMessage.ofAttestation, later] using rank
-
-include quietVotes in
-/-- Zero disputed stake forces head agreement unless two honest stores collide. -/
-theorem Models.Network.Execution.getHead_eq_of_zero_disputed_stake
-    -- Both the asymmetric exclusions and the counted votes for different roots weigh zero.
-    (zero : ∀ base, a.checkpointState a.justifiedCheckpoint = .ok base →
-      stake (fun i => balanceAt base i.toNat) (a.disputedVoters b base) +
-        2 * stake (fun i => balanceAt base i.toNat) (a.differentRootVoters b base) = 0)
-    {headV headU : ForkChoiceNode}
-    -- The first node chooses `headV`.
-    (chosenV : a.getHead config = .ok headV)
-    -- The second node chooses `headU`.
-    (chosenU : b.getHead config = .ok headU) :
-    -- Both nodes choose the same head, or two honest stores collide on a block root.
-    headV = headU ∨ HonestCollision (e := e) last := by
-  rcases Execution.headSplit_of_partiallySynchronous
-    before sync admitted anchored start sound anchorSlot nonzero positive slots window hv hu
-    atM atN atK late bound atV atU readyV readyU quietV quietU absentV absentU clock justified
-    finalized boost chain room quietVotes chosenV chosenU with
-    eq | collision | ⟨base, read, -, -, _, -, pos, bound⟩
-  · exact .inl eq
-  · exact .inr collision
-  · exact absurd (bound.trans_eq (zero base read)) (Nat.not_le_of_gt pos)
 
 /-- Two quiet up-to-date honest nodes that agree on checkpoints choose one head, or collide. -/
 theorem Models.Network.Execution.getHead_eq_of_partiallySynchronous

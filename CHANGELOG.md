@@ -15,6 +15,8 @@ Not yet released.
   At a split, `Store.HeadSplit` (new, `Consensus/Proofs/ForkChoice/SlashingPivot.lean`) gives the parent, both choices and all four weights.
   The bound on the margin sum counts only active unslashed voters in the justified state.
   It counts a voter's stake once if exactly one node excludes it and twice if both count votes for different roots.
+  In the second case the voter is outside the honest set.
+  The proof then gives its two statements for different roots in the same target epoch.
   In the second case the proof gives the voter's two statements for the same target epoch.
   With zero disputed stake, the heads agree unless there is a collision (`Execution.getHead_eq_of_zero_disputed_stake`, new, `HeadAgreement.lean`).
 - In Lean, prove minimum lock times for staked ether across all forks ([#7864](https://github.com/ethereum/EthLib/pull/7864)).
