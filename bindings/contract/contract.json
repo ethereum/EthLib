@@ -30,11 +30,11 @@
    "doc":
    "A completed libp2p handshake: remote static key, identity, send and receive ciphers.\nLast comes the handshake hash."},
   {"type":
-   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | tuple[Literal['execution_payload_with_columns'], bytes, list[bytes]] | tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | tuple[Literal['payload'], tuple[str, bytes | None]] | tuple[Literal['fast_confirmation'], None]",
+   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | tuple[Literal['attestation', 'attester_slashing', 'standalone_attester_slashing', 'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | tuple[Literal['execution_payload_with_columns'], bytes, list[bytes]] | tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | tuple[Literal['payload'], tuple[str, bytes | None]] | tuple[Literal['fast_confirmation'], None]",
    "name": "ForkChoiceStep",
    "module": "ethlib.consensus._types",
    "doc":
-   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA Gloas envelope may come alone or with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
+   "A step of a fork choice case: its kind, then its data.\nA block may come alone, or with the blobs and proofs that the node holds.\nIt may also come with the columns that the node holds.\nA standalone_attester_slashing step skips the handler in the EIP-8560 pause, from Fulu.\nAn attester_slashing step calls the handler directly.\nA Gloas envelope may come alone or with the columns that the node holds.\nA read is one bool, or the three parts that it asks for.\nA payload verdict is the Engine API status and the latest valid hash, or None."},
   {"type":
    "tuple[Literal['state', 'block'], str] | tuple[Literal['validator'], str, str]",
    "name": "ApiQuery",

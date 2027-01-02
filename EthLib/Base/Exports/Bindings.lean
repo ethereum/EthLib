@@ -108,13 +108,15 @@ def forkChoiceStepAlias : PythonAlias := ⟨consensusTypesModule, "ForkChoiceSte
   "A step of a fork choice case: its kind, then its data.\n" ++
     "A block may come alone, or with the blobs and proofs that the node holds.\n" ++
     "It may also come with the columns that the node holds.\n" ++
+    "A standalone_attester_slashing step skips the handler in the EIP-8560 pause, from Fulu.\n" ++
+    "An attester_slashing step calls the handler directly.\n" ++
     "A Gloas envelope may come alone or with the columns that the node holds.\n" ++
     "A read is one bool, or the three parts that it asks for.\n" ++
     "A payload verdict is the Engine API status and the latest valid hash, or None.",
   "tuple[Literal['tick'], int] | tuple[Literal['block'], bytes | " ++
     "tuple[bytes, list[bytes], list[bytes]] | tuple[bytes, list[bytes]]] | " ++
-    "tuple[Literal['attestation', 'attester_slashing', 'pow_block', 'execution_payload', " ++
-    "'payload_attestation_message'], bytes] | " ++
+    "tuple[Literal['attestation', 'attester_slashing', 'standalone_attester_slashing', " ++
+    "'pow_block', 'execution_payload', 'payload_attestation_message'], bytes] | " ++
     "tuple[Literal['execution_payload_with_columns'], bytes, list[bytes]] | " ++
     "tuple[Literal['checks'], bool | tuple[bool, bool, bytes | None]] | " ++
     "tuple[Literal['payload'], tuple[str, bytes | None]] | " ++

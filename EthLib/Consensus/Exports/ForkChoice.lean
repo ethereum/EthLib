@@ -125,6 +125,12 @@ def runForkChoiceStep {preset : Preset} {fork : Fork} (config : Config) (checks 
   | .attesterSlashing data => do
     let slashing ← decodeInput (AttesterSlashing preset fork) data
     return (·, none) <$> store.onAttesterSlashing config checks slashing
+  | .standaloneAttesterSlashing data => do
+    let slashing ← decodeInput (AttesterSlashing preset fork) data
+    return do
+      -- During the EIP-8560 pause, the handler does not run and the store stays as it was.
+      unless (← standaloneSlashingsOpen config store) do return (store, none)
+      return (← store.onAttesterSlashing config checks slashing, none)
   | .checks read => return (fun r => (store, some (.store r))) <$> storeRead config store read
   | .executionPayload data | .executionPayloadWithColumns data _ => do
     let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data

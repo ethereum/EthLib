@@ -284,6 +284,21 @@ def attesterSlashingsAllowed (config : Config) (block : BeaconBlock preset fork)
     computeEpochAtSlot preset block.slot < config.ATTESTER_SLASHINGS_DISABLED_EPOCH ||
     block.body.attesterSlashings.data.isEmpty
 
+/-- Whether EIP-8560 lets a node run the handler on an attester slashing outside a block.
+
+EIP-8560 at ac34b0a5761332f33805f910d6aab52ccc495954, §Activation and End, gives the epoch rule.
+
+Its §Attester Slashings Outside Blocks forbids the handler during the pause.
+
+The Fulu networking specification, §Modified `attester_slashing`, starts the rule at Fulu. -/
+def standaloneSlashingsOpen (config : Config) (store : Store preset fork) :
+    Except ForkChoiceError Bool :=
+  -- From Fulu, the store epoch must precede activation, with no gossip clock allowance.
+  if .fusaka ≤ fork then
+    return (← store.getCurrentStoreEpoch config) < config.ATTESTER_SLASHINGS_DISABLED_EPOCH
+  -- Before Fulu it reads no clock.
+  else pure true
+
 namespace Store
 
 variable (config : Config) (store : Store preset fork)

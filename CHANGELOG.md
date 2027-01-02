@@ -10030,6 +10030,13 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, exhaustive matches on `ForkChoiceStep` (`Consensus/Exports/ForkChoiceValues.lean`) need a case for `standaloneAttesterSlashing` ([#7884](https://github.com/ethereum/EthLib/pull/7884)).
+  In Python, use `("standalone_attester_slashing", data)` for a slashing received outside a block in fork choice and Beacon API replays.
+  The step asks `standaloneSlashingsOpen` (new, `Consensus/ForkChoice/Handlers.lean`), which from Fulu compares the store epoch with `ATTESTER_SLASHINGS_DISABLED_EPOCH` without the gossip clock allowance.
+  `standaloneSlashingsOpen_iff` (new, `Consensus/Proofs/ForkChoice/Network.lean`) shows that this check answers true exactly when `StandaloneSlashingsOpen` holds.
+  During the EIP-8560 pause, a decodable slashing gives `[None]` when the store epoch reads, and counts as one step without changing the store.
+  The fixture step `("attester_slashing", data)` still calls the handler directly.
+
 - In Lean, from Gloas, an empty or pending node of a first block of Gloas reads whether its parent before Gloas is optimistic, by the root of that parent ([#7881](https://github.com/ethereum/EthLib/pull/7881)).
   That parent carries the payload the block builds on, and no bid names it, so EthLib read that payload as verified in the Beacon API and failed with `payloadNotVerified` in the head rule and the walk, where consensus-specs v1.7.4 reads it by its block hash and finds it optimistic until the execution layer judges it.
   The Beacon API now reports `execution_optimistic` as true for such a node on an optimistic parent, and the validator check refuses it with code 503; the head check, the block event and the fast confirmation rule read the same.
