@@ -10011,16 +10011,19 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, a pending or empty Gloas node reads the supplied status of the Fulu payload its bid builds on.
-  For an optimistic parent, the Beacon API reports `execution_optimistic` as true and the validator check for that node returns code 503.
-  A full node reads the bid's own hash.
-  `OptimisticStore.fuluPayloads` (new, `Consensus/ForkChoice/OptimisticSync.lean`) maps Fulu execution block hashes to `true` for optimistic or `false` for verified.
-  Named field construction defaults to an empty map.
-  Pass the map last when using `OptimisticStore.mk` or an anonymous constructor.
-  Keep the entries current as the execution layer verifies payloads.
-  `isOptimisticPayload_eq_true_iff` (`Consensus/Proofs/ForkChoice/OptimisticSync.lean`) now distinguishes a Fulu entry from a bid, and `isOptimisticPayload_eq_isOptimistic` needs the hash to have no Fulu entry.
-  `isNodeOptimisticAtFork_of_fuluPayload` (new, same file) gives the node's status.
-  `checkNodeVerified_of_fuluPayload` and `blockEvent_of_fuluPayload` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean` and `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) give the refusal and the event flag.
+- In Lean, from Gloas, an empty or pending node of a first block of Gloas reads whether its parent of Fulu is optimistic, by the root of that parent ([#7881](https://github.com/ethereum/EthLib/pull/7881)).
+  No bid of the store names the payload of Fulu that such a block builds on, so EthLib read that payload as verified, where consensus-specs v1.7.4 reads it by its block hash and finds it optimistic until the execution layer judges it.
+  The Beacon API now reports `execution_optimistic` as true for such a node on an optimistic parent, and the validator check refuses it with code 503; the head check, the block event and the fast confirmation rule read the same.
+  A later block of Gloas built on an empty first block reads the same parent.
+  `OptimisticStore.preGloasPayloadRoot?` and `OptimisticStore.parentPayloadOptimistic?` (new, `Consensus/ForkChoice/OptimisticSync.lean`) find that parent and read the status of the payload that a block of Gloas builds on.
+  `isNodeOptimistic`, `latestVerifiedNode`, `latestVerifiedAncestor` and `onValidPayload` (same file) take the configuration, to read the fork of each block by its epoch.
+  The latest verified walk reads a node of a block before Gloas by root, as before Gloas, and never reads the bid of a block before Gloas that it visits.
+  A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on, through `validPayloadChain` (new, same file).
+  An invalid payload before Gloas still leaves the payloads from Gloas built on it, unlike the source.
+  `isNodeOptimisticAtFork_of_preGloasParent`, `parentPayloadOptimistic?_of_knowsPayload`, `parentPayloadOptimistic?_of_blockFork_lt` and `latestVerifiedNode_of_blockFork_lt` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`), `checkNodeVerified_of_preGloasParent` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`) and `blockEvent_of_preGloasParent` (new, `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) state the new readings.
+  `latestVerifiedNode_spec`, `latestVerifiedNode_of_not_optimistic`, `latestVerifiedNode_of_full_optimistic`, `latestVerifiedNode_climb`, `isHeadOptimistic_of_not_full_of_unknown_payload` and `onValidPayload_spec` (same file) and `isPendingOptimistic_of_gloas` (`Consensus/Proofs/Gossip/PayloadGasLimits.lean`) change their statements to match.
+  The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, at which they decode it, so their answers do not change.
+  Migration: pass the configuration to these definitions, and in place of `knowsPayload` read `parentPayloadOptimistic?` in the hypotheses of the walk and of the head rule.
 
 - From Gloas, one invalid execution verdict removes every occurrence of the first invalid payload that the store holds, across beacon branches ([#7879](https://github.com/ethereum/EthLib/pull/7879)).
   In Lean, `Store.onInvalidPayload` removes the full nodes, their descendants and the votes that support them.
@@ -12242,7 +12245,8 @@ Not yet released.
   EthLib decided by the fork of the store, so a store from Gloas read the bid field of such a block, where the source reads its payload.
   That changed the flag of the `block`, `head`, `chain_reorg`, `finalized_checkpoint` and `execution_payload` events, the syncing answer, and code 503 of the validator data endpoints.
   It also changed whether the head makes the node optimistic, in the validator rules and for a builder, and which such blocks the fast confirmation rule confirms.
-  Without a supplied Fulu status, the first block of Gloas still reads a parent payload that no bid names as verified in the API.
+  A node of a block from Gloas still reads bids, also those of the blocks before Gloas that it builds on.
+  So the first block of Gloas still reads the payload of Fulu that it builds on as verified, as before.
   `isPendingOptimistic` (`Consensus/ForkChoice/OptimisticSync.lean`) and `isNodeOptimisticAtFork` (new, the same file) now read the fork of the block by its epoch, `blockFork config block`.
   `isHeadOptimistic` reads the head through `isNodeOptimisticAtFork`, and `isNodeExecutionOptimistic` (`Consensus/BeaconApi/Identifiers.lean`) reads any node through it.
   `blockFork` moves from `Consensus/BeaconApi/Debug.lean` to `Consensus/ForkChoice/OptimisticSync.lean`, and from `EthLib.Consensus.BeaconApi` to `EthLib.Consensus`.
@@ -12615,7 +12619,7 @@ Not yet released.
   `blockEvent?`, `eventsOfBlockImport`, `envelopeEvent?`, `eventsOfEnvelopeImport`, `publishBlockEvents` and `publishEnvelopeEvents` (`Consensus/BeaconApi/ObjectEvents.lean`) take `optimistic : OptimisticStore preset fork` in place of `optimistic : Root → Bool`.
   The block event reads the pending node of its block through `OptimisticStore.isPendingOptimistic` (from Gloas, the payload that the block builds on), and the payload event reads the full node, the payload of the envelope, through `isNodeExecutionOptimistic`.
   `isPendingOptimistic_eq_isExecutionOptimistic` (new, `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) shows that from Bellatrix the flag of the block event is `isExecutionOptimistic` of its root, when the optimistic store knows the block.
-  From Gloas both `isPendingOptimistic` and `isExecutionOptimistic` read a payload as verified when neither a Fulu entry nor a bid names it.
+  From Gloas both `isPendingOptimistic` and `isExecutionOptimistic` read a payload that no known block names as verified, such as the payload of Fulu that the first block of Gloas builds on, unlike the source.
   The statements of `eventsOfBlockImport_ok`, `eventsOfBlockImport_new` and `envelopeEvent?_eq_some` (`Consensus/Proofs/BeaconApi/ObjectEvents.lean`) name these readings, and the other theorems of that file about imports and publication take the store through their `optimistic` variable.
   The Python bindings keep their behaviour, since their export gives a store with no optimistic root, where every flag is false.
 
@@ -14827,7 +14831,7 @@ Not yet released.
 
 - From Gloas, the Beacon API reads whether a response is optimistic from the node of the fork choice that the request resolves to, as consensus-specs v1.7.0-beta.5 states ([#4627](https://github.com/ethereum/EthLib/issues/4627)).
   The attestation data reads the head node, with its payload status; a request for a block resolves to the pending node of the block, which reads the payload that the block builds on, EthLib's choice.
-  The API treats a payload with no Fulu entry and no matching bid as verified, and reads an unknown block by its root.
+  A payload that no known block names counts as verified, and a node of a block that the store does not know reads its root.
   In Lean, `BeaconApi.isNodeExecutionOptimistic` and `checkNodeVerified` (`Consensus/BeaconApi/Identifiers.lean`, `ValidatorData.lean`) read a node, and `isExecutionOptimistic` reads the pending node of a block.
   The theorems on the attestation data of `Consensus/Proofs/BeaconApi/ValidatorData.lean` state `isNodeExecutionOptimistic optimistic head`.
   Migration: read the head node where the theorems read its root.
@@ -14874,9 +14878,9 @@ Not yet released.
   Migration: pass the field `churn` of `Config.divisorsPositive_mainnet` or `Config.divisorsPositive_minimal`, or `Config.DivisorsPositive.exitQuotient`.
 - From Gloas, the head of an optimistic node reads a payload by its block hash, as consensus-specs v1.7.0-beta.5 does ([#4627](https://github.com/ethereum/EthLib/issues/4627)).
   A full head reads the block hash of its bid, and an empty or pending head the parent block hash.
-  Without a Fulu entry, a payload is optimistic when an optimistic root names a block whose bid has that block hash.
+  A payload is optimistic when an optimistic root names a block whose bid has that block hash.
   A pending head read the payload of its own block first, so a block whose own payload alone was optimistic made the node optimistic.
-  The head check fails when neither a Fulu entry nor a bid names the parent payload.
+  A head that builds on a payload that no known block names still fails, where the source reads its block hash; a store of one fork cannot know a payload of Fulu.
   `is_optimistic_node` of `ethlib.consensus` changes with it.
   In Lean, `OptimisticStore.isOptimisticPayload` and `knowsPayload` (`Consensus/ForkChoice/OptimisticSync.lean`) read a payload by its block hash, and `buildsOnOptimistic` is removed.
   `isHeadOptimistic_of_full` and `isHeadOptimistic_of_not_full` (`Consensus/Proofs/ForkChoice/OptimisticSync.lean`) take the head block and state the read by block hash.

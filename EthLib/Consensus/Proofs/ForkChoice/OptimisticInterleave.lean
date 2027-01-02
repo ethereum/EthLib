@@ -78,8 +78,8 @@ inductive Interleaved : OptimisticStore preset fork → Store preset fork → Pr
     Interleaved optimistic store → Interleaved { optimistic with head := head } store
   /-- A payload that the execution layer finds valid. -/
   | validated {optimistic kept : OptimisticStore preset fork} {store : Store preset fork}
-      {root : Root} :
-    Interleaved optimistic store → optimistic.onValidPayload root = .ok kept →
+      {config : Config} {root : Root} :
+    Interleaved optimistic store → optimistic.onValidPayload config root = .ok kept →
       Interleaved kept store
   /-- From Gloas, an invalid payload that both stores remove from one first invalid block. -/
   | invalidated {optimistic kept : OptimisticStore preset fork} {store after : Store preset fork}

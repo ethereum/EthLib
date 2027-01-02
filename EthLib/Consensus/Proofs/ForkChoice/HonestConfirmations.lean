@@ -575,9 +575,8 @@ theorem exists_votes_and_confirmations_execution {store : Store preset fork}
   obtain ⟨e₀, startTime₀, start₀, -, votes₀, ⟨-, unbounded₀, deliver₀⟩, reachable₀⟩ :=
     exists_votes_execution (sources := sources) anchored stateZero blockZero before parent
       committeeOk first small slots dueOk inSlot fits positive
-  obtain ⟨fcr, confirmed⟩ := onFastConfirmation_anchor
-    { optimisticRoots := [], head := default, blocks := store.blocks }
-    anchored stateZero blockZero (Nat.lt_trans before (by decide)) parent slots
+  obtain ⟨fcr, confirmed⟩ := onFastConfirmation_anchor ⟨[], default, store.blocks⟩ anchored
+    stateZero blockZero (Nat.lt_trans before (by decide)) parent slots
   -- The anchor sits at slot zero, so the clock of the store starts at genesis.
   have clock : store.timeMs = store.genesisTimeMs := by
     have timeOk := (getForkchoiceStore_timeMs anchored).2

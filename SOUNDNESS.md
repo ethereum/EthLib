@@ -7965,7 +7965,8 @@ The fast confirmation vectors of consensus-specs `v1.7.0-beta.5` weigh the commi
 From Gloas the discount for empty slots also counts the votes for the pending node of the parent, as consensus-specs does from that release.
 The one-confirmation check of a block requires that its status is valid under optimistic sync, as the fast confirmation specification of that release requires.
 The pending node of the block must not be optimistic: from Bellatrix to Fulu that is the block itself, and from Gloas the payload that the bid of the block builds on.
-A payload with no Fulu entry and no matching bid, such as the parent payload of a trusted anchor, counts as not optimistic.
+A payload of Fulu under a first block of Gloas reads by the root of the parent that carries it.
+A payload whose status the store cannot tell, such as the parent payload of the anchor, counts as not optimistic.
 The start of a walk, which is the stored, finalized or observed justified block, does not pass that check, as in the specification.
 The safety proofs read a confirmed block only through its support and its threshold, so they hold for any optimistic store.
 The honest model lets each run of the rule read any optimistic store.
@@ -10874,8 +10875,12 @@ So a pending node reads as an empty one for the head, and the walk reads an opti
 The status of a node is an assumption: a full node must name a payload that the store holds, and the rules do not check it.
 The optimistic store follows the fields of the guide, which do not record the payloads held; the search of the head returns a full node only for a held payload.
 Before Gloas the walk returns an optimistic genesis block, and from Gloas a node of the genesis block, as the source does.
-Away from genesis, the walk fails with `payloadNotVerified` when the parent payload is unknown, as the head rule does.
-A Fulu status supplies no block for the walk to visit.
+Away from genesis, the walk fails with `payloadNotVerified` where the store cannot tell the payload a node builds on, as the head rule does.
+A node of a block before Gloas, by its epoch, walks on by root and keeps its status (`latestVerifiedNode_of_blockFork_lt`), so the walk never reads the bid of a block before Gloas that it visits.
+The climb from a block of Gloas to a parent before Gloas reaches the pending node of that parent.
+A valid payload from Gloas also clears the blocks before Gloas whose payloads it builds on, as the source's rule for ancestors requires (`validPayloadChain`).
+An invalid payload before Gloas does not clear the payloads from Gloas built on it, unlike the source; the removal from the store of the fork choice reads the bids of a store of one fork.
+The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, the fork at which they decode it.
 The Gloas guide says that the full node of an invalid payload and every node built on it are not viable and carry no weight.
 EthLib defines the removal from its store as follows, a reading of its own that follows the fork choice of Gloas.
 A block and its payload are two nodes, and the state of a block does not depend on the block's own payload.
@@ -14390,8 +14395,8 @@ From Gloas the check with code 503 reads the node of the fork choice that a requ
 A node of a known block before Gloas, by the epoch of its slot, whose root is optimistic is refused with code 503 in a store of any fork (`checkNodeVerified_of_blockFork_lt`).
 The attestation data reads the head node, and the sync committee contribution reads the pending node of its block.
 The aggregate reads the node that its data votes for: the full node for an index of 1 from Gloas, else the pending node, which reads the same payload as the empty node.
-A pending or empty node on a known optimistic Fulu payload gives code 503 (`checkNodeVerified_of_fuluPayload`).
-The API treats an unknown parent payload as verified, and a node of an unknown block reads its root.
+A pending or empty node of a first block of Gloas on an optimistic parent of Fulu is refused with code 503 (`checkNodeVerified_of_preGloasParent`).
+A payload whose status the store cannot tell counts as verified, as the debug endpoint reads it, and a node of a block that the store does not know reads its root.
 
 The answers that describe the chain are in `Consensus/BeaconApi/Config.lean`: the spec map, the fork schedule, the deposit contract and the genesis.
 The spec map writes each value of the configuration and of the presets under its name, from one enumeration that the preset and configuration exports also use.
@@ -15563,15 +15568,12 @@ Before Bellatrix it reads false.
 From Bellatrix, a block before Gloas, by the epoch of its slot, reads whether its root is optimistic, also in a store from Gloas, so the optimistic store must be the one after the import.
 A block from Gloas reads the payload that its bid builds on, so the optimistic store need not know the block.
 `isNodeExecutionOptimistic_of_blockFork_lt` shows that every answer that reads a node of a known block before Gloas reads its root, at every fork of the store.
-`blockEvent_of_fuluPayload` shows that the event reports the supplied Fulu status for the parent hash, even if the optimistic store lacks the new block.
-If neither a Fulu entry nor a bid names that hash, the API treats the payload as verified.
-Optimistic sync allows this for the latest execution hash of a trusted checkpoint state.
-For an optimistic Fulu payload that the caller omits, this gives an incorrect flag and can let the validator check pass.
-The head check in fork choice fails for the unknown payload instead.
-The Python exports take no Fulu status map and retain this limitation.
-
-The payload event reads the full node of its block, by the bid's own hash, or reads the root when the optimistic store lacks the block.
-For a hash with no Fulu entry, the two readings agree when no other optimistic root names that hash (`isOptimisticPayload_eq_isOptimistic`).
+The payload of Fulu that a first block of Gloas builds on reads by the root of its parent (`blockEvent_of_preGloasParent`).
+A payload whose status the store cannot tell reads as verified, as in the head event, the syncing answer and the debug endpoint.
+That covers the payload before an empty anchor, which optimistic sync may take as valid.
+Any other such payload reads as verified too, a choice of EthLib on the unsafe side, unlike the source; the head rule of the fork choice fails instead (`isHeadOptimistic_of_not_full_of_unknown_payload`).
+The payload event reads the full node of its block: the payload that the bid of the block names, or whether the root of the block is optimistic when the optimistic store does not know the block.
+The two readings differ only when another optimistic root names a block whose bid has the same block hash (`isOptimisticPayload_eq_isOptimistic`).
 The pool and publish export gives the events of each request, and another export gives the event of one object that gossip accepts.
 The Python tests check that each example of an object that an event carries whole is the event of that object.
 They check the block, payload and column events against the gossip vectors, with block roots that the SSZ export computes where the object holds none.
@@ -15925,8 +15927,7 @@ Points that remain open:
   From Gloas that weight is zero for the empty and full nodes of a block of the previous slot.
 - The checkpoints "recorded for this fork choice node" are read as those of the state after the block, not the unrealized ones that the store keeps.
 - A view never has the validity `invalid`, since the store drops the blocks that build on an invalid payload.
-  A pending or empty node from Gloas reads the payload that its block builds on, as its block hash does.
-  An unknown payload before the anchor counts as valid.
+  A pending or empty node from Gloas reads the payload that its block builds on, as its block hash does; a payload before the anchor counts as valid.
 - The attester count reads the votes on time: a vote of the committee records both of its answers.
 - The chain heads are the nodes without a child.
   From Gloas a block is listed once for each of its empty and full nodes that is a leaf.

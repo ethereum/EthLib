@@ -271,7 +271,11 @@ def isNodeExecutionOptimistic (config : Config) (optimistic : OptimisticStore pr
   -- Whether the node is optimistic, by the fork of its block.
   match optimistic.isNodeOptimisticAtFork config node with
   | .ok answer => answer
-  -- EthLib treats an unknown parent payload as verified, as allowed for a trusted anchor.
+  -- From Gloas, a payload whose status the store cannot tell can be the one before the anchor.
+  --
+  -- That payload is trusted, so it is not in the set of optimistic payloads.
+  --
+  -- EthLib's choice: any other such payload reads the same, unlike the source.
   | .error (.payloadNotVerified _) => false
   -- EthLib's choice: a node of a block that the store does not know reads its root.
   | .error _ => optimistic.isOptimistic node.root

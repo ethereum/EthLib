@@ -285,7 +285,11 @@ A block from Gloas reads the payload that its bid builds on.
 
 So the optimistic store need not know the block.
 
-A Fulu payload uses its supplied status, and an unknown payload reads as verified.
+A payload of Fulu under a first block of Gloas reads by the root of the parent that carries it.
+
+A payload whose status the store cannot tell reads as verified, as in the head event.
+
+Beyond the payload before the anchor, that is EthLib's choice, unlike the source.
 
 It fails when the root of the block cannot be computed. -/
 def blockEvent? (config : Config) (store : Store preset fork)

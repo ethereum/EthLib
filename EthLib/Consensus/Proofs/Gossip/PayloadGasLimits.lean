@@ -159,11 +159,13 @@ variable {store : OptimisticStore preset fork}
 
 /-- A block from Gloas is pending optimistic exactly when the payload that its bid builds on is.
 
+A payload whose status the store cannot tell reads as verified.
+
 The store and the block, by the epoch of its slot, are from Gloas. -/
 theorem isPendingOptimistic_of_gloas (gloas : .glamsterdam ≤ fork) {root : Root}
     {block : BeaconBlock preset fork} (late : .glamsterdam ≤ blockFork config block) :
-    store.isPendingOptimistic config root block = store.isOptimisticPayload gloas
-      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash := by
+    store.isPendingOptimistic config root block =
+      (store.parentPayloadOptimistic? config gloas block).getD false := by
   simp [isPendingOptimistic, gloas, late]
 
 /-- A block before Gloas is pending optimistic exactly when it is from Bellatrix and optimistic.
