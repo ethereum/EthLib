@@ -18,7 +18,7 @@ Its deposits then come from the parent's [deposit logs][6110] unless SHA-256 col
 
 The collision can be in that root or in the [requests hash][7685].
 
-[7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
+[7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#state-transition
 [7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 [6110]: https://eips.ethereum.org/EIPS/eip-6110#block-validity
 -/

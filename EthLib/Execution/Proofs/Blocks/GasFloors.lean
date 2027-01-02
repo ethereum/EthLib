@@ -18,7 +18,7 @@ From Glamsterdam, [EIP-2780][e2780] makes its base least when a transaction call
 That least floor needs no sender, and it is a lower bound on the gas of a block and of each receipt.
 
 [e7623]: https://eips.ethereum.org/EIPS/eip-7623#specification
-[e2780]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-2780.md#intrinsic-gas-costs
+[e2780]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-2780.md#intrinsic-gas-costs
 -/
 
 @[expose] public section

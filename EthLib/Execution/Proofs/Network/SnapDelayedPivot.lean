@@ -15,7 +15,7 @@ The test passes exactly when the part matches the state at delivery, unless a li
 
 Source: Synchronization Algorithm of [EIP-8189][eip8189], steps 3 to 6, silent on such parts.
 
-[eip8189]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-8189.md#synchronization-algorithm
+[eip8189]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8189.md#synchronization-algorithm
 -/
 
 @[expose] public section

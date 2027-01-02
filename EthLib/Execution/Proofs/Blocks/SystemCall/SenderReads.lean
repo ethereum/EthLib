@@ -10,7 +10,7 @@ The block access list leaves out `SYSTEM_ADDRESS` unless it is itself accessed, 
 
 The first frame of a system call reads only its target and the delegate that its code names.
 
-[bal]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#scope-and-inclusion
+[bal]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#scope-and-inclusion
 -/
 
 @[expose] public section

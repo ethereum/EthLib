@@ -19,7 +19,7 @@ Such a withdrawal, if nonzero and past the validators, pays that address or a bi
 
 [EIP-7732] adds the builders, their bids, their payments and their withdrawals.
 
-[EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#beacon-chain-changes
+[EIP-7732]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#beacon-chain-changes
 -/
 
 @[expose] public section
@@ -797,7 +797,7 @@ From Gloas the registries have no limit in their type, so their bounds are assum
 
 The bound `2^40` is the builder index flag of [EIP-7732][index-flags].
 
-[index-flags]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#index-flags
+[index-flags]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7732.md#index-flags
 -/
 def BuilderCoverageAssumptions {preset : Preset} (y : ForkedBeaconState preset) : Prop :=
   -- The payment quorum is positive.
