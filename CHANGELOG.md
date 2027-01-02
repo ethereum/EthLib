@@ -9,6 +9,16 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, explain why two successful Gloas head reads differ, even when the heads have the same root ([#7902](https://github.com/ethereum/EthLib/pull/7902)).
+  `Store.exists_pivot_with_vote_bound_of_getHead_ne_of_gloas` (new, `Consensus/Proofs/ForkChoice/GloasPivot.lean`) gives a common parent, the two chosen children and all four weights.
+  The stores must share their blocks, viable nodes, current slot, justified root and state, verified payloads and boost root.
+  So a payload verified by only one store is out of scope.
+  `Store.oneSidedNodeStake` and `Store.differentNodeStake` (new, same file) sum the stake of active unslashed voters that bounds a positive sum of winning margins.
+  A voter's stake counts once if only one store has a supported node for it and twice if the two supported nodes differ, even at one root.
+  The bound adds the absolute difference between the boost scores, which is the proposer score when only one store applies the boost.
+  If both margins are zero, `Store.PayloadTie` (new, same file) identifies a verified block of the previous slot and a boosted child built on its empty node.
+  It gives the committee counts that then make one store choose full and the other empty.
+
 - In Lean, other Engine calls can now separate the submissions of a Gloas withdrawal ledger.
   `InterleavedSubmissions` (new, `Engine/Proofs/WithdrawalDeferred.lean`) links the selected requests in order, each with an `ACCEPTED` or fresh `VALID` reply.
   A later forkchoice update must name the closing execution hash and return `VALID`.

@@ -126,13 +126,16 @@ private theorem boostBonus_addEquivocators (d : AttesterSlashing p f)
     simp only [gl, reduceDIte]
     rfl
 
-/-- Outside a previous-slot payload decision, node weight is supporter stake plus proposer boost. -/
-private theorem getWeight_eq_support_add_bonus
+/-- Sum the balances of the entries whose index passes a vote test. -/
+private def voteSum (entries : List (ValidatorIndex × Gwei)) (test : ValidatorIndex → Bool) : ℕ :=
+  (entries.map fun entry => if test entry.1 then entry.2.toNat else 0).sum
+
+/-- Outside a previous-slot payload decision, the weight adds the boost to the tally. -/
+private theorem getWeight_eq_sum_add_bonus
     (source : s.checkpointState s.justifiedCheckpoint = .ok J)
-    (fits : J.RegistryIndexable)
     (no : .glamsterdam ≤ f → s.isPreviousSlotPayloadDecision c x ≠ .ok true)
     (hw : s.getWeight c s.justifiedTally x = .ok w) :
-    w.toNat = nodeSupport s J x + boostBonus s c x := by
+    w.toNat = voteSum (unslashedActiveBalances J) (s.voteCountsFor x) + boostBonus s c x := by
   have plain : (if .glamsterdam ≤ f then s.isPreviousSlotPayloadDecision c x
       else pure false) = .ok false := by
     split
@@ -164,7 +167,8 @@ private theorem getWeight_eq_support_add_bonus
   | error _ => simp [score, bind, Except.bind] at hw
   | ok a =>
     rw [score] at hw
-    have step : nodeSupport s J x = a.toNat := Store.stake_supportersOf fits score
+    have step : voteSum (unslashedActiveBalances J) (s.voteCountsFor x) = a.toNat :=
+      (s.getAttestationScore_toNat_eq_sum (state := J) score).symm
     rw [step]
     generalize hb : (if gl : .glamsterdam ≤ f then s.shouldApplyProposerBoost c gl
       else (pure (decide (s.proposerBoostRoot ≠ Vector.replicate 32 0)) :
@@ -217,6 +221,16 @@ private theorem getWeight_eq_support_add_bonus
                 next earlier =>
                   simp [pure, Except.pure] at hb
                   simp [boostBonus, anc, Except.toOption, earlier, Store.boostScore, hb, prop]
+
+/-- Outside a previous-slot payload decision, node weight is supporter stake plus proposer boost. -/
+private theorem getWeight_eq_support_add_bonus
+    (source : s.checkpointState s.justifiedCheckpoint = .ok J)
+    (fits : J.RegistryIndexable)
+    (no : .glamsterdam ≤ f → s.isPreviousSlotPayloadDecision c x ≠ .ok true)
+    (hw : s.getWeight c s.justifiedTally x = .ok w) :
+    w.toNat = nodeSupport s J x + boostBonus s c x := by
+  rw [getWeight_eq_sum_add_bonus source no hw, nodeSupport, stake_supportersOf_eq_sum fits]
+  rfl
 
 end
 

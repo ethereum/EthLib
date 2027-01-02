@@ -12532,9 +12532,41 @@ This evidence does not imply an automatic penalty.
 
 The split satisfies `0 < M <= X + 2D`.
 
-These bounds stop before Gloas.
+The network bound and the bounds by voting stake alone stop before Gloas.
 From Gloas, the boost test of a weak head counts listed equivocators.
 So one disputed voter can decide the whole boost, which its stake does not bound.
+
+From Gloas, `Store.exists_pivot_with_vote_bound_of_getHead_ne_of_gloas` (`Consensus/Proofs/ForkChoice/GloasPivot.lean`) compares two successful head reads that differ in root or payload status.
+The stores must share the block map, viable node list, current slot, justified root and state, verified payloads and proposer boost root.
+The proof finds a viable parent from which each walk reaches its head and gives the two chosen children and their weights in both stores.
+It assumes no agreement on votes, exclusions or whether to apply the boost.
+It does not derive the shared inputs from network delivery.
+So it leaves out two causes of a split: a payload that only one store has verified, and a block that only one store boosts.
+
+For a positive sum M of winning margins, `M <= N + 2Q + S`.
+The letters differ from E and D above, which count votes by root.
+Here N counts stake that supports a node in just one store (`Store.oneSidedNodeStake`).
+Q counts stake that supports different nodes in the two stores (`Store.differentNodeStake`).
+Both sums use the effective balances of active unslashed entries in the common justified state.
+A vote from the slot of its block supports the pending node.
+Later votes for that same root can support different nodes, one full and one empty, so the same root can contribute to Q.
+S is the absolute difference between the stores' boost scores (`Store.boostScoreOfGloas`, `Consensus/Proofs/ForkChoice/PayloadGhost.lean`).
+Each score is zero when the boost does not apply or the proposer score fails.
+A weight that needs a failed score cannot succeed.
+Both stores read the proposer score from the same justified state.
+So S is zero when both stores apply the boost or neither does, and otherwise the proposer score, when it succeeds.
+This term absorbs the disputed boost decision above rather than bounding it by stake.
+
+If M is zero, all four weights are zero.
+The walks choose the full and empty children of the same pending node of the previous slot.
+In that case the theorem gives the tie of `Store.PayloadTie` (`Consensus/Proofs/ForkChoice/GloasPivot.lean`).
+The common nonzero boost root names a child built on the empty node of that verified block.
+The payload decision reads this child even when the boost does not apply to weights.
+In the store that chooses full, more than half the payload timeliness committee seats report a timely payload and more than half report available data.
+In the other store at least one count is at most half.
+On the mainnet preset the committee has 512 seats (`PTC_SIZE` in [EIP-7732, Preset](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#preset)), so a majority needs 257 votes.
+Take 257 votes for availability in both stores.
+Then 257 votes for timeliness in one store and 256 in the other put the stores on opposite sides of the tie.
 
 The pause changes neither the state transition nor the store handler of attester slashings, so the theorems of accountable safety and of signed direct safety keep their statements.
 In that window, `accountable_safety_attestations` bounds the stake of keys whose conflicting votes the runs accepted, or gives hash evidence.

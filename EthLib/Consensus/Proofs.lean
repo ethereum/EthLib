@@ -205,6 +205,7 @@ public import EthLib.Consensus.Proofs.ForkChoice.EquivocatorDelivery
 public import EthLib.Consensus.Proofs.ForkChoice.FastConfirmation
 public import EthLib.Consensus.Proofs.ForkChoice.ForwardClock
 public import EthLib.Consensus.Proofs.ForkChoice.Ghost
+public import EthLib.Consensus.Proofs.ForkChoice.GloasPivot
 public import EthLib.Consensus.Proofs.ForkChoice.Handlers
 public import EthLib.Consensus.Proofs.ForkChoice.Head
 public import EthLib.Consensus.Proofs.ForkChoice.HeadAgreement
