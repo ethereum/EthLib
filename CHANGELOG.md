@@ -9989,12 +9989,12 @@ Not yet released.
   In Python, `on_invalidated_payload` still takes one first invalid root, and from Gloas, when the supplied blocks include that root, now clears all occurrences of its payload and the payloads that build on them.
   In the fork choice replay, a null latest valid hash at envelope import rejects only the envelope, even on a repeated import.
 
-  In Lean, `Store.onInvalidPayload_eq` now gives, in the Gloas case, the roots that `Store.invalidPayloadRoots` selects and a fold over them.
+  In Lean, `Store.onInvalidPayload_eq` now leaves the store unchanged only before Gloas, and gives, in the Gloas case, the roots that `Store.invalidPayloadRoots` selects and a fold over them.
   The conclusions of `Store.onInvalidPayload_of_gloas_none`, `Store.onInvalidPayload_of_gloas_unnamed`, `Store.onInvalidPayload_of_gloas_parent` and `Store.onInvalidPayload_of_gloas_full_parent` also use a fold.
   `OptimisticStore.Interleaved.removals_of_invalid_reply` now gives the first invalid block, the matching roots, both updates, the fold, the surviving optimistic roots and the next interleaving.
   `OptimisticStore.Interleaved.removals_of_null_invalid_reply` (new, `Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`) gives the same for a later verdict without a hash.
-  To migrate a proof, use `mem_payloadRoots_iff` to match a bid by hash.
-  Apply `Store.contains_foldlM_removeFullDescendants_iff` for the surviving blocks and `Store.foldlM_removeFullDescendants_kept` for payloads, votes and the proposer boost root.
+  To migrate a proof, use `mem_payloadRoots_iff` (new, `Consensus/Proofs/ForkChoice/Optimistic.lean`) to match a bid by hash.
+  Apply `Store.contains_foldlM_removeFullDescendants_iff` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) for the surviving blocks and `Store.foldlM_removeFullDescendants_kept` (new, same file) for payloads, votes and the proposer boost root.
   `Store.isAncestor_full_self` is now public and rules out a block descending from its own full node.
 
 - A Fulu node accepts signed proposer preferences for Gloas slots in the epoch before Gloas, through gossip and the Beacon API, and serves them ([#7880](https://github.com/ethereum/EthLib/pull/7880)).

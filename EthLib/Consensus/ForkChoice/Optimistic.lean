@@ -185,9 +185,9 @@ def removeFullDescendants (gloas : .glamsterdam ≤ fork) (first : Root) :
       !(message.root == first && message.payloadPresent gloas)
     payloads := fun _ => (kept.payloads gloas).filter fun root _ => root != first }
 
-/-- The held roots whose bids name the first invalid payload.
+/-- The held roots whose bids name the payload at the first invalid root.
 
-A reported block that the store lacks supplies only the hash of its payload. -/
+A root that the store lacks must be the reported block's, which supplies only its payload hash. -/
 def rootsOfPayload (gloas : .glamsterdam ≤ fork) (first : Root)
     (reported : BeaconBlock preset fork) : List Root :=
   -- Only the reported block can be a candidate outside the store.

@@ -1995,7 +1995,7 @@ private theorem HeadRunBounds.removal (before : fork < .glamsterdam)
     (bounds : HeadRunBounds config anchorState store) {block : BeaconBlock preset fork}
     {latest : Option Hash32} (invalidated : store.onInvalidPayload block latest = .ok after) :
     HeadRunBounds config anchorState after := by
-  rcases onInvalidPayload_eq invalidated with rfl | ⟨-, first, removed⟩ | ⟨gloas, -⟩
+  rcases onInvalidPayload_eq invalidated with ⟨-, rfl⟩ | ⟨-, first, removed⟩ | ⟨gloas, -⟩
   · exact bounds
   · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
     · exact bounds
