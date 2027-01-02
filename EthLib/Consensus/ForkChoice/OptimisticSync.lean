@@ -71,7 +71,7 @@ A block whose payload a child skipped, by building on that block alone, is not o
 
 So a valid payload clears itself and only the payloads that it builds on.
 
-An invalid one clears itself and only the payloads that build on it.
+An invalid verdict clears each occurrence of the first invalid payload and its descendants.
 
 From Gloas the first invalid block is the block of the earliest invalid payload.
 
@@ -440,9 +440,7 @@ def onValidPayload (root : Root) : Except ForkChoiceError (OptimisticStore prese
     optimisticRoots := store.optimisticRoots.filter fun optimistic =>
       !ancestors.contains optimistic }
 
-/-- The optimistic roots after the execution layer finds a block to be the first invalid one.
-
-The rule of the latest valid hash names that block.
+/-- One step of invalidation, at one beacon root of the first invalid payload.
 
 It leaves the set, with each known descendant whose payload chain holds it.
 
@@ -460,6 +458,20 @@ def onInvalidatedPayload (first : Root) : Except ForkChoiceError (OptimisticStor
   let kept ← store.optimisticRoots.filterMapM fun optimistic => do
     return if (← store.payloadChain optimistic).contains first then none else some optimistic
   return { store with optimisticRoots := kept }
+
+/-- From Gloas, apply an invalid verdict to the optimistic store beside the fork choice store.
+
+Use the fork choice store before removal, since it still holds every affected branch.
+
+A null hash during envelope import rejects only that envelope and skips this operation. -/
+def onInvalidReply (gloas : .glamsterdam ≤ fork) (forkChoice : Store preset fork)
+    (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :
+    Except ForkChoiceError (OptimisticStore preset fork) := do
+  let root ← (SszType.hashTreeRoot block).mapError .ssz
+  -- The fork choice walk selects all roots that commit to the first invalid payload.
+  let firsts ← forkChoice.invalidPayloadRoots gloas root block latestValidHash
+  -- Remove each occurrence and the optimistic payloads that build on it.
+  firsts.foldlM onInvalidatedPayload store
 
 end OptimisticStore
 

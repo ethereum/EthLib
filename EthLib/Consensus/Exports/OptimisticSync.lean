@@ -123,12 +123,19 @@ def onValidPayloadExport (args : PyValue) : Result PyValue := pyExport onValidPa
 
 /-- From Bellatrix: the optimistic roots after a block is found to be the first invalid one.
 
-From Gloas it clears only the payload of that block and the payloads that build on it. -/
+From Gloas every occurrence of that payload and each payload built on it leave the set. -/
 def onInvalidatedPayloadOf (args : String × String × Array ByteArray × List Root × Root) :
     Result (List Root) := do
   let (name, fork, blocks, optimisticRoots, first) := args
   let (preset, fork) ← optimisticPresetAndFork name.toUTF8 fork.toUTF8
   let store ← optimisticStoreOf preset fork blocks optimisticRoots
+  if gloas : .glamsterdam ≤ fork then
+    if let some block := store.blocks[first]? then
+      -- One known root identifies the payload across all the supplied branches.
+      let hash := (block.body.signedExecutionPayloadBid gloas).message.blockHash
+      let roots := payloadRoots gloas store.blocks hash
+      return (← toResult "optimistic sync"
+        (roots.foldlM OptimisticStore.onInvalidatedPayload store)).optimisticRoots
   return (← toResult "optimistic sync" (store.onInvalidatedPayload first)).optimisticRoots
 
 /-- From Bellatrix: the optimistic roots after a block is found the first invalid one, as a list.

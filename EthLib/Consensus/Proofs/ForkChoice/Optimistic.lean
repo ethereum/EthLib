@@ -88,6 +88,15 @@ theorem marksLatestValid_of_ne_zero {hash : Hash32} {block : BeaconBlock preset 
     rw [← same, empty]
     rfl
 
+/-- The selected roots are exactly the held blocks whose bids name this payload. -/
+theorem mem_payloadRoots_iff {blocks : Std.TreeMap Root (BeaconBlock preset fork)}
+    {gloas : .glamsterdam ≤ fork} {hash : Hash32} {root : Root} :
+    root ∈ payloadRoots gloas blocks hash ↔ ∃ block, blocks[root]? = some block ∧
+      (block.body.signedExecutionPayloadBid gloas).message.blockHash = hash := by
+  rw [payloadRoots, List.mem_filter, Std.TreeMap.mem_keys, ← Std.TreeMap.contains_iff_mem,
+    Std.TreeMap.contains_eq_isSome_getElem?]
+  cases blocks[root]? <;> simp
+
 namespace Store
 
 variable {store : Store preset fork}
@@ -338,7 +347,7 @@ theorem Reachable.removeFullDescendants_ok {config : Config}
       reachable.orphans_le anchorSlot found parentUnknown otherFound) first
 
 /-- From Gloas, a known block does not descend from its own node with the payload. -/
-private theorem isAncestor_full_self {root : Root} {block : BeaconBlock preset fork}
+theorem isAncestor_full_self {root : Root} {block : BeaconBlock preset fork}
     (gloas : .glamsterdam ≤ fork) (found : store.blocks[root]? = some block) :
     store.isAncestor { root } { root, payloadStatus := .full } = .ok false := by
   simp [isAncestor, block_ok_iff.mpr found,
@@ -586,30 +595,20 @@ theorem firstInvalidPayload_of_not_lower {gloas : .glamsterdam ≤ fork} {hash :
 
 Before Gloas the removal takes a block and its descendants.
 
-From Gloas it takes the payload of a block, and the blocks built on that payload. -/
+From Gloas it removes the payload at each matching root and the blocks built on that payload. -/
 theorem onInvalidPayload_eq {block : BeaconBlock preset fork} {latestValidHash : Option Hash32}
     {after : Store preset fork}
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
     after = store ∨ (fork < .glamsterdam ∧ ∃ first, store.removeDescendants first = .ok after) ∨
-      ∃ (gloas : .glamsterdam ≤ fork) (first : Root),
-        store.removeFullDescendants gloas first = .ok after := by
+      ∃ (gloas : .glamsterdam ≤ fork) (firsts : List Root),
+        firsts.foldlM (fun s r => s.removeFullDescendants gloas r) store = .ok after := by
   unfold onInvalidPayload at invalidated
   rw [bind_ok_iff] at invalidated
   obtain ⟨root, -, rest⟩ := invalidated
   by_cases gloas : .glamsterdam ≤ fork
-  · simp only [gloas, ↓reduceDIte] at rest
-    cases latestValidHash with
-    | none =>
-      simp only [pure_bind, bind_pure] at rest
-      exact .inr (.inr ⟨gloas, root, rest⟩)
-    | some hash =>
-      by_cases same : (block.body.signedExecutionPayloadBid gloas).message.blockHash = hash
-      · simp only [same, ↓reduceIte, pure_bind, bind_pure] at rest
-        simp only [pure, Except.pure, Except.ok.injEq] at rest
-        exact .inl rest.symm
-      · simp only [same, ↓reduceIte, pure_bind, bind_pure, bind_ok_iff] at rest
-        obtain ⟨found, -, rest⟩ := rest
-        exact .inr (.inr ⟨gloas, _, rest⟩)
+  · simp only [gloas, ↓reduceDIte, bind_ok_iff] at rest
+    obtain ⟨firsts, -, removed⟩ := rest
+    exact .inr (.inr ⟨gloas, firsts, removed⟩)
   · simp only [gloas, ↓reduceDIte] at rest
     have before : fork < .glamsterdam := Nat.lt_of_not_le gloas
     cases latestValidHash with
@@ -632,23 +631,27 @@ theorem onInvalidPayload_blocks_blockStates {block : BeaconBlock preset fork}
     (after.blocks[root]? = store.blocks[root]? ∧
         after.blockStates[root]? = store.blockStates[root]?) ∨
       (after.blocks[root]? = none ∧ after.blockStates[root]? = none) := by
-  -- A removal filters the blocks and the states by the same roots.
-  have removal (roots : List Root) :
-      ((store.removeBlocks roots).blocks[root]? = store.blocks[root]? ∧
-          (store.removeBlocks roots).blockStates[root]? = store.blockStates[root]?) ∨
-        ((store.removeBlocks roots).blocks[root]? = none ∧
-          (store.removeBlocks roots).blockStates[root]? = none) := by
+  -- Every removal filters the blocks and states by the same roots.
+  let kept (s : Store preset fork) :=
+    (s.blocks[root]? = store.blocks[root]? ∧ s.blockStates[root]? = store.blockStates[root]?) ∨
+      (s.blocks[root]? = none ∧ s.blockStates[root]? = none)
+  have start : kept store := .inl ⟨rfl, rfl⟩
+  have removal {s : Store preset fork} (roots : List Root) (holds : kept s) :
+      kept (s.removeBlocks roots) := by
+    unfold kept
     rw [removeBlocks_blocks, removeBlocks_blockStates]
-    by_cases removed : root ∈ roots <;> simp [removed]
-  rcases onInvalidPayload_eq invalidated with rfl | ⟨-, first, removed⟩ | ⟨gloas, first, removed⟩
-  · exact .inl ⟨rfl, rfl⟩
+    split
+    · exact .inr ⟨rfl, rfl⟩
+    · exact holds
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨-, _, removed⟩ | ⟨_, _, removed⟩
+  · exact start
   · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
-    · exact .inl ⟨rfl, rfl⟩
-    · exact removal roots
-  · -- From Gloas the removal also drops votes and a payload, which are neither blocks nor states.
-    rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
-    · exact .inl ⟨rfl, rfl⟩
-    · exact removal roots
+    · exact start
+    · exact removal roots start
+  · refine foldlM_ok_invariant kept (fun _ _ _ holds step => ?_) start removed
+    rcases removeFullDescendants_eq step with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+    · exact holds
+    · exact removal roots holds
 
 /-- A payload still verified after a removal was verified before, with the same block lookup. -/
 theorem isPayloadVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
@@ -656,51 +659,62 @@ theorem isPayloadVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
     {root : Root} (invalidated : store.onInvalidPayload block latestValidHash = .ok after)
     (verified : after.isPayloadVerified gloas root = true) :
     store.isPayloadVerified gloas root = true ∧ after.blocks[root]? = store.blocks[root]? := by
-  rcases onInvalidPayload_eq invalidated with rfl | ⟨before, -⟩ | ⟨_, first, removed⟩
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨before, -⟩ | ⟨_, _, removed⟩
   · exact ⟨verified, rfl⟩
   · exact absurd gloas (Nat.not_le_of_lt before)
-  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
-  · exact ⟨verified, rfl⟩
-  -- The filter drops the payload at the first root even though it keeps that block.
+  -- Trace the verified payload and block back through each filter.
+  refine foldlM_ok_invariant (fun s : Store preset fork => s.isPayloadVerified gloas root = true →
+      store.isPayloadVerified gloas root = true ∧ s.blocks[root]? = store.blocks[root]?)
+    (fun s _ _ prev step => ?_) (fun v => ⟨v, rfl⟩) removed verified
+  rcases removeFullDescendants_eq step with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+  · exact prev
+  intro present
   simp only [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?,
-    Std.TreeMap.getElem?_filter', removeBlocks_payloads] at verified
-  have kept := Option.isSome_of_isSome_filter _ _ verified
+    Std.TreeMap.getElem?_filter', removeBlocks_payloads] at present
+  have kept := Option.isSome_of_isSome_filter _ _ present
   split at kept
   next => cases kept
   next survives =>
-    rw [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?]
-    exact ⟨kept, (removeBlocks_blocks roots root).trans (ite_eq_right survives)⟩
+    rw [← Std.TreeMap.contains_eq_isSome_getElem?] at kept
+    obtain ⟨valid, same⟩ := prev kept
+    exact ⟨valid, (removeBlocks_blocks roots root).trans ((ite_eq_right survives).trans same)⟩
 
-/-- From Gloas, without a latest valid hash, the payload of the block itself is the invalid one. -/
+/-- A later verdict without a hash invalidates each occurrence of the reported payload. -/
 theorem onInvalidPayload_of_gloas_none {block : BeaconBlock preset fork} {root : Root}
     (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root) :
-    store.onInvalidPayload block none = store.removeFullDescendants gloas root := by
-  cases removed : store.removeFullDescendants gloas root <;>
-    simp [onInvalidPayload, gloas, rooted, removed, bind, Except.bind, Except.mapError, pure,
-      Except.pure]
+    store.onInvalidPayload block none =
+      let invalid := (block.body.signedExecutionPayloadBid gloas).message.blockHash
+      (payloadRoots gloas store.blocks invalid).foldlM
+        (fun acc first => acc.removeFullDescendants gloas first) store := by
+  simp [onInvalidPayload, invalidPayloadRoots, gloas, rooted, Except.mapError]
+  rfl
 
 /-- From Gloas, when the hash names the payload of the block itself, no block is invalid. -/
 theorem onInvalidPayload_of_gloas_self {hash : Hash32} {block : BeaconBlock preset fork}
     {root : Root} (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root)
     (named : (block.body.signedExecutionPayloadBid gloas).message.blockHash = hash) :
     store.onInvalidPayload block (some hash) = .ok store := by
-  simp [onInvalidPayload, gloas, rooted, named, bind, Except.bind, Except.mapError, pure,
-    Except.pure]
+  simp [onInvalidPayload, invalidPayloadRoots, gloas, rooted, named, bind, Except.bind,
+    Except.mapError, pure, Except.pure]
 
 /-- From Gloas, when the hash does not name the payload of the block, the walk from it decides.
 
 The block is its first candidate, and it stays the answer when the walk leaves the store. -/
-theorem onInvalidPayload_of_gloas_unnamed {hash : Hash32} {block : BeaconBlock preset fork}
-    {root : Root} (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root)
+theorem onInvalidPayload_of_gloas_unnamed
+    -- A reply names a hash for a block at this root.
+    {hash : Hash32} {block : BeaconBlock preset fork} {root : Root}
+    -- The fork is Gloas or later, and the block hashes to this root.
+    (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root)
+    -- The hash does not name the reported payload.
     (unnamed : (block.body.signedExecutionPayloadBid gloas).message.blockHash ≠ hash) :
+    -- The walk selects the first invalid payload.
     store.onInvalidPayload block (some hash) = (do
       let found ← store.firstInvalidPayload gloas hash root block
-      store.removeFullDescendants gloas (found.getD root)) := by
-  cases walk : store.firstInvalidPayload gloas hash root block
-  · simp [onInvalidPayload, gloas, rooted, unnamed, walk, bind, Except.bind, Except.mapError]
-  · cases removed : store.removeFullDescendants gloas (‹Option Root›.getD root) <;>
-      simp [onInvalidPayload, gloas, rooted, unnamed, walk, removed, bind, Except.bind,
-        Except.mapError, pure, Except.pure]
+      -- Remove every occurrence of that payload and the blocks built on each one.
+      (store.rootsOfPayload gloas (found.getD root) block).foldlM
+        (fun acc first => acc.removeFullDescendants gloas first) store) := by
+  simp [onInvalidPayload, invalidPayloadRoots, gloas, rooted, unnamed, Except.mapError]
+  rfl
 
 /-- From Gloas, the payload of the block is the first invalid one if the block builds on the hash.
 
@@ -709,7 +723,9 @@ theorem onInvalidPayload_of_gloas_parent {hash : Hash32} {block : BeaconBlock pr
     {root : Root} (gloas : .glamsterdam ≤ fork) (rooted : SszType.hashTreeRoot block = .ok root)
     (unnamed : (block.body.signedExecutionPayloadBid gloas).message.blockHash ≠ hash)
     (named : (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash) :
-    store.onInvalidPayload block (some hash) = store.removeFullDescendants gloas root := by
+    store.onInvalidPayload block (some hash) =
+      (store.rootsOfPayload gloas root block).foldlM
+        (fun acc first => acc.removeFullDescendants gloas first) store := by
   rw [onInvalidPayload_of_gloas_unnamed gloas rooted unnamed,
     firstInvalidPayload_of_named named]
   rfl
@@ -734,13 +750,15 @@ theorem onInvalidPayload_of_gloas_full_parent
     (full : parentPayloadStatus block parent = .full)
     -- The parent builds on the payload with that hash.
     (named : (parent.body.signedExecutionPayloadBid gloas).message.parentBlockHash = hash) :
-    -- The store drops the payload of the parent, the blocks built on it and their descendants.
+    -- The store drops every occurrence of the parent's payload and the blocks built on it.
     store.onInvalidPayload block (some hash) =
-      store.removeFullDescendants gloas block.parentRoot := by
+      let invalid := (parent.body.signedExecutionPayloadBid gloas).message.blockHash
+      (payloadRoots gloas store.blocks invalid).foldlM
+        (fun acc first => acc.removeFullDescendants gloas first) store := by
   rw [onInvalidPayload_of_gloas_unnamed gloas rooted unnamed,
     firstInvalidPayload_of_full notParent parentFound parentLower full,
     firstInvalidPayload_of_named named]
-  rfl
+  simp [rootsOfPayload, parentFound, bind, Except.bind]
 
 /-- Each block that stays after a removal is a block of the store, unchanged. -/
 theorem blocks_of_removeBlocks {roots : List Root} {root : Root} {block : BeaconBlock preset fork}
@@ -838,11 +856,11 @@ theorem Linked.onInvalidPayload {orphanParent : Root} {block : BeaconBlock prese
     (linked : store.Linked orphanParent)
     (invalidated : store.onInvalidPayload block latestValidHash = .ok after) :
     after.Linked orphanParent := by
-  rcases onInvalidPayload_eq invalidated with same | ⟨-, first, removed⟩ |
-    ⟨gloas, first, removed⟩
+  rcases onInvalidPayload_eq invalidated with same | ⟨-, _, removed⟩ | ⟨_, _, removed⟩
   · exact same ▸ linked
   · exact linked.removeDescendants removed
-  · exact linked.removeFullDescendants removed
+  · exact foldlM_ok_invariant (fun s => s.Linked orphanParent)
+      (fun _ _ _ held step => held.removeFullDescendants step) linked removed
 
 /-- A removal keeps linked bids. -/
 theorem LinkedBids.removeBlocks {roots : List Root} (linked : store.LinkedBids) :
@@ -1013,9 +1031,14 @@ theorem parent_of_onInvalidPayload {block : BeaconBlock preset fork}
   · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, rfl⟩
     · exact parentFound
     · exact parent_of_removeBlocks members found parentFound lower
-  · rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
-    · exact parentFound
-    · exact parent_of_removeBlocks members found parentFound lower
+  · -- In each intermediate store, the child still requires its parent.
+    refine foldlM_ok_invariant (fun s : Store preset fork =>
+        s.blocks[root]? = some child → s.blocks[child.parentRoot]? = some parent)
+      (fun _ _ _ prev step kept => ?_) (fun _ => parentFound) removed found
+    have held := prev (blocks_of_removeFullDescendants step kept)
+    rcases removeFullDescendants_eq step with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
+    · exact held
+    · exact parent_of_removeBlocks members kept held lower
 
 /-- A surviving child of a full parent keeps the verification of the parent's payload. -/
 theorem parentVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
@@ -1036,29 +1059,34 @@ theorem parentVerified_of_onInvalidPayload {block : BeaconBlock preset fork}
     (verified : store.isPayloadVerified gloas child.parentRoot = true) :
     -- The payload stays verified.
     after.isPayloadVerified gloas child.parentRoot = true := by
-  have kept := parent_of_onInvalidPayload invalidated found parentFound lower
-  rcases onInvalidPayload_eq invalidated with rfl | ⟨before, -⟩ | ⟨_, first, removed⟩
+  rcases onInvalidPayload_eq invalidated with rfl | ⟨before, -⟩ | ⟨_, _, removed⟩
   · exact verified
   · exact absurd gloas (Nat.not_le_of_lt before)
-  rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
-  · exact verified
+  -- Carry the parent block and its verification together as long as the child stays.
+  refine (foldlM_ok_invariant (fun s : Store preset fork => s.blocks[root]? = some child →
+      s.blocks[child.parentRoot]? = some parent ∧ s.isPayloadVerified gloas child.parentRoot = true)
+    (fun s first _ prev step stays => ?_) (fun _ => ⟨parentFound, verified⟩) removed found).2
+  have known := blocks_of_removeFullDescendants step stays
+  obtain ⟨held, valid⟩ := prev known
+  rcases removeFullDescendants_eq step with ⟨-, rfl⟩ | ⟨roots, -, members, -, rfl⟩
+  · exact ⟨held, valid⟩
+  have kept := parent_of_removeBlocks members stays held lower
+  refine ⟨kept, ?_⟩
   -- The removal drops no block at the parent root.
-  change (store.removeBlocks roots).blocks[child.parentRoot]? = some parent at kept
   rw [removeBlocks_blocks] at kept
-  have stays : child.parentRoot ∉ roots := fun mem => by simp [mem] at kept
+  have outside : child.parentRoot ∉ roots := fun mem => by simp [mem] at kept
   -- If the parent's own payload were the first invalid one, the child would leave too.
   have other : child.parentRoot ≠ first := by
     rintro rfl
-    have known := blocks_of_removeBlocks (roots := roots) (store := store) found
     have dropped : root ∈ roots := by
       refine (members root).mpr ⟨by simp [Std.TreeMap.contains_eq_isSome_getElem?, known],
-        (isAncestor_full_iff gloas).mpr ⟨parent, parentFound, ?_⟩⟩
-      rw [getAncestor_parent_of_slot_lt known parentFound lower, full]
-    change (store.removeBlocks roots).blocks[root]? = some child at found
-    simp [removeBlocks_blocks, dropped] at found
-  simp only [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?] at verified ⊢
-  obtain ⟨_, present⟩ := Option.isSome_iff_exists.mp verified
-  rw [Std.TreeMap.getElem?_filter', removeBlocks_payloads, ite_eq_right (by simpa using stays),
+        (isAncestor_full_iff gloas).mpr ⟨parent, held, ?_⟩⟩
+      rw [getAncestor_parent_of_slot_lt known held lower, full]
+    change (s.removeBlocks roots).blocks[root]? = some child at stays
+    simp [removeBlocks_blocks, dropped] at stays
+  simp only [isPayloadVerified, Std.TreeMap.contains_eq_isSome_getElem?] at valid ⊢
+  obtain ⟨_, present⟩ := Option.isSome_iff_exists.mp valid
+  rw [Std.TreeMap.getElem?_filter', removeBlocks_payloads, ite_eq_right (by simpa using outside),
     present]
   simp [other]
 

@@ -10764,10 +10764,10 @@ From Gloas, take a store that the handlers build and apply any list of invalid p
 Fork choice can then compute a head exactly when the store still holds the justified block.
 `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that each removal succeeds and the justified checkpoint stays the same.
 The roots may be any roots, and an unknown root removes nothing.
-A Gloas `onInvalidPayload` that succeeds removes nothing or runs one such removal, from the block that it takes as the first invalid one (`Store.onInvalidPayload_eq`).
+A successful Gloas `onInvalidPayload` leaves the store unchanged or runs a list of such removals (`Store.onInvalidPayload_eq`).
 Histories that import blocks after a removal, as `OptimisticStore.Interleaved` allows, are not covered.
 
-Removing the justified block's own payload keeps its empty node, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
+Removing the justified block's own payload keeps its empty node when no other invalid full node is its ancestor, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
 Removing an ancestor's payload can drop the justified block itself, in which case even the tree cannot be built.
 The Bellatrix optimistic sync guide requires that a node can remove blocks from fork choice ("Fork Choice"), and lets it exit when the justified checkpoint becomes invalid ("Re-Orgs").
 If the tree builds but has no viable nodes, the head is the empty node of the justified block.
@@ -10816,11 +10816,18 @@ From Gloas, `OptimisticStore.Interleaved.removals_of_invalid_reply` takes the la
 It assumes that the anchor block sits at or before the slot of the anchor state, and that the anchor state names hashes of the anchor's bid.
 The fork choice store must hold the reported block, and the hash must not name the payload of that block.
 The first invalid root is then the first root of the block's payload chain whose bid builds on the hash, or the block itself when there is none.
-The fork choice handler removes at that root, both removals succeed there, and the stores stay interleaved.
-The caller still identifies the block that the reply concerns.
-A null hash at envelope import is the case of the rejection above, and runs neither removal.
-The theorem does not check the execution verdict.
-The removals follow only the chain of the reported block, so another block whose bid names the same payload keeps it until a reply concerns that block.
+The fork choice store holds that first block.
+Its bid gives the hash of the invalid payload.
+`payloadRoots` selects exactly the roots in the original fork choice store whose bids name that hash, including roots on other branches (`mem_payloadRoots_iff`).
+`Store.invalidPayloadRoots` returns those roots from the verdict.
+The caller identifies the reported block and supplies no list of roots.
+
+`Store.onInvalidPayload` and `OptimisticStore.onInvalidReply` use the same fork choice store before removal.
+Both updates succeed and the stores stay interleaved.
+An optimistic root stays exactly when its block stays and its bid names a different payload.
+The theorem takes the execution verdict as given.
+At envelope import a null latest valid hash runs neither removal, even when the node already holds the payload.
+The Python fork choice replay uses `importAction` for that decision.
 
 From Gloas a builder of an optimistic node submits no bid; `mayBuilderSubmitBid_eq_ok_iff` shows that its node lets it bid exactly when the node is not optimistic.
 The rule restricts bids, not the builder domain, since a builder also signs its envelope under that domain and the guide forbids only the bid.
@@ -10849,7 +10856,9 @@ A node of a block from Gloas still reads bids, also the bid that a store from Gl
 A pending head reads as an empty one, as the source states.
 A payload is optimistic when an optimistic root names a block whose bid has its block hash (`isOptimisticPayload_eq_true_iff`).
 That stands for the source's set of optimistic payload hashes under two assumptions: each optimistic root names a block whose payload was imported optimistically, and the hashes are those of payloads of this fork.
-The updates of the set act on roots along payload chains, so when two blocks carry one bid, a payload may stay optimistic after the source has cleared it, the cautious side.
+The update for a valid payload still follows one chain, so another root for that payload can keep it optimistic.
+For an invalid reply, `onInvalidatedPayload` is one step at one root.
+`onInvalidReply` runs that step at every root that commits to the first invalid payload.
 `isOptimisticPayload_eq_isOptimistic` shows that the read by block hash agrees with the read by root when no other optimistic root names the hash.
 `isHeadOptimistic_of_not_full_of_unknown_payload` shows that an empty or pending head fails with `payloadNotVerified` when no known block names the payload it builds on.
 That is the case of an empty first block of Gloas, whose bid builds on a payload of Fulu that no bid of the store names, and of an empty anchor.
@@ -10867,7 +10876,7 @@ Away from genesis, the walk fails with `payloadNotVerified` where a node builds 
 The Gloas guide says that the full node of an invalid payload and every node built on it are not viable and carry no weight.
 EthLib defines the removal from its store as follows, a reading of its own that follows the fork choice of Gloas.
 A block and its payload are two nodes, and the state of a block does not depend on the block's own payload.
-So an invalid payload leaves its block valid, and the node of that block without its payload stays.
+Each block that commits to the invalid payload keeps its empty node unless the block itself descends from another occurrence of that full node.
 A block whose bid builds on the invalid payload starts from a state that assumes that payload, so it leaves the store with its descendants.
 The votes for the block with its invalid payload are dropped too, so their weight reaches neither that node nor its ancestors, as the guide asks of invalid blocks.
 The records that the store keeps by block root, such as the votes of the payload committee, leave with each dropped block.
@@ -10883,7 +10892,19 @@ For a block that the store does not hold, the step theorems reduce the walk to i
 `removeFullDescendants_self` shows that the first invalid block stays and loses its payload.
 `removeFullDescendants_of_empty` shows that every block built on the first invalid block without its payload stays.
 `removeFullDescendants_getSupportedNode` shows that no vote left supports the first invalid block with its payload.
-`onInvalidPayload_of_gloas_none` shows that without a hash the removal starts at the block itself.
+`onInvalidPayload_of_gloas_none` shows that a later verdict without a hash removes every occurrence of the reported payload.
+
+For a successful run of removals, `Store.contains_foldlM_removeFullDescendants_iff` assumes linked bids and each known parent below its child.
+A block stays exactly when the original store holds it and it descends from none of the selected full nodes in that store.
+For each originally held block, `Store.foldlM_removeFullDescendants_kept` gives the payload, latest messages and proposer boost root after the run.
+A dropped block loses its payload and all its votes.
+If it was the boosted block, the boost root becomes zero.
+A surviving block at a selected root loses its payload and exactly the messages for that root whose `payloadPresent` bit is set.
+A surviving block outside the selection keeps its payload and votes.
+If the boosted block stays, the boost root stays.
+Whether the boost applies still depends on `shouldApplyProposerBoost`.
+Removing a descendant can change the total weight of a surviving ancestor.
+
 `firstInvalidPayload_of_named`, `firstInvalidPayload_of_orphan`, `firstInvalidPayload_of_full`, `firstInvalidPayload_of_empty` and `firstInvalidPayload_of_not_lower` give each step of the walk.
 For a block in the store, when every known block sits at a later slot than its known parent, `firstInvalidPayload_of_absent` shows that the walk finds nothing when no block of the chain builds on the hash.
 Otherwise take the nearest block of the chain that builds on the hash.
@@ -10910,6 +10931,8 @@ The export rejects such a status before any step runs.
 The Python suite checks each rule on Bellatrix blocks built in the test, with roots from the SSZ export.
 At Gloas it checks the execution block, the candidate rule, the two payload answers and the latest verified ancestor.
 It checks the optimistic head of each status on a pinned Gloas fork choice case, and that the second case is refused.
+A second block with different graffiti and the same payload tests removal across branches and rejection of an envelope with a null latest valid hash.
+That test recomputes the state root and skips signature checks.
 
 ### Light client
 
@@ -12467,8 +12490,8 @@ If the activation slot is empty, a walk to that slot can end at a block from bef
 The blocks run from the child of the returned ancestor to the starting node of the walk, oldest first.
 They exclude the ancestor itself and blocks on competing branches.
 Before Gloas, a removal drops the first invalid block of the chain and every block that descends from it.
-From Gloas, it drops the blocks built on the payload of the first invalid block and their descendants.
-It keeps that block and the branches built on it without its payload.
+From Gloas, the removal starts at every full node of the first invalid payload.
+It keeps exactly the blocks whose branches avoid all those full nodes.
 The walk reads the blocks that survive in the final store, including any later imports on that path.
 
 Each listed block passed the check for an empty attester slashing list on admission (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Blocks).

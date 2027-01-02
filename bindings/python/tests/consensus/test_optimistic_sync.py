@@ -9,6 +9,7 @@ from ruamel.yaml import YAML
 
 from ethlib import consensus
 from ethlib.networking import snappy
+from json_values import as_object, as_str
 from raising import raises
 
 from .test_data_column import replacements
@@ -268,6 +269,22 @@ def test_gloas_invalidated_payload(first: bytes, expected: list[bytes]):
     optimistic = [GG, GA, GB, GC]
     got = consensus.on_invalidated_payload("minimal", GLOAS_FORK, GLOAS_BLOCKS, optimistic, first)
     assert got == expected
+
+
+def test_gloas_shared_invalid_payload():
+    # Gloas optimistic sync, v1.7.4, "How to optimistically import payloads".
+    # A second bid for hash 3 above G shares B's payload without sharing its beacon root.
+    # C builds on B with the payload and D builds on the other block without it.
+    sibling = gloas_block(3, GG, 1, 3)
+    other = gloas_root(sibling)
+    skipped = gloas_block(4, other, 1, 5)
+    independent = gloas_root(skipped)
+    roots = [GG, GA, GB, GC, other, independent]
+    for first in (GB, other):
+        got = consensus.on_invalidated_payload(
+            "minimal", GLOAS_FORK, [*GLOAS_BLOCKS, sibling, skipped], roots, first
+        )
+        assert got == [GG, GA, independent]
 
 
 # The status of the payload of a block in the node, by its code.
@@ -560,7 +577,7 @@ def _gloas_invalid_steps(latest_valid_hash: bytes | None) -> list[consensus.Fork
     [None, _envelope_parent_hash(GLOAS_ENVELOPE_1)],
     ids=["no hash", "parent hash"],
 )
-def test_gloas_invalid_payload_drops_the_blocks_built_on_it(latest_valid_hash: bytes | None):
+def test_gloas_invalid_envelope_removal(latest_valid_hash: bytes | None):
     reads = consensus.fork_choice(
         "minimal",
         GLOAS_FORK,
@@ -569,11 +586,17 @@ def test_gloas_invalid_payload_drops_the_blocks_built_on_it(latest_valid_hash: b
         [*_gloas_invalid_steps(latest_valid_hash), ("checks", False)],
         verify=False,
     )
-    # Block 2 left with the payload of block 1, and block 1 without it is the head.
+    # Even a repeated import with no hash rejects only the envelope.
+    (error,) = reads[-2]
+    assert isinstance(error, ERROR) and "invalidExecutionPayload" in str(error)
     read = reads[-1][0]
     assert isinstance(read, dict)
     assert consensus.is_store_read(read)
-    assert read["head"] == {"slot": 1, "root": BLOCK_1, "payload_status": EMPTY}
+    if latest_valid_hash is None:
+        assert read["head"] == {"slot": 2, "root": BLOCK_2, "payload_status": EMPTY}
+    else:
+        # Block 2 left with the payload of block 1.
+        assert read["head"] == {"slot": 1, "root": BLOCK_1, "payload_status": EMPTY}
 
 
 # The offset of the block hash in the fixed part of a Gloas payload.
@@ -605,6 +628,75 @@ def test_gloas_hash_of_the_payload_itself_removes_nothing():
     assert read["head"] == {"slot": 2, "root": BLOCK_2, "payload_status": EMPTY}
 
 
+@pytest.mark.parametrize(
+    ("held", "latest"),
+    [
+        (False, None),
+        (False, _envelope_parent_hash(GLOAS_ENVELOPE_1)),
+        (True, None),
+        (True, _envelope_parent_hash(GLOAS_ENVELOPE_1)),
+    ],
+    ids=["import-null", "import-parent", "repeat-null", "repeat-parent"],
+)
+def test_gloas_invalid_reply_on_another_branch(held: bool, latest: bytes | None):
+    # Gloas optimistic sync, v1.7.4, "How to apply latestValidHash when payload status is INVALID".
+    # Change only the graffiti of block 1 in the pinned case, then compute the new state root.
+    # The two blocks commit to the same payload, and block 2 extends the original full node.
+    state = _pinned_file("anchor_state")
+    signed = consensus.api_json(
+        "minimal", GLOAS_FORK, "SignedBeaconBlock", _pinned_file("block_0x" + BLOCK_1.hex())
+    )
+    message = as_object(signed, "message")
+    as_object(message, "body")["graffiti"] = "0x" + "42" * 32
+    block_ssz = consensus.api_ssz("minimal", GLOAS_FORK, "BeaconBlock", message)
+    state_root = consensus.compute_new_state_root(
+        "minimal", GLOAS_FORK, state, block_ssz, verify=False, config=GLOAS_CONFIG
+    )
+    message["state_root"] = "0x" + state_root.hex()
+    sibling = consensus.api_ssz("minimal", GLOAS_FORK, "SignedBeaconBlock", signed)
+    root = as_str(consensus.api_block_query("minimal", GLOAS_FORK, sibling, "root"), "data", "root")
+    other = bytes.fromhex(root[2:])
+    assert other != BLOCK_1
+    # Deliver the same payload through the new root, with signatures unchecked after the edit.
+    payload = consensus.api_json(
+        "minimal", GLOAS_FORK, "SignedExecutionPayloadEnvelope", GLOAS_ENVELOPE_1
+    )
+    as_object(payload, "message")["beacon_block_root"] = root
+    envelope = consensus.api_ssz("minimal", GLOAS_FORK, "SignedExecutionPayloadEnvelope", payload)
+    steps = _pinned_steps()
+    steps.insert(3, ("block", sibling))
+    if held:
+        steps.insert(4, ("execution_payload", envelope))
+    results = consensus.fork_choice(
+        "minimal",
+        GLOAS_FORK,
+        state,
+        _pinned_file("anchor_block"),
+        [
+            *steps,
+            ("payload", ("INVALID", latest)),
+            ("execution_payload", envelope),
+            ("checks", (False, True, None)),
+        ],
+        verify=False,
+        config=GLOAS_CONFIG,
+    )
+    assert all(result == [None] for result in results[:-2])
+    (error,) = results[-2]
+    assert isinstance(error, ERROR) and "invalidExecutionPayload" in str(error)
+    (read,) = results[-1]
+    assert isinstance(read, dict) and consensus.is_store_read(read)
+    leaves = read["viable_for_head_roots_and_weights"]
+    assert leaves is not None
+    # A null hash spares both branches, including any payload already held.
+    expected = {(BLOCK_1, EMPTY), (other, EMPTY)}
+    if latest is None:
+        expected.add((BLOCK_2, EMPTY))
+        if held:
+            expected.add((other, FULL))
+    assert {(leaf["root"], leaf["payload_status"]) for leaf in leaves} == expected
+
+
 def test_gloas_dropped_block_leaves_a_viable_branch():
     # Block 2 was dropped above the justified anchor, but block 1 without its payload is viable.
     # The head given, block 2 with its payload, is not optimistic; the store does not check it.
@@ -614,7 +706,7 @@ def test_gloas_dropped_block_leaves_a_viable_branch():
         GLOAS_FORK,
         _pinned_file("anchor_state"),
         _pinned_file("anchor_block"),
-        _gloas_invalid_steps(None),
+        _gloas_invalid_steps(_envelope_parent_hash(GLOAS_ENVELOPE_1)),
         [],
         BLOCK_2,
         verify=False,

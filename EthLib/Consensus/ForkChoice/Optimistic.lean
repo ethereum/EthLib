@@ -51,6 +51,13 @@ def marksLatestValid (latestValidHash : Hash32) (block : BeaconBlock preset fork
   -- A block with no payload in its body is named by the zero hash only.
   else latestValidHash = Vector.replicate 32 0
 
+/-- All held roots whose bids commit to the payload with the given block hash. -/
+def payloadRoots (gloas : .glamsterdam ≤ fork)
+    (blocks : Std.TreeMap Root (BeaconBlock preset fork)) (hash : Hash32) : List Root :=
+  -- A proposer can put the same commitment in bids on different beacon branches.
+  blocks.keys.filter fun root => (blocks[root]?).any fun block =>
+    (block.body.signedExecutionPayloadBid gloas).message.blockHash == hash
+
 namespace Store
 
 variable (store : Store preset fork)
@@ -178,68 +185,60 @@ def removeFullDescendants (gloas : .glamsterdam ≤ fork) (first : Root) :
       !(message.root == first && message.payloadPresent gloas)
     payloads := fun _ => (kept.payloads gloas).filter fun root _ => root != first }
 
-/-- The store after the execution layer finds the payload of a block invalid.
+/-- The roots that commit to the first invalid payload, even if the reported block is new. -/
+def rootsOfPayload (gloas : .glamsterdam ≤ fork) (first : Root)
+    (reported : BeaconBlock preset fork) : List Root :=
+  -- Only the reported block can be a candidate outside the store.
+  let block := match store.blocks[first]? with
+    | some held => held
+    | none => reported
+  payloadRoots gloas store.blocks (block.body.signedExecutionPayloadBid gloas).message.blockHash
 
-The block may be known or new, and the latest valid hash may be absent.
+/-- From Gloas, an invalid verdict applies to every occurrence of the first invalid payload.
 
-Before Gloas the first invalid block is the child, on the chain, of the block with that payload.
+At import a null latest valid hash rejects only the envelope, so the caller skips this rule. -/
+def invalidPayloadRoots (gloas : .glamsterdam ≤ fork) (root : Root)
+    (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :
+    Except ForkChoiceError (List Root) := do
+  let bid := (block.body.signedExecutionPayloadBid gloas).message
+  -- A later verdict without a hash invalidates the reported payload itself.
+  let some hash := latestValidHash | return payloadRoots gloas store.blocks bid.blockHash
+  -- EthLib ignores a verdict that names the reported payload itself as valid.
+  if bid.blockHash = hash then return []
+  -- EthLib walks the payload chain to find the child of the latest valid payload.
+  --
+  -- If the walk finds none, use the reported block.
+  let first := (← store.firstInvalidPayload gloas hash root block).getD root
+  return store.rootsOfPayload gloas first block
 
-Without a hash, or when no known block of the chain has that payload, it is the block itself.
+/-- An invalid verdict removes the first invalid payload and its descendants.
 
-So a hash that names a descendant of the block, or no block at all, counts as absent.
-
-The zero hash names the empty payload, so the first block of the chain with a payload is invalid.
-
-On a store anchored above the merge block, no known block has the empty payload.
-
-EthLib then takes the block itself as the first invalid block, a choice of its own.
-
-When the hash names the payload of the block itself, no block is invalid.
-
-That block and every known block that descends from it leave the store.
-
-If the justified block leaves, the head fails, since no chain is left to follow.
-
-From Gloas a payload arrives apart from its block, and the latest valid hash names a payload.
-
-The walk from the block then gives the first invalid block, or none when it leaves the store.
-
-When the hash names the payload of the block itself, nothing is removed.
-
-Without a hash, or with none from the walk, the first invalid block is the block itself.
-
-Its payload, every block built on that payload and their descendants leave the store.
-
-The votes for that block with its payload are dropped, so their weight reaches no ancestor.
-
-The block itself and its node without the payload stay, as do the blocks built on that node.
-
-From Gloas the guide applies the rule of the latest valid hash to the payload chain.
-
-The walk and the case of the block's own hash are EthLib's reading of it. -/
+From Gloas the empty nodes stay unless they descend from an invalid full node. -/
 def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :
     Except ForkChoiceError (Store preset fork) := do
   let root ← (SszType.hashTreeRoot block).mapError .ssz
   if gloas : .glamsterdam ≤ fork then
-    -- From Gloas: without a hash, the block itself is the first invalid block.
-    let first ← match latestValidHash with
-      | none => pure (some root)
-      | some hash =>
-        -- A hash that names the payload of the block itself removes nothing.
-        if (block.body.signedExecutionPayloadBid gloas).message.blockHash = hash then pure none
-        -- Else the walk from the block, or the block itself when the walk finds none.
-        else pure (some ((← store.firstInvalidPayload gloas hash root block).getD root))
-    -- The payload of that block, the blocks built on it and their descendants leave the store.
-    return ← match first with
-      | none => pure store
-      | some first => store.removeFullDescendants gloas first
-  -- Before Gloas: without a hash, the block itself is the first invalid block.
+    -- Find all commitments before removing any branch.
+    let firsts ← store.invalidPayloadRoots gloas root block latestValidHash
+    -- Drop each full node, its descendants and their votes.
+    return ← firsts.foldlM (fun acc first => acc.removeFullDescendants gloas first) store
+  -- Before Gloas the first invalid block leaves with its descendants and their votes.
+  --
+  -- The head fails if the justified block leaves.
+  --
+  -- Without a hash the first invalid block is the reported block, known or new.
   let first ← match latestValidHash with
     | none => pure (some root)
     | some hash =>
       -- A hash that names the payload of the block itself removes nothing.
       if marksLatestValid hash block then pure none
-      -- Else the child of the block with that payload, or the block itself when none is found.
+      -- Take the child of the block with that payload, or the reported block if none matches.
+      --
+      -- A hash off the chain or above the reported block cannot match.
+      --
+      -- The zero hash names an empty payload, which an anchor after the merge can lack.
+      --
+      -- EthLib then takes the reported block itself.
       else pure (some ((← store.firstInvalidBlock hash root block.parentRoot).getD root))
   -- That block and every known block that descends from it leave the store.
   match first with

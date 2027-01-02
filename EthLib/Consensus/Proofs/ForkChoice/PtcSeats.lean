@@ -245,9 +245,11 @@ private theorem Store.ReachableWithInvalidPayloads.ptcSeatsUniform
     · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
       · exact ih
       · exact ih.removeBlocks roots
-    · rcases removeFullDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
-      · exact ih
-      · exact (ih.removeBlocks roots).of_eq rfl rfl rfl
+    · refine foldlM_ok_invariant (PtcSeatsUniform config gloas)
+        (fun _ _ _ held step => ?_) ih removed
+      rcases removeFullDescendants_eq step with ⟨-, rfl⟩ | ⟨roots, -, -, -, rfl⟩
+      · exact held
+      · exact (held.removeBlocks roots).of_eq rfl rfl rfl
 
 /-- Repeated PTC positions of one validator hold equal payload timeliness votes. -/
 theorem Store.ReachableWithInvalidPayloads.payloadTimelinessVote_eq_of_same_validator
