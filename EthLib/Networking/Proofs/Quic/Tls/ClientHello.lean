@@ -11,7 +11,9 @@ Two fresh endpoints share a cipher suite and a group, and the client sends a sha
 
 The server then answers the ClientHello with its flight of RFC 9846 §2, ServerHello to Finished.
 
-When each message fits the input bound and each side authenticates the other, both complete.
+The server's P-256 ephemeral key is in range, and its configured sizes fit the input bound.
+
+When each side authenticates the other, both complete.
 
 A step then fails only when no nonce of RFC 6979 gives its signature.
 
@@ -158,7 +160,9 @@ Its block is `extensions<0..2^16-1>`, RFC 9846 §4.4.2.
 
 The other 6 bytes are the header of the extension, 4, and the length of the list, 2.
 
-The message also has its header, 4, the empty context, 1, and the block length, 2, so 13. -/
+The message also has its header, 4, the empty context, 1, and the block length, 2.
+
+So 13 bytes in all are not the signature schemes. -/
 private theorem certificateRequest_encodes {schemes : List CodePoint} (nonempty : schemes ≠ [])
     (fit : 6 + 2 * schemes.length ≤ 65535) :
     ∃ extensions data,
@@ -356,11 +360,7 @@ theorem clientHello_accepted_of_start
 
 /-! ## The whole handshake -/
 
-/-- Two honest endpoints complete the handshake with each other's peer ID and one key schedule.
-
-Each takes the messages of the other's answer in order, without a HelloRetryRequest.
-
-The only other cases are that the server or the client has no usable nonce for its signature. -/
+/-- Two honest endpoints complete the handshake with each other's peer ID and one key schedule. -/
 theorem handshake_completes_of_start
     {clientConfig serverConfig : Config} {expected : ByteArray} {clientStarted : Step}
     {serverState : State} {clientHello : FlightMessage} {group : CodePoint}
@@ -385,7 +385,7 @@ theorem handshake_completes_of_start
       0 < ByteOrder.ofBE secret.toList ∧ ByteOrder.ofBE secret.toList < Secp256r1.Fn.modulus)
     -- EncryptedExtensions, 23 bytes more than the transport parameters, fits the input bound.
     (parameters_small : 23 + serverConfig.transportParameters.size ≤ maxMessageSize)
-    -- CertificateRequest, 13 bytes more than the signature schemes, fits it.
+    -- CertificateRequest, 13 bytes more than 2 bytes per signature scheme, fits it.
     (schemes_small : 13 + 2 * serverConfig.policy.signatureSchemes.length ≤ maxMessageSize)
     -- The server's Certificate, 13 bytes more than its certificate, fits it.
     (serverCertificate_small : ∀ certificate ∈ serverConfig.certificates,
@@ -416,7 +416,7 @@ theorem handshake_completes_of_start
           -- or the client accepts that answer message by message, with the last step `clientFinal`.
           serverAnswer.output.foldlM (fun step => clientStep clientConfig expected step.state)
             clientStarted = .ok clientFinal ∧
-          -- The server accepts the client's answer alike, with the last step `serverFinal`.
+          -- The server accepts the client's answer in order, with the last step `serverFinal`.
           clientFinal.output.foldlM (fun step => serverStep serverConfig step.state)
             serverAnswer = .ok serverFinal ∧
           -- The client completes with the peer ID that it expected and the server's chain.

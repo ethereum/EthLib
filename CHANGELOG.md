@@ -15,7 +15,7 @@ Not yet released.
   Each side's policy authenticates the other's chain, and sizes in the two configurations bound every message after the ClientHello.
   The conclusion has two other cases, one for each signature.
   In each, some digest has no usable nonce with that side's key, and that side fails with the nonce error.
-  No existing statement changes.
+  No public statement changes; two private encoding lemmas of the same file also give the message size.
 
 - In Lean, prove that QUIC TLS 1.3 transcripts bind the handshake messages, HelloRetryRequest included ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
   `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/RunTranscript.lean`) show that the transcript of a dialer or listener run is `transcript` of the messages it received and sent, in order.
