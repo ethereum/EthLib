@@ -819,7 +819,7 @@ theorem authorizations_eq_nil_of_to_eq_none (h : tx.to = none) : tx.authorizatio
 /-- The purchase of gas keeps the code hash of every account, and the balance of all but the sender.
 
 It adds one to the nonce of the sender. -/
-private theorem buyGas_authority {state bought : State.TransactionState} {sender : Address}
+theorem buyGas_authority {state bought : State.TransactionState} {sender : Address}
     -- The nonce of the sender is not the greatest nonce of EIP-2681.
     (guard : (state.getAccount sender).nonce ≠ State.MAX_NONCE)
     (hbought : buyGas env state sender tx = .ok bought) (authority : Address) :

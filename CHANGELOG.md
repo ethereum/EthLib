@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove that a single type-4 transaction can disable an authority's ECDSA key from Hegotá.
+  `processTransaction_authorization_migration` (new, `Execution/Proofs/Transactions/AuthorizationMigration.lean`) starts with empty code and one valid authorization for a nonzero delegate.
+  `observeDelegation` (new) follows the call and its children after preparation, excluding creation.
+  On success the last successful SETSELFDELEGATE for that authority outside failed calls determines the indicator.
+  This update prevents the authority from sending the next ordinary transaction.
+  The proof states which Keccak-256 collisions it excludes.
+  A top-level revert keeps the authorized delegate and spends the authorization nonce.
+  `buyGas_authority` (`Execution/Proofs/Transactions/Failed.lean`) is now public.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

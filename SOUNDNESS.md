@@ -2841,6 +2841,20 @@ From Cancun, a transaction, a frame transaction and a block keep each account th
 So an account that holds an indicator of EIP-7851 before a block has its key disabled after it (`stateTransition_ecdsaDisabled`).
 An account with ECDSA disabled cannot use that key to sign an ordinary transaction or an authorization (`Proofs/Transactions/EcdsaDisabled.lean`).
 
+From Hegotá an authority with empty code can move to an EIP-7851 indicator in one ordinary type-4 transaction (`processTransaction_authorization_migration`, `Proofs/Transactions/AuthorizationMigration.lean`).
+The transaction passes inclusion and carries one valid EIP-7702 authorization for a nonzero delegate D.
+If the authority sends the transaction, it signs the authorization with the nonce after the gas purchase.
+The proof assumes that the EIP-7702 indicator for D hashes differently from empty code.
+
+`observeDelegation` follows the production run once the first frame is ready and covers calls that enter no creation.
+It reads each successful SETSELFDELEGATE operand in the authority's execution context.
+A failed child restores the choice saved at its entry, even if a call inside it succeeded.
+On top-level success the account gets the hash of the EIP-7851 indicator for the last surviving delegate B (`DelegateTrace.write_of_observed`, `Proofs/Evm/Call/DelegateTrace.lean`).
+If no update survives, the authorized hash stands.
+The proof of the exact bytes excludes a shared hash with empty code or a different EIP-7851 indicator.
+With B committed, no ordinary transaction from the authority passes inclusion on the resulting block state.
+A top-level failure after preparation instead leaves the EIP-7702 indicator for D and the authorization nonce plus one.
+
 From Hegotá a [keyed account][keyed8141] holds the indicator `0xef0101` followed by the reserved default account address.
 At such an account, outside the precompiles and protocol verifiers, a `VERIFY` frame runs natively.
 On success it pays for the key reads, keeps the slots warm and grants the scope in its flags (`executeFrame_keyedVerify_success`, `Proofs/Transactions/FrameKey.lean`).
