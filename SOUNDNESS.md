@@ -14906,8 +14906,9 @@ The theorem says nothing about differing dependent roots or acceptance by gossip
 It covers one store within one fork, so neither duties across a fork upgrade nor a duty from one node used at another.
 It takes the dependent root of the voted branch as found by the store.
 
-`chainEvents_getShufflingDependentRoot` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) links that root to a head event.
-For the epoch of the event's head, or the next epoch, the store finds the event's attester root on the branch of its head block.
+`chainEvents_getShufflingDependentRoot` (`Consensus/Proofs/BeaconApi/ChainEvents.lean`) links a head event to the root on the branch of its head block.
+For the epoch of the event's head, or the next epoch, the store finds the event's attester root on that branch.
+The voted branch has the same root when its block is the head block, or when it has the same checkpoint at the epoch, by the next theorem.
 The handlers must build the store from an anchor whose block is no later than its state.
 That state must be before the epoch that precedes the requested one.
 It assumes `MIN_SEED_LOOKAHEAD = 1` and that every held block has a nonzero state root.

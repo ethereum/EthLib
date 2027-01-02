@@ -14,6 +14,8 @@ Not yet released.
   `Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows that all blocks with one checkpoint at an epoch share its dependent root.
   That root is the checkpoint of the previous epoch on the target's branch, or its parent when that block fills the first slot of the previous epoch.
   Both assume one epoch of seed lookahead and an anchor block no later than its state.
+  The first also assumes that the anchor state is before the epoch that precedes the requested one, and that no held block has a zero state root.
+  The second needs only the anchor block before that epoch.
   The first also assumes that the anchor state is before the previous epoch and that no held block has a zero state root.
   The second needs only the anchor block before the previous epoch.
   Both assume one epoch of seed lookahead and an anchor block no later than an anchor state before the previous epoch.
