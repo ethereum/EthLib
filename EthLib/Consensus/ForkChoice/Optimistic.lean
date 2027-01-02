@@ -24,7 +24,7 @@ From Gloas a payload arrives apart from its block, so an invalid payload leaves 
 
 The blocks built on that payload leave.
 
-Each block that commits to it stays without it, unless it descends from another such block.
+Each block that commits to it stays without it, unless it descends from another one that has it.
 
 A valid payload never turns invalid, unless the execution layer is faulty.
 -/
