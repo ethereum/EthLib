@@ -9,6 +9,18 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove minimum lock times for staked ether across all forks ([#7864](https://github.com/ethereum/EthLib/pull/7864)).
+  `StakeLocked` (new, `Consensus/Proofs/Transition/StakeLock.lean`) says that a validator is not yet withdrawable at the end of a run, and that no block of the run pays it below the activation balance.
+  `EjectedInRun` (new) says that a slot of the run ends an epoch and starts with the validator ejectable.
+  `Preset.StakeLockFits` (new) names the preset bounds the proofs need; both presets meet them.
+  `Run.stakeLocked_of_unactivated` (new) shows that a validator with no activation at a state stays locked for the activation, exit and withdrawal delays (266 epochs with the mainnet values).
+  When no slot of the run can eject it, the lock also covers its service period (522 epochs with the mainnet values).
+  That longer lock is capped by the larger of the short lock and the slashings vector.
+  `Run.stakeLocked_of_withdrawable_gt` (new) shows that a validator not yet withdrawable at the end of a run from genesis is locked along it.
+  `Run.stakeLocked_of_active` and `Run.slashed_or_slashable_of_active` (new) show that a validator active at a state stays locked, and slashed or slashable, for the minimum withdrawability delay.
+  `Run.exit_gt_activation_add_service_of_not_ejected` (new) covers a run from genesis where no slot can eject a validator and the validator ends unslashed.
+  It shows that an exit assigned to the validator comes after its activation, the service period and the seed lookahead.
+
 - In Lean, prove that a static call writes no logs, however deep its calls ([#7878](https://github.com/ethereum/EthLib/pull/7878)).
   `processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that a static message ends with the logs it started from, at every fork, whether it succeeds or fails.
   From Glamsterdam it assumes that a message moving a nonzero value is sent by its own account, as with CALLCODE.
