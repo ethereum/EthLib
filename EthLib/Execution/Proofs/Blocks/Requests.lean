@@ -93,6 +93,28 @@ theorem eq_or_collision_of_requestsHash_eq {xs ys : List ByteArray}
       rw [hinj a (by simp) b (by simp) hmap.1,
         ih Y hmap.2 fun x hx y hy => hinj x (by simp [hx]) y (by simp [hy])]
 
+/-- SHA-256 collides on the joined digests of two lists, or on a list from each side. -/
+def RequestHashCollision (xs ys : List ByteArray) : Prop :=
+  let joined := fun requests : List ByteArray =>
+    requests.foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) ByteArray.empty
+  -- The joined digests differ but have one hash.
+  (joined xs ≠ joined ys ∧
+    Cryptography.Hash.Sha256.hash32 (joined xs) = Cryptography.Hash.Sha256.hash32 (joined ys)) ∨
+  -- Or a list of each side differs from the other but has the same digest.
+  ∃ a ∈ xs, ∃ b ∈ ys, a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b
+
+/-- Lists that all carry data and have one requests hash are equal, or SHA-256 collides. -/
+theorem eq_or_requestHashCollision_of_requestsHash_eq {xs ys : List ByteArray}
+    -- Every list on either side has more than its type byte.
+    (hx : ∀ r ∈ xs, r.size > 1) (hy : ∀ r ∈ ys, r.size > 1)
+    -- The two sides have one requests hash.
+    (h : requestsHash xs = requestsHash ys) :
+    xs = ys ∨ RequestHashCollision xs ys := by
+  have cases := eq_or_collision_of_requestsHash_eq h
+  rw [List.filter_eq_self.mpr fun r mem => by simpa using hx r mem,
+    List.filter_eq_self.mpr fun r mem => by simpa using hy r mem] at cases
+  exact cases
+
 /-! ## Deposit logs -/
 
 /-- The data of a deposit log, in the layout of the Solidity ABI.

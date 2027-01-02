@@ -1,10 +1,11 @@
 module
 
-public import EthLib.Engine.Proofs.WithdrawalHistory
+public import EthLib.Engine.Proofs.WithdrawalRun
 public import EthLib.Execution.Proofs.Blocks.Requests
 import EthLib.Consensus.Proofs.HonestProposer
 import EthLib.Consensus.Proofs.Transition.Invariants
 import EthLib.Consensus.Proofs.Transition.ParentPayload
+import EthLib.Engine.Proofs.WithdrawalHistory
 import EthLib.Execution.Proofs.Blocks.BodyRequests
 import EthLib.Execution.Proofs.Rpc.Receipt
 
@@ -13,7 +14,9 @@ import EthLib.Execution.Proofs.Rpc.Receipt
 
 A child that extends a full parent checks the request root in the parent's [bid][7732].
 
-The [requests hash][7685] links its deposits to [receipt logs][6110] unless SHA-256 collides.
+Its deposits then come from the parent's [deposit logs][6110] unless SHA-256 collides.
+
+The collision can be in that root or in the [requests hash][7685].
 
 [7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#state-transition
 [7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
@@ -28,7 +31,7 @@ open Base Consensus Execution.Blocks Serialization.Ssz
 
 variable {preset : Preset} {config : Config} {checks : SignatureChecks}
 
-/-- Reading the rows of the block recovers the deposit bytes, even when that row is absent. -/
+/-- The deposit bytes decode to the consensus deposit list, even when the deposit row is omitted. -/
 private theorem deserialize_deposits
     -- The execution environment and the state after withdrawals.
     {env : Execution.Evm.BlockEnvironment .glamsterdam} {state : BodyState}
@@ -66,23 +69,7 @@ private theorem deserialize_deposits
     rw [extract_one_cons_append] at slot
     rw [slot]
 
-/-- The header of the block built from an envelope commits to the rows sent to the engine. -/
-private theorem requestsHash_of_payloadBlock
-    -- The engine receives the payload, parent root and request rows.
-    {chain : ChainConfig} {payload : Consensus.ExecutionPayload preset .glamsterdam}
-    {root : Since .dencun .glamsterdam Root} {rows : Since .pectra .glamsterdam (List ByteArray)}
-    {block : Block .glamsterdam Execution.Transactions.Transaction}
-    -- The conversion gives this execution block.
-    (built : payloadBlock chain payload root rows = some ⟨.glamsterdam, block⟩) :
-    -- The header commits to the supplied rows.
-    block.header.requestsHash (by decide) = requestsHash (rows (by decide)) := by
-  obtain ⟨-, -, -, -, _, _, lists, _, _, -, -, given, -, -, made⟩ :=
-    payloadBlock_eq_some_iff.mp built
-  have same : lists (by decide) = rows (by decide) :=
-    Option.some.inj (Json.sinceValue_of_sinceOfOption given)
-  rw [ExecutionPayload.toBlock_requestsHash made, same]
-
-/-- A collision in the SSZ trees of the child's requests and the verified envelope's requests. -/
+/-- Two distinct 64-byte inputs, one from each request tree, share a SHA-256 digest. -/
 def VerifiedParent.RequestRootCollision (parent : VerifiedParent preset config checks)
     (child : ExecutionRequests preset .glamsterdam) : Prop :=
   let shape := SszType.desc (ExecutionRequests preset .glamsterdam)
@@ -93,16 +80,7 @@ def VerifiedParent.RequestRootCollision (parent : VerifiedParent preset config c
     ∃ x y, findMessageCollision left.messages right.messages = some (x, y) ∧
       x ∈ left.messages ∧ y ∈ right.messages ∧ MessageCollision x y
 
-/-- SHA-256 collides on the joined digests or on a row from each side of the header check. -/
-def RequestHashCollision (produced supplied : List ByteArray) : Prop :=
-  let joined := fun rows : List ByteArray =>
-    rows.foldl (fun acc r => acc ++ Cryptography.Hash.sha256 r) ByteArray.empty
-  (joined produced ≠ joined supplied ∧
-    Cryptography.Hash.Sha256.hash32 (joined produced) =
-      Cryptography.Hash.Sha256.hash32 (joined supplied)) ∨
-  ∃ a ∈ produced, ∃ b ∈ supplied, a ≠ b ∧ Cryptography.Hash.sha256 a = Cryptography.Hash.sha256 b
-
-/-- The parent's receipt logs give the child's validator deposits unless a commitment collides. -/
+/-- The parent's execution gives the child's requests and its logs the deposits, or a collision. -/
 def VerifiedParent.ReceiptDeposits (parent : VerifiedParent preset config checks)
     (child : ExecutionRequests preset .glamsterdam) : Prop :=
   -- The engine builds this block from the envelope and runs its body on the same chain.
@@ -111,13 +89,15 @@ def VerifiedParent.ReceiptDeposits (parent : VerifiedParent preset config checks
       -- Read every receipt and log in order, filtering by the chain's address and first topic.
       ∃ bytes, depositRequests parent.chain.config.depositContractAddress
         (body.output.receipts.flatMap (·.2.logs)) = .ok bytes ∧
-        -- Only the two commitment checks can hide a different list.
-        (SszType.deserialize _ bytes = .ok child.deposits ∨
+        -- The child's rows are those of the execution, and its deposits those of the logs.
+        (getExecutionRequestsList child = .ok body.output.requests ∧
+            SszType.deserialize _ bytes = .ok child.deposits ∨
+          -- Only the two commitment checks can hide a different list.
           parent.RequestRootCollision child ∨
           ∃ rows, getExecutionRequestsList parent.signed.message.executionRequests = .ok rows ∧
             RequestHashCollision body.output.requests rows)
 
-/-- The two checks of the bid and the header bind the child's deposits to the execution. -/
+/-- The two checks of the bid and the header bind the child's requests to the execution. -/
 private theorem VerifiedParent.receiptDeposits (parent : VerifiedParent preset config checks)
     {child : ExecutionRequests preset .glamsterdam}
     (root : SszType.hashTreeRoot child =
@@ -129,7 +109,8 @@ private theorem VerifiedParent.receiptDeposits (parent : VerifiedParent preset c
   obtain ⟨st, -⟩ := stateTransition_steps passed
   obtain ⟨_, -, applied, -⟩ := runBody_eq_ok.mp st.bodyOk
   obtain ⟨body, output⟩ := applyBody_steps applied
-  obtain ⟨data, rest, parsed, calls, rows⟩ := (blockRequests_eq_ok body.requestedOk).2 (by decide)
+  obtain ⟨data, rest, parsed, calls, rows⟩ :=
+    (blockRequests_eq_ok body.requestedOk).2 (by decide)
   refine ⟨block, executed, st.body, st.bodyOk, data, ?_, ?_⟩
   · rw [output]
     change depositRequests _ (body.txs.receipts.flatMap (·.2.logs)) = _
@@ -144,18 +125,13 @@ private theorem VerifiedParent.receiptDeposits (parent : VerifiedParent preset c
         .ok (lists (by decide)) :=
       NewPayloadRequest.requestsList_eq_ok_iff.mp encoded (by decide)
     have hash := (requestsHash_of_outputChecks (by decide) st.outputChecksOk).trans
-      (requestsHash_of_payloadBlock built)
+      (requestsHash_of_payloadBlock (by decide) (by decide) built)
     -- Neither list has a type-only row that the hash would discard.
-    have produced : st.body.output.requests.filter (·.size > 1) = st.body.output.requests :=
-      List.filter_eq_self.mpr fun r hr => by simpa using size_of_applyBody applied r hr
-    have sent : (lists (by decide)).filter (·.size > 1) = lists (by decide) :=
-      List.filter_eq_self.mpr fun r hr => by
-        simpa using getExecutionRequestsList_size_gt_one supplied r hr
-    have bound := eq_or_collision_of_requestsHash_eq hash
-    rw [produced, sent] at bound
-    rcases bound with agree | collision
+    rcases eq_or_requestHashCollision_of_requestsHash_eq (size_of_applyBody applied)
+        (getExecutionRequestsList_size_gt_one supplied) hash with agree | collision
     · left
       rw [same]
+      refine ⟨by rw [supplied, agree], ?_⟩
       apply deserialize_deposits ((readRequests_of_pectra (by decide)).trans calls)
       rw [supplied, ← agree, output]
       exact congrArg Except.ok (congrArg RequestsOutput.requestLists rows)
@@ -165,8 +141,8 @@ private theorem VerifiedParent.receiptDeposits (parent : VerifiedParent preset c
 variable {first last post before after : BeaconState preset .glamsterdam}
   {parents : List (VerifiedParent preset config checks)}
 
-/-- The position of the next full parent is the number of full parents already selected. -/
-private theorem VerifiedParents.length_eq
+/-- The run selects one verified parent for each block on a full parent. -/
+private theorem VerifiedParents.length_eq_fullParentCount
     {run : Run config checks { fork := .glamsterdam, state := first }
       { fork := .glamsterdam, state := last }}
     (selected : VerifiedParents run post parents) :
@@ -180,7 +156,7 @@ private theorem VerifiedParents.length_eq
     rfl
 
 /-- A prefix of a run selects a prefix of its verified parents. -/
-private theorem VerifiedParents.prefix
+private theorem VerifiedParents.exists_prefix
     {pre : Run config checks { fork := .glamsterdam, state := first }
       { fork := .glamsterdam, state := before }}
     {tail : Run config checks { fork := .glamsterdam, state := before }
@@ -210,7 +186,7 @@ private theorem VerifiedParents.prefix
       obtain ⟨_, _, earlier, kept⟩ := ih rfl
       exact ⟨_, _, earlier, kept.trans (List.prefix_append _ _)⟩
 
-/-- Each Gloas child has the selected parent's deposits up to collisions, or none on a skip. -/
+/-- A Gloas child has its parent's requests up to collisions, or none on a skip. -/
 theorem VerifiedParents.validatorDeposits
     -- The run up to the signed block and the run after it.
     {pre : Run config checks { fork := .glamsterdam, state := first }
@@ -222,17 +198,17 @@ theorem VerifiedParents.validatorDeposits
     {due : upgradeDue config { fork := .glamsterdam, state := before } = false}
     -- The signature and state root checks pass.
     {ok : applySignedBlock config checks engine before signed true = .ok after}
-    -- Each full parent has a verified envelope at its own post-state.
+    -- Assumed: each full parent has a verified envelope at its own post-state.
     (selected : VerifiedParents ((pre.snoc (.block engine signed due ok)).append tail)
       post parents) :
-    -- The requests belong to this occurrence of the child.
+    -- The parent requests that this block carries.
     let child := signed.message.body.parentExecutionRequests (by decide)
     if (Step.block engine signed due ok).onFullParent then
-      -- The corresponding execution gives the deposits unless one of the two commitments collides.
+      -- The parent's execution gives the requests unless one of the two commitments collides.
       ∃ parent, parents[pre.fullParentCount]? = some parent ∧ parent.ReceiptDeposits child
     else
-      -- A skipped payload contributes no validator deposits.
-      child.deposits.data = #[] := by
+      -- A skipped payload leaves no requests of any type.
+      child.isEmpty (by decide) = true := by
   obtain ⟨block, -⟩ := applySignedBlock_steps ok
   obtain ⟨steps, -⟩ := processBlock_ok block.processedOk
   have g : Fork.glamsterdam ≤ .glamsterdam := by decide
@@ -240,18 +216,18 @@ theorem VerifiedParents.validatorDeposits
     ⟨skip, empty, -⟩ | ⟨full, root, -⟩
   · simp only [Step.onFullParent, g, ↓reduceDIte, skip, decide_false, Bool.false_eq_true,
       ↓reduceIte]
-    exact (ExecutionRequests.isEmpty_iff.mp empty).1
+    exact empty
   · have included : (Step.block engine signed due ok).onFullParent = true := by
       simp only [Step.onFullParent, g, ↓reduceDIte, decide_eq_true_eq, full]
     simp only [included, ↓reduceIte]
     -- Cut immediately after the child to identify the parent at this position.
-    obtain ⟨_, _, prior, rest, rfl⟩ := selected.prefix
+    obtain ⟨_, _, prior, rest, rfl⟩ := selected.exists_prefix
     cases prior with
     | empty _ skip => simp [included] at skip
     | full parent earlier _ =>
       -- Intervening slots kept the bid whose root the child checked.
       rw [earlier.latestBlockHash_and_bid_eq.2] at root
-      exact ⟨parent, by simp [← earlier.length_eq, List.append_assoc],
+      exact ⟨parent, by simp [← earlier.length_eq_fullParentCount, List.append_assoc],
         parent.receiptDeposits root⟩
 
 end EthLib.Engine
