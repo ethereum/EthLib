@@ -149,7 +149,7 @@ private theorem expectedExcessBlobGas_of_before {parentFork fork : Fork}
 /-- A block that passes its transition gives the next block a fee below `2^256`.
 
 The next block is at the same fork or a later one. -/
-private theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : BlockChain}
+theorem stateTransition_expectedBlobBaseFee_lt {fork : Fork} {chain : BlockChain}
     {block : Block fork Transaction} {checkSeal : Bool} {post : State}
     -- The block passes its transition.
     (ht : stateTransition chain block checkSeal = .ok post)

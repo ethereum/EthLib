@@ -13,6 +13,8 @@ A transaction that may enter its block passes the rules that need no state.
 It also fits in the gas that its block has left.
 
 Its sender can pay for it.
+
+A blob fee cap at or above the blob price of its block never fails the blob fee rule.
 -/
 
 @[expose] public section
@@ -438,5 +440,59 @@ theorem calculateDataFee_le_calculateTotalBlobGas_mul_iff (blobSchedule : BlobSc
         getBaseFeePerBlobGas blobSchedule excessBlobGas ≤ tx.maxFeePerBlobGas := by
   rw [← Nat.sub_eq_zero_iff_le, calculateDataFee, ← Nat.mul_sub_left_distrib]
   simp only [Nat.mul_eq_zero, Nat.sub_eq_zero_iff_le]
+
+/-! ## The blob fee rule -/
+
+/-- The check of the gas a block has left never fails for a low blob fee cap. -/
+private theorem checkBlockGas_ne_insufficientMaxFeePerBlobGas {fork : Fork}
+    {env : BlockEnvironment fork} {used : BlockGas} {tx : Transaction} {lifted : LiftedRules}
+    (cap price : Nat) :
+    checkBlockGas env used tx lifted ≠ .error (.insufficientMaxFeePerBlobGas cap price) := by
+  unfold checkBlockGas
+  simp only [bind, Except.bind]
+  repeat' split
+  all_goals first
+    | (rename_i h; unfold failIf at h; split at h <;> cases h; simp; done)
+    | (unfold failIf; split <;> simp; done)
+
+/-- The checks of the sender never fail for a low blob fee cap. -/
+private theorem checkSender_ne_insufficientMaxFeePerBlobGas {fork : Fork}
+    {state : TransactionState} {sender : Address} {tx : Transaction} {signed skipNonce : Bool}
+    (cap price : Nat) :
+    checkSender fork state sender tx signed skipNonce ≠
+      .error (.insufficientMaxFeePerBlobGas cap price) := by
+  unfold checkSender
+  simp only [bind, Except.bind]
+  repeat' split
+  all_goals first
+    | (rename_i h; unfold failIf at h; split at h <;> cases h; simp; done)
+    | (rename_i h; obtain ⟨_, -, rfl⟩ := EthLib.Base.mapError_eq_error h; nofun)
+    | (simp_all [pure, Except.pure, failIf] <;> intro bad <;> split at bad <;> simp at bad)
+
+/-- A blob fee cap at least the blob price of the block never fails the blob fee rule.
+
+That holds with a given sender and with lifted rules too; the other rules can still fail. -/
+theorem checkInclusion_ne_insufficientMaxFeePerBlobGas {fork : Fork} {chainId : UInt64}
+    {env : BlockEnvironment fork} {used : BlockGas} {state : TransactionState} {tx : Transaction}
+    {knownSender : Option Address} {lifted : LiftedRules}
+    (h : blobGasPriceOf env ≤ tx.maxFeePerBlobGas) (cap price : Nat) :
+    checkInclusion chainId env used state tx knownSender lifted ≠
+      .error (.insufficientMaxFeePerBlobGas cap price) := by
+  have paid : ¬ tx.maxFeePerBlobGas < paidBlobGasPrice env tx lifted := by
+    unfold paidBlobGasPrice; split <;> omega
+  unfold checkInclusion
+  simp only [bind, Except.bind, pure, Except.pure]
+  repeat' split
+  all_goals first
+    | (rename_i h; obtain ⟨_, -, rfl⟩ := EthLib.Base.mapError_eq_error h; nofun)
+    | (rename_i h; rintro ⟨⟩; exact checkBlockGas_ne_insufficientMaxFeePerBlobGas _ _ h)
+    | (rename_i h; rintro ⟨⟩; exact checkSender_ne_insufficientMaxFeePerBlobGas _ _ h)
+    | (rename_i hf; unfold failIf at hf; split at hf <;> cases hf; simp; done)
+    | (rename_i hf; unfold failIf at hf; split at hf <;> cases hf; rename_i c
+       simp only [decide_eq_true_eq] at c; omega)
+    | (rename_i h; split at h
+       · cases h
+       · obtain ⟨_, -, rfl⟩ := EthLib.Base.mapError_eq_error h; nofun)
+    | simp_all
 
 end EthLib.Execution.Transactions
