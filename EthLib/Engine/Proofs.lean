@@ -14,6 +14,7 @@ public import EthLib.Engine.Proofs.GetBlobs
 public import EthLib.Engine.Proofs.GetBlobs.Columns
 public import EthLib.Engine.Proofs.GetPayload
 public import EthLib.Engine.Proofs.GloasEnvelope
+public import EthLib.Engine.Proofs.GloasEnvelopeRoots
 public import EthLib.Engine.Proofs.HeaderProofGindex
 public import EthLib.Engine.Proofs.Json
 public import EthLib.Engine.Proofs.Jwt

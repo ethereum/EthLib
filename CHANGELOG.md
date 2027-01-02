@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a revealed Gloas block feeds EIP-4788 the parent beacon root and EIP-2935 the bid's parent payload hash ([#7907](https://github.com/ethereum/EthLib/pull/7907)).
+  `gloasEnvelope_systemContract_roots` (new, `Engine/Proofs/GloasEnvelopeRoots.lean`) links a verified Gloas envelope across the execution engine to the start system calls.
+  Before transactions run, EIP-4788 returns the parent beacon block root at the block timestamp, and EIP-2935 holds the parent block hash committed by the bid.
+
 - In Lean, prove what fork choice and Beacon API replays observe during the EIP-8560 pause ([#7904](https://github.com/ethereum/EthLib/pull/7904)).
   From Fulu, `runForkChoiceStep_standalone_of_paused` (new, `Consensus/Proofs/Exports/ForkChoice.lean`) shows that a decodable standalone attester slashing keeps the whole store once the store reads an epoch at or after activation.
   `outcomes_length_of_replayForkChoice` (new, same file) shows that a successful replay gives one outcome list per step.
