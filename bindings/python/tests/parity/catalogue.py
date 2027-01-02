@@ -13,7 +13,7 @@ from json_values import as_list, as_object, as_str, load
 EXECUTION = "execution-specs/tests@v21.0.3/fixtures"
 # The devnet pre-releases of execution-spec-tests, by the suite name of their report.
 DEVNETS = {
-    "tests-heze-devnet": "execution-specs/tests-heze-devnet@v3.0.0/fixtures",
+    "tests-heze-devnet": "execution-specs/tests-heze-devnet@v4.1.0/fixtures",
 }
 CONSENSUS = {
     "mainnet": "consensus-specs/v1.7.5/mainnet",
@@ -99,9 +99,9 @@ def in_scope(format_name: str) -> bool:
     return format_name not in EXCLUDED_FORMATS
 
 
-# The networks of execution-spec-tests from Frontier to Amsterdam.
+# The networks of execution-spec-tests from Frontier to Heze.
 # Each transition comes after the fork that it leaves.
-# The BPO scenario networks after Amsterdam change only the blob schedule of the chain.
+# The BPO scenario networks after Amsterdam and Heze change only the blob schedule of the chain.
 EXECUTION_FORKS = (
     "Frontier",
     "Homestead",
@@ -133,17 +133,12 @@ EXECUTION_FORKS = (
     "AmsterdamBPOIncrease",
     "AmsterdamToBPODecreaseAtTime15k",
     "AmsterdamBPODecrease",
-)
-
-# The networks of the devnets after Amsterdam, which are out of the scope of EthLib.
-# No case of these networks is listed.
-NETWORKS_AFTER_AMSTERDAM = (
-    "AmsterdamToBogotaAtTime15k",
-    "Bogota",
-    "BogotaToBPOIncreaseAtTime15k",
-    "BogotaBPOIncrease",
-    "BogotaToBPODecreaseAtTime15k",
-    "BogotaBPODecrease",
+    "AmsterdamToHezeAtTime15k",
+    "Heze",
+    "HezeToBPOIncreaseAtTime15k",
+    "HezeBPOIncrease",
+    "HezeToBPODecreaseAtTime15k",
+    "HezeBPODecrease",
 )
 
 # The forks of consensus-specs from Phase 0 to Gloas.

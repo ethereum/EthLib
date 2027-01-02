@@ -122,7 +122,7 @@ def _transaction(root: Path, case: Case) -> None:
     fixture = _fixture(root, case)
     tx = _hex(as_str(fixture, "txbytes"))
     outcome = as_object(fixture, "result", case.fork)
-    fork = FORK_OF_NETWORK[case.fork]
+    fork = _NETWORK_FORK[case.fork]
     if "exception" in outcome:
         intrinsic = int(as_str(outcome.get("intrinsicGas", "0x0")), 16) or None
         template = expected_template(as_str(outcome, "exception"), fork, tx, CHAIN_ID, intrinsic)
@@ -255,7 +255,7 @@ def state_test_input(
     (post,) = as_json_list(fixture, "post", case.fork)
     post = as_object(post)
     args = (
-        FORK_OF_NETWORK[case.fork],
+        _NETWORK_FORK[case.fork],
         int(as_str(fixture, "config", "chainid"), 16),
         _hex(as_str(post, "txbytes")),
         pre_state(as_object(fixture, "pre")),
@@ -322,21 +322,35 @@ _TIME_FORKS = [
     "bpo4",
     "bpo5",
     "glamsterdam",
+    "heze",
 ]
-_NETWORK_FORK = {**FORK_OF_NETWORK, "BPO1": "bpo1", "BPO2": "bpo2", "BPO3": "bpo3", "BPO4": "bpo4"}
+_NETWORK_FORK = {
+    **FORK_OF_NETWORK,
+    "BPO1": "bpo1",
+    "BPO2": "bpo2",
+    "BPO3": "bpo3",
+    "BPO4": "bpo4",
+    "Heze": "heze",
+}
 
-# The networks after Amsterdam that only set a blob schedule of their own, with its name and time.
+# The networks after Amsterdam that only set a blob schedule of their own.
+# Each gives the network it extends, the name of its blob schedule and the time of that schedule.
 _SCENARIOS = {
-    "AmsterdamBPOIncrease": ("AmsterdamBPOIncrease", 0),
-    "AmsterdamBPODecrease": ("AmsterdamBPODecrease", 0),
-    "AmsterdamToBPOIncreaseAtTime15k": ("AmsterdamBPOIncrease", 15_000),
-    "AmsterdamToBPODecreaseAtTime15k": ("AmsterdamBPODecrease", 15_000),
+    "AmsterdamBPOIncrease": ("Amsterdam", "AmsterdamBPOIncrease", 0),
+    "AmsterdamBPODecrease": ("Amsterdam", "AmsterdamBPODecrease", 0),
+    "AmsterdamToBPOIncreaseAtTime15k": ("Amsterdam", "AmsterdamBPOIncrease", 15_000),
+    "AmsterdamToBPODecreaseAtTime15k": ("Amsterdam", "AmsterdamBPODecrease", 15_000),
+    "HezeBPOIncrease": ("Heze", "HezeBPOIncrease", 0),
+    "HezeBPODecrease": ("Heze", "HezeBPODecrease", 0),
+    "HezeToBPOIncreaseAtTime15k": ("Heze", "HezeBPOIncrease", 15_000),
+    "HezeToBPODecreaseAtTime15k": ("Heze", "HezeBPODecrease", 15_000),
 }
 
 
 def static_fork(network: str) -> str | None:
     """The active fork of a network that keeps one execution fork for all its blocks."""
-    return _NETWORK_FORK.get("Amsterdam" if network in _SCENARIOS else network)
+    scenario = _SCENARIOS.get(network)
+    return _NETWORK_FORK.get(network if scenario is None else scenario[0])
 
 
 def _blob_schedule(kind: str, number: int, entry: JsonValue) -> tuple[str, int, int, int, int]:
@@ -353,7 +367,7 @@ def _blob_schedule(kind: str, number: int, entry: JsonValue) -> tuple[str, int, 
 def chain_of(fixture: dict[str, JsonValue]) -> tuple[dict[str, object], list[tuple[str, str, int]]]:
     """The chain configuration of a blockchain test, and its activations as tuples."""
     scenario = _SCENARIOS.get(as_str(fixture, "network"))
-    network = "Amsterdam" if scenario is not None else as_str(fixture, "network")
+    network = as_str(fixture, "network") if scenario is None else scenario[0]
     before, _, after = network.removesuffix("AtTime15k").partition("To")
     first = _NETWORK_FORK[before]
     forks = _BLOCK_FORKS + _TIME_FORKS
@@ -371,7 +385,7 @@ def chain_of(fixture: dict[str, JsonValue]) -> tuple[dict[str, object], list[tup
             if fork == _NETWORK_FORK.get(network, network.lower()):
                 blob_schedules.append(_blob_schedule(kind, number, blob_schedule))
     if scenario is not None:
-        name, time = scenario
+        _, name, time = scenario
         blob_schedules.append(_blob_schedule("time", time, as_object(chain, "blobSchedule", name)))
     config: dict[str, object] = {
         "chainId": int(as_str(chain, "chainid"), 16),
@@ -852,9 +866,15 @@ def _sends_to_pool(case: Case) -> bool:
     return case.group == "blockchain_test_engine_reorg" and test in reorg.POOL_TESTS
 
 
+def _syncs_from_peer(case: Case) -> bool:
+    """Whether a case comes from a reorg test that serves a branch from a peer."""
+    test = case.id.partition("[")[0]
+    return case.group == "blockchain_test_engine_reorg" and test in reorg.PEER_TESTS
+
+
 def runner(case: Case):
     """The runner of a case, or `None` if EthLib cannot run it yet."""
-    if _sends_to_pool(case):
+    if _sends_to_pool(case) or _syncs_from_peer(case):
         return None
     run = RUNNERS.get(case.group)
     if run is _ssz_static and case.fork not in case_forks(case.group.split("/")[1]):
@@ -890,6 +910,8 @@ def plan(case: Case) -> str | None:
     """The plan for a case that no runner covers: its fork's entry first, then the general one."""
     if _sends_to_pool(case):
         return reorg.POOL
+    if _syncs_from_peer(case):
+        return reorg.PEER
     for table in (NOT_YET_AT.get(case.fork, {}), NOT_YET):
         for key in (case.group, case.group.split("/")[0]):
             if (entry := table.get(key)) is not None:

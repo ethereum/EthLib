@@ -142,13 +142,11 @@ def wireHashExport (tx : ByteArray) : Result ByteArray := do
 
 /-- Whether the receipts of a block, as a version sends them, match a receipts root.
 
-The receipts are one RLP list, and the fork names the fork of the block.
-
-The forks after Glamsterdam fail with code 0, since EthLib does not specify their blocks yet. -/
+The receipts are one RLP list, and the fork names the fork of the block. -/
 @[export eth_receipts_match]
 def receiptsMatchExport (version : UInt64) (fork root receipts : ByteArray) : Result Bool := do
   let v ← readVersion version
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let some (root : Base.Hash32) := Base.exactBytes? 32 root
     | rejectArgument none "receipts root is not 32 bytes"
   match Serialization.Rlp.decode receipts with
@@ -249,7 +247,7 @@ The header and the body are RLP.
 It returns true on acceptance, and raises the code of the refusal otherwise. -/
 @[export eth_check_body]
 def checkBodyExport (fork header body : ByteArray) : Result Bool := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let h : Blocks.Header fork ← toResult none ((Serialization.Rlp.Codec.decode header).mapError
     fun e => UnreadArgument.mk s!"header does not decode at this fork: {reprStr e}")
   let .ok item := Serialization.Rlp.decode body

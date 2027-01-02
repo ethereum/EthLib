@@ -23,7 +23,9 @@ An unknown fork name has code 0, since no error type covers it.
 
 So does an argument that Lean cannot read.
 
-Every operation here holds up to Glamsterdam.
+Every operation here holds up to Heze, except the check of a block access list alone.
+
+That check keeps the limit of Glamsterdam, without the system items that EIP-8483 adds.
 
 Glamsterdam adds two header fields, by EIP-7928 and EIP-7843.
 
@@ -44,7 +46,7 @@ open EthLib.Execution.Transactions (TxType)
 /-- The hash of a header in RLP form, after the decoder at the fork accepts it. -/
 @[export eth_block_header_hash]
 def headerHashExport (fork header : ByteArray) : Result ByteArray := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let h : Header fork ← toResult "header rejected" (Codec.decode header)
   return ⟨(← toResult "header has no hash" h.hash).toArray⟩
 
@@ -53,8 +55,8 @@ def headerHashExport (fork header : ByteArray) : Result ByteArray := do
 Each transaction stays the item that it is, so any transaction form passes. -/
 @[export eth_block_reencode]
 def reencodeExport (fork block : ByteArray) : Result ByteArray := do
-  -- At Glamsterdam the encoding of the body stays that of BPO2.
-  let fork ← forkUpTo .glamsterdam fork
+  -- At Glamsterdam and Heze the encoding of the body stays that of BPO2.
+  let fork ← forkUpTo .heze fork
   let b : Block fork Item ← toResult "block rejected" (Block.decode (fun _ => fork) block)
   toResult "block has no encoding" b.encode
 
@@ -67,7 +69,7 @@ def chainOfForks (forks : ByteArray) : Result ChainConfig := do
   let entries : List (List Item) ← toResult "forks rejected" (Codec.decode forks)
   let activations ← entries.mapM fun
     | [.bytes name, first] => do
-      let fork ← forkUpTo .glamsterdam name
+      let fork ← forkUpTo .heze name
       let first : Nat ← toResult "fork block rejected" (Codec.ofItem first)
       pure (fork, Activation.block first)
     | _ => rejectArgument none "a fork is not a list of a name and a block number"
@@ -107,15 +109,15 @@ def decodeReceiptAt (fork : Fork) (receipt : ByteArray) : Result (TxType × Rece
 /-- The bytes of a receipt, decoded at the fork and encoded again with its transaction type. -/
 @[export eth_receipt_reencode]
 def receiptReencodeExport (fork receipt : ByteArray) : Result ByteArray := do
-  -- At Glamsterdam the encoding of the receipt stays that of BPO2.
-  let fork ← forkUpTo .glamsterdam fork
+  -- At Glamsterdam and Heze the encoding of the receipt stays that of BPO2.
+  let fork ← forkUpTo .heze fork
   let (type, r) ← decodeReceiptAt fork receipt
   toResult "receipt has no encoding" (encodeReceipt type r)
 
 /-- The logs Bloom filter of the logs of a receipt, decoded at the fork. -/
 @[export eth_receipt_logs_bloom]
 def receiptLogsBloomExport (fork receipt : ByteArray) : Result ByteArray := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let (_, r) ← decodeReceiptAt fork receipt
   return ⟨(logsBloom r.logs).toArray⟩
 
@@ -126,7 +128,7 @@ The bound is `MAX_RLP_BLOCK_SIZE` of [EIP-7934][eip-7934], 10 MiB less a margin 
 [eip-7934]: https://eips.ethereum.org/EIPS/eip-7934#block-size-cap -/
 @[export eth_block_validate_size]
 def validateSizeExport (fork block : ByteArray) : Result UInt8 := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let b : Block fork Item ← toResult "block rejected" (Block.decode (fun _ => fork) block)
   toResult none ((validateBlockSize b).map fun () => 1)
 
@@ -159,9 +161,9 @@ def headerCheckInputs (args : HeaderCheckArgs) :
     Result ((parentFork fork : Fork) × Header parentFork × Header fork ×
       Since .dencun fork BlobSchedule) := do
   let (parentFork, fork, parent, header, blobSchedules) := args
-  -- At Glamsterdam the checks of a header against its parent stay those of BPO2.
-  let parentFork ← forkUpTo .glamsterdam parentFork.toUTF8
-  let fork ← forkUpTo .glamsterdam fork.toUTF8
+  -- At Glamsterdam and Heze the checks of a header against its parent stay those of BPO2.
+  let parentFork ← forkUpTo .heze parentFork.toUTF8
+  let fork ← forkUpTo .heze fork.toUTF8
   let parent : Header parentFork ← toResult "parent rejected" (Codec.decode parent)
   let header : Header fork ← toResult "header rejected" (Codec.decode header)
   -- The chain's forks, chain ID and deposit contract play no part in the blob schedule.
@@ -221,7 +223,7 @@ The chain activates the DAO Fork at block `daoBlock`, which is 1,920,000 on main
 A header outside those ten blocks passes, and from Paris every header passes. -/
 @[export eth_block_dao_extra_data_valid]
 def daoExtraDataValidExport (daoBlock : UInt64) (fork header : ByteArray) : Result UInt8 := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let header : Header fork ← toResult "header rejected" (Codec.decode header)
   let config : ChainConfig :=
     { chainId := 1, depositContractAddress := Vector.replicate 20 0,
@@ -246,14 +248,14 @@ def runTrie (act : Except Trie.TrieError Hash32) : Result ByteArray :=
 /-- The transactions root of the transactions of a block, decoded at the fork. -/
 @[export eth_block_transactions_root]
 def transactionsRootExport (fork block : ByteArray) : Result ByteArray := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let b : Block fork Item ← toResult "block rejected" (Block.decode (fun _ => fork) block)
   runTrie (transactionsRoot (← b.transactions.mapM (transactionOfItem fork)))
 
 /-- The withdrawals root of the withdrawals of a block, decoded at a fork from Shapella. -/
 @[export eth_block_withdrawals_root]
 def withdrawalsRootExport (fork block : ByteArray) : Result ByteArray := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let b : Block fork Item ← toResult "block rejected" (Block.decode (fun _ => fork) block)
   if h : .shapella ≤ fork then runTrie (withdrawalsRoot (b.withdrawals h))
   else rejectArgument none "the fork is before Shapella"

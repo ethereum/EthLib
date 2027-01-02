@@ -9566,6 +9566,15 @@ Not yet released.
 
 ### Additions
 
+- The execution exports read the fork name `heze`, and the parity tests replay the Heze fixtures of `tests-heze-devnet@v4.1.0` ([#7887](https://github.com/ethereum/EthLib/pull/7887)).
+  - The exports of `Execution/Exports/` that stopped at Glamsterdam stop at Heze instead; those that stop at BPO5 keep that bound.
+    `eth_block_access_list_check` keeps the Glamsterdam limit, without the system items of EIP-8483.
+  - `forkOfNetwork` (`Execution/Exports/StateTest.lean`) reads the network `Heze`.
+  - `tests/sources.toml` pins the devnet archive `tests-heze-devnet@v4.1.0` instead of `v3.0.0`, which named Heze `Bogota`.
+  - The reorg tests of peer sync do not run: the node fetches a branch from a peer, and the runner drives only the Engine API.
+  - The reorg runner sends `engine_forkchoiceUpdatedV4` at a Heze genesis.
+  - The Heze supplement of the gas coverage report replays `AmsterdamToHezeAtTime15k`, since v4.1.0 no longer ships the BPO3 and BPO4 transitions.
+
 - In Lean, the Heze form of the requests of a full Gloas parent ([#7831](https://github.com/ethereum/EthLib/pull/7831)).
   `parentRequestsFromGloas` (new, `Consensus/HonestProposer.lean`) copies the five Gloas lists and leaves both PQ registration lists empty, as a block on a full parent from before the Heze fork carries them.
   `parentRequestsRoot_parentRequestsFromGloas` (new, `Consensus/Proofs/HonestProposer.lean`) shows that, from Heze and on a parent bid before the Heze fork epoch, the result has the root of the Gloas requests.
