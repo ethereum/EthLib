@@ -14,7 +14,7 @@ Not yet released.
   A later forkchoice update must name the closing execution hash and return `VALID`.
   The node starts at an execution anchor and must still know no block under its parent hash at the end.
   `VerifiedParents.consecutive_or_collision_of_interleaved` (new, same file) gives consecutive execution on the final node or a Keccak-256 collision between an accepted ledger block and its replacement (`VerifiedParent.ReplacementCollision`, new).
-  `Node.Reachable.stateTransition_or_collision_of_accepted` (new, `Engine/Proofs/Node/Accepted.lean`) gives the transition or collision for one accepted block whose hash later has a valid state.
+  `Node.Reachable.stateTransition_or_collision_of_accepted` (new, `Engine/Proofs/Node/Accepted.lean`) gives the transition or collision for one accepted block whose hash later has a valid state ([#7900](https://github.com/ethereum/EthLib/pull/7900)).
 
 - In Lean, show that the columns that a node rebuilds and publishes serve a Gloas payload envelope as the full batch does ([#7897](https://github.com/ethereum/EthLib/pull/7897)).
   `Store.onExecutionPayloadEnvelope_of_published_columns` (new, `Consensus/Proofs/Gossip/PublishedColumns.lean`) assumes that, at its sampled indices, the peer gets exactly the published columns.

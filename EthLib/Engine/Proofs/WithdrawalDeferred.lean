@@ -12,7 +12,7 @@ The node answers each [submission][submit] with `ACCEPTED` or a fresh `VALID`.
 
 A valid [update][update] for the closing hash gives the transitions of the withdrawal ledger.
 
-With intervening calls, an accepted block can instead collide with its replacement.
+With intervening calls, it holds unless an accepted block collides with its replacement.
 
 [submit]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
 [update]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
@@ -468,7 +468,7 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
     (made : Node.ofAnchor chainConfig transition anchor initial total = some start)
     -- The steps reach the node of the first submission.
     (prior : Node.Reachable start before)
-    -- The final node knows no block under the parent hash of the anchor.
+    -- Assumed: the final node knows no block under the parent hash of the anchor (no hash cycle).
     (root : node.blocks[anchor.header.parentHash]? = none)
     -- The selected requests can have other calls between them and before the update.
     (calls : InterleavedSubmissions before parents pending)
@@ -480,7 +480,7 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
     (head : state.headBlockHash = last.latestBlockHash (by decide))
     -- The response to the update.
     {answer : ForkchoiceUpdatedResponse}
-    -- The node answers the update, which uses version 4 at Gloas.
+    -- The node answers an update of any version; Gloas calls version 4.
     (step : pending.forkchoiceUpdatedCustodyStep builder version params = (.ok answer, node))
     -- The answer reports a valid payload.
     (valid : answer.payloadStatus.status = .valid) :

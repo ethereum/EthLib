@@ -17824,7 +17824,8 @@ An update can return `VALID` without changing the head when the requested block 
 Other Engine calls can intervene between the selected submissions and before the closing update.
 `InterleavedSubmissions` (`Engine/Proofs/WithdrawalDeferred.lean`) links the same requests and replies in ledger order, with any steps of `Node.Reachable` after each call.
 `VerifiedParents.consecutive_or_collision_of_interleaved` (same file) uses the same anchor condition as the mixed case.
-The closing update must name the closing execution hash and return `VALID`, even if it leaves the head unchanged.
+Here `ACCEPTED` replies need it too, because their blocks can run during intervening calls.
+The closing update must name the closing execution hash and return `VALID`; it need not change the head.
 
 For example, B selects A, C skips B and D selects C.
 The node accepts A off the head, takes a submission on another branch and then validates A in an update that makes A the head.

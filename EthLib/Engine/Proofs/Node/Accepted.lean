@@ -12,6 +12,8 @@ import all EthLib.Engine.Proofs.Node.ReplayRuns
 
 The node keeps the full blocks and runs each newly valid block on its parent's chain.
 
+After later calls, an accepted block ran on its parent's chain or collides with its replacement.
+
 See [payload validation, step 1][validation] and [the update, step 4][update].
 
 [validation]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payload-validation
@@ -266,7 +268,7 @@ theorem Reachable.stateTransition_or_collision_of_accepted
     (prior : Reachable start node)
     -- Any Engine calls may follow.
     (later : Reachable node next)
-    -- The final node knows no block under the parent hash of the anchor.
+    -- Assumed: the final node knows no block under the parent hash of the anchor (no hash cycle).
     (root : next.blocks[anchor.header.parentHash]? = none)
     -- The earlier node holds this block under the hash.
     (held : node.blocks[hash]? = some b)
