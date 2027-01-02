@@ -6198,7 +6198,9 @@ When the flag is set, the last list is cut short by a non-empty tail.
 `length_le_of_servesReceipts` states that the answer does not go past a block that the node does not have.
 `servesReceipts_skip` states that an answer which skips that block follows the rule on eth/69 but not on eth/70.
 `servesReceipts_firstIndex` and `servesReceipts_lastIncomplete` show the first index and the flag at work, and `servesReceipts_serveReceipts` that the complete answer passes at every version.
-That rule reads the lists only, so it leaves out the size condition of the flag: the last list "would overflow a message size of 10 MiB".
+`servesReceipts_resume_iff` states that after a flagged cut from eth/70, exactly one first index resumes the request on the remaining hashes: the length of the partial list, plus the original first index when the cut is in the first requested block.
+At that index, and only there, a continuation with at least one list passes exactly when the joined answer passes, including a continuation that cuts another block.
+The serving rule reads the lists only, so it leaves out the size condition of the flag: the last list "would overflow a message size of 10 MiB".
 `receiptsResponse` (`Execution/Network/Message.lean`) is the rule on the whole message, and it adds that condition.
 A set flag needs the message with its last list complete to be larger than `RECEIPTS_SIZE_LIMIT` once encoded, before Snappy compression.
 `serveReceipts_take_of_servesReceiptsFrom` states that this message is the response with its last list completed by a non-empty tail.
