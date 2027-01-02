@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, builders can bound the block access list items added by both EIP-8483 registration calls.
+  `PqRegistrations.itemCount_readRegistrations` (new, `Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) uses two successive successful Hegotá reads before the final size check.
+  Both contracts must have their installed code and each head must be at or before its tail before the first call.
+  For `v` validator records and `b` builder records taken, the increase is at most `8 + 5*v + 4*b` items.
+  The increase reaches 9,224 when each call takes 1,024 records, neither address occurs in the earlier list and the record slots do not wrap.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

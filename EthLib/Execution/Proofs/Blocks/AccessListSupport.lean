@@ -486,6 +486,111 @@ theorem namesKey_build_recordCall_iff {t : TransactionState} (h : b.recordCall t
   rw [namesKey_build_iff, namesKey_build_iff]
   exact namesKey_recordCall_iff h a k
 
+/-! ## Counting the items of one call
+
+[EIP-7928][size] counts each address and each storage key at that address once.
+
+[size]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#block-access-list-size-constraint
+-/
+
+/-- Pair the address with no key for the account itself and with each key for its storage. -/
+private def accountItems (a : Address) (keys : List Bytes32) : List (Address × Option Bytes32) :=
+  (a, none) :: keys.map fun k => (a, some k)
+
+/-- Count each key under its address, whether it appears among changes or reads. -/
+private def items (bal : BlockAccessList) : List (Address × Option Bytes32) :=
+  bal.flatMap fun row => accountItems row.address
+    ((row.storageChanges.map (·.slot) ++ row.storageReads).map U256.toBeBytes)
+
+private theorem length_items (bal : BlockAccessList) : (items bal).length = itemCount bal := by
+  simp [items, accountItems, List.length_flatMap, itemCount, Nat.add_assoc, Nat.add_comm,
+    Nat.add_left_comm]
+
+private theorem address_of_mem_accountItems {keys : List Bytes32} {i : Address × Option Bytes32}
+    (h : i ∈ accountItems a keys) : i.1 = a := by
+  rcases List.mem_cons.mp h with rfl | h
+  · rfl
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
+  rfl
+
+private theorem nodup_accountItems (a : Address) {keys : List Bytes32} (h : keys.Nodup) :
+    (accountItems a keys).Nodup := by
+  refine List.nodup_cons.mpr ⟨by simp, ?_⟩
+  exact nodup_map_of_injective (fun _ _ eq => Option.some.inj (congrArg Prod.snd eq)) h
+
+/-- Different accounts have disjoint items, and each account has distinct keys. -/
+private theorem nodup_items (b : AccessListBuilder) : (items b.build).Nodup := by
+  -- Use the order and uniqueness checks that hold for every builder, at its own list size.
+  have ok := check_build_itemCount .glamsterdam b
+  refine List.pairwise_flatMap.mpr ⟨?_, ?_⟩
+  · intro row mem
+    apply nodup_accountItems
+    apply nodup_map_of_injective (fun _ _ => U256.toBeBytes_inj)
+    refine List.Pairwise.of_map (S := (· ≠ ·)) BitVec.toNat
+      (fun _ _ ne eq => ne (congrArg _ eq)) ?_
+    simpa only [List.Nodup, List.map_append, List.map_map, Function.comp_def] using
+      nodup_keys_of_checkAccount (((check_eq_ok_iff _ _ _).mp ok).1 row mem)
+  · refine List.Pairwise.of_map (·.address) ?_ (nodup_addresses_of_check ok)
+    rintro x y ne i hi j hj rfl
+    exact ne ((address_of_mem_accountItems hi).symm.trans (address_of_mem_accountItems hj))
+
+private theorem mem_items_none (bal : BlockAccessList) (a : Address) :
+    (a, none) ∈ items bal ↔ bal.NamesAccount a := by
+  simp [items, accountItems, BlockAccessList.NamesAccount, eq_comm]
+
+private theorem mem_items_some (bal : BlockAccessList) (a : Address) (k : Bytes32) :
+    (a, some k) ∈ items bal ↔ bal.NamesKey a k := by
+  have row (x : Address) (slots : List U256) :
+      (a, some k) ∈ accountItems x (slots.map U256.toBeBytes) ↔
+        x = a ∧ U256.fromBeBytes k ∈ slots := by
+    have convert (w : U256) : U256.toBeBytes w = k ↔ w = U256.fromBeBytes k :=
+      ⟨fun h => U256.toBeBytes_inj (h.trans (U256.toBeBytes_fromBeBytes k).symm),
+        fun h => h ▸ U256.toBeBytes_fromBeBytes k⟩
+    simp [accountItems, convert, and_comm]
+  simp only [items, List.mem_flatMap, row, List.mem_append, BlockAccessList.NamesKey]
+
+/-- A call that accesses only one account adds at most its address and its listed keys. -/
+theorem itemCount_recordCall
+    -- Recording the call succeeds.
+    {t : TransactionState} {keys : List Bytes32} (h : b.recordCall t = .ok c)
+    -- The call accesses just one account.
+    (ha : ∀ x, AccessesAccount x t ↔ x = a)
+    -- Its storage accesses are exactly the listed keys of that account.
+    (hk : ∀ x k, AccessesKey x k t ↔ x = a ∧ k ∈ keys) :
+    -- The call keeps all earlier items.
+    itemCount b.build ≤ itemCount c.build ∧
+    -- The address and each listed key add at most one item each.
+    itemCount c.build ≤ itemCount b.build + 1 + keys.length ∧
+    -- With no earlier access and no repeated key, they all add one item.
+    (¬ b.build.NamesAccount a → keys.Nodup →
+      itemCount c.build = itemCount b.build + 1 + keys.length) := by
+  -- An earlier write and a later read of the same key still give one item.
+  have union (i : Address × Option Bytes32) :
+      i ∈ items c.build ↔ i ∈ items b.build ++ accountItems a keys := by
+    rcases i with ⟨x, _ | k⟩
+    · simp [mem_items_none, namesAccount_build_recordCall_iff h, ha, accountItems]
+    · simp [mem_items_some, namesKey_build_recordCall_iff h, hk, accountItems, eq_comm]
+      rw [and_comm]
+  rw [← length_items, ← length_items]
+  -- Counting the concatenation includes each listed key even if it repeats.
+  have len : (items b.build ++ accountItems a keys).length =
+      (items b.build).length + 1 + keys.length := by
+    simp only [List.length_append, accountItems, List.length_cons, List.length_map]
+    omega
+  rw [← len]
+  have upper := (nodup_items c).length_le_of_subset (fun i hi => (union i).mp hi)
+  refine ⟨(nodup_items b).length_le_of_subset
+    (fun i hi => (union i).mpr (List.mem_append_left _ hi)), upper, ?_⟩
+  intro fresh distinct
+  -- No old item can have the address of this call.
+  have disjoint : (items b.build ++ accountItems a keys).Nodup := by
+    refine List.nodup_append.mpr ⟨nodup_items b, nodup_accountItems a distinct, ?_⟩
+    rintro i hi j hj rfl
+    obtain ⟨row, mem, old⟩ := List.mem_flatMap.mp hi
+    exact fresh ⟨row, mem, (address_of_mem_accountItems old).symm.trans
+      (address_of_mem_accountItems hj)⟩
+  exact Nat.le_antisymm upper (disjoint.length_le_of_subset (fun i hi => (union i).mpr hi))
+
 end AccessListBuilder
 
 /-! ## Storage keys of a complete body -/

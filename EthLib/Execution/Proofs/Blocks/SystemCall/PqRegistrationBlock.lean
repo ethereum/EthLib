@@ -1,5 +1,6 @@
 module
 
+public import EthLib.Execution.Proofs.Blocks.AccessListSupport
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderDeposits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.BuilderExits
 public import EthLib.Execution.Proofs.Blocks.SystemCall.ConsolidationRequests
@@ -116,6 +117,195 @@ private theorem SameCodeAndStorage.ready {b now : BlockState} {q : QueueContract
     (TransactionState.ofBlock now).getAccountCode q.entry.address = .ok q.code ∧
       Bounded (storageOf (.ofBlock now) q.entry.address) :=
   ⟨kept.1.trans ready.1, kept.2.symm ▸ ready.2⟩
+
+/-! ## The increase in the size of the block access list
+
+[EIP-8483][size] counts the keys of both calls against the same allowance.
+
+[size]: https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size
+-/
+
+/-- A key counts if it occurs in either map, including a read followed by a write. -/
+private theorem accessesKey_iff (t : TransactionState) (x : Address) (k : Bytes32) :
+    AccessesKey x k t ↔ k ∈ t.storageReads.getD x ∅ ∨ k ∈ t.storageWrites.getD x ∅ := by
+  simp only [AccessesKey, Std.ExtTreeMap.getD_eq_getD_getElem?]
+  cases t.storageReads[x]? <;> cases t.storageWrites[x]? <;> simp
+
+/-- A queue call starts with a read of its target and no access to storage. -/
+private theorem queue_accesses {a : Address} {b : BlockState} {t : TransactionState}
+    {ks : List U256}
+    -- The call adds the inhibitor and the other slots at its target.
+    (h : AddsKeys a (0 :: ks) ((TransactionState.ofBlock b).recordAccountRead a) t) :
+    -- The target is the only account that the call accesses.
+    (∀ x, AccessesAccount x t ↔ x = a) ∧
+    -- The target has exactly the listed keys.
+    ∀ x k, AccessesKey x k t ↔ x = a ∧ k ∈ (0 :: ks).map U256.toBeBytes := by
+  have keys (x : Address) (k : Bytes32) :
+      AccessesKey x k t ↔ x = a ∧ k ∈ (0 :: ks).map U256.toBeBytes := by
+    rw [accessesKey_iff, h.keys]
+    simp [TransactionState.recordAccountRead, TransactionState.ofBlock]
+  refine ⟨fun x => ⟨fun hx => ?_, ?_⟩, keys⟩
+  · apply Decidable.byContradiction
+    intro ne
+    apply hx
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro y hy
+      have e : y = a := by
+        simpa [TransactionState.mem_accountReads_recordAccountRead, TransactionState.ofBlock]
+          using h.accounts y hy
+      exact e.symm ▸ Ne.symm ne
+    · intro y hy
+      have e : y = a := by
+        simpa [TransactionState.recordAccountRead, TransactionState.ofBlock] using h.reads y hy
+      exact e.symm ▸ Ne.symm ne
+    · intro y hy
+      simp [h.writes, TransactionState.recordAccountRead, TransactionState.ofBlock] at hy
+    · intro y slots k hs hk
+      exact ((keys y k).mp (.inl ⟨slots, hs, hk⟩)).1.symm ▸ Ne.symm ne
+    · intro y slots k hs hk
+      exact ((keys y k).mp (.inr ⟨slots, hs, hk⟩)).1.symm ▸ Ne.symm ne
+  · rintro rfl covered
+    -- Even an unchanged inhibitor must appear as a read.
+    rcases (keys x (U256.toBeBytes 0)).mpr ⟨rfl, by simp⟩ with ⟨s, hs, hk⟩ | ⟨s, hs, hk⟩
+    · exact covered.keyRead _ _ _ hs hk rfl
+    · exact covered.keyWritten _ _ _ hs hk rfl
+
+/-- Record slots are distinct from each other and the metadata when their indices fit. -/
+private theorem nodup_dequeueSlots (w : Nat) (r : U256 → U256)
+    (fit : 4 + w * ((r 2).toNat + numDequeued 1024 r) ≤ 2 ^ 256) :
+    ((dequeueSlots w r).map U256.toBeBytes).Nodup := by
+  apply nodup_map_of_injective (fun _ _ => U256.toBeBytes_inj)
+  rw [Nat.mul_add] at fit
+  have slot (i : Nat) (hi : i ∈ List.range (w * numDequeued 1024 r)) :
+      (BitVec.ofNat 256 (4 + w * (r 2).toNat + i)).toNat = 4 + w * (r 2).toNat + i := by
+    rw [List.mem_range] at hi
+    exact Nat.mod_eq_of_lt (by omega)
+  have low (x : U256) (hx : x.toNat < 4) : x ∉ loopSlots w (r 2) (numDequeued 1024 r) := by
+    intro mem
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp mem
+    rw [slot i hi] at hx
+    omega
+  simp only [dequeueSlots, List.nodup_cons, List.mem_cons, low 0 (by decide), low 2 (by decide),
+    low 3 (by decide), show (0 : U256) ≠ 2 by decide, show (0 : U256) ≠ 3 by decide,
+    show (2 : U256) ≠ 3 by decide, or_self, not_false_eq_true, true_and]
+  apply List.pairwise_map.mpr
+  refine List.pairwise_lt_range.imp_of_mem ?_
+  intro i j hi hj lt eq
+  have := congrArg BitVec.toNat eq
+  rw [slot i hi, slot j hj] at this
+  omega
+
+open BlockAccessList (itemCount)
+
+/-- Recording a dequeue adds at most its address, three metadata slots and the record slots. -/
+private theorem read_dequeue_items
+    -- The two results, contract, record width and storage.
+    {before next : RequestsOutput} {c : RequestContract} {w : Nat} {r : U256 → U256}
+    -- The read succeeds.
+    (read : readRequest env before c = .ok next)
+    -- The output of the system call.
+    {out : SystemCallOutput}
+    -- The call returns that output.
+    (ran : systemCall env before.body.blockState c.address .empty = .ok out)
+    -- Its state records the slots of the dequeue at its target.
+    (access : AddsKeys c.address (dequeueSlots w r)
+      ((TransactionState.ofBlock before.body.blockState).recordAccountRead c.address)
+      out.postState) :
+    -- Compare the two lists built at the same position.
+    let old := before.body.accessListBuilder.build
+    let new := next.body.accessListBuilder.build
+    -- Every earlier item remains.
+    itemCount old ≤ itemCount new ∧
+    -- Earlier accesses can reduce the increase.
+    itemCount new ≤ itemCount old + 4 + w * numDequeued 1024 r ∧
+    -- Fresh, distinct items all count.
+    (¬ old.NamesAccount c.address → 4 + w * ((r 2).toNat + numDequeued 1024 r) ≤ 2 ^ 256 →
+      itemCount new = itemCount old + 4 + w * numDequeued 1024 r) ∧
+    -- Only the address of this contract can join the list.
+    ∀ x, new.NamesAccount x ↔ old.NamesAccount x ∨ x = c.address := by
+  obtain ⟨result, checked, joined, _⟩ := readRequest_eq_ok read
+  have same : result = out := Except.ok.inj ((checkedSystemCall_ok checked).2.1.symm.trans ran)
+  subst result
+  obtain ⟨after, recorded, eq⟩ := BodyState.joinCall_eq_ok joined
+  have recd : before.body.accessListBuilder.recordCall out.postState =
+      .ok next.body.accessListBuilder := by rw [eq]; exact recorded
+  obtain ⟨account, keys⟩ := queue_accesses access
+  obtain ⟨le, upper, fresh⟩ := AccessListBuilder.itemCount_recordCall
+    (keys := (dequeueSlots w r).map U256.toBeBytes) recd account keys
+  have len : ((dequeueSlots w r).map U256.toBeBytes).length = w * numDequeued 1024 r + 3 := by
+    simp [dequeueSlots, loopSlots]
+  dsimp only
+  rw [len] at upper
+  refine ⟨le, by omega, fun absent fit => ?_, fun x => ?_⟩
+  · rw [fresh absent (nodup_dequeueSlots w r fit), len]
+    omega
+  · rw [AccessListBuilder.namesAccount_build_recordCall_iff recd, account]
+
+/-- The two registration reads add at most 9,224 items before the block checks its list. -/
+theorem itemCount_readRegistrations
+    -- The results before, between and after the calls.
+    {before mid next : RequestsOutput}
+    -- Read the validator queue first.
+    (hv : readRequest env before
+      { requestType := .validatorPqRegistration, address := validator.address } = .ok mid)
+    -- Read the builder queue from that result.
+    (hb : readRequest env mid
+      { requestType := .builderPqRegistration, address := builder.address } = .ok next)
+    -- The validator contract has its installed code and ordered counters.
+    (validatorReady : validator.Ready before.body.blockState)
+    -- The builder contract meets the same conditions before the first call.
+    (builderReady : builder.Ready before.body.blockState) :
+    -- Count only the records taken from each initial queue.
+    let rv := storageOf (.ofBlock before.body.blockState) validator.address
+    let rb := storageOf (.ofBlock before.body.blockState) builder.address
+    let v := numDequeued MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK rv
+    let b := numDequeued MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK rb
+    -- Compare the built lists on either side of these two calls.
+    let old := before.body.accessListBuilder.build
+    let new := next.body.accessListBuilder.build
+    -- The calls keep earlier items.
+    itemCount old ≤ itemCount new ∧
+    -- Each account adds at most four items besides the slots of its records.
+    itemCount new - itemCount old ≤ 8 + 5 * v + 4 * b ∧
+    -- Each queue gives at most 1,024 records.
+    8 + 5 * v + 4 * b ≤ 9224 ∧
+    -- Suppose neither address occurs in the earlier list.
+    (¬ old.NamesAccount validator.address → ¬ old.NamesAccount builder.address →
+      -- The slots of the records taken from each queue fit without wraparound.
+      4 + 5 * ((rv 2).toNat + v) ≤ 2 ^ 256 → 4 + 4 * ((rb 2).toNat + b) ≤ 2 ^ 256 →
+      -- Every item then counts once.
+      itemCount new - itemCount old = 8 + 5 * v + 4 * b) := by
+  intro rv rb v b old new
+  obtain ⟨vo, vc, ve, vd, vw, vk⟩ := systemCall_dequeue_validator_accesses
+    (env := env) (data := .empty) (block := before.body.blockState)
+    (by decide) validatorReady.1 validatorReady.2 (by decide)
+  obtain ⟨_, _, keep⟩ := read_dequeue hv ⟨vo, vc, ve, vd, vw⟩
+  -- The validator call preserves the code and counters used for the second read.
+  have diff : builder.address ≠ validator.address := by decide
+  have same := keep builder.address diff
+  have ready : builder.Ready mid.body.blockState :=
+    ⟨same.1.trans builderReady.1, same.2.symm ▸ builderReady.2⟩
+  obtain ⟨bo, bc, _, _, _, bk⟩ := systemCall_dequeue_builder_accesses
+    (env := env) (data := .empty) (block := mid.body.blockState)
+    (by decide) ready.1 ready.2 (by decide)
+  have slots : storageOf (.ofBlock mid.body.blockState)
+      BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = rb := same.2
+  rw [slots] at bk
+  obtain ⟨vle, vhi, veq, names⟩ := read_dequeue_items (w := 5) (r := rv) hv vc vk
+  obtain ⟨ble, bhi, beq, _⟩ := read_dequeue_items (w := 4) (r := rb) hb bc bk
+  have vmax : v ≤ 1024 := Nat.min_le_right _ _
+  have bmax : b ≤ 1024 := Nat.min_le_right _ _
+  change itemCount mid.body.accessListBuilder.build ≤ itemCount old + 4 + 5 * v at vhi
+  change itemCount new ≤ itemCount mid.body.accessListBuilder.build + 4 + 4 * b at bhi
+  refine ⟨Nat.le_trans vle ble, by omega, by omega, ?_⟩
+  intro va ba vf bf
+  -- The first call cannot introduce the other address.
+  have absent : ¬ mid.body.accessListBuilder.build.NamesAccount builder.address :=
+    fun h => ((names _).mp h).elim ba diff
+  have ev : itemCount mid.body.accessListBuilder.build = itemCount old + 4 + 5 * v := veq va vf
+  have eb : itemCount new = itemCount mid.body.accessListBuilder.build + 4 + 4 * b :=
+    beq absent bf
+  omega
 
 end PqRegistrations
 

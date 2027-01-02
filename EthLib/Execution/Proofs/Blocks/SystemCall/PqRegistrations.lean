@@ -39,7 +39,7 @@ open EthLib.Execution.Blocks.PqRegistrationPredeploys (VALIDATOR_CODE BUILDER_CO
   VALIDATOR_CODE_NUMBER BUILDER_CODE_NUMBER)
 open EthLib.Execution.Blocks.SystemContract
 open EthLib.Execution.Blocks.RequestQueue
-open EthLib.Execution.Blocks.BuilderQueue (deq_loop_pending)
+open EthLib.Execution.Blocks.BuilderQueue (deq_loop_invariant)
 
 /-! ## The codes as numbers -/
 
@@ -161,6 +161,50 @@ def afterSystemCall (max : Nat) (input : ByteArray) (read : U256 → U256) : U25
   setSlot (afterHead read (numDequeued max read)) 0
     (if input.size = 0 then 0 else EXCESS_INHIBITOR)
 
+/-- The consecutive storage slots read in the first `n` runs, with 256-bit arithmetic. -/
+def loopSlots (width : Nat) (head : U256) (n : Nat) : List U256 :=
+  (List.range (width * n)).map fun i => BitVec.ofNat 256 (4 + width * head.toNat + i)
+
+/-- A registration dequeue accesses the inhibitor, head, tail and the records it takes.
+
+See [EIP-8483, Block access list size][size].
+
+[size]: https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size -/
+def dequeueSlots (width : Nat) (r : U256 → U256) : List U256 :=
+  0 :: 2 :: 3 :: loopSlots width (r 2) (numDequeued 1024 r)
+
+/-- One more record extends the list by one group of slots, even at wraparound. -/
+private theorem loopSlots_succ (width : Nat) (head : U256) (k : Nat) :
+    loopSlots width head (k + 1) = loopSlots width head k ++
+      (List.range width).map fun i =>
+        add (BitVec.ofNat 256 i) (4 + BitVec.ofNat 256 width * (head + BitVec.ofNat 256 k)) := by
+  rw [loopSlots, Nat.mul_succ, List.range_add, List.map_append, List.map_map, loopSlots]
+  congr 1
+  apply List.map_congr_left
+  intro i _
+  change BitVec.ofNat 256 (4 + width * head.toNat + (width * k + i)) = _
+  rw [← Nat.add_assoc, Nat.add_comm _ i, Nat.add_assoc 4, ← Nat.mul_add]
+  simp only [BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.ofNat_toNat, BitVec.setWidth_eq, add]
+  rfl
+
+/-- Head and tail writes repeat keys that the count already read. -/
+private theorem dequeue_accesses
+    -- The address, successive states, record width and initial storage.
+    {a : Address} {s t u v : TransactionState} {width : Nat} {r : U256 → U256}
+    -- The count reads the tail and head.
+    (h : AddsKeys a [3, 2] s t)
+    -- The loop reads just the slots of the records taken.
+    (loop : AddsKeys a (loopSlots width (r 2) (numDequeued 1024 r)) t u)
+    -- The final writes touch the counters and the inhibitor.
+    (tail : AddsKeys a ((if (r 2).toNat + numDequeued 1024 r = (r 3).toNat then [2, 3]
+      else [2]) ++ [0]) u v) :
+    -- Each key counts once.
+    AddsKeys a (dequeueSlots width r) s v := by
+  apply ((h.trans loop).trans tail).congr
+  intro k
+  unfold dequeueSlots
+  split <;> simp only [List.mem_append, List.mem_cons, List.not_mem_nil] <;> grind
+
 variable {fork : Fork} {message : Message fork} {returnData : ByteArray}
 
 /-! ## The start and the end of the call -/
@@ -196,6 +240,8 @@ private theorem validator_start {gas : Nat} {state : TransactionState} {substate
     (hgas : 5000 ≤ gas)
     -- From the loop head at 0x193, with 0, the count, the head and the tail, the code ends in `Q`.
     (next : ∀ S' ss' g', WritesStorage message.currentTarget r state S' →
+      -- Computing the count reads the tail and the head.
+      AddsKeys message.currentTarget [3, 2] state S' →
       -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       (.hegota ≤ fork → S'.pendingCode = state.pendingCode) → gas ≤ g' + 5000 →
       -- The loop starts with no record written, on at most 5,000 gas less.
@@ -260,7 +306,8 @@ private theorem validator_start {gas : Nat} {state : TransactionState} {substate
     validator_step
     validator_step
     rw [← hn]
-    exact next _ ss₂ _ hw (fun _ => rfl) (by omega)
+    exact next _ ss₂ _ hw ((AddsKeys.read _ 3 state).trans (AddsKeys.read _ 2 _))
+      (fun _ => rfl) (by omega)
   · have hz : greaterThan (1024#256)
         (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)) = 0 := by
       rw [greaterThan, ite_eq_right_iff]
@@ -275,7 +322,8 @@ private theorem validator_start {gas : Nat} {state : TransactionState} {substate
     validator_step
     refine Spec.reshape (s' := [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 1024 r),
       r 2, r 3]) (by rw [hn]; rfl) rfl rfl ?_
-    exact next _ ss₂ _ hw (fun _ => rfl) (by omega)
+    exact next _ ss₂ _ hw ((AddsKeys.read _ 3 state).trans (AddsKeys.read _ 2 _))
+      (fun _ => rfl) (by omega)
 
 /-- At the loop head at byte 0x161, with the counter at `c`, the loop leaves at 0x1a2. -/
 private theorem builder_loop_exit {M : ByteArray} {g c : Nat} {S : TransactionState} {ss : Substate}
@@ -307,6 +355,8 @@ private theorem builder_start {gas : Nat} {state : TransactionState} {substate :
     (hgas : 5000 ≤ gas)
     -- From the loop head at 0x161, with 0, the count, the head and the tail, the code ends in `Q`.
     (next : ∀ S' ss' g', WritesStorage message.currentTarget r state S' →
+      -- Computing the count reads the tail and the head.
+      AddsKeys message.currentTarget [3, 2] state S' →
       -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       (.hegota ≤ fork → S'.pendingCode = state.pendingCode) → gas ≤ g' + 5000 →
       -- The loop starts with no record written, on at most 5,000 gas less.
@@ -371,7 +421,8 @@ private theorem builder_start {gas : Nat} {state : TransactionState} {substate :
     builder_step
     builder_step
     rw [← hn]
-    exact next _ ss₂ _ hw (fun _ => rfl) (by omega)
+    exact next _ ss₂ _ hw ((AddsKeys.read _ 3 state).trans (AddsKeys.read _ 2 _))
+      (fun _ => rfl) (by omega)
   · have hz : greaterThan (1024#256)
         (BitVec.ofNat 256 ((r 3).toNat - (r 2).toNat)) = 0 := by
       rw [greaterThan, ite_eq_right_iff]
@@ -386,7 +437,8 @@ private theorem builder_start {gas : Nat} {state : TransactionState} {substate :
     builder_step
     refine Spec.reshape (s' := [BitVec.ofNat 256 0, BitVec.ofNat 256 (numDequeued 1024 r),
       r 2, r 3]) (by rw [hn]; rfl) rfl rfl ?_
-    exact next _ ss₂ _ hw (fun _ => rfl) (by omega)
+    exact next _ ss₂ _ hw ((AddsKeys.read _ 3 state).trans (AddsKeys.read _ 2 _))
+      (fun _ => rfl) (by omega)
 
 /-- The validator code holds the move of the head at byte 0x1e4. -/
 private theorem dequeueHeadCode_validator : DequeueHeadCode VALIDATOR_CODE 0x1e4 := by
@@ -416,14 +468,16 @@ private theorem validator_end {S : TransactionState} {ss : Substate} {M : ByteAr
     (hg : 50000 * storageGasScale fork ≤ g) :
     -- From byte 0x22e, the code stores `v` in slot 0 and returns the records.
     Spec fork (At VALIDATOR_CODE message 0x22e [v, BitVec.ofNat 256 c] M g S ss returnData)
-      (Returned message.currentTarget M (150 * c)
-        (setSlot (storageOf S message.currentTarget) 0 v) S) := by
+      fun evm => Returned message.currentTarget M (150 * c)
+        (setSlot (storageOf S message.currentTarget) 0 v) S evm ∧
+        -- The implicit read counts even if the inhibitor stays at zero.
+        AddsKeys message.currentTarget [0] S evm.state := by
   have hscale := one_le_storageGasScale fork
   validator_step
   validator_step
-  refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by validator_code)
+  refine sstore_then_accesses (Nat.le_trans (by decide) hfork) (by validator_code)
     (by validator_code) hstatic hacc (by omega)
-    fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+    fun S₁ hw₁ keys hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
   validator_step
   validator_step
   validator_step
@@ -436,7 +490,7 @@ private theorem validator_end {S : TransactionState} {ss : Substate} {M : ByteAr
   refine Spec.consequence («return» (by validator_code)
     (by validator_code) (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩
-  refine ⟨by simpa using herr, ?_, ?_, fun _ => by rw [hst, hp₁]⟩
+  refine ⟨⟨by simpa using herr, ?_, ?_, fun _ => by rw [hst, hp₁]⟩, by rw [hst]; exact keys⟩
   · rw [hout, hle]
     dsimp only
     rw [memoryExtend_zero, hmul]
@@ -464,12 +518,15 @@ private theorem validator_tail {S : TransactionState} {ss : Substate} {M : ByteA
     -- From byte 0x1e4, the code moves the head, sets slot 0 and returns the records.
     Spec fork (At VALIDATOR_CODE message 0x1e4 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r 2, r 3]
       M g S ss returnData)
-      (Returned message.currentTarget M (150 * c)
+      fun evm => Returned message.currentTarget M (150 * c)
         (setSlot (afterHead r c) 0
-          (if message.calldata.size = 0 then 0 else EXCESS_INHIBITOR)) S) := by
+          (if message.calldata.size = 0 then 0 else EXCESS_INHIBITOR)) S evm ∧
+        -- The call writes the head, the tail on reset, and the inhibitor.
+        AddsKeys message.currentTarget
+          ((if (r 2).toNat + c = (r 3).toNat then [2, 3] else [2]) ++ [0]) S evm.state := by
   have hscale := one_le_storageGasScale fork
-  refine dequeueHeadCode_validator.move_then_pending hfork hstatic hacc hr hle (by omega)
-    fun S' g' ss' hw hp hacc' hg' _ => ?_
+  refine dequeueHeadCode_validator.move_then_accesses hfork hstatic hacc hr hle (by omega)
+    fun S' g' ss' hw moved hp hacc' hg' _ => ?_
   have eF : storageOf S' message.currentTarget = afterHead r c := funext hw.1
   show Spec fork (At VALIDATOR_CODE message 0x201 _ _ _ _ _ _) _
   validator_step
@@ -482,8 +539,8 @@ private theorem validator_tail {S : TransactionState} {ss : Substate} {M : ByteA
     validator_step
     validator_step
     refine Spec.consequence (validator_end hfork hstatic hacc' hc hMs (by omega)) (fun _ h => h) ?_
-    rintro evm ⟨h1, h2, h3, h4⟩
-    refine ⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩
+    rintro evm ⟨⟨h1, h2, h3, h4⟩, last⟩
+    refine ⟨⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩, moved.trans last⟩
     rw [eF] at h3
     rw [ite_eq_left h0]
     exact WritesStorage.trans hw h3
@@ -496,8 +553,8 @@ private theorem validator_tail {S : TransactionState} {ss : Substate} {M : ByteA
     validator_step
     validator_step
     refine Spec.consequence (validator_end hfork hstatic hacc' hc hMs (by omega)) (fun _ h => h) ?_
-    rintro evm ⟨h1, h2, h3, h4⟩
-    refine ⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩
+    rintro evm ⟨⟨h1, h2, h3, h4⟩, last⟩
+    refine ⟨⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩, moved.trans last⟩
     rw [eF] at h3
     rw [ite_eq_right h0]
     exact WritesStorage.trans hw h3
@@ -530,14 +587,16 @@ private theorem builder_end {S : TransactionState} {ss : Substate} {M : ByteArra
     (hg : 50000 * storageGasScale fork ≤ g) :
     -- From byte 0x1ec, the code stores `v` in slot 0 and returns the records.
     Spec fork (At BUILDER_CODE message 0x1ec [v, BitVec.ofNat 256 c] M g S ss returnData)
-      (Returned message.currentTarget M (108 * c)
-        (setSlot (storageOf S message.currentTarget) 0 v) S) := by
+      fun evm => Returned message.currentTarget M (108 * c)
+        (setSlot (storageOf S message.currentTarget) 0 v) S evm ∧
+        -- The implicit read counts even if the inhibitor stays at zero.
+        AddsKeys message.currentTarget [0] S evm.state := by
   have hscale := one_le_storageGasScale fork
   builder_step
   builder_step
-  refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by builder_code)
+  refine sstore_then_accesses (Nat.le_trans (by decide) hfork) (by builder_code)
     (by builder_code) hstatic hacc (by omega)
-    fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
+    fun S₁ hw₁ keys hp₁ hacc₁ g₁ ss₁ hg₁ _ => ?_
   builder_step
   builder_step
   builder_step
@@ -550,7 +609,7 @@ private theorem builder_end {S : TransactionState} {ss : Substate} {M : ByteArra
   refine Spec.consequence («return» (by builder_code)
     (by builder_code) (by rw [hle]; exact Nat.zero_le _)) (fun _ h => h) ?_
   rintro evm ⟨-, herr, hout, -, hst, -⟩
-  refine ⟨by simpa using herr, ?_, ?_, fun _ => by rw [hst, hp₁]⟩
+  refine ⟨⟨by simpa using herr, ?_, ?_, fun _ => by rw [hst, hp₁]⟩, by rw [hst]; exact keys⟩
   · rw [hout, hle]
     dsimp only
     rw [memoryExtend_zero, hmul]
@@ -578,12 +637,15 @@ private theorem builder_tail {S : TransactionState} {ss : Substate} {M : ByteArr
     -- From byte 0x1a2, the code moves the head, sets slot 0 and returns the records.
     Spec fork (At BUILDER_CODE message 0x1a2 [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r 2, r 3]
       M g S ss returnData)
-      (Returned message.currentTarget M (108 * c)
+      fun evm => Returned message.currentTarget M (108 * c)
         (setSlot (afterHead r c) 0
-          (if message.calldata.size = 0 then 0 else EXCESS_INHIBITOR)) S) := by
+          (if message.calldata.size = 0 then 0 else EXCESS_INHIBITOR)) S evm ∧
+        -- The call writes the head, the tail on reset, and the inhibitor.
+        AddsKeys message.currentTarget
+          ((if (r 2).toNat + c = (r 3).toNat then [2, 3] else [2]) ++ [0]) S evm.state := by
   have hscale := one_le_storageGasScale fork
-  refine dequeueHeadCode_builder.move_then_pending hfork hstatic hacc hr hle (by omega)
-    fun S' g' ss' hw hp hacc' hg' _ => ?_
+  refine dequeueHeadCode_builder.move_then_accesses hfork hstatic hacc hr hle (by omega)
+    fun S' g' ss' hw moved hp hacc' hg' _ => ?_
   have eF : storageOf S' message.currentTarget = afterHead r c := funext hw.1
   show Spec fork (At BUILDER_CODE message 0x1bf _ _ _ _ _ _) _
   builder_step
@@ -596,8 +658,8 @@ private theorem builder_tail {S : TransactionState} {ss : Substate} {M : ByteArr
     builder_step
     builder_step
     refine Spec.consequence (builder_end hfork hstatic hacc' hc hMs (by omega)) (fun _ h => h) ?_
-    rintro evm ⟨h1, h2, h3, h4⟩
-    refine ⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩
+    rintro evm ⟨⟨h1, h2, h3, h4⟩, last⟩
+    refine ⟨⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩, moved.trans last⟩
     rw [eF] at h3
     rw [ite_eq_left h0]
     exact WritesStorage.trans hw h3
@@ -610,8 +672,8 @@ private theorem builder_tail {S : TransactionState} {ss : Substate} {M : ByteArr
     builder_step
     builder_step
     refine Spec.consequence (builder_end hfork hstatic hacc' hc hMs (by omega)) (fun _ h => h) ?_
-    rintro evm ⟨h1, h2, h3, h4⟩
-    refine ⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩
+    rintro evm ⟨⟨h1, h2, h3, h4⟩, last⟩
+    refine ⟨⟨h1, h2, ?_, fun hf => by rw [h4 hf, hp]⟩, moved.trans last⟩
     rw [eF] at h3
     rw [ite_eq_right h0]
     exact WritesStorage.trans hw h3
@@ -815,6 +877,9 @@ private theorem validator_body_rest {read : U256 → U256} {S : TransactionState
       M₆.size % 32 = 0 → M.size ≤ M₆.size → M₆.size ≤ 150 * k + 211 →
       -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       WritesStorage message.currentTarget read S S' →
+      -- The four remaining loads read consecutive slots after the first.
+      AddsKeys message.currentTarget
+        [add 1#256 sl, add 2#256 sl, add 3#256 sl, add 4#256 sl] S S' →
       (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
       -- The writes spent at most 9,100 gas, and from the loop head the code ends in `Q`.
       g ≤ g' + 9100 →
@@ -898,7 +963,10 @@ private theorem validator_body_rest {read : U256 → U256} {S : TransactionState
     (by rw [add, BitVec.ofNat_add_ofNat, Nat.add_comm]) rfl rfl
     (next M3 M4 M5 M6 e3 e4 e5 e6 _ _ _ hM3 hM4 hM5 hM6 hf3 hf4 hf5 hf6 hm6 (by omega) (by omega)
       ⟨fun _ => by simp [hread, storageOf_recordStorageRead], fun _ _ _ => rfl, fun _ => rfl,
-        fun _ => rfl⟩ (fun _ => rfl) (by omega))
+        fun _ => rfl⟩
+      ((((AddsKeys.read _ (add 1#256 sl) S).trans (AddsKeys.read _ (add 2#256 sl) _)).trans
+        (AddsKeys.read _ (add 3#256 sl) _)).trans (AddsKeys.read _ (add 4#256 sl) _))
+      (fun _ => rfl) (by omega))
 
 /-- From the loop head at byte 0x193, one run writes the record `k` places after the head. -/
 private theorem validator_body {read : U256 → U256} {S : TransactionState} {ss : Substate}
@@ -920,6 +988,9 @@ private theorem validator_body {read : U256 → U256} {S : TransactionState} {ss
       M'.size ≤ 150 * (k + 1) + 192 →
       -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       WritesStorage message.currentTarget read S S' →
+      -- The loop reads just the 5 consecutive slots of this record.
+      AddsKeys message.currentTarget ((List.range 5).map fun i =>
+        add (BitVec.ofNat 256 i) (4 + 5 * (read 2 + BitVec.ofNat 256 k))) S S' →
       (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
       -- The run spent at most 12,000 gas.
       g ≤ g' + 12000 →
@@ -989,7 +1060,7 @@ private theorem validator_body {read : U256 → U256} {S : TransactionState} {ss
   simp only [hread] at hM1 hM2
   refine validator_body_rest hfork hpure (by omega) hread₁ hoff hm2 (by omega) (by omega) (by omega)
     fun M3 M4 M5 M6 e3 e4 e5 e6 S' g' ss' hM3 hM4 hM5 hM6 hf3 hf4 hf5 hf6
-      hm6 hl6 hu6 hw hp hg' => ?_
+      hm6 hl6 hu6 hw keys hp hg' => ?_
   have hR := holds_validatorRecord hM (size_taken size_validatorRecord read k)
     hM1 hM2 hM3 hM4 hM5 hM6
     hf1 hf2 hf3 hf4 hf5 hf6
@@ -1004,10 +1075,13 @@ private theorem validator_body {read : U256 → U256} {S : TransactionState} {ss
       (S.recordStorageRead message.currentTarget (U256.toBeBytes sl)) :=
     ⟨fun _ => by simp [hread, storageOf_recordStorageRead], fun _ _ _ => rfl, fun _ => rfl,
       fun _ => rfl⟩
-  refine next M6 S' g' ss' ?_ hm6 (by omega) (WritesStorage.trans hw₀ hw) (fun hf => hp hf)
-    (by omega)
-  rw [taken_succ, e]
-  exact hR
+  refine next M6 S' g' ss' ?_ hm6 (by omega) (WritesStorage.trans hw₀ hw) ?_
+    (fun hf => hp hf) (by omega)
+  · rw [taken_succ, e]
+    exact hR
+  · rw [hsl', show List.range 5 = [0, 1, 2, 3, 4] from rfl]
+    simp only [List.map_cons, List.map_nil, add, BitVec.zero_add]
+    exact (AddsKeys.read _ sl S).trans keys
 
 /-- The four writes of a builder record, after the bytes `pre` from offset 0. -/
 private theorem holds_builderRecord
@@ -1091,6 +1165,9 @@ private theorem builder_body {read : U256 → U256} {S : TransactionState} {ss :
       M'.size ≤ 108 * (k + 1) + 192 →
       -- The new state keeps the contract storage, the rest, and from Hegotá the pending codes.
       WritesStorage message.currentTarget read S S' →
+      -- The loop reads just the 4 consecutive slots of this record.
+      AddsKeys message.currentTarget ((List.range 4).map fun i =>
+        add (BitVec.ofNat 256 i) (4 + 4 * (read 2 + BitVec.ofNat 256 k))) S S' →
       (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
       -- The run spent at most 12,000 gas.
       g ≤ g' + 12000 →
@@ -1210,9 +1287,13 @@ private theorem builder_body {read : U256 → U256} {S : TransactionState} {ss :
     (by rw [add, BitVec.ofNat_add_ofNat, Nat.add_comm]) rfl rfl
     (next M4 _ _ _ ?_ hm4 (by omega)
       ⟨fun _ => by simp [hread, storageOf_recordStorageRead], fun _ _ _ => rfl, fun _ => rfl,
-        fun _ => rfl⟩ (fun _ => rfl) (by omega))
-  rw [taken_succ, e]
-  exact hR
+        fun _ => rfl⟩ ?_ (fun _ => rfl) (by omega))
+  · rw [taken_succ, e]
+    exact hR
+  · rw [hsl', show List.range 4 = [0, 1, 2, 3] from rfl]
+    simp only [List.map_cons, List.map_nil, add, BitVec.zero_add]
+    exact (((AddsKeys.read _ sl S).trans (AddsKeys.read _ (add 1#256 sl) _)).trans
+      (AddsKeys.read _ (add 2#256 sl) _)).trans (AddsKeys.read _ (add 3#256 sl) _)
 
 /-! ## The frames of the system call -/
 
@@ -1239,6 +1320,9 @@ private theorem spec_validator_dequeue {gas : Nat} {state : TransactionState} {s
       WritesStorage message.currentTarget
         (afterSystemCall 1024 message.calldata (storageOf state message.currentTarget))
         state evm.state ∧
+      -- The keys are the three metadata slots and the slots of the dequeued records.
+      AddsKeys message.currentTarget (dequeueSlots 5 (storageOf state message.currentTarget))
+        state evm.state ∧
       -- From Hegotá, it keeps the pending code hashes.
       (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode) := by
   have hsh : Fork.shapella ≤ fork := Nat.le_trans (by decide) hfork
@@ -1249,24 +1333,29 @@ private theorem spec_validator_dequeue {gas : Nat} {state : TransactionState} {s
     have : numDequeued 1024 r ≤ (r 3).toNat - (r 2).toNat := Nat.min_le_left _ _
     omega
   have hdg := deqGas_le 12000 hc
-  refine validator_start hsh hcaller hpure hr hq (by omega) fun S₁ ss₁ g₁ hw₁ hp₁ hg₁ => ?_
+  refine validator_start hsh hcaller hpure hr hq (by omega) fun S₁ ss₁ g₁ hw₁ start hp₁ hg₁ => ?_
   have hacc₁ : (S₁.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw₁.2.2.1]; exact hacc
-  refine deq_loop_pending 12000
-    (fun k M => Holds M 0 (taken validatorRecord r k) ∧ M.size % 32 = 0 ∧ M.size ≤ 150 * k + 192)
+  refine deq_loop_invariant 12000
+    (fun k M S => Holds M 0 (taken validatorRecord r k) ∧ M.size % 32 = 0 ∧
+      M.size ≤ 150 * k + 192 ∧ AddsKeys message.currentTarget (loopSlots 5 (r 2) k) S₁ S)
     validator_loop_exit
-    (fun hk hread hM hg next => validator_body hsh hpure hk hc hread hM.1 hM.2.1 hM.2.2 hg
-      fun M' S' g' ss' h1 h2 h3 hw hp hg' => next M' S' g' ss' ⟨h1, h2, h3⟩ hw hp hg')
-    (numDequeued 1024 r) (by omega) (funext hw₁.1) ⟨holds_empty (Nat.le_refl _), rfl, by simp⟩
-    (by omega) fun M' S' g' ss' ⟨hM', _, _⟩ hw' hp' hg' => ?_
+    (fun hk hread hM hg next => validator_body hsh hpure hk hc hread hM.1 hM.2.1 hM.2.2.1 hg
+      fun M' S' g' ss' h1 h2 h3 hw keys hp hg' =>
+        next M' S' g' ss' ⟨h1, h2, h3, by rw [loopSlots_succ]; exact hM.2.2.2.trans keys⟩
+          hw hp hg')
+    (numDequeued 1024 r) (by omega) (funext hw₁.1)
+    ⟨holds_empty (Nat.le_refl _), rfl, by simp, AddsKeys.refl _ _⟩
+    (by omega) fun M' S' g' ss' ⟨hM', _, _, loop⟩ hw' hp' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc₁
   have hMs := hM'.1
   rw [Nat.zero_add, size_taken size_validatorRecord r] at hMs
   refine Spec.consequence (validator_tail hsh hstatic hacc' (funext (fun s => (hw'.1 s).trans
     (hw₁.1 s).symm ▸ (hw₁.1 s))) hle hc hdata hMs (by omega)) (fun _ h => h) ?_
-  rintro evm ⟨h1, h2, h3, h4⟩
+  rintro evm ⟨⟨h1, h2, h3, h4⟩, last⟩
   refine ⟨h1, ?_, WritesStorage.trans hw₁ (WritesStorage.trans hw' h3),
+    dequeue_accesses start loop last,
     fun hf => (h4 hf).trans ((hp' hf).trans (hp₁ hf))⟩
   rw [h2]
   have := hM'.2
@@ -1296,6 +1385,9 @@ private theorem spec_builder_dequeue {gas : Nat} {state : TransactionState} {sub
       WritesStorage message.currentTarget
         (afterSystemCall 1024 message.calldata (storageOf state message.currentTarget))
         state evm.state ∧
+      -- The keys are the three metadata slots and the slots of the dequeued records.
+      AddsKeys message.currentTarget (dequeueSlots 4 (storageOf state message.currentTarget))
+        state evm.state ∧
       -- From Hegotá, it keeps the pending code hashes.
       (.hegota ≤ fork → evm.state.pendingCode = state.pendingCode) := by
   have hsh : Fork.shapella ≤ fork := Nat.le_trans (by decide) hfork
@@ -1306,24 +1398,29 @@ private theorem spec_builder_dequeue {gas : Nat} {state : TransactionState} {sub
     have : numDequeued 1024 r ≤ (r 3).toNat - (r 2).toNat := Nat.min_le_left _ _
     omega
   have hdg := deqGas_le 12000 hc
-  refine builder_start hsh hcaller hpure hr hq (by omega) fun S₁ ss₁ g₁ hw₁ hp₁ hg₁ => ?_
+  refine builder_start hsh hcaller hpure hr hq (by omega) fun S₁ ss₁ g₁ hw₁ start hp₁ hg₁ => ?_
   have hacc₁ : (S₁.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw₁.2.2.1]; exact hacc
-  refine deq_loop_pending 12000
-    (fun k M => Holds M 0 (taken builderRecord r k) ∧ M.size % 32 = 0 ∧ M.size ≤ 108 * k + 192)
+  refine deq_loop_invariant 12000
+    (fun k M S => Holds M 0 (taken builderRecord r k) ∧ M.size % 32 = 0 ∧
+      M.size ≤ 108 * k + 192 ∧ AddsKeys message.currentTarget (loopSlots 4 (r 2) k) S₁ S)
     builder_loop_exit
-    (fun hk hread hM hg next => builder_body hsh hpure hk hc hread hM.1 hM.2.1 hM.2.2 hg
-      fun M' S' g' ss' h1 h2 h3 hw hp hg' => next M' S' g' ss' ⟨h1, h2, h3⟩ hw hp hg')
-    (numDequeued 1024 r) (by omega) (funext hw₁.1) ⟨holds_empty (Nat.le_refl _), rfl, by simp⟩
-    (by omega) fun M' S' g' ss' ⟨hM', _, _⟩ hw' hp' hg' => ?_
+    (fun hk hread hM hg next => builder_body hsh hpure hk hc hread hM.1 hM.2.1 hM.2.2.1 hg
+      fun M' S' g' ss' h1 h2 h3 hw keys hp hg' =>
+        next M' S' g' ss' ⟨h1, h2, h3, by rw [loopSlots_succ]; exact hM.2.2.2.trans keys⟩
+          hw hp hg')
+    (numDequeued 1024 r) (by omega) (funext hw₁.1)
+    ⟨holds_empty (Nat.le_refl _), rfl, by simp, AddsKeys.refl _ _⟩
+    (by omega) fun M' S' g' ss' ⟨hM', _, _, loop⟩ hw' hp' hg' => ?_
   have hacc' : (S'.getAccountOptional message.currentTarget).isSome = true := by
     rw [hw'.2.2.1]; exact hacc₁
   have hMs := hM'.1
   rw [Nat.zero_add, size_taken size_builderRecord r] at hMs
   refine Spec.consequence (builder_tail hsh hstatic hacc' (funext (fun s => (hw'.1 s).trans
     (hw₁.1 s).symm ▸ (hw₁.1 s))) hle hc hdata hMs (by omega)) (fun _ h => h) ?_
-  rintro evm ⟨h1, h2, h3, h4⟩
+  rintro evm ⟨⟨h1, h2, h3, h4⟩, last⟩
   refine ⟨h1, ?_, WritesStorage.trans hw₁ (WritesStorage.trans hw' h3),
+    dequeue_accesses start loop last,
     fun hf => (h4 hf).trans ((hp' hf).trans (hp₁ hf))⟩
   rw [h2]
   have := hM'.2
@@ -1369,6 +1466,58 @@ private theorem delegatedAddress_builder : delegatedAddress fork BUILDER_CODE = 
   simp [delegatedAddress, isDelegation, isValidDelegation, isEcdsaDisabledDelegation,
     builderCode_eq_ofNat, NatCode.size_ofNat, DELEGATION_SIZE]
 
+/-- The validator call takes its requests and records the slots it accesses. -/
+theorem systemCall_dequeue_validator_accesses
+    -- The environment and the state of the block, and the data of the call.
+    {env : BlockEnvironment fork} {block : BlockState} {data : ByteArray}
+    -- The fork is Hegotá or later.
+    (hfork : .hegota ≤ fork)
+    -- The account at the validator registration address holds the code that EthLib installs.
+    (hcode : (TransactionState.ofBlock block).getAccountCode
+      VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = .ok VALIDATOR_CODE)
+    -- The head of its queue is not past the tail.
+    (hq : (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 2).toNat ≤
+      (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 3).toNat)
+    -- The data has fewer than `2^256` bytes.
+    (hdata : data.size < 2 ^ 256) :
+    -- The call succeeds.
+    ∃ out, systemCall env block VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
+      -- It ends with no error.
+      out.error = none ∧
+      -- Its output is the records, of 150 bytes each, of at most 1,024 requests from the head.
+      out.returnData = dequeued MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK validatorRecord
+        (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS) ∧
+      -- The contract holds the storage after the call; other storage, accounts and codes stay.
+      WritesStorage VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+        (afterSystemCall MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK data
+          (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+        (.ofBlock block) out.postState ∧
+      -- The access record starts with the read of the contract.
+      AddsKeys VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+        (dequeueSlots 5
+          (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+        ((TransactionState.ofBlock block).recordAccountRead
+          VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS) out.postState :=
+  systemCall_of_spec (Q := fun S post out =>
+    let a := VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+    let r := storageOf S a
+    out = taken validatorRecord r (numDequeued 1024 r) ∧
+      WritesStorage a (afterSystemCall 1024 data r) S post ∧
+      AddsKeys a (dequeueSlots 5 r) S post)
+    (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_validator) hcode
+    (by simp [VALIDATOR_CODE]) (addedAt_of_mem_SYSTEM_CONTRACTS validatorContract_mem)
+    (isProtocolVerifier_of_mem_SYSTEM_CONTRACTS validatorContract_mem)
+    delegatedAddress_validator
+    fun message state substate hcaller htarget hstatic _ hdata' hpure hgas hacc hstate => by
+      have hP : (storageOf state VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 2).toNat ≤
+          (storageOf state VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 3).toNat := by
+        subst state
+        exact hq
+      rw [← htarget, ← hdata']
+      refine Spec.consequence (spec_validator_dequeue hfork hcaller hstatic hpure
+        (htarget ▸ hacc) (htarget ▸ hP) (hdata' ▸ hdata) (frameGas_le hgas)) (fun _ h => h) ?_
+      exact fun _ ⟨err, bytes, writes, keys, pending⟩ => ⟨err, ⟨bytes, writes, keys⟩, pending⟩
+
 /-- From Hegotá, the system call of a block to the validator contract takes its requests. -/
 theorem systemCall_dequeue_validator
     -- The environment and the state of the block, and the data of the call.
@@ -1394,18 +1543,62 @@ theorem systemCall_dequeue_validator
       WritesStorage VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
         (afterSystemCall MAX_VALIDATOR_PQ_REGISTRATION_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
-        (.ofBlock block) out.postState :=
-  -- The fee is fixed, with no excess, so the call needs no theorem of the fee queues.
-  systemCall_of_writesStorage (P := fun r => (r 2).toNat ≤ (r 3).toNat)
-    (fun r => taken validatorRecord r (numDequeued 1024 r)) (afterSystemCall 1024 data)
-    (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_validator) hcode
-    (by simp [VALIDATOR_CODE]) (addedAt_of_mem_SYSTEM_CONTRACTS validatorContract_mem)
-    (isProtocolVerifier_of_mem_SYSTEM_CONTRACTS validatorContract_mem)
-    delegatedAddress_validator hq
-    fun message state substate hcaller htarget hstatic _ hdata' hpure hgas hacc hP => by
+        (.ofBlock block) out.postState := by
+  obtain ⟨out, ran, err, data, writes, _⟩ :=
+    systemCall_dequeue_validator_accesses (env := env) hfork hcode hq hdata
+  exact ⟨out, ran, err, data, writes⟩
+
+/-- The builder call takes its requests and records the slots it accesses. -/
+theorem systemCall_dequeue_builder_accesses
+    -- The environment and the state of the block, and the data of the call.
+    {env : BlockEnvironment fork} {block : BlockState} {data : ByteArray}
+    -- The fork is Hegotá or later.
+    (hfork : .hegota ≤ fork)
+    -- The account at the builder registration address holds the code that EthLib installs.
+    (hcode : (TransactionState.ofBlock block).getAccountCode
+      BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS = .ok BUILDER_CODE)
+    -- The head of its queue is not past the tail.
+    (hq : (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 2).toNat ≤
+      (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 3).toNat)
+    -- The data has fewer than `2^256` bytes.
+    (hdata : data.size < 2 ^ 256) :
+    -- The call succeeds.
+    ∃ out, systemCall env block BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS data = .ok out ∧
+      -- It ends with no error.
+      out.error = none ∧
+      -- Its output is the records, of 108 bytes each, of at most 1,024 requests from the head.
+      out.returnData = dequeued MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK builderRecord
+        (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS) ∧
+      -- The contract holds the storage after the call; other storage, accounts and codes stay.
+      WritesStorage BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+        (afterSystemCall MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK data
+          (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+        (.ofBlock block) out.postState ∧
+      -- The access record starts with the read of the contract.
+      AddsKeys BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+        (dequeueSlots 4
+          (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
+        ((TransactionState.ofBlock block).recordAccountRead
+          BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS) out.postState :=
+  systemCall_of_spec (Q := fun S post out =>
+    let a := BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+    let r := storageOf S a
+    out = taken builderRecord r (numDequeued 1024 r) ∧
+      WritesStorage a (afterSystemCall 1024 data r) S post ∧
+      AddsKeys a (dequeueSlots 4 r) S post)
+    (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_builder) hcode
+    (by simp [BUILDER_CODE]) (addedAt_of_mem_SYSTEM_CONTRACTS builderContract_mem)
+    (isProtocolVerifier_of_mem_SYSTEM_CONTRACTS builderContract_mem)
+    delegatedAddress_builder
+    fun message state substate hcaller htarget hstatic _ hdata' hpure hgas hacc hstate => by
+      have hP : (storageOf state BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 2).toNat ≤
+          (storageOf state BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS 3).toNat := by
+        subst state
+        exact hq
       rw [← htarget, ← hdata']
-      exact spec_validator_dequeue hfork hcaller hstatic hpure (htarget ▸ hacc) (htarget ▸ hP)
-        (hdata' ▸ hdata) (frameGas_le hgas)
+      refine Spec.consequence (spec_builder_dequeue hfork hcaller hstatic hpure
+        (htarget ▸ hacc) (htarget ▸ hP) (hdata' ▸ hdata) (frameGas_le hgas)) (fun _ h => h) ?_
+      exact fun _ ⟨err, bytes, writes, keys, pending⟩ => ⟨err, ⟨bytes, writes, keys⟩, pending⟩
 
 /-- From Hegotá, the system call of a block to the builder contract takes its requests. -/
 theorem systemCall_dequeue_builder
@@ -1432,17 +1625,9 @@ theorem systemCall_dequeue_builder
       WritesStorage BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
         (afterSystemCall MAX_BUILDER_PQ_REGISTRATION_REQUESTS_PER_BLOCK data
           (storageOf (.ofBlock block) BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS))
-        (.ofBlock block) out.postState :=
-  -- The fee is fixed, with no excess, so the call needs no theorem of the fee queues.
-  systemCall_of_writesStorage (P := fun r => (r 2).toNat ≤ (r 3).toNat)
-    (fun r => taken builderRecord r (numDequeued 1024 r)) (afterSystemCall 1024 data)
-    (Nat.le_trans (by decide) hfork) (fun _ => supportedCode_builder) hcode
-    (by simp [BUILDER_CODE]) (addedAt_of_mem_SYSTEM_CONTRACTS builderContract_mem)
-    (isProtocolVerifier_of_mem_SYSTEM_CONTRACTS builderContract_mem)
-    delegatedAddress_builder hq
-    fun message state substate hcaller htarget hstatic _ hdata' hpure hgas hacc hP => by
-      rw [← htarget, ← hdata']
-      exact spec_builder_dequeue hfork hcaller hstatic hpure (htarget ▸ hacc) (htarget ▸ hP)
-        (hdata' ▸ hdata) (frameGas_le hgas)
+        (.ofBlock block) out.postState := by
+  obtain ⟨out, ran, err, data, writes, _⟩ :=
+    systemCall_dequeue_builder_accesses (env := env) hfork hcode hq hdata
+  exact ⟨out, ran, err, data, writes⟩
 
 end EthLib.Execution.Blocks.PqRegistrations

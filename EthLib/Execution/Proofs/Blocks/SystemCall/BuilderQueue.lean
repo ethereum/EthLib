@@ -79,6 +79,99 @@ open EthLib.Execution.Blocks.SystemContract
 
 /-- From the head of a dequeue loop at `head`, the loop writes the records from `k` up to `c`.
 
+Each run preserves a predicate on memory and state, and from Hegotá the pending code hashes. -/
+theorem deq_loop_invariant
+    -- The frame, the bytes of the loop head and exit, the count `c`, the storage and the goal.
+    {fork : Fork} {code : ByteArray} {message : Message fork} {returnData : ByteArray}
+    {head exit c : Nat} {read : U256 → U256} {r2 tail : U256} {Q : Evm fork Nat → Prop}
+    -- Each run of the loop costs at most `cost` gas.
+    (cost : Nat)
+    -- The predicate holds after the first `k` records.
+    (Inv : Nat → ByteArray → TransactionState → Prop)
+    -- With `c` records written, the loop leaves for at most 30 gas.
+    (leave : ∀ {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
+      {Q' : Evm fork Nat → Prop},
+      -- The frame has at least 30 gas.
+      30 ≤ g →
+      -- The frame at the exit meets `Q'` once at most 30 gas is spent.
+      (∀ g', g ≤ g' + 30 → Spec fork (At code message exit
+        [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g' S ss returnData) Q') →
+      -- Then so does the frame at the loop head.
+      Spec fork (At code message head [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M g S
+        ss returnData) Q')
+    -- Otherwise one run writes record `k` for at most `cost` gas, and only reads the storage.
+    (body : ∀ {k : Nat} {M : ByteArray} {g : Nat} {S : TransactionState} {ss : Substate}
+      {Q' : Evm fork Nat → Prop},
+      -- Fewer than `c` records are written.
+      k < c →
+      -- The storage of the contract is `read`.
+      storageOf S message.currentTarget = read →
+      -- The invariant holds after the first `k` records.
+      Inv k M S →
+      -- The frame has at least `cost` gas.
+      cost ≤ g →
+      -- The frame at the loop head after the run meets `Q'`.
+      (∀ M' S' g' ss',
+        -- The invariant holds after the first `k + 1` records.
+        Inv (k + 1) M' S' →
+        -- The contract keeps the storage `read`, and the rest of the state stays.
+        WritesStorage message.currentTarget read S S' →
+        -- From Hegotá, the pending code hashes stay.
+        (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
+        -- At most `cost` gas is spent.
+        g ≤ g' + cost →
+        -- The frame at the loop head with `k + 1` records meets `Q'`.
+        Spec fork (At code message head
+          [BitVec.ofNat 256 (k + 1), BitVec.ofNat 256 c, r2, tail] M' g' S' ss' returnData) Q') →
+      -- Then so does the frame with `k` records.
+      Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S
+        ss returnData) Q')
+    -- The loop has `n` runs left.
+    (n : Nat) :
+    -- Take a state, a substate, a memory, a gas and a count `k`.
+    ∀ {S : TransactionState} {ss : Substate} {M : ByteArray} {g k : Nat},
+    -- The count `k` of records written so far is `n` below `c`.
+    k + n = c →
+    -- The storage of the contract is `read`.
+    storageOf S message.currentTarget = read →
+    -- The invariant holds after the first `k` records.
+    Inv k M S →
+    -- The frame has the gas of `n` runs and the exit.
+    deqGas cost n ≤ g →
+    -- The frame at `exit`, with all `c` records written, meets `Q`.
+    (∀ M' S' g' ss',
+      -- The invariant holds after all `c` records.
+      Inv c M' S' →
+      -- The contract keeps the storage `read`, and the rest of the state stays.
+      WritesStorage message.currentTarget read S S' →
+      -- From Hegotá, the pending code hashes stay.
+      (.hegota ≤ fork → S'.pendingCode = S.pendingCode) →
+      -- At most the gas of `n` runs and the exit is spent.
+      g ≤ g' + deqGas cost n →
+      -- The frame at `exit` meets `Q`.
+      Spec fork (At code message exit [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r2, tail] M' g'
+        S' ss' returnData) Q) →
+    -- Then so does the frame at the loop head.
+    Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S ss
+      returnData) Q := by
+  induction n with
+  | zero =>
+    intro S ss M g k hk hread hM hg next
+    rw [Nat.add_zero] at hk
+    subst hk
+    simp only [deqGas] at hg next
+    exact leave hg fun g' hg' =>
+      next M S g' ss hM (hread ▸ WritesStorage.refl _ _) (fun _ => rfl) hg'
+  | succ n ih =>
+    intro S ss M g k hk hread hM hg next
+    simp only [deqGas] at hg next
+    refine body (by omega) hread hM (by omega) fun M₁ S₁ g₁ ss₁ hM₁ hw₁ hp₁ hg₁ =>
+      ih (by omega) (funext hw₁.1) hM₁ (by omega) fun M' S' g' ss' hM' hw' hp' hg' =>
+        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw') (fun hf => (hp' hf).trans (hp₁ hf))
+          (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
+
+/-- From the head of a dequeue loop at `head`, the loop writes the records from `k` up to `c`.
+
 It also keeps the pending code hashes from Hegotá. -/
 theorem deq_loop_pending
     -- The frame, the bytes of the loop head and exit, the count `c`, the storage and the goal.
@@ -154,21 +247,7 @@ theorem deq_loop_pending
     -- Then so does the frame at the loop head.
     Spec fork (At code message head [BitVec.ofNat 256 k, BitVec.ofNat 256 c, r2, tail] M g S ss
       returnData) Q := by
-  induction n with
-  | zero =>
-    intro S ss M g k hk hread hM hg next
-    rw [Nat.add_zero] at hk
-    subst hk
-    simp only [deqGas] at hg next
-    exact leave hg fun g' hg' =>
-      next M S g' ss hM (hread ▸ WritesStorage.refl _ _) (fun _ => rfl) hg'
-  | succ n ih =>
-    intro S ss M g k hk hread hM hg next
-    simp only [deqGas] at hg next
-    refine body (by omega) hread hM (by omega) fun M₁ S₁ g₁ ss₁ hM₁ hw₁ hp₁ hg₁ =>
-      ih (by omega) (funext hw₁.1) hM₁ (by omega) fun M' S' g' ss' hM' hw' hp' hg' =>
-        next M' S' g' ss' hM' (WritesStorage.trans hw₁ hw') (fun hf => (hp' hf).trans (hp₁ hf))
-          (Nat.le_trans hg₁ (by rw [← Nat.add_assoc]; exact Nat.add_le_add_right hg' _))
+  exact deq_loop_invariant cost (fun k M _ => Mem k M) leave body n
 
 end DequeueLoop
 

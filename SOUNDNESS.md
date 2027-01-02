@@ -4023,6 +4023,19 @@ From Glamsterdam, `accessListHashOf_eq_ok` proves that when the step succeeds, t
 At Glamsterdam the [EIP-7928 limit](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7928.md#block-access-list-size-constraint) is the gas limit divided by 2000, rounded down (`itemLimit_of_lt_hegota`).
 From Hegotá, [EIP-8483](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size-limit) adds 12000 items per block, even when no registration arrives (`itemLimit_of_hegota_le`).
 
+At Hegotá, `PqRegistrations.itemCount_readRegistrations` (`Execution/Proofs/Blocks/SystemCall/PqRegistrationBlock.lean`) compares the built lists before and after the two [registration calls](https://github.com/ethereum/EIPs/blob/d2bd6d427490825147734314238257fd69b8e35e/EIPS/eip-8483.md#block-access-list-size).
+The validator read and then the builder read must succeed.
+Before the first read, each contract must hold its installed code and each queue head must be at or before its tail.
+Each call takes the smaller of 1,024 and the number of queued records.
+For `v` validator records and `b` builder records taken, the count increases by at most `8 + 5*v + 4*b` items.
+This bound never exceeds 9,224 items.
+
+Each contract adds at most its address, slots 0, 2 and 3, and the slots of the records taken.
+An earlier read or write of the same key at the same address already counts that key.
+The bound is exact if neither address occurs in the earlier list and each queue satisfies `4 + width * (head + count) <= 2^256`.
+Here `count` is the number taken and `width` is five for validators and four for builders.
+The proof needs no final size check and gives no bound on the earlier list.
+
 The block access list of EIP-7928 holds a nonce and a position in fixed widths.
 A new nonce is a 64-bit integer there, as in the account, so it needs no conversion.
 Each position of the body is a 32-bit integer there, including those of the system calls before and after the transactions.

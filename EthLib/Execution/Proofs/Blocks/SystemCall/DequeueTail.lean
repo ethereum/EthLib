@@ -85,8 +85,8 @@ set_option hygiene false in
 local macro "head_code" : tactic => `(tactic| evm_code [hc.byte, hl, ne_eq, Nat.reduceEqDiff,
   not_false_eq_true, DEQUEUE_HEAD_NUMBER, Nat.add_assoc])
 
-/-- From `o`, the code moves the head of the queue, and keeps the pending code hashes. -/
-theorem move_then_pending
+/-- Moving the head writes slot 2 and, exactly when the queue empties, slot 3. -/
+theorem move_then_accesses
     -- The state, the substate, the memory, the gas, the count `c` and the storage `r`.
     {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
     {r : U256 → U256}
@@ -108,6 +108,8 @@ theorem move_then_pending
     (next : ∀ S' g' ss',
       -- The contract holds the storage after the head moves, and the rest of the state stays.
       WritesStorage message.currentTarget (afterHead r c) S S' →
+      -- A reset writes both pointers, and a partial dequeue writes only the head.
+      AddsKeys message.currentTarget (if (r 2).toNat + c = (r 3).toNat then [2, 3] else [2]) S S' →
       -- The pending code hashes are those before the move.
       S'.pendingCode = S.pendingCode →
       -- The account of the current target still exists.
@@ -152,16 +154,17 @@ theorem move_then_pending
       (by rw [hc.toNat_dest (by decide)]; exact hc.dest18)) ?_
     rw [hc.toNat_dest (by decide)]
     iterate 5 head_step
-    refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by head_code) (by head_code)
-      hstatic hacc (by omega) fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
+    refine sstore_then_accesses (Nat.le_trans (by decide) hfork) (by head_code) (by head_code)
+      hstatic hacc (by omega) fun S₁ hw₁ keys1 hp₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
     head_step
     head_step
-    refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by head_code) (by head_code)
-      hstatic hacc₁ (by omega) fun S₂ hw₂ hp₂ hacc₂ g₂ ss₂ hg₂ hl₂ => ?_
+    refine sstore_then_accesses (Nat.le_trans (by decide) hfork) (by head_code) (by head_code)
+      hstatic hacc₁ (by omega) fun S₂ hw₂ keys2 hp₂ hacc₂ g₂ ss₂ hg₂ hl₂ => ?_
     have hw := WritesStorage.trans hw₁ hw₂
     rw [show setSlot (storageOf S₁ message.currentTarget) 3#256 0 = afterHead r c by
       rw [funext hw₁.1, hr, afterHead, ite_eq_left hnt]; rfl] at hw
-    exact next S₂ g₂ ss₂ hw (by rw [hp₂, hp₁]) hacc₂ (by omega) (by rw [hl₂, hl₁])
+    exact next S₂ g₂ ss₂ hw (by rw [ite_eq_left hnt]; exact keys1.trans keys2)
+      (by rw [hp₂, hp₁]) hacc₂ (by omega) (by rw [hl₂, hl₁])
   · -- Otherwise the head moves past the requests, and the JUMP lands at `o + 29`.
     have hz : equal (r 3) (BitVec.ofNat 256 ((r 2).toNat + c)) = 0 := by
       simp only [equal]
@@ -170,8 +173,8 @@ theorem move_then_pending
     head_step
     head_step
     head_step
-    refine sstore_then_pending (Nat.le_trans (by decide) hfork) (by head_code) (by head_code)
-      hstatic hacc (by omega) fun S₁ hw₁ hp₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
+    refine sstore_then_accesses (Nat.le_trans (by decide) hfork) (by head_code) (by head_code)
+      hstatic hacc (by omega) fun S₁ hw₁ keys1 hp₁ hacc₁ g₁ ss₁ hg₁ hl₁ => ?_
     head_step
     refine Triple.seq (jump (hl 17 (by decide)) (by head_code) (by omega)
       (by rw [hc.toNat_dest (by decide)]; exact hc.dest29)) ?_
@@ -180,7 +183,45 @@ theorem move_then_pending
       rw [show afterHead r c = setSlot (storageOf S message.currentTarget) 2#256
         (BitVec.ofNat 256 ((r 2).toNat + c)) by rw [hr, afterHead, ite_eq_right hnt]; rfl]
       exact hw₁
-    exact next S₁ _ ss₁ hw hp₁ hacc₁ (by omega) hl₁
+    exact next S₁ _ ss₁ hw (by rw [ite_eq_right hnt]; exact keys1) hp₁ hacc₁ (by omega) hl₁
+
+/-- From `o`, the code moves the head of the queue, and keeps the pending code hashes. -/
+theorem move_then_pending
+    -- The state, the substate, the memory, the gas, the count `c` and the storage `r`.
+    {S : TransactionState} {ss : Substate} {M : ByteArray} {g c : Nat}
+    {r : U256 → U256}
+    -- The property `Q` of the frame that the code reaches.
+    {Q : Evm fork Nat → Prop}
+    -- The fork is Shapella or later.
+    (hfork : .shapella ≤ fork)
+    -- The frame may change the state.
+    (hstatic : message.isStatic = false)
+    -- The account of the current target exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The storage of the current target is `r`.
+    (hr : storageOf S message.currentTarget = r)
+    -- The head does not move past the tail.
+    (hle : (r 2).toNat + c ≤ (r 3).toNat)
+    -- The gas is at least 50,000, five times that from Glamsterdam.
+    (hg : 50000 * storageGasScale fork ≤ g)
+    -- The code reaches `Q` from every frame that the move can leave at `o + 29`.
+    (next : ∀ S' g' ss',
+      -- The contract holds the storage after the head moves, and the rest of the state stays.
+      WritesStorage message.currentTarget (afterHead r c) S S' →
+      -- The pending code hashes are those before the move.
+      S'.pendingCode = S.pendingCode →
+      -- The account of the current target still exists.
+      (S'.getAccountOptional message.currentTarget).isSome = true →
+      -- The move spent at most 50,000 gas, five times that from Glamsterdam.
+      g ≤ g' + 50000 * storageGasScale fork →
+      -- The logs are those before the move.
+      ss'.logs = ss.logs →
+      -- Such a frame holds `c` alone on the stack.
+      Spec fork (At code message (o + 29) [BitVec.ofNat 256 c] M g' S' ss' returnData) Q) :
+    -- From `o`, with `c` twice, the head and the tail on the stack, the code reaches `Q`.
+    Spec fork (At code message o [BitVec.ofNat 256 c, BitVec.ofNat 256 c, r 2, r 3] M g S ss
+      returnData) Q :=
+  hc.move_then_accesses hfork hstatic hacc hr hle hg fun S' g' ss' hw _ => next S' g' ss' hw
 
 /-- From `o`, the code moves the head of the queue past `c` requests, or empties the queue. -/
 theorem move_then

@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.SystemCall.Contract
+public import EthLib.Execution.Proofs.Blocks.SystemCall.QueueAccesses
 public import EthLib.Execution.Proofs.Fees.BlobBaseFee
 public import EthLib.Execution.Proofs.Evm.Instructions.Arithmetic
 public import EthLib.Execution.Proofs.Evm.Instructions.Bitwise
@@ -664,6 +665,63 @@ open EthLib.Execution.Blocks.SystemContract (storageOf WritesStorage sloadPrice_
 variable {fork : EthLib.Base.Fork} {code : ByteArray} {message : Message fork}
   {memory : ByteArray} {substate : Substate} {returnData : ByteArray}
 
+/-- The SSTORE step records a read and a write of the same slot. -/
+private theorem sstore_writesG_accesses
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The instruction, stack, gas and state.
+    {pc : Nat} {key new : U256} {rest : List U256} {gas : Nat} {S : State.TransactionState}
+    -- The current opcode is SSTORE.
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
+    -- The call may write to the target.
+    (hstatic : message.isStatic = false)
+    -- The account exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The frame can pay for the write.
+    (hgas : 25000 * storageGasScale fork ≤ gas) :
+    -- The step writes the key after reading it, even if the value stays the same.
+    ∃ S', (S.recordStorageRead message.currentTarget (U256.toBeBytes key)).setStorage
+        message.currentTarget (U256.toBeBytes key) new = .ok S' ∧
+      -- The word is set and every other word stays.
+      WritesStorage message.currentTarget
+        (setSlot (storageOf S message.currentTarget) key new) S S' ∧
+      -- The step consumes the two operands.
+      HoareG fork (At code message pc (key :: new :: rest) memory gas S substate returnData)
+        -- It spends at most 22,100 gas before Glamsterdam and 110,500 from then on.
+        fun evm => ∃ g ss, gas ≤ g + 22100 * storageGasScale fork ∧
+          -- The logs stay.
+          ss.logs = substate.logs ∧
+          -- The frame advances to the next opcode with the new state.
+          At code message (pc + 1) rest memory g S' ss returnData evm := by
+  have hscale := one_le_storageGasScale fork
+  have hcost := sstoreTotalCost_le hfork
+    (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
+    (S.getStorage message.currentTarget (U256.toBeBytes key)) new
+    (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
+  -- Keep the actual write, since the final storage alone cannot show which keys were read.
+  obtain ⟨S', hset⟩ := State.TransactionState.exists_setStorage (U256.toBeBytes key) new
+    (tx := S.recordStorageRead message.currentTarget (U256.toBeBytes key)) hacc
+  have h := sstoreG_frame (code := code) (pc := pc) (gas := gas) (rest := rest)
+    (memory := memory) (substate := substate) (returnData := returnData)
+    hfork hlt hbyte hstatic rfl (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hset
+  -- In a frame transaction, the write also records its frame, which keeps the logs.
+  refine ⟨S', hset, ⟨fun slot => ?_, fun _ _ hne =>
+    (State.TransactionState.getStorage_setStorage_of_ne hset (.inl hne)).trans rfl,
+    fun _ => (State.TransactionState.getAccountOptional_setStorage hset).trans rfl,
+    fun hash => (State.TransactionState.getCode_setStorage hset hash).trans rfl⟩,
+    Triple.consequence h (fun _ h => h) fun evm ⟨_, _, _, h⟩ => by
+      refine ⟨_, _, ?_, ?_, h⟩
+      · omega
+      · rfl⟩
+  unfold storageOf setSlot
+  by_cases hk : slot = key
+  · subst hk
+    simp only [ite_true]
+    exact State.TransactionState.getStorage_setStorage_self hset
+  · rw [ite_eq_right hk]
+    exact (State.TransactionState.getStorage_setStorage_of_ne hset
+      (.inr fun e => hk (U256.toBeBytes_inj e))).trans rfl
+
 /-- From Berlin, SSTORE writes `new` at the slot `key`, by a rule monotone in gas. -/
 theorem sstore_writesG
     -- The fork is Berlin or later.
@@ -696,28 +754,10 @@ theorem sstore_writesG
           ss.logs = substate.logs ∧
           -- The frame is at `pc + 1` with `rest` on the stack and the state `S'`.
           At code message (pc + 1) rest memory g S' ss returnData evm := by
-  have hscale := one_le_storageGasScale fork
-  have hcost := sstoreTotalCost_le hfork
-    (S.getStorageOriginal message.currentTarget (U256.toBeBytes key))
-    (S.getStorage message.currentTarget (U256.toBeBytes key)) new
-    (AccessKind.of (U256.toBeBytes key) (substate.accessedStorageKeys.getD message.currentTarget ∅))
-  -- In a frame transaction, the write also records its frame, which keeps the logs.
-  obtain ⟨S', hs, ho, horig, ha, hc, -, hp, h⟩ := sstore_of_accountG_frame (code := code) (pc := pc)
-    (gas := gas) (rest := rest) (key := key) (new := new) (memory := memory)
-    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic rfl
-    (by simp only [GasCosts.CALL_STIPEND]; omega) (by omega) hacc
-  refine ⟨S', ⟨fun slot => ?_, fun o k hne => ho o k (.inl hne), ha, hc⟩, horig, hp,
-    Triple.consequence h (fun _ h => h) fun evm ⟨_, _, _, h⟩ => by
-      refine ⟨_, _, ?_, ?_, h⟩
-      · omega
-      · rfl⟩
-  unfold storageOf setSlot
-  by_cases hk : slot = key
-  · subst hk
-    simp only [ite_true]
-    exact hs
-  · simp only [hk, ite_false]
-    exact ho _ _ (.inr fun e => hk (U256.toBeBytes_inj e))
+  obtain ⟨S', hset, hw, h⟩ := sstore_writesG_accesses (rest := rest) (memory := memory)
+    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
+  exact ⟨S', hw, (State.TransactionState.getStorageOriginal_setStorage hset).trans rfl,
+    (State.TransactionState.pendingCode_setStorage hset).trans rfl, h⟩
 
 /-- From Berlin, SSTORE writes `new` at the slot `key` with a conservative one-counter budget. -/
 theorem sstore_writes
@@ -754,6 +794,43 @@ theorem sstore_writes
   obtain ⟨S', hw, ho, hp, steps⟩ := sstore_writesG (rest := rest) (memory := memory)
     (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
   exact ⟨S', hw, ho, hp, steps.toHoare⟩
+
+/-- SSTORE records the accessed slot and then continues from the state after the write. -/
+theorem sstore_then_accesses
+    -- The fork is Berlin or later.
+    (hfork : .berlin ≤ fork)
+    -- The frame, the stack and the goal.
+    {pc : Nat} {key new : U256} {rest : List U256} {gas : Nat} {S : State.TransactionState}
+    {Q : Evm fork Nat → Prop}
+    -- The opcode is SSTORE.
+    (hlt : pc < code.size) (hbyte : code[pc] = 0x55)
+    -- The call may write to the target.
+    (hstatic : message.isStatic = false)
+    -- The target exists.
+    (hacc : (S.getAccountOptional message.currentTarget).isSome = true)
+    -- The frame can pay for the write.
+    (hgas : 25000 * storageGasScale fork ≤ gas)
+    -- The step sets one word.
+    (next : ∀ S', WritesStorage message.currentTarget
+        (setSlot (storageOf S message.currentTarget) key new) S S' →
+      -- The read and write concern the same key.
+      AddsKeys message.currentTarget [key] S S' →
+      -- The pending code hashes stay.
+      S'.pendingCode = S.pendingCode →
+      -- The target still exists.
+      (S'.getAccountOptional message.currentTarget).isSome = true → ∀ g ss,
+      -- The step stays within the scaled gas bound and keeps the logs.
+      gas ≤ g + 22100 * storageGasScale fork → ss.logs = substate.logs →
+      -- The rest of the code reaches the goal.
+      Spec fork (At code message (pc + 1) rest memory g S' ss returnData) Q) :
+    -- The goal then holds from the SSTORE instruction.
+    Spec fork (At code message pc (key :: new :: rest) memory gas S substate returnData) Q := by
+  obtain ⟨S', hset, hw, h⟩ := sstore_writesG_accesses (rest := rest) (memory := memory)
+    (substate := substate) (returnData := returnData) hfork hlt hbyte hstatic hacc hgas
+  exact Triple.seq h.toHoare (Triple.of_gas_logs fun g ss hg hl =>
+    next S' hw (AddsKeys.setStorage hset)
+      ((State.TransactionState.pendingCode_setStorage hset).trans rfl)
+      (by rw [hw.2.2.1]; exact hacc) g ss hg hl)
 
 /-- SSTORE of `new` at the slot `key`, followed by a specification from the frame after it.
 
