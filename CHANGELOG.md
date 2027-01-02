@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize the unique eth/70 receipt resume index after a flagged cut.
+  `servesReceipts_resume_iff` (new, `Execution/Proofs/Network/Receipts.lean`) shows that after a cut passing `servesReceipts` from eth/70, a candidate index preserves every nonempty continuation on the remaining hashes exactly when it equals the prior index (or zero after a completed block) plus the partial list length.
+
 - In Lean, derive a Gloas child's validator deposit requests from the receipts of its verified parent payload ([#7883](https://github.com/ethereum/EthLib/pull/7883)).
   `VerifiedParents.validatorDeposits` (new, `Engine/Proofs/ParentDeposits.lean`) takes a signed run with verified envelopes for the full parents.
   The deposits follow receipt and log order at the execution chain's deposit address, repeats included.

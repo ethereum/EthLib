@@ -1029,4 +1029,58 @@ theorem serveReceipts_resume {stored : Hash32 → Option (List Item)} {firstInde
       rw [← List.drop_drop, h.1, List.drop_left]
       exact ⟨rfl, h.2⟩
 
+/-- After a cut from eth/70, one resume index preserves every nonempty reply on remaining hashes. -/
+theorem servesReceipts_resume_iff
+    -- The protocol version, at least eth/70, and the stored receipts by block hash.
+    {v : EthVersion} (hv : .eth70 ≤ v) {stored : Hash32 → Option (List Item)}
+    -- The original first index, requested hashes, completed lists and cut partial list.
+    {i : Nat} {hashes : List Hash32} {done : List (List Item)} {part : List Item}
+    -- The flagged reply passes the serving rule with the cut at the last list.
+    (cut : servesReceipts v stored i hashes true (done ++ [part]) = true)
+    -- Candidate resume index for the remaining hashes.
+    (j : Nat) :
+    -- Every nonempty continuation passes at the resume index iff the joined reply passes at start.
+    (∀ (flag : Bool) (next : List Item) (more : List (List Item)),
+      servesReceipts v stored j (hashes.drop done.length) flag (next :: more) = true ↔
+        servesReceipts v stored i hashes flag (done ++ (part ++ next) :: more) = true) ↔
+      -- Exactly one index works: advance the first index in the first block, or reset to zero.
+      j = (if done.isEmpty then i else 0) + part.length := by
+  have hn : ¬v < .eth70 := by cases v <;> revert hv <;> decide
+  simp only [servesReceipts, hn, ↓reduceIte] at cut ⊢
+  induction done generalizing i hashes with
+  | nil =>
+    cases hashes with
+    | nil => simp [servesReceiptsFrom] at cut
+    | cons h hs =>
+      cases eq : stored h with
+      | none => simp [servesReceiptsFrom, eq] at cut
+      | some full =>
+        simp only [List.nil_append, List.length_nil, List.drop_zero, List.isEmpty_nil, ↓reduceIte]
+        simp [servesReceiptsFrom, eq] at cut
+        obtain ⟨⟨tail, ht⟩, hl⟩ := cut
+        have rest : full.drop (i + part.length) = tail := by
+          rw [← List.drop_drop, ← ht, List.drop_left]
+        constructor
+        · intro all
+          have one := (all false tail []).mpr (by simp [servesReceiptsFrom, eq, ht])
+          simp [servesReceiptsFrom, eq] at one
+          have e := congrArg List.length one
+          have t := congrArg List.length rest
+          simp only [List.length_drop] at e t hl
+          omega
+        · rintro rfl flag next more
+          simp only [servesReceiptsFrom, eq, rest, ← ht]
+          split <;> simp [List.prefix_append_right_inj]
+  | cons x xs ih =>
+    cases hashes with
+    | nil => simp [servesReceiptsFrom] at cut
+    | cons h hs =>
+      cases eq : stored h with
+      | none => simp [servesReceiptsFrom, eq] at cut
+      | some full =>
+        simp [servesReceiptsFrom, eq] at cut
+        obtain ⟨rfl, cut⟩ := cut
+        have recurs := ih cut
+        simpa [servesReceiptsFrom, eq] using recurs
+
 end EthLib.Execution.Network
