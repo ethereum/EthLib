@@ -67,6 +67,25 @@ def check_pooled(version: int, fork: str, request: bytes, response: bytes) -> No
     _native.eth_check_pooled(version, fork, request, response)
 
 
+def check_pooled_delivery(
+    version: int,
+    fork_schedule: bytes,
+    number: int,
+    timestamp: int,
+    events: Sequence[tuple[bool, int, bytes]],
+    response: bytes,
+) -> list[bytes]:
+    """
+    Return the ordered payload hashes delivered by an eth/69 reply.
+
+    Supply the session events before the reply, with the same head as in `session`.
+    A bad wrapper raises EthWireError and gives no verdict on the payload.
+    """
+    return _native.eth_check_pooled_delivery(
+        version, fork_schedule, number, timestamp, list(events), response
+    )
+
+
 def verify_cells(
     mask: bytes,
     groups: Sequence[Sequence[bytes]],
@@ -132,6 +151,7 @@ __all__ = [
     "check_headers",
     "check_partial_receipts",
     "check_pooled",
+    "check_pooled_delivery",
     "check_status",
     "decode_message",
     "receipts_match",

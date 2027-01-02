@@ -9,7 +9,9 @@ public import EthLib.Execution.Proofs.Network.ChainHeaders
 public import EthLib.Execution.Proofs.Network.Message
 public import EthLib.Execution.Proofs.Network.Pool
 public import EthLib.Execution.Proofs.Network.PoolAdmissionKept
+public import EthLib.Execution.Proofs.Network.PooledDelivery
 public import EthLib.Execution.Proofs.Network.Protocol
+public import EthLib.Execution.Proofs.Network.RawTransaction
 public import EthLib.Execution.Proofs.Network.ReceiptBinding
 public import EthLib.Execution.Proofs.Network.Receipts
 public import EthLib.Execution.Proofs.Network.Session

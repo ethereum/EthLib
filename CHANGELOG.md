@@ -8624,6 +8624,13 @@ Not yet released.
 
 ### Additions
 
+- On the PQ branch, an eth/69 receiver can check which requested transactions a peer delivered.
+  `check_pooled_delivery` (new, `ethlib.execution.network`) takes the session events before the reply and the reply data.
+  It returns the payload hashes in request order, with omissions allowed, only if every transaction has the required form and every sidecar passes verification.
+  `EthSession.checkPooledDelivery` (new, `Execution/Network/PooledDelivery.lean`) checks the reply in Lean.
+  `EthSession.checkPooledDelivery_eq_ok_iff` and `PooledItemValid.frame` (new, `Execution/Proofs/Network/PooledDelivery.lean`) relate the pending request, the bytes received and the frame payload hashes to the sidecars checked.
+  The raw transaction decoder and its proofs move from `Rpc/Submit.lean` to `Network/RawTransaction.lean` under `Execution` and `Execution/Proofs`, with the same names and imports available to callers.
+
 - On the PQ branch, Python block builders can check a Hegotá frame transaction before running its frames ([#7748](https://github.com/ethereum/EthLib/pull/7748)).
   `check_frame_in_block` (new, `ethlib.execution.transactions`) takes the state after the earlier transactions of the block, and the execution, state and blob gas that they used.
   It returns the sender, price per gas and transaction blob gas in `Included`, or raises `TransactionError` for the first failed check or an invalid argument.

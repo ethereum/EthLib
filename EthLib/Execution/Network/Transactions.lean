@@ -273,6 +273,10 @@ def PoolError.code : PoolError → UInt32
   | .notRequested => 302
   | .notAnswer => 303
 
+/-- A pooled reply may omit hashes and must keep the request order. -/
+def checkPooledHashes (requested hashes : List Hash32) : Except PoolError Unit :=
+  if hashes.isSublist requested then pure () else throw .notRequested
+
 /--
 Whether the transactions `txs` answer a request of the hashes `requested`.
 
@@ -285,6 +289,6 @@ So their hashes, at the fork `fork` of this node, form a sublist of the requeste
 def checkPooled (fork : Fork) (requested : List Hash32) (txs : List Encoded) :
     Except PoolError Unit :=
   -- PooledTransactions: the order of the request, with some transactions left out.
-  if (txs.map (wireHash fork)).isSublist requested then pure () else throw .notRequested
+  checkPooledHashes requested (txs.map (wireHash fork))
 
 end EthLib.Execution.Network

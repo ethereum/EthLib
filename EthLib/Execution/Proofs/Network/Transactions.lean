@@ -107,7 +107,7 @@ The hashes of its transactions are requested hashes, in the order of the request
 theorem sublist_of_checkPooled {fork : Fork} {requested : List Hash32} {txs : List Encoded}
     (h : checkPooled fork requested txs = .ok ()) :
     (txs.map (wireHash fork)).Sublist requested := by
-  unfold checkPooled at h
+  unfold checkPooled checkPooledHashes at h
   by_cases hs : (txs.map (wireHash fork)).isSublist requested
   · exact List.isSublist_iff_sublist.mp hs
   · simp [hs, throw, throwThe, MonadExceptOf.throw] at h
@@ -122,7 +122,7 @@ They read only the hash of each transaction, not whether it is valid. -/
 theorem checkPooled_eq_ok_iff {fork : Fork} {requested : List Hash32} {txs : List Encoded} :
     checkPooled fork requested txs = .ok () ↔ (txs.map (wireHash fork)).Sublist requested := by
   refine ⟨sublist_of_checkPooled, fun hs => ?_⟩
-  simp [checkPooled, List.isSublist_iff_sublist.mpr hs, pure, Except.pure]
+  simp [checkPooled, checkPooledHashes, List.isSublist_iff_sublist.mpr hs, pure, Except.pure]
 
 /-- A blob transaction in its network form hashes the encoding of its body, after its type 3.
 
@@ -327,7 +327,7 @@ theorem mayBroadcastWire_of_lt_hegota {fork : Fork} {b raw : ByteArray}
 /-- The empty answer passes the check of every request. -/
 theorem checkPooled_nil (fork : Fork) (requested : List Hash32) :
     checkPooled fork requested [] = .ok () := by
-  simp [checkPooled, pure, Except.pure, List.isSublist]
+  exact checkPooled_eq_ok_iff.mpr (List.nil_sublist _)
 
 /-- Two errors with one code come from one constructor. -/
 theorem PoolError.code_injective (e₁ e₂ : PoolError) (h : e₁.code = e₂.code) :

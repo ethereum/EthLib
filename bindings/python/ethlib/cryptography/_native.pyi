@@ -1802,6 +1802,10 @@ def eth_check_pooled(version: int, fork: str, request: bytes, response: bytes, /
     """Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`."""
     ...
 
+def eth_check_pooled_delivery(version: int, fork_schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...], response: bytes, /) -> list[bytes]:
+    """Return the payload hashes delivered by an eth/69 reply after the given session events."""
+    ...
+
 def eth_session(version: int, fork_schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...], /) -> list[tuple[str, int]]:
     """The outcomes of the eth messages that a session sends and receives in turn."""
     ...

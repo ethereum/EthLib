@@ -15389,6 +15389,48 @@
    "docstring":
    "Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`.\n\nIt must repeat the request ID, and its transactions must be requested ones, in order.\n\nThe hashes of its transactions are those of the fork `fork` of this node."},
   {"summary":
+   "Return the payload hashes delivered by an eth/69 reply after the given session events.",
+   "signature":
+   "(version: int, fork_schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...], response: bytes) -> list[bytes]",
+   "sequence_reader": "list_or_tuple",
+   "operation": "EthLib.Execution.Network.Exports.checkPooledDeliveryExport",
+   "method": "eth_check_pooled_delivery",
+   "errors":
+   [{"type": "EthLib.Execution.Network.EthError",
+     "codes":
+     [{"constructor": "unknownId", "code": 1},
+      {"constructor": "rlp", "code": 2},
+      {"constructor": "unequalLengths", "code": 3}]},
+    {"type": "EthLib.Execution.Network.StatusError",
+     "codes":
+     [{"constructor": "version", "code": 101},
+      {"constructor": "forkId", "code": 102},
+      {"constructor": "range", "code": 103}]},
+    {"type": "EthLib.Execution.Network.EthSessionError",
+     "codes":
+     [{"constructor": "beforeStatus", "code": 701},
+      {"constructor": "badStatus", "code": null},
+      {"constructor": "secondStatus", "code": 702},
+      {"constructor": "unsolicited", "code": 703},
+      {"constructor": "badRange", "code": 704}]},
+    {"type": "EthLib.Execution.Network.PoolError",
+     "codes":
+     [{"constructor": "notRequested", "code": 302},
+      {"constructor": "notAnswer", "code": 303}]},
+    {"type": "EthLib.Execution.Network.PooledDeliveryError",
+     "codes":
+     [{"constructor": "version", "code": 304},
+      {"constructor": "message", "code": null},
+      {"constructor": "session", "code": null},
+      {"constructor": "pool", "code": null},
+      {"constructor": "encoding", "code": 305},
+      {"constructor": "form", "code": 306},
+      {"constructor": "blobCount", "code": 307},
+      {"constructor": "sidecar", "code": 308}]}],
+   "error_class": "EthWireError",
+   "docstring":
+   "Return the payload hashes delivered by an eth/69 reply after the given session events.\n\nThe events end before the response, which must pass the full sidecar checks.\n\nA delivery error does not establish that the transaction payload is invalid."},
+  {"summary":
    "The outcomes of the eth messages that a session sends and receives in turn.",
    "signature":
    "(version: int, fork_schedule: bytes, number: int, timestamp: int, events: list[tuple[bool, int, bytes]] | tuple[tuple[bool, int, bytes], ...]) -> list[tuple[str, int]]",

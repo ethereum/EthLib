@@ -4553,6 +4553,21 @@ On the proof-of-stake networks that the session assumes, NewBlockHashes and NewB
 `snapAllowed_iff` states that the requirement holds exactly when a capability named eth is shared.
 The session pairs a response with its request; the content of the response is judged apart, by `checkHeaders`, `receiptsMatch` and the other checks.
 
+On eth/69, `EthSession.checkPooledDelivery` checks the data of a [PooledTransactions reply](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#pooledtransactions-0x0a) against the session before receipt.
+Python's `check_pooled_delivery` runs the preceding events to get that session and uses the embedded trusted setup.
+The peer must have sent Status, and the oldest pending GetPooledTransactions with the reply's ID supplies the requested hashes.
+The result lists exactly the payload hashes of the decoded reply in request order.
+The peer may omit transactions, and the receiver cannot tell which ones the peer had.
+`EthSession.checkPooledDelivery_eq_ok_iff` (`Execution/Proofs/Network/PooledDelivery.lean`) also requires each item to decode in the required form from its own bytes.
+
+For an [EIP-8141 frame transaction](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#networking), `PooledItemValid.frame` ties the hash of the typed payload to the same item.
+Its proof frames enter the hash, and its blob wrapper stays outside it.
+A frame transaction with versioned hashes must have that wrapper, with at most six blobs.
+`validateNetwork_eq_ok_iff` (`Execution/Proofs/Transactions/Network.lean`) gives the count, commitment hash and proof checks on the wrapper with the supplied setup.
+[EIP-7594](https://eips.ethereum.org/EIPS/eip-7594#networking) requires 128 cell proofs per blob.
+One bad sidecar fails the whole delivery check without establishing that the payload is invalid.
+Delivery leaves transaction admission and the session's acknowledgement of the response separate.
+
 [BlockRangeUpdate (0x11)](https://github.com/ethereum/devp2p/blob/9a2eb4d5b9f652063eb28e55753fb877a311e07d/execution/eth.md#blockrangeupdate-0x11) asks that a peer whose range starts after it ends be disconnected.
 It also asks clients "to not disconnect all syncing peers purely on the basis of their BlockRangeUpdate".
 The source allows a node to drop some syncing peers for their BlockRangeUpdate, so that it can leave a neighbourhood of syncing peers, and forbids only dropping all of them.
@@ -17136,12 +17151,12 @@ A proof is unaffected unless it uses one of the tactics of C2.
 Between the Lean exports and Python sits a layer of hand-written C.
 
 <!-- generated: exports -->
-Lean exports 633 operations and 30 size constants.
-The Python extension calls 633 of the operations and 30 of the constants.
+Lean exports 634 operations and 30 size constants.
+The Python extension calls 634 of the operations and 30 of the constants.
 <!-- end generated -->
 
 <!-- generated: c-lines -->
-13187 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (416), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (277), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1590), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (281), `trie.c` (128), `wrappers.h` (951), `x25519.c` (21).
+13199 lines of hand-written C sit between them and Python: `aes.c` (119), `blocks.c` (416), `bls.c` (545), `chacha20_poly1305.c` (75), `chain.c` (97), `consensus.c` (2889), `crc32.c` (34), `crc32c.c` (34), `deposit_tree.c` (84), `devp2p.c` (79), `discv4.c` (89), `discv5.c` (407), `dnsdisc.c` (86), `e2hs.c` (30), `engine.c` (225), `enr.c` (203), `era.c` (12), `era1.c` (30), `ere.c` (39), `eth.c` (286), `ethash.c` (65), `evm.c` (114), `fees.c` (56), `forkid.c` (86), `gossip.c` (213), `header_proof.c` (57), `hmac.c` (130), `keccak.c` (113), `keystore.c` (39), `kzg.c` (511), `leansphincs.c` (42), `libp2p.c` (241), `module.c` (1592), `noise.c` (111), `password_kdf.c` (145), `pow.c` (73), `precompile.c` (85), `pyvalue.c` (428), `quic.c` (271), `reqresp.c` (158), `rlp.c` (205), `rlpx.c` (184), `rpc.c` (136), `secp256k1.c` (169), `secp256r1.c` (42), `sha256.c` (68), `snap.c` (170), `snappy.c` (146), `ssz.c` (151), `state.c` (108), `test_docstrings.h` (17), `test_exports.c` (112), `transactions.c` (281), `trie.c` (128), `wrappers.h` (952), `x25519.c` (21).
 <!-- end generated -->
 
 That C converts arguments, owns and frees Lean objects, and turns errors into Python exceptions.

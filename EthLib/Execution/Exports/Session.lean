@@ -2,7 +2,8 @@ module
 
 public import EthLib.Base.Exports.PyValue
 public import EthLib.Execution.Exports.Network
-public import EthLib.Execution.Network.Session
+public import EthLib.Execution.Exports.Transactions
+public import EthLib.Execution.Network.PooledDelivery
 public import EthLib.Execution.Network.Snap
 public import EthLib.Networking.Devp2p.Session
 public import EthLib.Networking.Exports.Devp2p
@@ -145,6 +146,21 @@ instance : ExportError EthSessionError where
   code := EthSessionError.code
   message := ethSessionMessage
 
+/-- Decode one event and give the session and verdict after it, keeping a refused send inert. -/
+def ethStep (v : EthVersion) (s : ForkSchedule) (number timestamp : Nat) (fork : Base.Fork)
+    (session : EthSession) (index : Nat) (event : Bool × Nat × ByteArray) :
+    Result (EthSession × String) := do
+  let (sent, id, data) := event
+  let m ← toResult s!"event {index}" (Message.decode v id data)
+  if sent then
+    match sendEth fork session m with
+    | some next => return (next, "sent")
+    | none => return (session, "refused")
+  else
+    let (next, verdict) ←
+      toResult s!"event {index}" (receiveEth s number timestamp fork session m)
+    return (next, match verdict with | .accept => "accept" | .discard => "discard")
+
 /-- The outcomes of the eth messages that a session on version `v` sends and receives in turn.
 
 The node has the schedule `s`, and the caller gives the number, the time and the fork of its head.
@@ -160,24 +176,23 @@ def ethOutcomesFrom (v : EthVersion) (s : ForkSchedule) (number timestamp : Nat)
     (fork : Base.Fork) :
     EthSession → Nat → List (Bool × Nat × ByteArray) → Result (List (String × Nat))
   | _, _, [] => pure []
-  | session, index, (sent, id, data) :: events => do
-    let m ← toResult s!"event {index}" (Message.decode v id data)
-    if sent then
-      match sendEth fork session m with
-      | some next =>
-        (("sent", next.pendingRequests.length) :: ·) <$>
-          ethOutcomesFrom v s number timestamp fork next (index + 1) events
-      | none =>
-        (("refused", session.pendingRequests.length) :: ·) <$>
-          ethOutcomesFrom v s number timestamp fork session (index + 1) events
-    else
-      let (next, verdict) ←
-        toResult s!"event {index}" (receiveEth s number timestamp fork session m)
-      let name := match verdict with
-        | .accept => "accept"
-        | .discard => "discard"
-      ((name, next.pendingRequests.length) :: ·) <$>
-        ethOutcomesFrom v s number timestamp fork next (index + 1) events
+  | session, index, event :: events => do
+    let (next, name) ← ethStep v s number timestamp fork session index event
+    ((name, next.pendingRequests.length) :: ·) <$>
+      ethOutcomesFrom v s number timestamp fork next (index + 1) events
+
+/-- The negotiated version, schedule and fork at the head of an exported eth session. -/
+def ethSessionHead (version : Nat) (forkSchedule : ByteArray) (number timestamp : Nat) :
+    Result (EthVersion × ForkSchedule × Base.Fork) := do
+  let some v := EthVersion.ofNumber? version
+    | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
+  let s ← Networking.Devp2p.Exports.readForkSchedule forkSchedule
+  -- The fork of the head is the latest fork of the schedule that the head has reached.
+  let some fork := s.config.activeFork number timestamp
+    | rejectArgument none "the head reaches no fork of the schedule"
+  -- PQ changes only the consensus layer, and the execution exports reject it.
+  if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
+  return (v, s, fork)
 
 /-- The outcomes of the eth messages that a session sends and receives in turn.
 
@@ -189,14 +204,7 @@ Each outcome is the verdict on the message and the number of pending requests af
 def ethSessionOf (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × ByteArray)) :
     Result (List (String × Nat)) := do
   let (version, forkSchedule, number, timestamp, events) := args
-  let some v := EthVersion.ofNumber? version
-    | rejectArgument none s!"eth/{version} is not a version that EthLib specifies"
-  let s ← Networking.Devp2p.Exports.readForkSchedule forkSchedule
-  -- The fork of the head is the latest fork of the schedule that the head has reached.
-  let some fork := s.config.activeFork number timestamp
-    | rejectArgument none "the head reaches no fork of the schedule"
-  -- PQ changes only the consensus layer, and the execution exports reject it.
-  if fork = .pq then rejectArgument none s!"fork {fork.name} not yet specified"
+  let (v, s, fork) ← ethSessionHead version forkSchedule number timestamp
   -- The eth session takes its messages as events, each sent or received, in order.
   ethOutcomesFrom v s number timestamp fork (EthSession.init v) 0 events
 
@@ -215,5 +223,41 @@ A message that does not decode, or that the session rejects, raises its error.
 The error names the index of the event. -/
 @[export eth_session]
 def ethSessionExport (args : PyValue) : Result PyValue := pyExport ethSessionOf args
+
+/-- Report a delivery failure separately from transaction admission. -/
+instance : ExportError PooledDeliveryError where
+  code := PooledDeliveryError.code
+  message
+    | .version => "pooled delivery requires eth/69"
+    | .message e => ethMessage e
+    | .session e => ethSessionMessage e
+    | .pool e => poolMessage e
+    | .encoding e => bodyMessage e
+    | .form e => s!"pooled form: {Transactions.Exports.networkMessage e}"
+    | .blobCount n => s!"invalid blob count {n} for pooled delivery"
+    | .sidecar e => s!"sidecar: {Transactions.Exports.networkMessage e}"
+
+/-- Replay the prior events and check the reply against the requests still pending. -/
+def pooledDeliveryOf
+    (args : Nat × ByteArray × Nat × Nat × List (Bool × Nat × ByteArray) × ByteArray) :
+    Result (List ByteArray) := do
+  let (version, forkSchedule, number, timestamp, events, data) := args
+  let (v, s, fork) ← ethSessionHead version forkSchedule number timestamp
+  -- Use the same send and receive steps as the session export.
+  let session ← events.zipIdx.foldlM (init := EthSession.init v) fun session (event, index) =>
+    Prod.fst <$> ethStep v s number timestamp fork session index event
+  -- A failure to load the trusted setup is local to the node.
+  let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
+    UnreadArgument.mk s!"trusted setup: {e.message}")
+  let hashes ← toResult none (session.checkPooledDelivery setup fork data)
+  return hashes.map fun h => ⟨h.toArray⟩
+
+/-- Return the payload hashes delivered by an eth/69 reply after the given session events.
+
+The events end before the response, which must pass the full sidecar checks.
+
+A delivery error does not establish that the transaction payload is invalid. -/
+@[export eth_check_pooled_delivery]
+def checkPooledDeliveryExport (args : PyValue) : Result PyValue := pyExport pooledDeliveryOf args
 
 end EthLib.Execution.Network.Exports

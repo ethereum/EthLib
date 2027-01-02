@@ -50,7 +50,7 @@ theorem ethSessionOf_eq_of_activeFork {version number timestamp : Nat} {forkSche
     (hf : s.config.activeFork number timestamp = some fork) (hpq : fork ≠ .pq) :
     ethSessionOf (version, forkSchedule, number, timestamp, events) =
       ethOutcomesFrom v s number timestamp fork (EthSession.init v) 0 events := by
-  simp [ethSessionOf, hv, hs, hf, hpq, bind, Except.bind]
+  simp [ethSessionOf, ethSessionHead, hv, hs, hf, hpq, bind, Except.bind, pure, Except.pure]
 
 /-- A head that reaches no fork of the schedule makes the session export fail with code 0. -/
 theorem ethSessionOf_eq_error_of_activeFork_eq_none {version number timestamp : Nat}
@@ -60,7 +60,8 @@ theorem ethSessionOf_eq_error_of_activeFork_eq_none {version number timestamp : 
     (hf : s.config.activeFork number timestamp = none) :
     ethSessionOf (version, forkSchedule, number, timestamp, events) =
       .error (0, "the head reaches no fork of the schedule") := by
-  simp only [ethSessionOf, hv, hs, hf, bind, Except.bind, EthLib.Exports.rejectArgument,
+  simp only [ethSessionOf, ethSessionHead, hv, hs, hf, bind, Except.bind,
+    EthLib.Exports.rejectArgument,
     EthLib.Exports.toResult, Except.mapError]
   rfl
 
@@ -72,7 +73,8 @@ theorem ethSessionOf_eq_error_of_activeFork_eq_pq {version number timestamp : Na
     (hf : s.config.activeFork number timestamp = some .pq) :
     ethSessionOf (version, forkSchedule, number, timestamp, events) =
       .error (0, s!"fork {Base.Fork.pq.name} not yet specified") := by
-  simp only [ethSessionOf, hv, hs, hf, bind, Except.bind, EthLib.Exports.rejectArgument,
+  simp only [ethSessionOf, ethSessionHead, hv, hs, hf, bind, Except.bind,
+    EthLib.Exports.rejectArgument,
     EthLib.Exports.toResult, Except.mapError, ite_true]
   rfl
 
@@ -84,7 +86,8 @@ theorem ethOutcomesFrom_sent {v : EthVersion} {s : ForkSchedule} {number timesta
     ethOutcomesFrom v s number timestamp fork session index ((true, id, data) :: events) =
       (("sent", next.pendingRequests.length) :: ·) <$>
         ethOutcomesFrom v s number timestamp fork next (index + 1) events := by
-  simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
+  simp [ethOutcomesFrom, ethStep, hm, h, bind, Except.bind, EthLib.Exports.toResult,
+    Except.mapError, pure, Except.pure]
 
 /-- A sent event that the session refuses at the fork leaves the session as it is. -/
 theorem ethOutcomesFrom_refused {v : EthVersion} {s : ForkSchedule}
@@ -94,7 +97,8 @@ theorem ethOutcomesFrom_refused {v : EthVersion} {s : ForkSchedule}
     ethOutcomesFrom v s number timestamp fork session index ((true, id, data) :: events) =
       (("refused", session.pendingRequests.length) :: ·) <$>
         ethOutcomesFrom v s number timestamp fork session (index + 1) events := by
-  simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
+  simp [ethOutcomesFrom, ethStep, hm, h, bind, Except.bind, EthLib.Exports.toResult,
+    Except.mapError, pure, Except.pure]
 
 /-- A received event that the session takes at the fork is one step of the session. -/
 theorem ethOutcomesFrom_received {v : EthVersion} {s : ForkSchedule}
@@ -112,7 +116,8 @@ theorem ethOutcomesFrom_received {v : EthVersion} {s : ForkSchedule}
         -- The other outcomes are those of the later events, from the session `next`.
         ethOutcomesFrom v s number timestamp fork next (index + 1) events := by
   cases verdict <;>
-    simp [ethOutcomesFrom, hm, h, bind, Except.bind, EthLib.Exports.toResult, Except.mapError]
+    simp [ethOutcomesFrom, ethStep, hm, h, bind, Except.bind, EthLib.Exports.toResult,
+      Except.mapError, pure, Except.pure]
 
 end EthLib.Execution.Network.Exports
 

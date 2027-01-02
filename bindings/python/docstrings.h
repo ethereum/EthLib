@@ -1307,6 +1307,9 @@
 #define DOC_eth_check_pooled \
   "Whether `response` is PooledTransactions that answers the GetPooledTransactions `request`."
 
+#define DOC_eth_check_pooled_delivery \
+  "Return the payload hashes delivered by an eth/69 reply after the given session events."
+
 #define DOC_eth_session \
   "The outcomes of the eth messages that a session sends and receives in turn."
 

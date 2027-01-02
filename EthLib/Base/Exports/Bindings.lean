@@ -2281,6 +2281,13 @@ def bindings : List Binding := [
     "(version: int, fork: str, request: bytes, response: bytes) -> bool",
     [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.PoolError],
     some "EthWireError"⟩,
+  ⟨"eth_check_pooled_delivery", `EthLib.Execution.Network.Exports.checkPooledDeliveryExport,
+    "(version: int, fork_schedule: bytes, number: int, timestamp: int, " ++
+      "events: list[tuple[bool, int, bytes]], response: bytes) -> list[bytes]",
+    [`EthLib.Execution.Network.EthError, `EthLib.Execution.Network.StatusError,
+      `EthLib.Execution.Network.EthSessionError, `EthLib.Execution.Network.PoolError,
+      `EthLib.Execution.Network.PooledDeliveryError],
+    some "EthWireError"⟩,
   ⟨"eth_session", `EthLib.Execution.Network.Exports.ethSessionExport,
     "(version: int, fork_schedule: bytes, number: int, timestamp: int, " ++
       "events: list[tuple[bool, int, bytes]]) -> list[tuple[str, int]]",

@@ -1153,6 +1153,8 @@ static PyMethodDef methods[] = {
   {"eth_check_status", py_eth_check_status, METH_VARARGS, DOC_eth_check_status},
   {"eth_check_headers", py_eth_check_headers, METH_VARARGS, DOC_eth_check_headers},
   {"eth_check_pooled", py_eth_check_pooled, METH_VARARGS, DOC_eth_check_pooled},
+  {"eth_check_pooled_delivery", py_eth_check_pooled_delivery, METH_VARARGS,
+   DOC_eth_check_pooled_delivery},
   {"eth_session", py_eth_session, METH_VARARGS, DOC_eth_session},
   {"eth_wire_hash", py_eth_wire_hash, METH_VARARGS, DOC_eth_wire_hash},
   {"eth_receipts_match", py_eth_receipts_match, METH_VARARGS, DOC_eth_receipts_match},
