@@ -9587,6 +9587,10 @@ Not yet released.
 
 ### Additions
 
+- In Lean, define the version of eth that two peers negotiate from their Hello lists ([#7894](https://github.com/ethereum/EthLib/pull/7894)).
+  `negotiatedVersion` (new, `Execution/Network/Protocol.lean`) reads the highest version of eth that both lists share, and gives none when they share none or EthLib does not specify that version.
+  `negotiatedVersion_eq_some_iff` (new, `Execution/Proofs/Network/Protocol.lean`) shows that the result is a version exactly when both peers list it and share no higher version of eth.
+
 - In Lean, check the body and the receipts of each block of an era1 file against its header ([#7846](https://github.com/ethereum/EthLib/pull/7846)).
   `checkEra1BodyReceipts` (new, `Execution/History/Era1.lean`) decodes the header at the fork of its number, runs the body check of the eth protocol on the body, and checks that the receipts have the receipts root of the header.
   `checkEra1BodiesReceipts` (new, same file) runs it on every block of a file, with a fork for each block number.

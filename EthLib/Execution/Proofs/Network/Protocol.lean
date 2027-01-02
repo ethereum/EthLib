@@ -1,6 +1,7 @@
 module
 
 public import EthLib.Execution.Network.Protocol
+import EthLib.Networking.Proofs.Devp2p.P2p
 
 /-!
 # Proofs: the versions of the eth capability
@@ -12,6 +13,8 @@ So the number that a node announces in Hello or in Status names at most one vers
 The order of the versions is the order of their numbers.
 
 The eth count of message IDs is nonzero exactly on the capabilities of the eth versions.
+
+Two peers negotiate a version exactly when both list it and share no higher version of eth.
 -/
 
 @[expose] public section
@@ -75,5 +78,44 @@ theorem ethLength_ne_zero_iff {c : Networking.Devp2p.Capability} :
   · rintro ⟨v, rfl⟩
     rw [ethLength_capability]
     exact EthVersion.messageCount_ne_zero v
+
+open Networking.Devp2p in
+/-- Two peers negotiate a version of eth exactly when both list it and share no higher version. -/
+theorem negotiatedVersion_eq_some_iff {ours theirs : List Capability} {v : EthVersion} :
+    -- The peers negotiate the version.
+    negotiatedVersion ours theirs = some v ↔
+      -- Both peers list the version.
+      v.capability ∈ ours ∧ v.capability ∈ theirs ∧
+        -- Every version of eth that both peers list is at most this one.
+        ∀ d ∈ ours, d ∈ theirs → d.name = ETH_NAME → d.version ≤ v.number := by
+  unfold negotiatedVersion
+  constructor
+  · intro negotiated
+    cases found : (sharedCapabilities ours theirs).find? (·.name = ETH_NAME) with
+    | none => simp [found] at negotiated
+    | some c =>
+      simp only [found, Option.bind_some, EthVersion.ofNumber?_eq_some_iff] at negotiated
+      have isEth : c.name = ETH_NAME := by simpa using List.find?_some found
+      obtain ⟨inOurs, inTheirs, noHigher⟩ :=
+        mem_sharedCapabilities_iff.mp (List.mem_of_find?_eq_some found)
+      have isVersion : c = v.capability := by
+        cases c
+        simp_all [EthVersion.capability]
+      subst isVersion
+      exact ⟨inOurs, inTheirs, fun d hd hd' dIsEth => noHigher d hd hd' dIsEth⟩
+  · rintro ⟨inOurs, inTheirs, noHigher⟩
+    have shared : v.capability ∈ sharedCapabilities ours theirs :=
+      mem_sharedCapabilities_iff.mpr ⟨inOurs, inTheirs, noHigher⟩
+    obtain ⟨c, found⟩ :
+        ∃ c, (sharedCapabilities ours theirs).find? (·.name = ETH_NAME) = some c :=
+      Option.isSome_iff_exists.mp
+        (List.find?_isSome.mpr ⟨_, shared, by simp [EthVersion.capability]⟩)
+    have isEth : c.name = ETH_NAME := by simpa using List.find?_some found
+    obtain ⟨cInOurs, cInTheirs, cNoHigher⟩ :=
+      mem_sharedCapabilities_iff.mp (List.mem_of_find?_eq_some found)
+    have atLeast : v.number ≤ c.version :=
+      cNoHigher _ inOurs inTheirs (by simp [EthVersion.capability, isEth])
+    have atMost : c.version ≤ v.number := noHigher c cInOurs cInTheirs isEth
+    rw [found, Option.bind_some, show c.version = v.number by omega, EthVersion.ofNumber?_number]
 
 end EthLib.Execution.Network
