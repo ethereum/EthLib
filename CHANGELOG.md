@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that the proposer numerator of a current-epoch attestation fits with no cap on any balance ([#7891](https://github.com/ethereum/EthLib/pull/7891)).
+  `getBaseReward_sum_le_of_active` (new, `Consensus/Proofs/Transition/CurrentAttestationRewards.lean`) bounds the base rewards of distinct active validators by the factor times the root of the total, plus 2.
+  `foldlM_addAttesterFlags_ok_iff_of_baseRewards` (new, same file) states when the flag fold succeeds: every attester has an entry and the exact numerator fits.
+  `foldlM_addAttesterFlags_ok_of_currentEpoch` (new, same file) gives the exact numerator of a current-epoch attestation, at most 54 times that bound.
 - In Lean, prove the exact reward numerator and 64-bit bound for current-epoch attestations.
   `getBaseReward_sum_of_active`, `foldlM_addAttesterFlags_ok_iff_of_baseRewards`, and `foldlM_addAttesterFlags_of_current` (new, `Consensus/Proofs/Transition/CurrentAttestationRewards.lean`) characterize attester flag accumulation.
   The main theorem proves the exact reward numerator and its 64-bit bound on the mainnet and minimal presets.
