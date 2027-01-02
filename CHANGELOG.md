@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, compare two successful Heze passes when all deposits were queued from Heze onward.
+  `processPendingDeposits_without_rejected` (new, `Consensus/Proofs/Transition/PendingDepositAccounting.lean`) shows which later deposits the epoch reads and credits if selected EIP-8365 rejections are absent.
+  The shorter queue preserves the original credits and can bring more deposits within reach.
+  `HezeDeposits.pass_of_ok` (new, `Consensus/Proofs/Transition/EpochPending.lean`) gives the exact prefix read, churn used, carry and remaining queue from the initial state.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

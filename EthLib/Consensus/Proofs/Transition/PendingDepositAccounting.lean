@@ -222,4 +222,291 @@ theorem processPendingDeposits_accounting (early : fork < .pq)
   simp only [pendingAmount, List.map_append, List.sum_append_nat] at amounts split' raised ⊢
   omega
 
+namespace HezeDeposits
+
+/-! ## Removing rejected occurrences from the prefix read at Heze -/
+
+variable {s out : BeaconState preset .hegota} {available : Gwei} {finalized : Slot}
+  {read rest kept removed : List PendingDeposit}
+
+/-- Select occurrences with BLS credentials whose keys no earlier deposit could have created.
+
+The caller also checks that their keys were absent at the start.
+-/
+inductive OmitRejected (config : Config) (checks : SignatureChecks) :
+    List PendingDeposit → List PendingDeposit → List PendingDeposit → Prop where
+  | nil : OmitRejected config checks [] [] []
+  /-- A valid creation prevents any later removal at its key. -/
+  | keep {ds retained omitted : List PendingDeposit} {d : PendingDeposit}
+      (earlier : ∀ r ∈ omitted, r.pubkey = d.pubkey →
+        d.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0] ∨
+          depositSignatureAccepted config checks .hegota d ≠ .ok true)
+      (tail : OmitRejected config checks ds retained omitted) :
+      OmitRejected config checks (d :: ds) (d :: retained) omitted
+  /-- Omit this occurrence, leaving the choice at later occurrences open. -/
+  | reject {ds retained omitted : List PendingDeposit} {d : PendingDeposit}
+      (bls : d.withdrawalCredentials[0] = BLS_WITHDRAWAL_PREFIX[0])
+      (tail : OmitRejected config checks ds retained omitted) :
+      OmitRejected config checks (d :: ds) retained (d :: omitted)
+
+private theorem status_of_absent {d : PendingDeposit} (fresh : d.pubkey ∉ validatorKeys s) :
+    depositTargetStatus s (getCurrentEpoch s + 1) d.pubkey = .ok (false, false) := by
+  have none : s.validators.data.findIdx? (·.pubkey == d.pubkey) = none := by
+    simp only [Array.findIdx?_eq_none_iff, beq_eq_false_iff_ne]
+    simpa [validatorKeys, List.mem_map] using fresh
+  rw [depositTargetStatus, depositRegistryKey_of_lt_pq (by decide), none]
+  rfl
+
+private theorem OmitRejected.cost
+    -- Select rejections in the original prefix.
+    (sel : OmitRejected config checks read kept removed)
+    -- None of the omitted keys was in the registry.
+    (fresh : ∀ d ∈ removed, d.pubkey ∉ validatorKeys s) :
+    -- The retained deposits keep their order.
+    kept.Sublist read ∧
+    -- Every rejection used one place.
+    read.length = kept.length + removed.length ∧
+    -- Each took its full amount of churn.
+    charge s read = charge s kept + pendingAmount removed ∧
+    -- The postponed deposits are the same.
+    read.filter (postpone s) = kept.filter (postpone s) := by
+  induction sel with
+  | nil => simp [pendingAmount]
+  | @keep ds retained omitted d _ _ ih =>
+    obtain ⟨sub, len, cost, moved⟩ := ih fresh
+    refine ⟨sub.cons_cons _, by simp only [List.length_cons]; omega, ?_, ?_⟩
+    · change charge s ([d] ++ ds) = charge s ([d] ++ retained) + _
+      rw [charge_append, charge_append, cost, Nat.add_assoc]
+    · simp only [List.filter_cons, moved]
+  | @reject ds retained omitted d _ _ ih =>
+    obtain ⟨sub, len, cost, moved⟩ := ih fun r mem => fresh r (by simp [mem])
+    have status := status_of_absent (fresh d (by simp))
+    refine ⟨sub.cons _, by simp only [List.length_cons]; omega, ?_, ?_⟩
+    · change charge s ([d] ++ ds) = _
+      have one : charge s [d] = d.amount.toNat := by
+        simp [charge, status, Except.toOption, pendingAmount]
+      rw [charge_append, one, cost]
+      simp only [pendingAmount, List.map_cons, List.sum_cons]
+      omega
+    · have stays : postpone s d = false := by simp [postpone, status, Except.toOption]
+      simp [stays, moved]
+
+private theorem OmitRejected.ledger
+    -- The keys and the two lists of outcomes in the original ledger.
+    {keys final : List BLSPubkey} {credits losses : List PendingDeposit}
+    -- The original ledger starts with all the keys of the state.
+    (contains : validatorKeys s ⊆ keys)
+    -- The selection distinguishes occurrences in the original prefix.
+    (sel : OmitRejected config checks read kept removed)
+    -- The selected keys are absent at this point in the ledger.
+    (fresh : ∀ d ∈ removed, d.pubkey ∉ keys)
+    -- Classify the original applications in order.
+    (account : DepositAccounting config checks .hegota keys
+      (read.filter fun d => !postpone s d) final credits losses) :
+    -- The omitted entries are losses.
+    removed.Sublist losses ∧
+    -- Removing them preserves all credits and final keys.
+    ∃ lost, DepositAccounting config checks .hegota keys
+      (kept.filter fun d => !postpone s d) final credits lost := by
+  induction sel generalizing keys credits losses with
+  | nil => exact ⟨List.nil_sublist _, _, account⟩
+  | @keep ds retained omitted d earlier _ ih =>
+    cases wait : postpone s d with
+    | true =>
+      simp only [List.filter_cons, wait, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at account ⊢
+      exact ih contains fresh account
+    | false =>
+      simp only [List.filter_cons, wait, Bool.not_false, ↓reduceIte] at account ⊢
+      cases account with
+      | topUp known tail =>
+        obtain ⟨sub, _, keptTail⟩ := ih contains fresh tail
+        exact ⟨sub, _, .topUp known keptTail⟩
+      | create absent allowed valid tail =>
+        -- A creation rules out a later rejection at this key, even for an identical deposit.
+        have still : ∀ r ∈ omitted, r.pubkey ∉ keys ++ [depositRegistryKey .hegota d.pubkey] := by
+          intro r mem
+          rw [depositRegistryKey_of_lt_pq (by decide), List.mem_append, List.mem_singleton]
+          rintro (old | eq)
+          · exact fresh r mem old
+          rcases earlier r mem eq with bls | invalid
+          · exact allowed ⟨by decide, bls⟩
+          · exact invalid valid
+        obtain ⟨sub, _, keptTail⟩ := ih
+          (fun _ mem => List.mem_append_left _ (contains mem)) still tail
+        exact ⟨sub, _, .create absent allowed valid keptTail⟩
+      | drop absent reason tail =>
+        obtain ⟨sub, _, keptTail⟩ := ih contains fresh tail
+        exact ⟨sub.cons _, _, .drop absent reason keptTail⟩
+  | @reject ds retained omitted d bls _ ih =>
+    have absent := fresh d (by simp)
+    have status := status_of_absent (s := s) (d := d) (fun mem => absent (contains mem))
+    have now : postpone s d = false := by simp [postpone, status, Except.toOption]
+    simp only [List.filter_cons, now, Bool.not_false, ↓reduceIte] at account
+    cases account with
+    | topUp known _ => exact absurd known absent
+    | create _ allowed _ _ => exact absurd ⟨by decide, bls⟩ allowed
+    | drop _ _ tail =>
+      obtain ⟨sub, same⟩ := ih contains (fun r mem => fresh r (by simp [mem])) tail
+      exact ⟨sub.cons_cons _, same⟩
+
+private theorem append_ledger
+    -- The keys at the start, between the lists and at the end.
+    {a b c : List BLSPubkey} {xs ys paid more lost rest : List PendingDeposit}
+    -- The first list gives the keys at the split.
+    (one : DepositAccounting config checks .hegota a xs b paid lost)
+    -- The second list starts at those keys.
+    (two : DepositAccounting config checks .hegota b ys c more rest) :
+    -- Both lists of outcomes keep their order.
+    DepositAccounting config checks .hegota a (xs ++ ys) c (paid ++ more) (lost ++ rest) := by
+  induction one with
+  | nil => exact two
+  | topUp known _ ih => exact .topUp known (ih two)
+  | create fresh allowed valid _ ih => exact .create fresh allowed valid (ih two)
+  | drop fresh reason _ ih => exact .drop fresh reason (ih two)
+
+/-- The second pass reads the retained deposits followed by a prefix of the old remainder. -/
+structure Impact (config : Config) (checks : SignatureChecks)
+    (s out other : BeaconState preset .hegota) (queue : PendingDeposits preset .hegota)
+    (available : Gwei) (finalized : Slot)
+    (read rest kept removed credits losses extra tail : List PendingDeposit) : Prop where
+  rejected : removed.Sublist losses
+  count : read.length = kept.length + removed.length
+  used : charge s read = charge s kept + pendingAmount removed
+  moved : read.filter (postpone s) = kept.filter (postpone s)
+  split : rest = extra ++ tail
+  second : Pass config checks { s with pendingDeposits := fun _ => queue } other
+    available finalized (kept ++ extra) tail
+  -- This test uses only the original state and the shortened queue.
+  extra_iff : ∀ {xs : List PendingDeposit}, xs <+: rest →
+    (xs <+: extra ↔ Fits s available finalized (kept ++ xs))
+  -- The extra applications start with exactly the original final keys.
+  ledger : ∃ retainedLosses more lost,
+    DepositAccounting config checks .hegota (validatorKeys s)
+      (kept.filter fun d => !postpone s d) (validatorKeys out) credits retainedLosses ∧
+    DepositAccounting config checks .hegota (validatorKeys out)
+      (extra.filter fun d => !postpone s d) (validatorKeys other) more lost ∧
+    DepositAccounting config checks .hegota (validatorKeys s)
+      ((kept ++ extra).filter fun d => !postpone s d) (validatorKeys other)
+      (credits ++ more) (retainedLosses ++ lost) ∧
+    (BalancesMatch s → balanceSum other = balanceSum out + pendingAmount more)
+
+private theorem Pass.applies (pass : Pass config checks s out available finalized read rest) :
+    ∃ next, (read.filter fun d => !postpone s d).foldlM (applyPendingDeposit config checks) s =
+      .ok next ∧ validatorKeys next = validatorKeys out ∧ balanceSum next = balanceSum out := by
+  obtain ⟨p, _, _, _, fold, vs, bs⟩ := pass.run
+  exact ⟨p.state, fold, by simp [validatorKeys, vs], by simp [balanceSum, bs]⟩
+
+private theorem ledger_of_append
+    -- The shorter queue differs only in its deposits.
+    {other : BeaconState preset .hegota} {queue : PendingDeposits preset .hegota}
+    {extra tail credits retainedLosses : List PendingDeposit}
+    -- The retained applications account for all credits of the first pass.
+    (keptLedger : DepositAccounting config checks .hegota (validatorKeys s)
+      (kept.filter fun d => !postpone s d) (validatorKeys out) credits retainedLosses)
+    -- The balances reflect those credits when each validator has a balance.
+    (sum : BalancesMatch s → balanceSum out = balanceSum s + pendingAmount credits)
+    -- The second pass reads the retained deposits and the extra prefix.
+    (second : Pass config checks { s with pendingDeposits := fun _ => queue } other
+      available finalized (kept ++ extra) tail) :
+    -- The old final keys determine the outcomes of the extra applications.
+    ∃ more lost, DepositAccounting config checks .hegota (validatorKeys out)
+      (extra.filter fun d => !postpone s d) (validatorKeys other) more lost ∧
+      -- With one balance per validator, the extra credits give the additional balance.
+      (BalancesMatch s → balanceSum other = balanceSum out + pendingAmount more) := by
+  obtain ⟨_, fold, keys, balances⟩ := second.applies
+  rw [List.filter_append, List.foldlM_append, bind_ok_iff] at fold
+  obtain ⟨middle, first, later⟩ := fold
+  obtain ⟨_, _, account, before⟩ := foldlM_applyPendingDeposit_accounting first
+  -- The retained prefix ends with the same keys, including any created during the first pass.
+  obtain ⟨same, equal, _⟩ := account.unique keptLedger
+  obtain ⟨more, lost, added, after⟩ := foldlM_applyPendingDeposit_accounting later
+  rw [same, keys] at added
+  refine ⟨more, lost, added, fun holds => ?_⟩
+  have matched := foldlM_ok_invariant BalancesMatch
+    (fun _ _ _ h step => (applyPendingDeposit_kept step).1 h)
+    (show BalancesMatch { s with pendingDeposits := fun _ => queue } from holds) first
+  rw [← balances, after matched, before holds, equal, sum holds]
+  rfl
+
+end HezeDeposits
+
+open HezeDeposits in
+/-- Removing selected Heze rejections preserves credits and admits exactly the extra prefix. -/
+theorem processPendingDeposits_without_rejected
+    -- The state is at Heze, before PQ.
+    {s out : BeaconState preset .hegota}
+    -- Every queued slot falls in or after the Heze fork epoch.
+    (since : ∀ d ∈ (s.pendingDeposits (by decide)).data.toList,
+      config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset d.slot)
+    -- The original pending deposits step succeeds.
+    (ok : processPendingDeposits config checks s (by decide) = .ok out) :
+    -- The initial state determines the bounds, the split and the two lists of outcomes.
+    ∃ churn available finalized read rest credits losses,
+      -- At Heze the deposit limit is the activation churn.
+      depositChurnLimitAtFork config s = .ok churn ∧
+      -- The unused churn carried into this epoch adds to the limit.
+      addChecked (s.depositBalanceToConsume (by decide)) churn = .ok available ∧
+      -- The cutoff is the first slot of the finalized epoch.
+      computeStartSlotAtEpoch preset s.finalizedCheckpoint.epoch = .ok finalized ∧
+      -- The pass reads the longest prefix that fits.
+      Pass config checks s out available finalized read rest ∧
+      -- Each application yields a credit or a loss in order.
+      DepositAccounting config checks .hegota (validatorKeys s)
+        (read.filter fun d => !postpone s d) (validatorKeys out) credits losses ∧
+      -- With one balance per validator, the credits give the increase in balances.
+      (BalancesMatch s → balanceSum out = balanceSum s + pendingAmount credits) ∧
+      -- Select individual rejections in the prefix, even if identical deposits recur.
+      ∀ {kept removed : List PendingDeposit} {queue : PendingDeposits preset .hegota}
+        {other : BeaconState preset .hegota},
+        -- No earlier deposit to a selected key could have created a validator.
+        OmitRejected config checks read kept removed →
+        -- No selected key was in the initial registry.
+        (∀ d ∈ removed, d.pubkey ∉ validatorKeys s) →
+        -- Only these occurrences are missing from the second queue.
+        queue.data.toList = kept ++ rest →
+        -- Processing that queue also succeeds.
+        processPendingDeposits config checks { s with pendingDeposits := fun _ => queue }
+          (by decide) = .ok other →
+        -- The extra prefix determines the additional credits, the queue and the carry.
+        ∃ extra tail, Impact config checks s out other queue available finalized
+          read rest kept removed credits losses extra tail := by
+  obtain ⟨churn, budget, slot, front, rest, rate, total, start, _, pass⟩ := pass_of_ok since ok
+  obtain ⟨_, fold, keys, balances⟩ := pass.applies
+  obtain ⟨credits, losses, account, sum⟩ := foldlM_applyPendingDeposit_accounting fold
+  rw [keys] at account
+  rw [balances] at sum
+  refine ⟨churn, budget, slot, front, rest, credits, losses, rate, total, start, pass, account,
+    sum, ?_⟩
+  intro kept removed queue other sel fresh shorter success
+  obtain ⟨sub, count, used, moved⟩ := sel.cost fresh
+  obtain ⟨rejected, retainedLosses, retained⟩ := sel.ledger (List.Subset.refl _) fresh account
+  rw [pass.split] at since
+  have slots : ∀ d ∈ queue.data.toList, config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset d.slot :=
+    fun d mem => since d ((sub.append_right rest).subset (shorter ▸ mem))
+  obtain ⟨c, b, f, front', tail, rate', total', start', _, second⟩ := pass_of_ok slots success
+  -- Changing only the queue keeps the activation churn, carry into the pass and finality.
+  obtain rfl : churn = c := Except.ok.inj (rate.symm.trans rate')
+  obtain rfl : budget = b := Except.ok.inj (total.symm.trans total')
+  obtain rfl : slot = f := Except.ok.inj (start.symm.trans start')
+  have split : kept ++ rest = front' ++ tail := shorter.symm.trans second.split
+  -- Removing rejections frees count and churn, so the whole retained prefix still fits.
+  have fit := (pass.prefix_iff (List.prefix_append _ _)).mp (List.prefix_refl _)
+  have retainedFit : Fits s budget slot kept := by
+    refine ⟨fun d mem => fit.1 d (sub.subset mem), Nat.le_trans sub.length_le fit.2.1, ?_⟩
+    exact Nat.le_trans (by rw [used]; omega) fit.2.2
+  have pref : kept <+: front' :=
+    (second.prefix_iff (by rw [← split]; exact List.prefix_append _ _)).mpr retainedFit
+  obtain ⟨extra, rfl⟩ := List.prefix_iff_exists_eq_append.mp pref
+  rw [List.append_assoc] at split
+  have restEq := List.append_cancel_left split
+  obtain ⟨more, lost, ledger, raised⟩ := ledger_of_append retained sum second
+  refine ⟨extra, tail, rejected, count, used, moved, restEq, second, ?_, retainedLosses,
+    more, lost, retained, ledger, by rw [List.filter_append]; exact append_ledger retained ledger,
+    raised⟩
+  intro xs part
+  rw [← List.prefix_append_right_inj kept]
+  apply second.prefix_iff
+  rw [List.append_assoc, ← split]
+  exact (List.prefix_append_right_inj kept).mpr part
+
 end EthLib.Consensus

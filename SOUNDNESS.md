@@ -15580,10 +15580,26 @@ A deposit to a key in the registry tops up its validator, even if a deposit earl
 For an absent key, the amount is lost if the signature check rejects the deposit or, from Heze, if the withdrawal credentials start with `0x00`.
 Otherwise the deposit adds the validator and its balance.
 Signature validity here means acceptance by the supplied signature checks.
-The rule for `0x00` applies even to deposits queued before Heze, as [EIP-8365](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing) specifies.
+On this branch the rule for `0x00` applies even to deposits queued before Heze, as [EIP-8365](https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing) specifies.
 `DepositAccounting.unique` shows that the keys before and the applied deposits determine the credits and the losses.
 With one balance per validator at the start, the credits give the increase in balances.
 The losses then give the decrease in the sum of balances and queued amounts.
+
+At Heze, `processPendingDeposits_without_rejected` (`Consensus/Proofs/Transition/PendingDepositAccounting.lean`) compares two successful passes when every queued slot falls in or after the Heze fork epoch.
+This restriction excludes the earlier deposits that [the revised Heze rule](https://github.com/ethereum/consensus-specs/blob/6d0669e6a6c7a5b985a95e518f4e991a412422cd/specs/heze/beacon-chain.md#modified-apply_pending_deposit) exempts.
+The second input differs only by the removal of selected `0x00` deposits that the first pass read and rejected.
+Each selected key must be absent initially and no earlier deposit may have created it.
+Removing an occurrence frees one place and its amount of churn.
+All original credits remain in order, followed by the credits from the extra prefix of the unread queue.
+With one balance per validator at the start, these extra credits give the difference in total balances.
+
+`HezeDeposits.pass_of_ok` (`Consensus/Proofs/Transition/EpochPending.lean`) gives the longest prefix in each pass whose slots are at most the first slot of the finalized epoch and which fits both limits.
+The count includes every entry read.
+A deposit to a withdrawn validator takes no churn.
+A deposit to a validator that exits but is not withdrawn also takes no churn and moves behind the unread deposits.
+The other deposits take their full amounts, even on rejection.
+Only a stop on churn carries the unused amount forward.
+A stop at the count limit carries zero even if the next deposit would also exceed the available churn.
 
 From PQ, `processPendingDeposits_accounting_pq` (`Consensus/Proofs/Transition/PendingDepositAccountingPq.lean`) gives the same classification, with each key in the form of the registry.
 No signature is checked from PQ, so a deposit is lost only if its key is new and its credentials start with `0x00`.

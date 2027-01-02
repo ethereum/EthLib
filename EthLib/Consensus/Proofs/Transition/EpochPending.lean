@@ -1410,4 +1410,169 @@ theorem processPendingDeposits_eq_of_single_fits
     Except.pure]
   exact ⟨_, rfl, rfl⟩
 
+namespace HezeDeposits
+
+/-! ## The first deposit a Heze pass cannot read
+
+A deposit to a new key takes churn even if [EIP-8365] rejects it.
+
+[EIP-8365]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8365.md#deposit-processing
+-/
+
+variable {s out : BeaconState preset .hegota} {available : Gwei} {finalized : Slot}
+  {read rest : List PendingDeposit}
+
+/-- The first validator with the key exits and is not yet withdrawn. -/
+def postpone (s : BeaconState preset .hegota) (d : PendingDeposit) : Bool :=
+  (depositTargetStatus s (getCurrentEpoch s + 1) d.pubkey).toOption == some (true, false)
+
+/-- Only deposits to keys that neither exit nor are withdrawn take churn. -/
+def charge (s : BeaconState preset .hegota) (ds : List PendingDeposit) : Nat :=
+  pendingAmount (ds.filter fun d =>
+    (depositTargetStatus s (getCurrentEpoch s + 1) d.pubkey).toOption == some (false, false))
+
+/-- All deposits in the prefix are final and together fit both limits. -/
+def Fits (s : BeaconState preset .hegota) (available : Gwei) (finalized : Slot)
+    (ds : List PendingDeposit) : Prop :=
+  (∀ d ∈ ds, d.slot ≤ finalized) ∧ ds.length ≤ preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
+    charge s ds ≤ available.toNat
+
+theorem charge_append (s : BeaconState preset .hegota) (xs ys : List PendingDeposit) :
+    charge s (xs ++ ys) = charge s xs + charge s ys := by
+  simp [charge, pendingAmount]
+
+private theorem Fits.prefix {xs ys : List PendingDeposit}
+    (fits : Fits s available finalized ys) (pref : xs <+: ys) :
+    Fits s available finalized xs := by
+  refine ⟨fun d mem => fits.1 d (pref.subset mem), Nat.le_trans pref.length_le fits.2.1, ?_⟩
+  obtain ⟨tail, rfl⟩ := List.prefix_iff_exists_eq_append.mp pref
+  exact Nat.le_trans (by rw [charge_append]; omega) fits.2.2
+
+private theorem prefix_iff_fits
+    -- The pass can read this prefix.
+    (fits : Fits s available finalized read)
+    -- Extending it by the next entry would break a bound.
+    (stop : ∀ d ds, rest = d :: ds → ¬Fits s available finalized (read ++ [d]))
+    -- Compare any prefix of the same queue.
+    {xs : List PendingDeposit} (pref : xs <+: read ++ rest) :
+    -- The bounds decide whether the pass reads all of it.
+    xs <+: read ↔ Fits s available finalized xs := by
+  refine ⟨fits.prefix, fun ok => ?_⟩
+  rcases List.prefix_or_prefix_of_prefix pref (List.prefix_append read rest) with h | h
+  · exact h
+  obtain ⟨ys, rfl⟩ := List.prefix_iff_exists_eq_append.mp h
+  cases ys with
+  | nil => simp
+  | cons d ds =>
+    obtain ⟨tail, eq⟩ := List.prefix_iff_exists_eq_append.mp
+      ((List.prefix_append_right_inj read).mp pref)
+    exact absurd (ok.prefix ((List.prefix_append_right_inj read).mpr ⟨ds, rfl⟩))
+      (stop d (ds ++ tail) eq)
+
+/-- The queue, carry and actual pass at the longest prefix that fits. -/
+structure Pass (config : Config) (checks : SignatureChecks)
+    (s out : BeaconState preset .hegota) (available : Gwei) (finalized : Slot)
+    (read rest : List PendingDeposit) : Prop where
+  split : (s.pendingDeposits (by decide)).data.toList = read ++ rest
+  prefix_iff : ∀ {xs : List PendingDeposit}, xs <+: read ++ rest →
+    (xs <+: read ↔ Fits s available finalized xs)
+  queue : (out.pendingDeposits (by decide)).data.toList =
+    rest ++ read.filter (postpone s)
+  -- Only a finalized head below the count cap can stop the pass on churn.
+  carried : (out.depositBalanceToConsume (by decide)).toNat =
+    if read.length < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
+        rest.head?.any (fun d => d.slot ≤ finalized) then
+      available.toNat - charge s read
+    else 0
+  -- The same pass supplies the stopping position, the churn used and the fold of deposits.
+  run : ∃ pass : PendingDepositsPass preset .hegota,
+    (passPendingDeposits config checks (depositWaits s finalized) (getCurrentEpoch s + 1)
+      available s 0 0 #[] (s.pendingDeposits (by decide)).data.toList).map Subtype.val =
+        .ok pass ∧
+    pass.rest = rest ∧ pass.processed.toNat = charge s read ∧
+    (read.filter fun d => !postpone s d).foldlM (applyPendingDeposit config checks) s =
+      .ok pass.state ∧
+    out.validators = pass.state.validators ∧ out.balances = pass.state.balances
+
+/-- A successful Heze pass reads exactly the prefixes that fit the three bounds. -/
+theorem pass_of_ok
+    -- All entries were queued from Heze.
+    (since : ∀ d ∈ (s.pendingDeposits (by decide)).data.toList,
+      config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset d.slot)
+    -- The epoch finishes the pending deposits.
+    (ok : processPendingDeposits config checks s (by decide) = .ok out) :
+    -- The initial state determines the bounds and the split of the queue.
+    ∃ churn available finalized read rest,
+      -- At Heze the deposit limit is the activation churn.
+      depositChurnLimitAtFork config s = .ok churn ∧
+      -- The unused churn carried into this epoch adds to the limit.
+      addChecked (s.depositBalanceToConsume (by decide)) churn = .ok available ∧
+      -- The first slot of the finalized epoch bounds the deposit slots.
+      computeStartSlotAtEpoch preset s.finalizedCheckpoint.epoch = .ok finalized ∧
+      -- Every entry read falls under the Heze rule.
+      (∀ d ∈ read, config.HEZE_FORK_EPOCH ≤ computeEpochAtSlot preset d.slot) ∧
+      -- The prefix and the remaining queue describe the actual pass.
+      Pass config checks s out available finalized read rest := by
+  obtain ⟨next, churn, budget, slot, pass, added, rate, total, start, passed, validators,
+    balances, queue, carried⟩ := processPendingDeposits_pass ok
+  rw [liftArith, mapError_ok_iff, addChecked_ok_iff] at added
+  obtain rfl : next = getCurrentEpoch s + 1 :=
+    UInt64.toNat_inj.mp (added.2.trans (toNat_add_of_lt added.1).symm)
+  obtain ⟨front, applied, moved, facts⟩ := passPendingDeposits_applied passed
+  have early : Fork.hegota < .pq := by decide
+  have used : pass.1.processed.toNat = charge s front := by
+    simpa [charge] using facts.used early
+  have ready (d : PendingDeposit) : depositWaits s slot d = false ↔ d.slot ≤ slot := by
+    simp [depositWaits_eq_false_iff, bridgeDepositsPending, show ¬Fork.hegota < .fusaka by decide]
+  have fits : Fits s budget slot front := by
+    refine ⟨fun d mem => (ready d).mp (facts.noneStop d mem), by simpa using facts.bounded, ?_⟩
+    rw [← used]
+    exact UInt64.le_iff_toNat_le.mp (passPendingDeposits_processed_le passed (by simp))
+  -- No application changes the exit or withdrawal tests before PQ, even at a newly added key.
+  have same : depositTargetStatus pass.1.state = depositTargetStatus s :=
+    foldlM_ok_invariant (fun t => depositTargetStatus t = depositTargetStatus s)
+      (fun _ _ _ prior step => (depositTargetStatus_applyPendingDeposit early step).trans prior)
+      rfl facts.applies
+  have stopped (d ds) (head : pass.1.rest = d :: ds) (final : d.slot ≤ slot)
+      (below : front.length < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat) :
+      budget.toNat < charge s (front ++ [d]) ∧ pass.1.churnReached = true := by
+    have stop := facts.stops d ds head
+    rw [(ready d).mpr final, Nat.zero_add] at stop
+    rcases stop with h | h | ⟨status, over, reached⟩
+    · contradiction
+    · omega
+    rw [same] at status
+    rw [used] at over
+    rw [charge_append]
+    exact ⟨by simpa [charge, pendingAmount, status, Except.toOption] using over, reached⟩
+  refine ⟨churn, budget, slot, front, pass.1.rest, rate, mapError_ok_iff.mp total,
+    mapError_ok_iff.mp start, fun d mem => since d (by rw [facts.split]; simp [mem]),
+    facts.split, fun pref => prefix_iff_fits fits ?_ pref, ?_, ?_, ?_⟩
+  · intro d ds head longer
+    have below := longer.2.1
+    rw [List.length_append, List.length_singleton] at below
+    exact Nat.not_lt.mpr longer.2.2
+      (stopped d ds head (longer.1 d (by simp)) below).1
+  · rw [queue]
+    have movedEq : moved = front.filter (postpone s) := facts.movedFilter early
+    simp [facts.pushed, movedEq]
+  · have reached : pass.1.churnReached = true ↔
+        front.length < preset.MAX_PENDING_DEPOSITS_PER_EPOCH.toNat ∧
+          pass.1.rest.head?.any (fun d => d.slot ≤ slot) = true := by
+      constructor
+      · intro hit
+        obtain ⟨d, ds, head, final, below⟩ := facts.reached hit
+        exact ⟨by simpa using below, by simp [head, (ready d).mp final]⟩
+      · rintro ⟨below, final⟩
+        cases head : pass.1.rest with
+        | nil => simp [head] at final
+        | cons d ds => exact (stopped d ds head (by simpa [head] using final) below).2
+    simp only [carried, used, reached]
+  · refine ⟨pass.1, by rw [passed]; rfl, rfl, used, ?_, validators, balances⟩
+    have fold := facts.applies
+    rw [facts.appliedFilter early] at fold
+    exact fold
+
+end HezeDeposits
+
 end EthLib.Consensus
