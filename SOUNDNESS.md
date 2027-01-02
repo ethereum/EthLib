@@ -1314,6 +1314,8 @@ For a secp256k1 key it is the identity peer ID of the key's point, and for a P-2
 In both cases the host signature verifies over `libp2p-tls-handshake:` and the certificate's exact encoded key.
 `authenticate_single`, `authenticate_empty`, `authenticate_validity`, `authenticate_extension` and `authenticate_critical` reject a chain of another length, a time outside the interval, a missing libp2p extension and another critical extension.
 `authenticatePeer_peerId` proves that a dialer that succeeds gets the peer ID it expected.
+`exists_authenticate_eq_ok_of_ne_zero` (`Networking/Proofs/Libp2p/TlsCompleteness.lean`) shows that the checks can pass: for every pair of nonzero P-256 scalars, some certificate with those keys is accepted with a P-256 host key.
+It says nothing about secp256k1 host keys, and its witness signatures are not those of the RFC 6979 signer.
 These are correctness properties of the checks, not an unforgeability theorem.
 `read_ok_iff` (`Serialization/Proofs/Der.lean`) states the DER reader in the terms of X.690 §§8.1.2, 8.1.3, 8.1.5 and 10.1.
 A read takes one identifier octet with a low tag number, other than 0, the length on the fewest octets, the content and the rest.

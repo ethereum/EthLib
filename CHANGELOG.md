@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that libp2p TLS accepts a certificate for every pair of nonzero P-256 keys ([#7898](https://github.com/ethereum/EthLib/pull/7898)).
+  `exists_authenticate_eq_ok_of_ne_zero` (new, `Networking/Proofs/Libp2p/TlsCompleteness.lean`) shows that some DER certificate with key `dc G` and host key `dh G` passes `authenticate`.
+  It holds under every policy that enables P-256 host keys and P-256/SHA-256 certificates, at every time through 9999, with the SHA-256 peer ID of the host key.
+  `authenticatePeer_eq_ok_iff` (new, `Networking/Proofs/Libp2p/Tls.lean`) shows that a dialer succeeds exactly when authentication returns the expected peer ID.
+  `exists_verify` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`) shows that every nonzero P-256 key has a valid signature of every hash.
 - In Lean, prove libp2p TLS authentication completeness for all pairs of P-256 keys.
   `exists_authenticate_of_p256` (new, `Networking/Proofs/Libp2p/TlsCompleteness.lean`) constructs a valid DER certificate for any two nonzero P-256 secret scalars.
   The certificate passes `authenticate` and `authenticatePeer` with the host key peer identifier.

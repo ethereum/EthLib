@@ -1,15 +1,18 @@
 module
 
-public import EthLib.Cryptography.Proofs.Secp256r1.Ecdsa
-public import EthLib.Networking.Proofs.Libp2p.Tls
+public import EthLib.Networking.Libp2p.Tls
+import EthLib.Cryptography.Proofs.Secp256r1.Ecdsa
 import EthLib.Cryptography.Proofs.Secp256r1.Encoding
-import EthLib.Cryptography.Proofs.Secp256r1.Order
-import EthLib.Serialization.Proofs.Der
+import EthLib.Networking.Proofs.Libp2p.Tls
 
 /-!
 # Proofs: libp2p TLS authentication completeness
 
 Every pair of nonzero P-256 secret scalars admits a certificate that libp2p TLS accepts.
+
+The certificate follows RFC 5280 §4.1, and its extension follows [libp2p TLS][extension].
+
+[extension]: https://github.com/libp2p/specs/blob/5f432e114507f910297e3c1093c0b9e0eed9a1f6/tls/tls.md#libp2p-public-key-extension
 -/
 
 @[expose] public section
@@ -23,272 +26,226 @@ open EthLib.Cryptography.Secp256r1 EthLib.Cryptography.Secp256r1.Point
 /-! ## A DER writer for the proof -/
 
 /-- The length octets of X.690 §§8.1.3.4, 8.1.3.5 and 10.1, for a length below `2 ^ 16`. -/
-private def hd (n : Nat) : List UInt8 :=
+private def derLength (n : Nat) : List UInt8 :=
   if n < 128 then [UInt8.ofNat n]
   else if n < 256 then [0x81, UInt8.ofNat n]
   else [0x82, UInt8.ofNat (n / 256), UInt8.ofNat n]
 
 /-- The encoding of a value: its tag, its length, its content. -/
-private def tlv (t : UInt8) (c : List UInt8) : List UInt8 := t :: (hd c.length ++ c)
+private def derEncode (tag : UInt8) (content : List UInt8) : List UInt8 :=
+  tag :: (derLength content.length ++ content)
 
-/-- The value that the reader returns for `tlv t c`. -/
-private def val (t : UInt8) (c : List UInt8) : Der.Value :=
-  { tag := t, content := ⟨c.toArray⟩, encoded := ⟨(tlv t c).toArray⟩ }
+/-- The value that the reader returns for the encoding of a tag and a content. -/
+private def derValue (tag : UInt8) (content : List UInt8) : Der.Value :=
+  { tag, content := ⟨content.toArray⟩, encoded := ⟨(derEncode tag content).toArray⟩ }
 
 /-- The encodings of a list of values, one after the other. -/
-private def cat (l : List (UInt8 × List UInt8)) : List UInt8 := l.flatMap fun p => tlv p.1 p.2
+private def derEncodeAll (values : List (UInt8 × List UInt8)) : List UInt8 :=
+  values.flatMap fun value => derEncode value.1 value.2
 
-/-- A tag that the reader takes, and a content short enough for `hd`. -/
-private def Good (p : UInt8 × List UInt8) : Prop :=
-  p.1.toNat % 32 ≠ 31 ∧ p.1 ≠ 0 ∧ p.2.length < 65536
+/-- A tag that the reader takes, and a content short enough for the length writer. -/
+private def Encodable (value : UInt8 × List UInt8) : Prop :=
+  value.1.toNat % 32 ≠ 31 ∧ value.1 ≠ 0 ∧ value.2.length < 65536
 
-private theorem hd_length_le (n : Nat) : (hd n).length ≤ 3 := by
-  unfold hd; split_ifs <;> simp
+private theorem length_derEncode_le (tag : UInt8) (content : List UInt8) :
+    (derEncode tag content).length ≤ content.length + 4 := by
+  have : (derLength content.length).length ≤ 3 := by unfold derLength; split_ifs <;> simp
+  simp only [derEncode, List.length_cons, List.length_append]; omega
 
-private theorem tlv_length_le (t : UInt8) (c : List UInt8) : (tlv t c).length ≤ c.length + 4 := by
-  have := hd_length_le c.length
-  simp only [tlv, List.length_cons, List.length_append]; omega
-
-private theorem tlv_length_ge (t : UInt8) (c : List UInt8) : c.length + 2 ≤ (tlv t c).length := by
-  have : 1 ≤ (hd c.length).length := by unfold hd; split_ifs <;> simp
-  simp only [tlv, List.length_cons, List.length_append]; omega
-
-private theorem toBE_one (n : Nat) :
-    (EthLib.Base.ByteOrder.toBE 1 n).toList = [UInt8.ofNat n] := rfl
-
-private theorem toBE_two (n : Nat) :
-    (EthLib.Base.ByteOrder.toBE 2 n).toList = [UInt8.ofNat (n / 256), UInt8.ofNat n] := rfl
-
-private theorem read_tlv {t : UInt8} {c rest : List UInt8} (low : t.toNat % 32 ≠ 31) (nz : t ≠ 0)
-    (small : c.length < 65536) :
-    Der.read ⟨(tlv t c ++ rest).toArray⟩ = .ok (val t c, ⟨rest.toArray⟩) := by
-  refine read_ok_iff.mpr ⟨low, nz, by simp [val], ?_⟩
-  have hsz : (val t c).content.size = c.length := by simp [val, ByteArray.size]
-  rw [hsz]
-  by_cases h1 : c.length < 128
-  · exact .inl ⟨h1, by simp [val, tlv, hd, h1]⟩
-  by_cases h2 : c.length < 256
+private theorem read_derEncode_append {tag : UInt8} {content rest : List UInt8}
+    (low : tag.toNat % 32 ≠ 31) (nonzero : tag ≠ 0) (small : content.length < 65536) :
+    Der.read ⟨(derEncode tag content ++ rest).toArray⟩
+      = .ok (derValue tag content, ⟨rest.toArray⟩) := by
+  refine read_ok_iff.mpr ⟨low, nonzero, by simp [derValue], ?_⟩
+  have hsize : (derValue tag content).content.size = content.length := by
+    simp [derValue, ByteArray.size]
+  rw [hsize]
+  by_cases h1 : content.length < 128
+  · exact .inl ⟨h1, by simp [derValue, derEncode, derLength, h1]⟩
+  by_cases h2 : content.length < 256
   · exact .inr ⟨0, by omega, by omega, by omega, by omega, by
-      rw [toBE_one]; simp [val, tlv, hd, h1, h2]⟩
+      rw [show (ByteOrder.toBE (0 + 1) content.length).toList = [UInt8.ofNat content.length]
+        from rfl]
+      simp [derValue, derEncode, derLength, h1, h2]⟩
   · exact .inr ⟨1, by omega, by omega, by omega, by omega, by
-      rw [toBE_two]; simp [val, tlv, hd, h1, h2]⟩
+      rw [show (ByteOrder.toBE (1 + 1) content.length).toList
+        = [UInt8.ofNat (content.length / 256), UInt8.ofNat content.length] from rfl]
+      simp [derValue, derEncode, derLength, h1, h2]⟩
 
-private theorem children_cat (l : List (UInt8 × List UInt8)) (h : ∀ p ∈ l, Good p) :
-    Der.children ⟨(cat l).toArray⟩ = .ok (l.map fun p => val p.1 p.2) := by
-  induction l with
+private theorem exact_derEncode {tag : UInt8} {content : List UInt8}
+    (low : tag.toNat % 32 ≠ 31) (nonzero : tag ≠ 0) (small : content.length < 65536) :
+    Der.exact tag ⟨(derEncode tag content).toArray⟩ = .ok (derValue tag content) := by
+  have hread := read_derEncode_append (rest := []) low nonzero small
+  rw [List.append_nil] at hread
+  exact exact_ok_iff.mpr ⟨⟨#[]⟩, readTag_ok_iff.mpr ⟨hread, rfl⟩, rfl⟩
+
+private theorem fields_derValue (tag : UInt8) (values : List (UInt8 × List UInt8))
+    (encodable : ∀ value ∈ values, Encodable value) :
+    fields tag (derValue tag (derEncodeAll values))
+      = .ok (values.map fun value => derValue value.1 value.2) := by
+  refine fields_ok_iff.mpr ⟨rfl, ?_⟩
+  show Der.children ⟨(derEncodeAll values).toArray⟩ = _
+  induction values with
   | nil => exact children_empty
-  | cons p l ih =>
-    obtain ⟨low, nz, small⟩ := h p (by simp)
-    have hr := read_tlv (rest := cat l) low nz small
-    have hc : cat (p :: l) = tlv p.1 p.2 ++ cat l := by simp [cat]
-    rw [hc, List.map_cons]
-    exact children_eq_ok_cons_of_read hr (ih fun q hq => h q (by simp [hq]))
+  | cons value values ih =>
+    obtain ⟨low, nonzero, small⟩ := encodable value (by simp)
+    have hsplit :
+        derEncodeAll (value :: values) = derEncode value.1 value.2 ++ derEncodeAll values := by
+      simp [derEncodeAll]
+    rw [hsplit, List.map_cons]
+    exact children_eq_ok_cons_of_read (read_derEncode_append low nonzero small)
+      (ih fun other hother => encodable other (by simp [hother]))
 
-private theorem exact_tlv {t : UInt8} {c : List UInt8} (low : t.toNat % 32 ≠ 31) (nz : t ≠ 0)
-    (small : c.length < 65536) : Der.exact t ⟨(tlv t c).toArray⟩ = .ok (val t c) := by
-  have hr := read_tlv (rest := []) low nz small
-  rw [List.append_nil] at hr
-  exact exact_ok_iff.mpr ⟨⟨#[]⟩, readTag_ok_iff.mpr ⟨hr, rfl⟩, rfl⟩
+/-! ## Keys and signatures -/
 
-private theorem fields_val (t : UInt8) (l : List (UInt8 × List UInt8)) (h : ∀ p ∈ l, Good p) :
-    fields t (val t (cat l)) = .ok (l.map fun p => val p.1 p.2) := by
-  have hc := children_cat l h
-  delta fields
-  refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr rfl, ?_⟩
-  show liftDerError (Der.children ⟨(cat l).toArray⟩) = _
-  rw [hc]
-  rfl
-/-! ## Signatures: every nonzero key signs every hash -/
-
-private theorem mul_zero_generator : mul 0 generator = infinity :=
-  (toPoint_eq_zero (isOnCurve_mul 0 isOnCurve_generator)).mp
-    (by rw [toPoint_mul 0 isOnCurve_generator]; exact zero_nsmul _)
-
-/-- A point on the curve other than `O` is `k G` for a nonzero `k`: a nonce that gives it. -/
-private theorem exists_nonce {x y : Fp} (hp : (affine x y).isOnCurve = true) :
-    ∃ k : Fn, k ≠ 0 ∧ mul k generator = affine x y := by
-  obtain ⟨k, hk⟩ := exists_eq_mul_generator hp
-  refine ⟨k, ?_, hk.symm⟩
-  rintro rfl
-  rw [mul_zero_generator] at hk
-  cases hk
-
-private theorem eq_zero_of_toZMod {z : Fn} (h : Fn.toZMod z = 0) : z = 0 :=
-  Fn.toZMod.injective (h.trans (map_zero _).symm)
-
-private theorem inv_mul_eq_zero {k z : Fn} (hk : k ≠ 0) (h : Fn.inv k * z = 0) : z = 0 := by
-  have h' := congrArg Fn.toZMod h
-  rw [map_mul, Fn.toZMod_inv, map_zero] at h'
-  have hk' : Fn.toZMod k ≠ 0 := fun h0 => hk (eq_zero_of_toZMod h0)
-  exact eq_zero_of_toZMod ((mul_eq_zero.mp h').resolve_left (inv_ne_zero hk'))
-
-/-- Under every nonzero key, some pair `(r, s)` in range verifies on `e`.
-
-Either the nonce of `G` or that of `2 G` yields a nonzero `s`. -/
-private theorem exists_signature {d : Fn} (hd : d ≠ 0) (e : Nat) :
-    ∃ r s : Nat, 0 < r ∧ r < 2 ^ 256 ∧ 0 < s ∧ s < 2 ^ 256 ∧
-      verify (mul d generator) e r s = true := by
-  have fin : ∀ {x y : Fp} {k : Fn}, mul k generator = affine x y → x.val % Fn.modulus ≠ 0 →
-      Fn.inv k * (Fin.ofNat _ e + Fin.ofNat _ (x.val % Fn.modulus) * d) ≠ 0 →
-      ∃ r s : Nat, 0 < r ∧ r < 2 ^ 256 ∧ 0 < s ∧ s < 2 ^ 256 ∧
-        verify (mul d generator) e r s = true := by
-    intro x y k hR hr hs
-    refine ⟨_, _, Nat.pos_of_ne_zero hr, ?_, ?_, ?_, verify_sign d k e hd hR hr hs⟩
-    · exact lt_of_lt_of_le (Nat.mod_lt _ (by decide +kernel)) (by decide +kernel)
-    · exact Nat.pos_of_ne_zero fun h0 => hs (Fin.ext h0)
-    · exact lt_of_lt_of_le (Fin.isLt _) (by decide +kernel)
-  obtain ⟨k1, hk1, hR1⟩ := exists_nonce
-    (x := 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296)
-    (y := 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5) isOnCurve_generator
-  obtain ⟨k2, hk2, hR2⟩ := exists_nonce
-    (x := 0x7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978)
-    (y := 0x07775510DB8ED040293D9AC69F7430DBBA7DADE63CE982299E04B79D227873D1)
-    (by decide +kernel)
-  by_cases h1 : Fn.inv k1 * (Fin.ofNat _ e + Fin.ofNat _
-      ((0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296 : Fp).val
-        % Fn.modulus) * d) = 0
-  · by_cases h2 : Fn.inv k2 * (Fin.ofNat _ e + Fin.ofNat _
-        ((0x7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978 : Fp).val
-          % Fn.modulus) * d) = 0
-    · exfalso
-      have e1 := inv_mul_eq_zero hk1 h1
-      have e2 := inv_mul_eq_zero hk2 h2
-      have t1 := congrArg Fn.toZMod e1
-      have t2 := congrArg Fn.toZMod e2
-      rw [map_add, map_mul, map_zero] at t1 t2
-      have h' : (Fn.toZMod (Fin.ofNat _
-          ((0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296 : Fp).val
-            % Fn.modulus)) - Fn.toZMod (Fin.ofNat _
-          ((0x7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978 : Fp).val
-            % Fn.modulus))) * Fn.toZMod d = 0 := by
-        linear_combination t1 - t2
-      rcases mul_eq_zero.mp h' with h0 | h0
-      · exact absurd (Fn.toZMod.injective (sub_eq_zero.mp h0)) (by decide +kernel)
-      · exact hd (eq_zero_of_toZMod h0)
-    · exact fin hR2 (by decide +kernel) h2
-  · exact fin hR1 (by decide +kernel) h1
-
-/-- The 26 octets before the point in the SubjectPublicKeyInfo of a P-256 key (RFC 5480). -/
-private def pre26 : List UInt8 :=
+/-- The 26 octets before the point in a P-256 SubjectPublicKeyInfo (RFC 5480 §§2.1.1, 2.2). -/
+private def p256SpkiPrefix : List UInt8 :=
   [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
    0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00]
 
-private theorem mk_toList (b : ByteArray) : (⟨b.data.toList.toArray⟩ : ByteArray) = b := by
-  cases b; simp
-
-private theorem readP256_pre {x y : Fp} (hp : (affine x y).isOnCurve = true) :
-    readP256 ⟨(pre26 ++ (affine x y).encodeUncompressed.data.toList).toArray⟩
+private theorem readP256_prefix {x y : Fp} (hp : (affine x y).isOnCurve = true) :
+    readP256 ⟨(p256SpkiPrefix ++ (affine x y).encodeUncompressed.data.toList).toArray⟩
       = .ok (affine x y) :=
-  readP256_eq_ok_iff.mpr ⟨_, decodeUncompressed_encodeUncompressed hp, by simp [pre26]⟩
+  readP256_eq_ok_iff.mpr ⟨_, decodeUncompressed_encodeUncompressed hp, by simp [p256SpkiPrefix]⟩
 
-private theorem sig_size {r s : Nat} {sig : ByteArray}
-    (h : Der.decodeEcdsaScalars sig = some (r, s)) : sig.data.toList.length ≤ 72 := by
-  obtain ⟨rb, sb, hr, hs, rfl⟩ := decodeEcdsaScalars_eq_some_iff_isEcdsaSignature.mp h
-  have h1 := hr.2.2.2.2.1
-  have h2 := hs.2.2.2.2.1
-  simp only [List.cons_append, List.nil_append, List.append_assoc, List.length_cons,
-    List.length_append]
-  omega
-
-/-- Every nonzero key has a DER signature of every message that `verifyP256` accepts. -/
-private theorem exists_sig {d : Fn} (hd : d ≠ 0) {x y : Fp} (hq : mul d generator = affine x y)
-    (msg : ByteArray) : ∃ sig : ByteArray, sig.data.toList.length ≤ 72 ∧
-      verifyP256 ⟨(pre26 ++ (affine x y).encodeUncompressed.data.toList).toArray⟩ msg sig
-        = true := by
-  obtain ⟨r, s, hr, hr', hs, hs', hv⟩ := exists_signature hd
+/-- Every nonzero key has a DER signature of at most 72 octets of every message. -/
+private theorem exists_verifyP256 {d : Fn} (hd : d ≠ 0) {x y : Fp}
+    (hq : mul d generator = affine x y) (msg : ByteArray) :
+    ∃ signature : ByteArray, signature.data.toList.length ≤ 72 ∧
+      verifyP256 ⟨(p256SpkiPrefix ++ (affine x y).encodeUncompressed.data.toList).toArray⟩ msg
+        signature = true := by
+  obtain ⟨r, s, hv⟩ := exists_verify hd
     (EthLib.Base.ByteOrder.ofBE (EthLib.Cryptography.Hash.Sha256.hash32 msg).toList)
+  obtain ⟨⟨hr, hr'⟩, ⟨hs, hs'⟩, -⟩ := verify_rebuilt hv
+  have hr256 : r < 2 ^ 256 := lt_of_lt_of_le hr' (by decide)
+  have hs256 : s < 2 ^ 256 := lt_of_lt_of_le hs' (by decide)
   have hdec : Der.decodeEcdsaScalars (Der.encodeEcdsaSignature r s) = some (r, s) :=
-    decodeEcdsaScalars_eq_some_iff.mpr ⟨hr, hr', hs, hs', rfl⟩
-  have hp : (affine x y).isOnCurve = true := hq ▸ isOnCurve_mul d isOnCurve_generator
-  refine ⟨Der.encodeEcdsaSignature r s, sig_size hdec, ?_⟩
-  delta verifyP256
-  rw [readP256_pre hp, hdec]
-  rw [hq] at hv
-  exact hv
+    decodeEcdsaScalars_eq_some_iff.mpr ⟨hr, hr256, hs, hs256, rfl⟩
+  refine ⟨Der.encodeEcdsaSignature r s, ?_, ?_⟩
+  · rw [Array.length_toList]
+    exact size_encodeEcdsaSignature_le hr256 hs256
+  · have hp : (affine x y).isOnCurve = true := hq ▸ isOnCurve_mul d isOnCurve_generator
+    delta verifyP256
+    rw [readP256_prefix hp, hdec, ← hq]
+    exact hv
+
 /-! ## The certificate -/
 
-private def oidSig : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]
-private def oidKey : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01]
-private def oidCurve : List UInt8 := [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]
-private def oidCn : List UInt8 := [0x55, 0x04, 0x03]
-private def oidLibp2p : List UInt8 := [0x2b, 0x06, 0x01, 0x04, 0x01, 0x83, 0xa2, 0x5a, 0x01, 0x01]
-/-- The PrintableString `libp2p`. -/
-private def cn : List UInt8 := [0x6c, 0x69, 0x62, 0x70, 0x32, 0x70]
+/-- The OID id-at-commonName, `2.5.4.3` (RFC 5280 Appendix A.1). -/
+private def commonNameOid : List UInt8 := [0x55, 0x04, 0x03]
 
-/-- AlgorithmIdentifier of ecdsa-with-SHA256, parameters omitted (RFC 5758 §3.2). -/
-private def algC : List UInt8 := cat [(6, oidSig)]
-private def atvC : List UInt8 := cat [(6, oidCn), (0x13, cn)]
-private def rdnC : List UInt8 := cat [(0x30, atvC)]
+/-- The PrintableString `libp2p`. -/
+private def commonName : List UInt8 := [0x6c, 0x69, 0x62, 0x70, 0x32, 0x70]
+
+/-- The AlgorithmIdentifier of ecdsa-with-SHA256, with no parameters (RFC 5758 §3.2). -/
+private def signatureAlgorithmContent : List UInt8 := derEncodeAll [(6, ecdsaSha256Oid.data.toList)]
+
+/-- The AttributeTypeAndValue `CN=libp2p`. -/
+private def attributeContent : List UInt8 := derEncodeAll [(6, commonNameOid), (0x13, commonName)]
+
+/-- The RelativeDistinguishedName of that one attribute. -/
+private def rdnContent : List UInt8 := derEncodeAll [(0x30, attributeContent)]
+
 /-- The Name `CN=libp2p`. -/
-private def nameC : List UInt8 := cat [(0x31, rdnC)]
-private def t0 : List UInt8 := decimalBytes 2 (1970 % 100) ++ timeBytes 1 1 0 0 0
-private def t1 : List UInt8 := decimalBytes 2 (2049 % 100) ++ timeBytes 12 31 23 59 59
-/-- From `700101000000Z` through `491231235959Z`, the range of UTCTime (RFC 5280 §4.1.2.5.1). -/
-private def validityC : List UInt8 := cat [(0x17, t0), (0x17, t1)]
-private def keyAlgC : List UInt8 := cat [(6, oidKey), (6, oidCurve)]
-private def spkiC (key : List UInt8) : List UInt8 := cat [(0x30, keyAlgC), (3, 0 :: key)]
-/-- SignedKey of the libp2p Public Key Extension. -/
-private def skC (hostKey hostSig : List UInt8) : List UInt8 := cat [(4, hostKey), (4, hostSig)]
-private def extC (hostKey hostSig : List UInt8) : List UInt8 :=
-  cat [(6, oidLibp2p), (1, [0xff]), (4, tlv 0x30 (skC hostKey hostSig))]
-private def extsC (hostKey hostSig : List UInt8) : List UInt8 := cat [(0x30, extC hostKey hostSig)]
-private def tbsC (key hostKey hostSig : List UInt8) : List UInt8 :=
-  cat [(0xa0, tlv 2 [2]), (2, [1]), (0x30, algC), (0x30, nameC), (0x30, validityC),
-    (0x30, nameC), (0x30, spkiC key), (0xa3, tlv 0x30 (extsC hostKey hostSig))]
-private def certC (key hostKey hostSig certSig : List UInt8) : List UInt8 :=
-  cat [(0x30, tbsC key hostKey hostSig), (0x30, algC), (3, 0 :: certSig)]
+private def nameContent : List UInt8 := derEncodeAll [(0x31, rdnContent)]
+
+/-- The UTCTime `700101000000Z`, time 0 (RFC 5280 §4.1.2.5.1). -/
+private def notBeforeContent : List UInt8 := decimalBytes 2 70 ++ timeBytes 1 1 0 0 0
+
+/-- The GeneralizedTime `99991231235959Z`, for no well-defined expiration (RFC 5280 §4.1.2.5). -/
+private def notAfterContent : List UInt8 := decimalBytes 4 9999 ++ timeBytes 12 31 23 59 59
+
+/-- The Validity from time 0 through the end of year 9999. -/
+private def validityContent : List UInt8 :=
+  derEncodeAll [(0x17, notBeforeContent), (0x18, notAfterContent)]
+
+/-- The AlgorithmIdentifier of id-ecPublicKey on secp256r1 (RFC 5480 §2.1.1). -/
+private def keyAlgorithmContent : List UInt8 :=
+  derEncodeAll [(6, ecPublicKeyOid.data.toList), (6, p256Oid.data.toList)]
+
+/-- The SubjectPublicKeyInfo of an encoded point. -/
+private def spkiContent (key : List UInt8) : List UInt8 :=
+  derEncodeAll [(0x30, keyAlgorithmContent), (3, 0 :: key)]
+
+/-- The SignedKey of the libp2p Public Key Extension, the host key and its signature. -/
+private def signedKeyContent (hostKey hostSig : List UInt8) : List UInt8 :=
+  derEncodeAll [(4, hostKey), (4, hostSig)]
+
+/-- The critical libp2p extension. -/
+private def extensionContent (hostKey hostSig : List UInt8) : List UInt8 :=
+  derEncodeAll [(6, libp2pOid.data.toList), (1, [0xff]),
+    (4, derEncode 0x30 (signedKeyContent hostKey hostSig))]
+
+/-- The Extensions, with that one extension. -/
+private def extensionsContent (hostKey hostSig : List UInt8) : List UInt8 :=
+  derEncodeAll [(0x30, extensionContent hostKey hostSig)]
+
+/-- The TBSCertificate: version 3, serial number 1, issuer and subject `CN=libp2p`. -/
+private def tbsContent (key hostKey hostSig : List UInt8) : List UInt8 :=
+  derEncodeAll [(0xa0, derEncode 2 [2]), (2, [1]), (0x30, signatureAlgorithmContent),
+    (0x30, nameContent), (0x30, validityContent), (0x30, nameContent), (0x30, spkiContent key),
+    (0xa3, derEncode 0x30 (extensionsContent hostKey hostSig))]
+
+/-- The Certificate: the TBSCertificate, its algorithm and its signature. -/
+private def certificateContent (key hostKey hostSig certSig : List UInt8) : List UInt8 :=
+  derEncodeAll [(0x30, tbsContent key hostKey hostSig), (0x30, signatureAlgorithmContent),
+    (3, 0 :: certSig)]
+
+/-- The last second of year 9999, as seconds since the epoch. -/
+private abbrev lastTime : Int := 253402300799
 
 /-- The certificate that the reader returns. -/
-private def certOf (key hostKey hostSig certSig : List UInt8) : Certificate :=
-  { tbs := ⟨(tlv 0x30 (tbsC key hostKey hostSig)).toArray⟩
-    spki := ⟨(tlv 0x30 (spkiC key)).toArray⟩
-    issuer := ⟨(tlv 0x30 nameC).toArray⟩
-    subject := ⟨(tlv 0x30 nameC).toArray⟩
+private def expectedCertificate (key hostKey hostSig certSig : List UInt8) : Certificate :=
+  { tbs := ⟨(derEncode 0x30 (tbsContent key hostKey hostSig)).toArray⟩
+    spki := ⟨(derEncode 0x30 (spkiContent key)).toArray⟩
+    issuer := ⟨(derEncode 0x30 nameContent).toArray⟩
+    subject := ⟨(derEncode 0x30 nameContent).toArray⟩
     notBefore := 0
-    notAfter := 2524607999
+    notAfter := lastTime
     extensions :=
-      [{ oid := ⟨oidLibp2p.toArray⟩, critical := true
-         value := ⟨(tlv 0x30 (skC hostKey hostSig)).toArray⟩ }]
-    signatureAlgorithm := ⟨oidSig.toArray⟩
+      [{ oid := libp2pOid, critical := true
+         value := ⟨(derEncode 0x30 (signedKeyContent hostKey hostSig)).toArray⟩ }]
+    signatureAlgorithm := ecdsaSha256Oid
     signatureParameters := .empty
     signature := ⟨certSig.toArray⟩
     issuerUniqueId := false
     subjectUniqueId := false }
 
-private theorem spki_eq {key : List UInt8} (hk : key.length = 65) :
-    tlv 0x30 (spkiC key) = pre26 ++ key := by
-  simp [spkiC, keyAlgC, cat, tlv, hd, hk, pre26, oidKey, oidCurve]
+private theorem derEncode_spkiContent {key : List UInt8} (hk : key.length = 65) :
+    derEncode 0x30 (spkiContent key) = p256SpkiPrefix ++ key := by
+  simp [spkiContent, keyAlgorithmContent, derEncodeAll, derEncode, derLength, hk,
+    p256SpkiPrefix, ecPublicKeyOid, p256Oid]
 
-private theorem cat_one (t : UInt8) (c : List UInt8) : cat [(t, c)] = tlv t c := by simp [cat]
+/-- A split into minimal base-128 subidentifiers (X.690 §8.19.2) makes the content an OID. -/
+private theorem oid_derValue {bytes : List UInt8} (arcs : List (List UInt8))
+    (hne : arcs ≠ []) (hflat : bytes = arcs.flatten)
+    (harcs : ∀ arc ∈ arcs, arc.head? ≠ some 128 ∧
+      ∃ init last, arc = init ++ [last] ∧ (∀ b ∈ init, 128 ≤ b.toNat) ∧ last.toNat < 128) :
+    Der.oid (derValue 6 bytes) = .ok ⟨bytes.toArray⟩ :=
+  oid_ok_iff.mpr ⟨rfl, rfl, arcs, hne, hflat, harcs⟩
 
-/-- An explicit list of non-empty base-128 arcs proves DER OID validity. -/
-private theorem oidParts_ok {bytes : List UInt8} (parts : List (List UInt8))
-    (hne : parts ≠ []) (hflat : bytes = parts.flatten)
-    (hparts : ∀ p ∈ parts, p.head? ≠ some 128 ∧
-      ∃ init last, p = init ++ [last] ∧ (∀ b ∈ init, 128 ≤ b.toNat) ∧ last.toNat < 128) :
-    Der.oid (val 6 bytes) = .ok ⟨bytes.toArray⟩ :=
-  oid_ok_iff.mpr ⟨rfl, rfl, parts, hne, hflat, hparts⟩
+private theorem oid_commonNameOid :
+    Der.oid (derValue 6 commonNameOid) = .ok ⟨commonNameOid.toArray⟩ :=
+  oid_derValue [[0x55], [0x04], [0x03]] (by decide) rfl (by
+    intro arc harc; simp only [List.mem_cons, List.not_mem_nil, or_false] at harc
+    rcases harc with rfl | rfl | rfl <;> exact ⟨by decide, [], _, rfl, by simp, by decide⟩)
 
-private theorem oidCn_ok : Der.oid (val 6 oidCn) = .ok ⟨oidCn.toArray⟩ :=
-  oidParts_ok [[0x55], [0x04], [0x03]] (by decide) rfl (by
-    intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl <;> exact ⟨by decide, [], _, rfl, by simp, by decide⟩)
-
-private theorem oidKey_ok : Der.oid (val 6 oidKey) = .ok ⟨oidKey.toArray⟩ :=
-  oidParts_ok [[0x2a], [0x86, 0x48], [0xce, 0x3d], [0x02], [0x01]] (by decide) rfl (by
-    intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl
+private theorem oid_ecPublicKeyOid :
+    Der.oid (derValue 6 ecPublicKeyOid.data.toList) = .ok ecPublicKeyOid :=
+  oid_derValue [[0x2a], [0x86, 0x48], [0xce, 0x3d], [0x02], [0x01]] (by decide) rfl (by
+    intro arc harc; simp only [List.mem_cons, List.not_mem_nil, or_false] at harc
+    rcases harc with rfl | rfl | rfl | rfl | rfl
     · exact ⟨by decide, [], 0x2a, rfl, by simp, by decide⟩
     · exact ⟨by decide, [0x86], 0x48, rfl, by simp, by decide⟩
     · exact ⟨by decide, [0xce], 0x3d, rfl, by simp, by decide⟩
     · exact ⟨by decide, [], 0x02, rfl, by simp, by decide⟩
     · exact ⟨by decide, [], 0x01, rfl, by simp, by decide⟩)
 
-private theorem oidLibp2p_ok : Der.oid (val 6 oidLibp2p) = .ok ⟨oidLibp2p.toArray⟩ :=
-  oidParts_ok [[0x2b], [0x06], [0x01], [0x04], [0x01], [0x83, 0xa2, 0x5a], [0x01], [0x01]]
+private theorem oid_libp2pOid : Der.oid (derValue 6 libp2pOid.data.toList) = .ok libp2pOid :=
+  oid_derValue [[0x2b], [0x06], [0x01], [0x04], [0x01], [0x83, 0xa2, 0x5a], [0x01], [0x01]]
     (by decide) rfl (by
-      intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      intro arc harc; simp only [List.mem_cons, List.not_mem_nil, or_false] at harc
+      rcases harc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact ⟨by decide, [], 0x2b, rfl, by simp, by decide⟩
       · exact ⟨by decide, [], 0x06, rfl, by simp, by decide⟩
       · exact ⟨by decide, [], 0x01, rfl, by simp, by decide⟩
@@ -298,10 +255,11 @@ private theorem oidLibp2p_ok : Der.oid (val 6 oidLibp2p) = .ok ⟨oidLibp2p.toAr
       · exact ⟨by decide, [], 0x01, rfl, by simp, by decide⟩
       · exact ⟨by decide, [], 0x01, rfl, by simp, by decide⟩)
 
-private theorem oidSig_ok : Der.oid (val 6 oidSig) = .ok ⟨oidSig.toArray⟩ :=
-  oidParts_ok [[0x2a], [0x86, 0x48], [0xce, 0x3d], [0x04], [0x03], [0x02]] (by decide) rfl (by
-    intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+private theorem oid_ecdsaSha256Oid :
+    Der.oid (derValue 6 ecdsaSha256Oid.data.toList) = .ok ecdsaSha256Oid :=
+  oid_derValue [[0x2a], [0x86, 0x48], [0xce, 0x3d], [0x04], [0x03], [0x02]] (by decide) rfl (by
+    intro arc harc; simp only [List.mem_cons, List.not_mem_nil, or_false] at harc
+    rcases harc with rfl | rfl | rfl | rfl | rfl | rfl
     · exact ⟨by decide, [], 0x2a, rfl, by simp, by decide⟩
     · exact ⟨by decide, [0x86], 0x48, rfl, by simp, by decide⟩
     · exact ⟨by decide, [0xce], 0x3d, rfl, by simp, by decide⟩
@@ -309,252 +267,273 @@ private theorem oidSig_ok : Der.oid (val 6 oidSig) = .ok ⟨oidSig.toArray⟩ :=
     · exact ⟨by decide, [], 0x03, rfl, by simp, by decide⟩
     · exact ⟨by decide, [], 0x02, rfl, by simp, by decide⟩)
 
-private theorem oidCurve_valid : Der.validate (val 6 oidCurve) = .ok () :=
+private theorem validate_p256Oid : Der.validate (derValue 6 p256Oid.data.toList) = .ok () :=
   (validate_oid_ok_iff rfl).mpr ⟨[[0x2a], [0x86, 0x48], [0xce, 0x3d], [0x03], [0x01], [0x07]],
     by decide, rfl, by
-      intro p hp; simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
+      intro arc harc; simp only [List.mem_cons, List.not_mem_nil, or_false] at harc
+      rcases harc with rfl | rfl | rfl | rfl | rfl | rfl
       · exact ⟨by decide, [], 0x2a, rfl, by simp, by decide⟩
       · exact ⟨by decide, [0x86], 0x48, rfl, by simp, by decide⟩
       · exact ⟨by decide, [0xce], 0x3d, rfl, by simp, by decide⟩
       · exact ⟨by decide, [], 0x03, rfl, by simp, by decide⟩
       · exact ⟨by decide, [], 0x01, rfl, by simp, by decide⟩
       · exact ⟨by decide, [], 0x07, rfl, by simp, by decide⟩⟩
-private theorem oidEq : ((⟨oidLibp2p.toArray⟩ : ByteArray) == libp2pOid) = true := by decide
 
-private theorem alg_ok : readAlgorithm (val 0x30 algC) = .ok (⟨oidSig.toArray⟩, .empty) :=
-  readAlgorithm_eq_ok_iff.mpr ⟨val 6 oidSig, oidSig_ok,
-    .inl ⟨fields_val 0x30 [(6, oidSig)] 
-      (by simp [Good]; decide), rfl⟩⟩
+private theorem readAlgorithm_signatureAlgorithm :
+    readAlgorithm (derValue 0x30 signatureAlgorithmContent) = .ok (ecdsaSha256Oid, .empty) :=
+  readAlgorithm_eq_ok_iff.mpr ⟨derValue 6 ecdsaSha256Oid.data.toList, oid_ecdsaSha256Oid,
+    .inl ⟨fields_derValue 0x30 [(6, ecdsaSha256Oid.data.toList)] (by simp [Encodable]; decide),
+      rfl⟩⟩
 
-private theorem name_ok : readName (val 0x30 nameC) = .ok () := by
-  refine readName_eq_ok_iff.mpr ⟨[val 0x31 rdnC], fields_val 0x30 [(0x31, rdnC)] 
-      (by simp [Good]; decide), ?_⟩
+private theorem readName_name : readName (derValue 0x30 nameContent) = .ok () := by
+  refine readName_eq_ok_iff.mpr ⟨[derValue 0x31 rdnContent],
+    fields_derValue 0x30 [(0x31, rdnContent)] (by simp [Encodable]; decide), ?_⟩
   intro rdn hrdn
   rw [List.mem_singleton] at hrdn
   subst hrdn
-  refine ⟨[val 0x30 atvC], fields_val 0x31 [(0x30, atvC)] 
-      (by simp [Good]; decide), by simp, by simp, ?_⟩
+  refine ⟨[derValue 0x30 attributeContent],
+    fields_derValue 0x31 [(0x30, attributeContent)] (by simp [Encodable]; decide),
+    by simp, by simp, ?_⟩
   intro item hitem
   rw [List.mem_singleton] at hitem
   subst hitem
-  exact ⟨val 6 oidCn, val 0x13 cn, fields_val 0x30 [(6, oidCn), (0x13, cn)] 
-      (by simp [Good]; decide),
-    ⟨_, oidCn_ok⟩, (validate_printableString_ok_iff rfl).mpr (by decide)⟩
+  exact ⟨derValue 6 commonNameOid, derValue 0x13 commonName,
+    fields_derValue 0x30 [(6, commonNameOid), (0x13, commonName)] (by simp [Encodable]; decide),
+    ⟨_, oid_commonNameOid⟩, (validate_printableString_ok_iff rfl).mpr (by decide)⟩
 
-private theorem t0_ok : readTime (val 0x17 t0) = .ok 0 := by
-  refine readTime_eq_ok_iff.mpr ⟨1970, 1, 1, 0, 0, 0, .inl ⟨rfl, by decide, by decide, rfl⟩, ?_⟩
-  decide +kernel
+private theorem readValidity_validity :
+    readValidity (derValue 0x30 validityContent) = .ok (0, lastTime) :=
+  readValidity_eq_ok_iff.mpr ⟨derValue 0x17 notBeforeContent, derValue 0x18 notAfterContent,
+    fields_derValue 0x30 [(0x17, notBeforeContent), (0x18, notAfterContent)]
+      (by simp [Encodable]; decide),
+    readTime_eq_ok_iff.mpr ⟨1970, 1, 1, 0, 0, 0, .inl ⟨rfl, by decide, by decide, rfl⟩,
+      by decide +kernel⟩,
+    readTime_eq_ok_iff.mpr ⟨9999, 12, 31, 23, 59, 59, .inr ⟨rfl, by decide, by decide, rfl⟩,
+      by decide, by decide, by decide, by decide, by decide, by decide, by decide, by
+        -- January 1 of 9999 comes from the closed form, not from a sum over 8029 years.
+        rw [dayNumber, yearStart_eq 9998]
+        decide +kernel⟩,
+    by decide⟩
 
-private theorem t1_ok : readTime (val 0x17 t1) = .ok 2524607999 := by
-  refine readTime_eq_ok_iff.mpr ⟨2049, 12, 31, 23, 59, 59,
-    .inl ⟨rfl, by decide, by decide, rfl⟩, ?_⟩
-  decide +kernel
+private theorem readAlgorithm_keyAlgorithm :
+    ∃ algorithm, readAlgorithm (derValue 0x30 keyAlgorithmContent) = .ok algorithm :=
+  ⟨_, readAlgorithm_eq_ok_iff.mpr ⟨derValue 6 ecPublicKeyOid.data.toList, oid_ecPublicKeyOid,
+    .inr ⟨derValue 6 p256Oid.data.toList,
+      fields_derValue 0x30 [(6, ecPublicKeyOid.data.toList), (6, p256Oid.data.toList)]
+        (by simp [Encodable]; decide),
+      validate_p256Oid, rfl⟩⟩⟩
 
-private theorem validity_ok : readValidity (val 0x30 validityC) = .ok (0, 2524607999) :=
-  readValidity_eq_ok_iff.mpr ⟨val 0x17 t0, val 0x17 t1,
-    fields_val 0x30 [(0x17, t0), (0x17, t1)] 
-      (by simp [Good]; decide), t0_ok, t1_ok, by decide⟩
-
-private theorem keyAlg_ok : ∃ a, readAlgorithm (val 0x30 keyAlgC) = .ok a :=
-  ⟨_, readAlgorithm_eq_ok_iff.mpr ⟨val 6 oidKey, oidKey_ok,
-    .inr ⟨val 6 oidCurve, fields_val 0x30 [(6, oidKey), (6, oidCurve)] 
-      (by simp [Good]; decide),
-      oidCurve_valid, rfl⟩⟩⟩
-
-private theorem bits_ok (l : List UInt8) : Der.bitString (val 3 (0 :: l)) = .ok ⟨l.toArray⟩ :=
+private theorem bitString_derValue (bytes : List UInt8) :
+    Der.bitString (derValue 3 (0 :: bytes)) = .ok ⟨bytes.toArray⟩ :=
   bitString_ok_iff.mpr ⟨rfl, rfl⟩
 
-private theorem ext_ok {hostKey hostSig : List UInt8} (h1 : hostKey.length = 95)
-    (h2 : hostSig.length ≤ 72) :
-    readExtension (val 0x30 (extC hostKey hostSig)) =
-      .ok { oid := ⟨oidLibp2p.toArray⟩, critical := true
-            value := ⟨(tlv 0x30 (skC hostKey hostSig)).toArray⟩ } := by
-  have a1 := tlv_length_le 4 hostKey
-  have a2 := tlv_length_le 4 hostSig
-  have a3 : (skC hostKey hostSig).length ≤ 175 := by
-    simp only [skC, cat, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      List.length_append]; omega
-  have a4 := tlv_length_le 0x30 (skC hostKey hostSig)
-  exact readExtension_eq_ok_iff.mpr ⟨val 6 oidLibp2p, val 4 (tlv 0x30 (skC hostKey hostSig)),
-    oidLibp2p_ok, rfl, rfl, .inr ⟨val 1 [0xff],
-      fields_val 0x30 [(6, oidLibp2p), (1, [0xff]), (4, tlv 0x30 (skC hostKey hostSig))]
-        
-      (by simp [Good]; exact ⟨by decide, by omega⟩), rfl, rfl, rfl⟩⟩
-
-private theorem extC_len {hostKey hostSig : List UInt8} (h1 : hostKey.length = 95)
-    (h2 : hostSig.length ≤ 72) : (extC hostKey hostSig).length ≤ 220 := by
-  have a1 := tlv_length_le 4 hostKey
-  have a2 := tlv_length_le 4 hostSig
-  have a3 : (skC hostKey hostSig).length ≤ 175 := by
-    simp only [skC, cat, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      List.length_append]; omega
-  have a4 := tlv_length_le 0x30 (skC hostKey hostSig)
-  have a5 := tlv_length_le 4 (tlv 0x30 (skC hostKey hostSig))
-  have a6 := tlv_length_le 6 oidLibp2p
-  have a7 := tlv_length_le 1 [0xff]
-  have a8 : oidLibp2p.length = 10 := rfl
-  simp only [extC, cat, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-    List.length_append]
-  simp only [List.length_cons, List.length_nil] at a7
+private theorem length_signedKeyContent_le {hostKey hostSig : List UInt8}
+    (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72) :
+    (signedKeyContent hostKey hostSig).length ≤ 175 := by
+  have a1 := length_derEncode_le 4 hostKey
+  have a2 := length_derEncode_le 4 hostSig
+  simp only [signedKeyContent, derEncodeAll, List.flatMap_cons, List.flatMap_nil,
+    List.append_nil, List.length_append]
   omega
 
-private theorem tail_ok {hostKey hostSig : List UInt8} (h1 : hostKey.length = 95)
+private theorem readExtension_extension {hostKey hostSig : List UInt8}
+    (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72) :
+    readExtension (derValue 0x30 (extensionContent hostKey hostSig)) =
+      .ok { oid := libp2pOid, critical := true
+            value := ⟨(derEncode 0x30 (signedKeyContent hostKey hostSig)).toArray⟩ } := by
+  have a3 := length_signedKeyContent_le h1 h2
+  have a4 := length_derEncode_le 0x30 (signedKeyContent hostKey hostSig)
+  exact readExtension_eq_ok_iff.mpr ⟨derValue 6 libp2pOid.data.toList,
+    derValue 4 (derEncode 0x30 (signedKeyContent hostKey hostSig)),
+    oid_libp2pOid, rfl, rfl, .inr ⟨derValue 1 [0xff],
+      fields_derValue 0x30 [(6, libp2pOid.data.toList), (1, [0xff]),
+        (4, derEncode 0x30 (signedKeyContent hostKey hostSig))]
+        (by simp [Encodable]; exact ⟨by decide, by omega⟩), rfl, rfl, rfl⟩⟩
+
+private theorem length_extensionsContent_le {hostKey hostSig : List UInt8}
+    (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72) :
+    (extensionContent hostKey hostSig).length ≤ 220 ∧
+      (extensionsContent hostKey hostSig).length ≤ 224 := by
+  have a3 := length_signedKeyContent_le h1 h2
+  have a4 := length_derEncode_le 0x30 (signedKeyContent hostKey hostSig)
+  have a5 := length_derEncode_le 4 (derEncode 0x30 (signedKeyContent hostKey hostSig))
+  have a6 := length_derEncode_le 6 libp2pOid.data.toList
+  have a7 := length_derEncode_le 1 [0xff]
+  have a8 : libp2pOid.data.toList.length = 10 := rfl
+  have hext : (extensionContent hostKey hostSig).length ≤ 220 := by
+    simp only [extensionContent, derEncodeAll, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, List.length_append]
+    simp only [List.length_cons, List.length_nil] at a7
+    omega
+  have a9 := length_derEncode_le 0x30 (extensionContent hostKey hostSig)
+  refine ⟨hext, ?_⟩
+  simp only [extensionsContent, derEncodeAll, List.flatMap_cons, List.flatMap_nil,
+    List.append_nil]
+  omega
+
+private theorem readTail_extensions {hostKey hostSig : List UInt8} (h1 : hostKey.length = 95)
     (h2 : hostSig.length ≤ 72) :
-    readTail 2 [val 0xa3 (tlv 0x30 (extsC hostKey hostSig))] = .ok (false, false,
-      [{ oid := ⟨oidLibp2p.toArray⟩, critical := true
-         value := ⟨(tlv 0x30 (skC hostKey hostSig)).toArray⟩ }]) := by
-  have b1 := extC_len h1 h2
-  have b2 := tlv_length_le 0x30 (extC hostKey hostSig)
-  have b3 : (extsC hostKey hostSig).length ≤ 224 := by rw [extsC, cat_one]; omega
-  refine readTail_eq_ok_iff.mpr ⟨[], [], [val 0xa3 (tlv 0x30 (extsC hostKey hostSig))], rfl,
-    .inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩, .inr ⟨_, val 0x30 (extsC hostKey hostSig),
-      [val 0x30 (extC hostKey hostSig)], rfl, rfl, rfl,
-      exact_tlv (by decide) (by decide) (by omega),
-      fields_val 0x30 [(0x30, extC hostKey hostSig)] 
-      (by simp [Good]; omega), by simp, ?_, by simp⟩⟩
-  rw [List.mapM_cons, ext_ok h1 h2]
+    readTail 2 [derValue 0xa3 (derEncode 0x30 (extensionsContent hostKey hostSig))] =
+      .ok (false, false,
+        [{ oid := libp2pOid, critical := true
+           value := ⟨(derEncode 0x30 (signedKeyContent hostKey hostSig)).toArray⟩ }]) := by
+  obtain ⟨b1, b3⟩ := length_extensionsContent_le h1 h2
+  refine readTail_eq_ok_iff.mpr ⟨[], [],
+    [derValue 0xa3 (derEncode 0x30 (extensionsContent hostKey hostSig))], rfl,
+    .inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩, .inr ⟨_, derValue 0x30 (extensionsContent hostKey hostSig),
+      [derValue 0x30 (extensionContent hostKey hostSig)], rfl, rfl, rfl,
+      exact_derEncode (by decide) (by decide) (by omega),
+      fields_derValue 0x30 [(0x30, extensionContent hostKey hostSig)]
+        (by simp [Encodable]; omega), by simp, ?_, by simp⟩⟩
+  rw [List.mapM_cons, readExtension_extension h1 h2]
   rfl
 
-private theorem tbsC_len {key hostKey hostSig : List UInt8} (hk : key.length = 65)
+private theorem length_spkiContent {key : List UInt8} (hk : key.length = 65) :
+    (spkiContent key).length = 89 := by
+  simp [spkiContent, keyAlgorithmContent, derEncodeAll, derEncode, derLength, hk,
+    ecPublicKeyOid, p256Oid]
+
+private theorem length_tbsContent_le {key hostKey hostSig : List UInt8} (hk : key.length = 65)
     (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72) :
-    (tbsC key hostKey hostSig).length ≤ 600 ∧ (spkiC key).length = 89 ∧
-      (tlv 0x30 (extsC hostKey hostSig)).length ≤ 228 := by
-  have b1 := extC_len h1 h2
-  have b2 := tlv_length_le 0x30 (extC hostKey hostSig)
-  have b3 : (extsC hostKey hostSig).length ≤ 224 := by rw [extsC, cat_one]; omega
-  have b4 := tlv_length_le 0x30 (extsC hostKey hostSig)
-  have b5 := tlv_length_le 0xa3 (tlv 0x30 (extsC hostKey hostSig))
-  have b6 : (spkiC key).length = 89 := by
-    simp [spkiC, keyAlgC, cat, tlv, hd, hk, oidKey, oidCurve]
-  have b7 := tlv_length_le 0x30 (spkiC key)
-  have b8 : (tlv 0xa0 (tlv 2 [2])).length + (tlv 2 [1]).length + (tlv 0x30 algC).length
-      + (tlv 0x30 nameC).length + (tlv 0x30 validityC).length + (tlv 0x30 nameC).length
+    (tbsContent key hostKey hostSig).length ≤ 600 := by
+  obtain ⟨-, b3⟩ := length_extensionsContent_le h1 h2
+  have b4 := length_derEncode_le 0x30 (extensionsContent hostKey hostSig)
+  have b5 := length_derEncode_le 0xa3 (derEncode 0x30 (extensionsContent hostKey hostSig))
+  have b6 := length_spkiContent hk
+  have b7 := length_derEncode_le 0x30 (spkiContent key)
+  have b8 : (derEncode 0xa0 (derEncode 2 [2])).length + (derEncode 2 [1]).length
+      + (derEncode 0x30 signatureAlgorithmContent).length + (derEncode 0x30 nameContent).length
+      + (derEncode 0x30 validityContent).length + (derEncode 0x30 nameContent).length
       ≤ 200 := by decide
-  refine ⟨?_, b6, by omega⟩
-  simp only [tbsC, cat, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+  simp only [tbsContent, derEncodeAll, List.flatMap_cons, List.flatMap_nil, List.append_nil,
     List.length_append]
   omega
 
-private theorem read_ok {key hostKey hostSig certSig : List UInt8} (hk : key.length = 65)
-    (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72) (h3 : certSig.length ≤ 72) :
-    readCertificate ⟨(tlv 0x30 (certC key hostKey hostSig certSig)).toArray⟩
-      = .ok (certOf key hostKey hostSig certSig) := by
-  obtain ⟨c1, c2, c3⟩ := tbsC_len hk h1 h2
-  have c4 := tlv_length_le 0x30 (tbsC key hostKey hostSig)
-  have c5 := tlv_length_le 0x30 algC
-  have c6 : algC.length = 10 := by decide
-  have c7 := tlv_length_le 3 (0 :: certSig)
-  have c8 : (certC key hostKey hostSig certSig).length ≤ 800 := by
-    simp only [certC, cat, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      List.length_append]
+private theorem readCertificate_certificateContent {key hostKey hostSig certSig : List UInt8}
+    (hk : key.length = 65) (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72)
+    (h3 : certSig.length ≤ 72) :
+    readCertificate ⟨(derEncode 0x30 (certificateContent key hostKey hostSig certSig)).toArray⟩
+      = .ok (expectedCertificate key hostKey hostSig certSig) := by
+  have c1 := length_tbsContent_le hk h1 h2
+  have c2 := length_spkiContent hk
+  obtain ⟨-, c3⟩ := length_extensionsContent_le h1 h2
+  have c3' := length_derEncode_le 0x30 (extensionsContent hostKey hostSig)
+  have c4 := length_derEncode_le 0x30 (tbsContent key hostKey hostSig)
+  have c5 := length_derEncode_le 0x30 signatureAlgorithmContent
+  have c6 : signatureAlgorithmContent.length = 10 := by decide
+  have c7 := length_derEncode_le 3 (0 :: certSig)
+  have c8 : (certificateContent key hostKey hostSig certSig).length ≤ 800 := by
+    simp only [certificateContent, derEncodeAll, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, List.length_append]
     simp only [List.length_cons] at c7
     omega
-  refine readCertificate_eq_ok_iff.mpr ⟨val 0x30 (certC key hostKey hostSig certSig),
-    val 0x30 (tbsC key hostKey hostSig), val 0x30 algC, val 3 (0 :: certSig),
-    [val 0xa0 (tlv 2 [2]), val 2 [1], val 0x30 algC, val 0x30 nameC, val 0x30 validityC,
-      val 0x30 nameC, val 0x30 (spkiC key), val 0xa3 (tlv 0x30 (extsC hostKey hostSig))],
+  refine readCertificate_eq_ok_iff.mpr
+    ⟨derValue 0x30 (certificateContent key hostKey hostSig certSig),
+    derValue 0x30 (tbsContent key hostKey hostSig), derValue 0x30 signatureAlgorithmContent,
+    derValue 3 (0 :: certSig),
+    [derValue 0xa0 (derEncode 2 [2]), derValue 2 [1], derValue 0x30 signatureAlgorithmContent,
+      derValue 0x30 nameContent, derValue 0x30 validityContent, derValue 0x30 nameContent,
+      derValue 0x30 (spkiContent key),
+      derValue 0xa3 (derEncode 0x30 (extensionsContent hostKey hostSig))],
     2,
-    [val 2 [1], val 0x30 algC, val 0x30 nameC, val 0x30 validityC,
-      val 0x30 nameC, val 0x30 (spkiC key), val 0xa3 (tlv 0x30 (extsC hostKey hostSig))],
-    val 2 [1], val 0x30 algC, val 0x30 nameC, val 0x30 validityC, val 0x30 nameC,
-    val 0x30 (spkiC key), [val 0xa3 (tlv 0x30 (extsC hostKey hostSig))],
-    val 0x30 keyAlgC, val 3 (0 :: key),
-    exact_tlv (by decide) (by decide) (by omega),
-    fields_val 0x30 [(0x30, tbsC key hostKey hostSig), (0x30, algC), (3, 0 :: certSig)]
-      
-      (by simp [Good]; exact ⟨by omega, by decide, by omega⟩),
-    alg_ok, bits_ok certSig,
-    fields_val 0x30 [(0xa0, tlv 2 [2]), (2, [1]), (0x30, algC), (0x30, nameC),
-      (0x30, validityC), (0x30, nameC), (0x30, spkiC key),
-      (0xa3, tlv 0x30 (extsC hostKey hostSig))] 
-      (by simp [Good]
+    [derValue 2 [1], derValue 0x30 signatureAlgorithmContent, derValue 0x30 nameContent,
+      derValue 0x30 validityContent, derValue 0x30 nameContent, derValue 0x30 (spkiContent key),
+      derValue 0xa3 (derEncode 0x30 (extensionsContent hostKey hostSig))],
+    derValue 2 [1], derValue 0x30 signatureAlgorithmContent, derValue 0x30 nameContent,
+    derValue 0x30 validityContent, derValue 0x30 nameContent, derValue 0x30 (spkiContent key),
+    [derValue 0xa3 (derEncode 0x30 (extensionsContent hostKey hostSig))],
+    derValue 0x30 keyAlgorithmContent, derValue 3 (0 :: key),
+    exact_derEncode (by decide) (by decide) (by omega),
+    fields_derValue 0x30 [(0x30, tbsContent key hostKey hostSig),
+      (0x30, signatureAlgorithmContent), (3, 0 :: certSig)]
+      (by simp [Encodable]; exact ⟨by omega, by decide, by omega⟩),
+    readAlgorithm_signatureAlgorithm, bitString_derValue certSig,
+    fields_derValue 0x30 [(0xa0, derEncode 2 [2]), (2, [1]), (0x30, signatureAlgorithmContent),
+      (0x30, nameContent), (0x30, validityContent), (0x30, nameContent),
+      (0x30, spkiContent key), (0xa3, derEncode 0x30 (extensionsContent hostKey hostSig))]
+      (by simp [Encodable]
           exact ⟨by decide, by decide, by decide, by decide, by decide, by omega, by omega⟩),
-    ⟨_, _, rfl, .inl ⟨rfl, ⟨val 2 [2], exact_tlv (by decide) (by decide) (by decide),
+    ⟨_, _, rfl, .inl ⟨rfl, ⟨derValue 2 [2], exact_derEncode (by decide) (by decide) (by decide),
       natural_ok_iff.mpr ⟨rfl, 0, by decide, by simp, rfl⟩⟩, .inr rfl, rfl⟩⟩,
     rfl, ⟨1, integer_ok_iff.mpr ⟨rfl, 0, by decide, by decide, by simp, rfl⟩⟩,
-    ⟨_, alg_ok⟩, rfl, name_ok, name_ok, validity_ok,
-    fields_val 0x30 [(0x30, keyAlgC), (3, 0 :: key)] 
-      (by simp [Good]; exact ⟨by decide, by omega⟩),
-    keyAlg_ok, ⟨_, bits_ok key⟩, tail_ok h1 h2, rfl, rfl, rfl, rfl⟩
-
-private theorem signedKey_ok {key hostKey hostSig certSig : List UInt8} (h1 : hostKey.length = 95)
-    (h2 : hostSig.length ≤ 72) :
-    signedKey (certOf key hostKey hostSig certSig)
-      = .ok (⟨hostKey.toArray⟩, ⟨hostSig.toArray⟩) := by
-  have a1 := tlv_length_le 4 hostKey
-  have a2 := tlv_length_le 4 hostSig
-  have a3 : (skC hostKey hostSig).length ≤ 175 := by
-    simp only [skC, cat, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-      List.length_append]; omega
-  have hf : (certOf key hostKey hostSig certSig).extensions.filter
-      (fun ext => ext.oid == libp2pOid)
-      = [⟨⟨oidLibp2p.toArray⟩, true, ⟨(tlv 0x30 (skC hostKey hostSig)).toArray⟩⟩] := by
-    simp [certOf, oidEq]
-  delta signedKey
-  refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr (by simp [certOf, oidEq]), ?_⟩
-  rw [hf]
-  show readSignedKey _ = _
-  refine readSignedKey_eq_ok_iff.mpr ⟨val 0x30 (skC hostKey hostSig), val 4 hostKey,
-    val 4 hostSig, ?_, fields_val 0x30 [(4, hostKey), (4, hostSig)] 
-      (by simp [Good]; omega),
+    ⟨_, readAlgorithm_signatureAlgorithm⟩, rfl, readName_name, readName_name,
+    readValidity_validity,
+    fields_derValue 0x30 [(0x30, keyAlgorithmContent), (3, 0 :: key)]
+      (by simp [Encodable]; exact ⟨by decide, by omega⟩),
+    readAlgorithm_keyAlgorithm, ⟨_, bitString_derValue key⟩, readTail_extensions h1 h2,
     rfl, rfl, rfl, rfl⟩
-  show liftDerError (Der.exact 0x30 ⟨(tlv 0x30 (skC hostKey hostSig)).toArray⟩) = _
-  rw [exact_tlv (by decide) (by decide) (by omega)]
+
+private theorem signedKey_expectedCertificate {key hostKey hostSig certSig : List UInt8}
+    (h1 : hostKey.length = 95) (h2 : hostSig.length ≤ 72) :
+    signedKey (expectedCertificate key hostKey hostSig certSig)
+      = .ok (⟨hostKey.toArray⟩, ⟨hostSig.toArray⟩) := by
+  have a3 := length_signedKeyContent_le h1 h2
+  have hlibp2p : (libp2pOid == libp2pOid) = true := by decide
+  delta signedKey
+  refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr (by simp [expectedCertificate]), ?_⟩
+  simp only [expectedCertificate, List.filter_cons, hlibp2p, List.filter_nil, ↓reduceIte]
+  show readSignedKey _ = _
+  refine readSignedKey_eq_ok_iff.mpr ⟨derValue 0x30 (signedKeyContent hostKey hostSig),
+    derValue 4 hostKey, derValue 4 hostSig, ?_,
+    fields_derValue 0x30 [(4, hostKey), (4, hostSig)] (by simp [Encodable]; omega),
+    rfl, rfl, rfl, rfl⟩
+  show liftDerError (Der.exact 0x30 ⟨(derEncode 0x30 (signedKeyContent hostKey hostSig)).toArray⟩)
+    = _
+  rw [exact_derEncode (by decide) (by decide) (by omega)]
   rfl
 
-/-- Host authentication accepts a valid P-256 host key and signature. -/
-private theorem host_ok {policy : Policy} {spki sig : ByteArray} {l : List UInt8}
-    {point : EthLib.Cryptography.Secp256r1.Point}
+/-- Host authentication accepts a P-256 host key that reads and signs the host message. -/
+private theorem authenticateHost_p256 {policy : Policy} {spki sig : ByteArray} {l : List UInt8}
+    {point : Point}
     -- The policy enables P-256 host keys.
-    (hp : HostAlgorithm.p256 ∈ policy.hostAlgorithms)
-    -- The encoded SPKI has 91 bytes.
-    (hl : l.length = 91)
+    (allowed : HostAlgorithm.p256 ∈ policy.hostAlgorithms)
     -- The SPKI decodes to a P-256 point.
-    (hr : readP256 ⟨l.toArray⟩ = .ok point)
+    (decoded : readP256 ⟨l.toArray⟩ = .ok point)
     -- The signature verifies over the host message.
-    (hv : verifyP256 ⟨l.toArray⟩ (hostMessage spki) sig = true) :
+    (verified : verifyP256 ⟨l.toArray⟩ (hostMessage spki) sig = true) :
     -- Host authentication succeeds with the SHA-256 multihash peer identifier.
     authenticateHost policy spki ⟨(8 :: 3 :: 18 :: 91 :: l).toArray⟩ sig
       = .ok (⟨#[0x12, 0x20]⟩ ++ EthLib.Cryptography.Hash.Sha256.hash
           ⟨(8 :: 3 :: 18 :: 91 :: l).toArray⟩) := by
+  have hl : l.length = 91 := by simpa [ByteArray.size] using size_of_readP256_eq_ok decoded
   delta authenticateHost
-  refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr hp, ?_⟩
+  refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr allowed, ?_⟩
   refine bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr hl, ?_⟩
-  refine bind_ok_iff.mpr ⟨point, hr, ?_⟩
-  exact bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr hv, rfl⟩
+  refine bind_ok_iff.mpr ⟨point, decoded, ?_⟩
+  exact bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr verified, rfl⟩
 
-/-- Every pair of nonzero P-256 secret scalars admits a certificate accepted by libp2p TLS.
+/-- Every pair of nonzero P-256 secret scalars has a certificate that libp2p TLS accepts.
 
-The certificate carries the certificate public key and authenticates the host peer identifier. -/
-theorem exists_authenticate_of_p256
+Its key is the certificate key, its extension holds the host key, and it is valid through 9999.
+
+The host key is the ECDSA protobuf of libp2p peer IDs, with its SPKI as the data. -/
+theorem exists_authenticate_eq_ok_of_ne_zero
     -- Secret scalars for the certificate key and the host key.
     (dc dh : Fn)
     -- The certificate secret scalar is nonzero.
     (hc : dc ≠ 0)
     -- The host secret scalar is nonzero.
     (hh : dh ≠ 0) :
-    -- There exist DER bytes, encoded host key, host SPKI and parsed certificate.
-    ∃ (bytes hostKey hostSpki : ByteArray) (certificate : Certificate),
+    -- There exist DER bytes, a host SPKI and the certificate that the bytes encode.
+    ∃ (bytes hostSpki : ByteArray) (certificate : Certificate),
       -- The DER bytes decode to the certificate.
       readCertificate bytes = .ok certificate ∧
-      -- The validity window spans the full UTCTime range.
-      certificate.notBefore = 0 ∧ certificate.notAfter = 2524607999 ∧
       -- The certificate SPKI decodes to `dc` times the generator.
       readP256 certificate.spki = .ok (mul dc generator) ∧
-      -- The protobuf host key wraps the host SPKI.
-      hostKey = ⟨#[8, 3, 18, 91]⟩ ++ hostSpki ∧
       -- The host SPKI decodes to `dh` times the generator.
       readP256 hostSpki = .ok (mul dh generator) ∧
-      -- Under every matching policy and valid time, authentication succeeds with the host peer ID.
-      ∀ (policy : Policy) (now : Nat), HostAlgorithm.p256 ∈ policy.hostAlgorithms →
-        CertificateAlgorithm.p256Sha256 ∈ policy.certificateAlgorithms → now ≤ 2524607999 →
+      -- For every policy and every time:
+      ∀ (policy : Policy) (now : Nat),
+        -- The policy enables P-256 host keys.
+        HostAlgorithm.p256 ∈ policy.hostAlgorithms →
+        -- The policy enables ECDSA with SHA-256 on P-256 for the certificate.
+        CertificateAlgorithm.p256Sha256 ∈ policy.certificateAlgorithms →
+        -- The time is at most 9999-12-31T23:59:59Z, the last that a certificate can hold.
+        now ≤ 253402300799 →
+        -- Authentication succeeds with the SHA-256 multihash peer ID of the host key protobuf.
         authenticate policy now [bytes] = .ok
-          { peerId := ⟨#[0x12, 0x20]⟩ ++ EthLib.Cryptography.Hash.Sha256.hash hostKey
-            certificate := certificate } ∧
-        authenticatePeer policy now
-          (⟨#[0x12, 0x20]⟩ ++ EthLib.Cryptography.Hash.Sha256.hash hostKey) [bytes] = .ok
-          { peerId := ⟨#[0x12, 0x20]⟩ ++ EthLib.Cryptography.Hash.Sha256.hash hostKey
+          { peerId := ⟨#[0x12, 0x20]⟩ ++
+              EthLib.Cryptography.Hash.Sha256.hash (⟨#[8, 3, 18, 91]⟩ ++ hostSpki)
             certificate := certificate } := by
   obtain ⟨xc, yc, hqc⟩ := exists_mul_generator_eq_affine hc
   obtain ⟨xh, yh, hqh⟩ := exists_mul_generator_eq_affine hh
@@ -562,60 +541,54 @@ theorem exists_authenticate_of_p256
   have hph : (affine xh yh).isOnCurve = true := hqh ▸ isOnCurve_mul dh isOnCurve_generator
   have lk : (affine xc yc).encodeUncompressed.data.toList.length = 65 := by
     rw [Array.length_toList]; exact size_encodeUncompressed xc yc
-  have lh : (pre26 ++ (affine xh yh).encodeUncompressed.data.toList).length = 91 := by
+  have hrc : readP256 ⟨(p256SpkiPrefix ++ (affine xc yc).encodeUncompressed.data.toList).toArray⟩
+      = .ok (mul dc generator) := by rw [hqc]; exact readP256_prefix hpc
+  have hrh : readP256 ⟨(p256SpkiPrefix ++ (affine xh yh).encodeUncompressed.data.toList).toArray⟩
+      = .ok (mul dh generator) := by rw [hqh]; exact readP256_prefix hph
+  have lh : (p256SpkiPrefix ++ (affine xh yh).encodeUncompressed.data.toList).length = 91 := by
     rw [List.length_append, Array.length_toList]
     exact congrArg (26 + ·) (size_encodeUncompressed xh yh)
-  have hrc : readP256 ⟨(pre26 ++ (affine xc yc).encodeUncompressed.data.toList).toArray⟩
-      = .ok (mul dc generator) := by rw [hqc]; exact readP256_pre hpc
-  have hrh : readP256 ⟨(pre26 ++ (affine xh yh).encodeUncompressed.data.toList).toArray⟩
-      = .ok (mul dh generator) := by rw [hqh]; exact readP256_pre hph
-  have sigc := fun msg => exists_sig hc hqc msg
-  have sigh := fun msg => exists_sig hh hqh msg
+  have sigc := fun msg => exists_verifyP256 hc hqc msg
+  have sigh := fun msg => exists_verifyP256 hh hqh msg
   generalize (affine xc yc).encodeUncompressed.data.toList = key at lk hrc sigc
-  generalize pre26 ++ (affine xh yh).encodeUncompressed.data.toList = hostL at lh hrh sigh
-  obtain ⟨hs, hsl, hsv⟩ := sigh (hostMessage ⟨(pre26 ++ key).toArray⟩)
+  generalize p256SpkiPrefix ++ (affine xh yh).encodeUncompressed.data.toList = hostL
+    at lh hrh sigh
+  -- The host key signs the certificate's SPKI, then the certificate key signs the TBS.
+  obtain ⟨hs, hsl, hsv⟩ := sigh (hostMessage ⟨(p256SpkiPrefix ++ key).toArray⟩)
   obtain ⟨cs, csl, csv⟩ := sigc
-    ⟨(tlv 0x30 (tbsC key (8 :: 3 :: 18 :: 91 :: hostL) hs.data.toList)).toArray⟩
+    ⟨(derEncode 0x30 (tbsContent key (8 :: 3 :: 18 :: 91 :: hostL) hs.data.toList)).toArray⟩
   have lhk : (8 :: 3 :: 18 :: 91 :: hostL).length = 95 := by
     simp only [List.length_cons, lh]
-  have hread := read_ok (key := key) (hostKey := 8 :: 3 :: 18 :: 91 :: hostL)
-    (hostSig := hs.data.toList) (certSig := cs.data.toList) lk lhk hsl csl
-  refine ⟨_, ⟨(8 :: 3 :: 18 :: 91 :: hostL).toArray⟩, ⟨hostL.toArray⟩, _, hread, rfl, rfl,
-    ?_, ?_, hrh, ?_⟩
-  · show readP256 ⟨(tlv 0x30 (spkiC key)).toArray⟩ = _
-    rw [spki_eq lk]
-    exact hrc
-  · apply ByteArray.ext
+  have hread := readCertificate_certificateContent (key := key)
+    (hostKey := 8 :: 3 :: 18 :: 91 :: hostL) (hostSig := hs.data.toList)
+    (certSig := cs.data.toList) lk lhk hsl csl
+  have hostKey : (⟨#[8, 3, 18, 91]⟩ ++ ⟨hostL.toArray⟩ : ByteArray)
+      = ⟨(8 :: 3 :: 18 :: 91 :: hostL).toArray⟩ := by
+    apply ByteArray.ext
     simp
+  refine ⟨_, ⟨hostL.toArray⟩, _, hread, ?_, hrh, ?_⟩
+  · show readP256 ⟨(derEncode 0x30 (spkiContent key)).toArray⟩ = _
+    rw [derEncode_spkiContent lk]
+    exact hrc
   · intro policy now hp1 hp2 hnow
-    have hauth : authenticate policy now
-        [⟨(tlv 0x30 (certC key (8 :: 3 :: 18 :: 91 :: hostL) hs.data.toList
-          cs.data.toList)).toArray⟩] = .ok
-          { peerId := ⟨#[0x12, 0x20]⟩ ++ EthLib.Cryptography.Hash.Sha256.hash
-              ⟨(8 :: 3 :: 18 :: 91 :: hostL).toArray⟩
-            certificate :=
-              certOf key (8 :: 3 :: 18 :: 91 :: hostL) hs.data.toList cs.data.toList } := by
-      refine authenticate_ok_iff.mpr ⟨_, _, rfl, hread, authenticateCertificate_ok_iff.mpr
-        ⟨?_, ?_, .inr ⟨rfl, rfl⟩, ⟨hp2, rfl, rfl⟩, ?_,
-          ⟨(8 :: 3 :: 18 :: 91 :: hostL).toArray⟩, ⟨hs.data.toList.toArray⟩, _,
-          signedKey_ok lhk hsl, ?_, rfl⟩⟩
-      · show (0 : Int) ≤ (now : Int)
-        omega
-      · show (now : Int) ≤ 2524607999
-        omega
-      · show verifyP256 ⟨(tlv 0x30 (spkiC key)).toArray⟩
-          ⟨(tlv 0x30 (tbsC key (8 :: 3 :: 18 :: 91 :: hostL) hs.data.toList)).toArray⟩
-          ⟨cs.data.toList.toArray⟩ = true
-        rw [spki_eq lk, mk_toList]
-        exact csv
-      · refine host_ok hp1 lh hrh ?_
-        show verifyP256 ⟨hostL.toArray⟩ (hostMessage ⟨(tlv 0x30 (spkiC key)).toArray⟩)
-          ⟨hs.data.toList.toArray⟩ = true
-        rw [spki_eq lk, mk_toList]
-        exact hsv
-    refine ⟨hauth, ?_⟩
-    delta authenticatePeer
-    refine bind_ok_iff.mpr ⟨_, hauth, ?_⟩
-    exact bind_unit_ok_iff.mpr ⟨ensure_ok_iff.mpr rfl, rfl⟩
+    rw [hostKey]
+    refine authenticate_ok_iff.mpr ⟨_, _, rfl, hread, authenticateCertificate_ok_iff.mpr
+      ⟨?_, ?_, .inr ⟨rfl, rfl⟩, ⟨hp2, rfl, rfl⟩, ?_,
+        ⟨(8 :: 3 :: 18 :: 91 :: hostL).toArray⟩, ⟨hs.data.toList.toArray⟩, _,
+        signedKey_expectedCertificate lhk hsl, ?_, rfl⟩⟩
+    · show (0 : Int) ≤ (now : Int)
+      omega
+    · show (now : Int) ≤ 253402300799
+      omega
+    · show verifyP256 ⟨(derEncode 0x30 (spkiContent key)).toArray⟩
+        ⟨(derEncode 0x30 (tbsContent key (8 :: 3 :: 18 :: 91 :: hostL) hs.data.toList)).toArray⟩
+        ⟨cs.data.toList.toArray⟩ = true
+      rw [derEncode_spkiContent lk, byteArray_mk_toArray_toList]
+      exact csv
+    · refine authenticateHost_p256 hp1 hrh ?_
+      show verifyP256 ⟨hostL.toArray⟩ (hostMessage ⟨(derEncode 0x30 (spkiContent key)).toArray⟩)
+        ⟨hs.data.toList.toArray⟩ = true
+      rw [derEncode_spkiContent lk, byteArray_mk_toArray_toList]
+      exact hsv
 
 end EthLib.Networking.Proofs.Libp2p.Tls
