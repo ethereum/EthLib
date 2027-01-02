@@ -29,7 +29,7 @@ open EthLib.Exports (ExportError Result PyValue forkUpTo oneLine pyExport reject
 The parent's ommers count only as none or some. -/
 def blockDifficultyOf (args : String × Nat × Nat × Nat × Nat × Nat) : Result Nat := do
   let (fork, number, timestamp, parentTimestamp, parentDifficulty, parentOmmers) := args
-  let fork ← forkUpTo .glamsterdam fork.toUTF8
+  let fork ← forkUpTo .heze fork.toUTF8
   pure (blockDifficulty fork number timestamp parentTimestamp parentDifficulty (parentOmmers ≠ 0))
 
 /-- The difficulty of a block at a named fork, from its number, its timestamp and its parent.
@@ -57,7 +57,7 @@ def chainForksExport (args : PyValue) : Result PyValue :=
 
 /-- The header at a named fork that RLP bytes hold. -/
 def headerOf (fork header : ByteArray) : Result (Σ fork : Base.Fork, Header fork) := do
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   -- A header crosses as its RLP bytes.
   --
   -- A header that the decoder rejects fails with its RLP code.

@@ -168,7 +168,7 @@ def encodeHex (bytes : ByteArray) : Json :=
 def stateRequest (request : Json) (forkName : String) : Result Json := do
   let chainId : Nat ← field request "chainId"
   let some chainId := Uint64.ofNat? chainId | throw (0, "chain ID is not below 2^64")
-  let (fork, tx) ← Transactions.Exports.decodeAt .glamsterdam forkName.toUTF8
+  let (fork, tx) ← Transactions.Exports.decodeAt .heze forkName.toUTF8
     (← fromHexField request "tx")
   let pre ← toResult none (Execution.State.Exports.ofInput (← fromHexField request "state"))
   let env ← toResult "block environment rejected"
@@ -231,7 +231,7 @@ def request (value : Json) : Result Json := do
   let name : String ← field value "fork"
   match ← field value "kind" with
   | "inventory" =>
-    let fork ← forkUpTo .glamsterdam name.toUTF8
+    let fork ← forkUpTo .heze name.toUTF8
     return Json.mkObj [("forkIndex", toJson fork.ctorIdx),
       ("gasRules", toJson (gasRuleInventory fork ++ transactionGasInventory fork))]
   | "state" => stateRequest value name

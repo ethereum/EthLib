@@ -82,7 +82,7 @@ The block is decoded at the fork, which must be Shapella or later. -/
 @[export eth_state_withdrawals_root]
 def withdrawalsRootExport (fork input block : ByteArray) : Result ByteArray := do
   -- An unknown fork has code 0.
-  let fork ← forkUpTo .glamsterdam fork
+  let fork ← forkUpTo .heze fork
   let pre ← toResult none (ofInput input)
   -- A block that does not decode has code 0.
   let b : Blocks.Block fork Item ← toResult none

@@ -53,6 +53,7 @@ def forkOfNetwork : String → Option Fork
   | "BPO4" => some .bpo4
   | "BPO5" => some .bpo5
   | "Amsterdam" => some .glamsterdam
+  | "Heze" => some .heze
   | _ => none
 
 /-- The items of a JSON array, each read by `f`. -/

@@ -24,7 +24,7 @@ from . import catalogue, harness, legacy, runners
 from .catalogue import Case
 
 HEZE = "tests-heze-devnet"
-HEZE_TRANSITIONS = {"BPO2ToBPO3AtTime15k", "BPO3ToBPO4AtTime15k"}
+HEZE_TRANSITIONS = {"AmsterdamToHezeAtTime15k"}
 LEGACY = "legacytests"
 DAO = "HomesteadToDaoAt5"
 LEGACY_FORMAT = "legacy_blockchain"
@@ -695,7 +695,7 @@ def render_report(
         "The `at-floor` label includes cases where the gas after the refund equals the floor.",
         "",
         "Missed entries refer to the selected fixtures and the rules listed by the observer.",
-        "The observer supports execution through Amsterdam.",
+        "The observer supports execution through Heze.",
         *(["", f"Archive directory filter `{group}`."] if group is not None else []),
         *(
             [

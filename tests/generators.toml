@@ -226,7 +226,7 @@ source = "_info.filling-transition-tool of each fixture, and https://github.com/
 
 [generators."EELS 2.19.0, heze devnet"]
 computes = "EELS, the Python execution specification, run as the transition tool by the execution-specs filler"
-version = "ethereum-execution 2.19.0 at execution-specs 0548fdc5, read from a sample of the fixtures"
+version = "ethereum-execution 2.19.0 at execution-specs cdef34d8, read from a sample of the fixtures"
 source = "_info of each fixture"
 
 [generators."execution-specs filler, no transition tool"]
@@ -813,7 +813,7 @@ generator = "EELS 2.19.0"
 cases = ["fixtures/transaction_tests/**"]
 generator = "execution-specs filler, no transition tool"
 
-[[archives."execution-specs/tests-heze-devnet@v3.0.0/fixtures"]]
+[[archives."execution-specs/tests-heze-devnet@v4.1.0/fixtures"]]
 cases = ["**"]
 generator = "EELS 2.19.0, heze devnet"
 

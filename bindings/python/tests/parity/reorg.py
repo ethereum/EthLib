@@ -25,6 +25,18 @@ POOL_TESTS = frozenset(
     }
 )
 
+# In the tests of peer sync, the node fetches a branch from a peer, not through the Engine API.
+# The runner drives only the Engine API, so their cases do not run.
+PEER = "the node syncs a branch from a peer, and the runner drives no peer"
+
+# The tests of the source whose fixtures serve a branch from a peer, by module and function.
+PEER_TESTS = frozenset(
+    {
+        "tests/reorg/test_peer_sync_reorg.py::test_reorg_to_branch_from_peer",
+        "tests/reorg/test_peer_sync_reorg.py::test_sync_head_from_peer",
+    }
+)
+
 # The observations of the chain that the runner does not check, each with its reason.
 UNCHECKED = {"assertTxStatus": POOL}
 
@@ -45,7 +57,8 @@ FORKCHOICE_VERSION = {
     "paris": 1,
     "shapella": 2,
     **dict.fromkeys(["dencun", "pectra", "fusaka", "bpo1", "bpo2", "bpo3", "bpo4", "bpo5"], 3),
-    "glamsterdam": 4,
+    # The heze-devnet-0 note keeps version 4 for Heze.
+    **dict.fromkeys(["glamsterdam", "heze"], 4),
 }
 
 # The prefix of a blob versioned hash, by EIP-4844.

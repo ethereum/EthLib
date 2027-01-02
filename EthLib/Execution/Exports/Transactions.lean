@@ -57,14 +57,14 @@ def decodeAt (last : Fork) (fork bytes : ByteArray) : Result (Fork × Transactio
 /-- The type of a transaction: 0 for a legacy transaction. -/
 @[export eth_tx_type]
 def typeExport (fork bytes : ByteArray) : Result UInt64 := do
-  -- The type holds up to Glamsterdam, which keeps the transaction forms.
-  return (← decodeAt .glamsterdam fork bytes).2.type.toByte.toUInt64
+  -- The type holds up to Heze, which keeps the transaction forms.
+  return (← decodeAt .heze fork bytes).2.type.toByte.toUInt64
 
 /-- The 32-byte hash of a transaction. -/
 @[export eth_tx_hash]
 def hashExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The hash holds up to Glamsterdam, which keeps the transaction forms.
-  let (_, tx) ← decodeAt .glamsterdam fork bytes
+  -- The hash holds up to Heze, which keeps the transaction forms.
+  let (_, tx) ← decodeAt .heze fork bytes
   return ⟨(← toResult none ((transactionHash tx).mapError TransactionError.encoding)).toArray⟩
 
 /-- The 32-byte digest of a personal message, which `eth_sign` signs. -/
@@ -76,8 +76,8 @@ def personalDigestExport (message : ByteArray) : ByteArray :=
 /-- The 20-byte address of the sender of a transaction. -/
 @[export eth_tx_recover_sender]
 def recoverSenderExport (fork bytes : ByteArray) : Result ByteArray := do
-  -- The sender holds up to Glamsterdam, which keeps the transaction forms.
-  let (fork, tx) ← decodeAt .glamsterdam fork bytes
+  -- The sender holds up to Heze, which keeps the transaction forms.
+  let (fork, tx) ← decodeAt .heze fork bytes
   return ⟨(← toResult none (recoverSender fork tx)).toArray⟩
 
 /-- The intrinsic gas of a transaction, without the call data floor.
@@ -87,8 +87,8 @@ From Glamsterdam it reads the sender, so the signature must name one.
 Before Glamsterdam the sender changes nothing, so any address stands in for it. -/
 @[export eth_tx_intrinsic_gas]
 def intrinsicGasExport (fork bytes : ByteArray) : Result UInt64 := do
-  -- The intrinsic gas holds up to Glamsterdam.
-  let (fork, tx) ← decodeAt .glamsterdam fork bytes
+  -- The intrinsic gas holds up to Heze.
+  let (fork, tx) ← decodeAt .heze fork bytes
   let sender ← if fork ≥ .glamsterdam then toResult none (recoverSender fork tx) else pure default
   gasToUInt64 (intrinsicGas fork sender tx)
 
@@ -97,8 +97,8 @@ def intrinsicGasExport (fork bytes : ByteArray) : Result UInt64 := do
 The intrinsic gas must be below 2^64. -/
 def checkOf (args : String × UInt64 × ByteArray) : Result (Address × UInt64) := do
   let (fork, chainId, bytes) := args
-  -- The check holds up to Glamsterdam.
-  let (fork, tx) ← decodeAt .glamsterdam fork.toUTF8 bytes
+  -- The check holds up to Heze.
+  let (fork, tx) ← decodeAt .heze fork.toUTF8 bytes
   let (sender, gas) ← toResult none (checkTransaction fork chainId tx)
   return (sender, ← gasToUInt64 gas)
 
@@ -295,8 +295,8 @@ abbrev RunResult := ByteArray × Hash32 × Nat × Bool × List StateEntry
 The state takes the form of the state root export, and the block is a list of ten items. -/
 def runOf (args : String × UInt64 × ByteArray × ByteArray × ByteArray) : Result RunResult := do
   let (fork, chainId, tx, state, env) := args
-  -- The run holds up to Glamsterdam.
-  let (fork, tx) ← decodeAt .glamsterdam fork.toUTF8 tx
+  -- The run holds up to Heze.
+  let (fork, tx) ← decodeAt .heze fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
@@ -362,7 +362,7 @@ The logger records what the lines require, as their configuration says. -/
 def traceEip3155Of (args : String × UInt64 × ByteArray × ByteArray × ByteArray) :
     Result (List String) := do
   let (fork, chainId, tx, state, env) := args
-  let (fork, tx) ← decodeAt .glamsterdam fork.toUTF8 tx
+  let (fork, tx) ← decodeAt .heze fork.toUTF8 tx
   let pre ← toResult none (State.Exports.ofInput state)
   let env ← toResult none ((decode env >>= ofEnvironmentItem fork chainId).mapError
     fun e => UnreadArgument.mk s!"block environment rejected: {rlpMessage e}")
