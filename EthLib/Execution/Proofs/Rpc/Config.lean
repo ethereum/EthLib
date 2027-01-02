@@ -182,13 +182,17 @@ theorem mem_configSystemContracts_iff (config : ChainConfig) (fork : Fork) (addr
           Blocks.CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS] else []) ++
         (if .glamsterdam ≤ fork then [Blocks.BUILDER_DEPOSIT_CONTRACT_ADDRESS,
           Blocks.BUILDER_EXIT_CONTRACT_ADDRESS] else []) ++
+        (if .heze ≤ fork then [Blocks.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+          Blocks.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS] else []) ++
         (if .pectra ≤ fork then [config.depositContractAddress] else []) := by
     cases fork <;> rfl
   have hrequests : (Blocks.requestContracts fork).map (·.address) =
       (if .pectra ≤ fork then [Blocks.WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
           Blocks.CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS] else []) ++
         (if .glamsterdam ≤ fork then [Blocks.BUILDER_DEPOSIT_CONTRACT_ADDRESS,
-          Blocks.BUILDER_EXIT_CONTRACT_ADDRESS] else []) := by
+          Blocks.BUILDER_EXIT_CONTRACT_ADDRESS] else []) ++
+        (if .heze ≤ fork then [Blocks.VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+          Blocks.BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS] else []) := by
     cases fork <;> rfl
   rw [hconfig, hrequests]
   cases fork <;> simp +decide [or_comm, or_left_comm]

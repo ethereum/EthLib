@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.Address
 public import EthLib.Base.Except
+public import EthLib.Base.Fork
 public import EthLib.Base.Hash32
 public import EthLib.Base.ListChain
 public import EthLib.Cryptography.Hash.Keccak
@@ -195,7 +196,7 @@ inductive Error where
   | nonceChangesNotAscending (address : Address)
   /-- The code changes of an account are not in strictly ascending order of position. -/
   | codeChangesNotAscending (address : Address)
-  /-- The list has more items than the gas limit allows. -/
+  /-- The list has more items than the gas limit and the fork allow. -/
   | tooManyItems (items limit : Nat)
   deriving DecidableEq, Repr
 
@@ -283,20 +284,43 @@ def itemCount (bal : BlockAccessList) : Nat :=
   -- The items are the addresses plus the storage keys.
   (bal.map fun a => 1 + a.storageChanges.length + a.storageReads.length).sum
 
-/-- Check a block access list alone, in a block with the gas limit `gasLimit`.
+/-- The items that a list may hold from Heze on top of those that the gas limit pays for, 12,000.
+
+They absorb the items of the system calls, which pay no block gas.
+
+It is `BAL_SYSTEM_ITEMS` of the [size limit][eip-8483] of EIP-8483.
+
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#block-access-list-size-limit -/
+def BAL_SYSTEM_ITEMS : Nat := 12000
+
+/-- The items that a list may hold at `fork` on top of those that the gas limit pays for.
+
+They are none before Heze, and the 12,000 system items of EIP-8483 from Heze. -/
+def balSystemItems (fork : Fork) : Nat :=
+  if .heze ≤ fork then BAL_SYSTEM_ITEMS else 0
+
+/-- The most items that a list may hold at `fork`, in a block with the gas limit `gasLimit`. -/
+def itemLimit (fork : Fork) (gasLimit : Nat) : Nat :=
+  -- EIP-7928: `floor(H_l / ITEM_COST)` items; EIP-8483 adds its system items from Heze.
+  gasLimit / ITEM_COST + balSystemItems fork
+
+/-- Check a block access list alone, at `fork`, in a block with the gas limit `gasLimit`.
 
 The order and uniqueness rules are in [EIP-7928][order].
 
 The [size rule][size] allows at most `gasLimit / 2000` items.
 
+From Heze, the [size limit][eip-8483] of EIP-8483 allows 12,000 more.
+
 [order]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#ordering-uniqueness-and-determinism
-[size]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#block-access-list-size-constraint -/
-def check (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
+[size]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7928.md#block-access-list-size-constraint
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#block-access-list-size-limit -/
+def check (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) : Except Error Unit := do
   -- The order and the uniqueness of each account, then of the accounts.
   bal.forM checkAccount
   checkAddresses bal
-  -- EIP-7928: there are at most `floor(H_l / ITEM_COST)` items.
-  let limit := gasLimit / ITEM_COST
+  -- EIP-7928 and EIP-8483: at most the item limit of the fork.
+  let limit := itemLimit fork gasLimit
   ensure (itemCount bal ≤ limit) (.tooManyItems (itemCount bal) limit)
 
 end BlockAccessList

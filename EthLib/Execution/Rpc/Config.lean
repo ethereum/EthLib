@@ -77,13 +77,18 @@ From Amsterdam they also hold the builder contracts named by [EIP-8282][builders
 
 [EIP-7773][eip-7773] schedules EIP-8282 for Amsterdam.
 
+From Heze they also hold the two registration contracts of [EIP-8483][registrations].
+
 [builders]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#constants
 [eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md
+[registrations]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#validators
 -/
 def configSystemContracts (config : ChainConfig) (fork : Fork) : List (String × Address) :=
   -- EIP-7910: the system contracts that blocks of the fork call, each with the name of its address.
   --
   -- EthLib's choice, as no meta-EIP lists them: from Amsterdam, the builder contracts of EIP-8282.
+  --
+  -- Likewise from Heze, the two registration contracts of EIP-8483, but not their verifier.
   (systemContracts fork).map (fun contract => (contract.name, contract.address)) ++
   -- EIP-7910, from Prague: the deposit contract, which EIP-6110 sets per chain.
   if .pectra ≤ fork then [("DEPOSIT_CONTRACT_ADDRESS", config.depositContractAddress)] else []

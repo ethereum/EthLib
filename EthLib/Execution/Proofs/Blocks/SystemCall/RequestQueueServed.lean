@@ -481,8 +481,9 @@ private theorem facts_withdrawal :
     simp only [List.nil_append, List.mem_cons] at mem
     rcases mem with rfl | mem
     · decide
-    · split at mem <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-      rcases mem with rfl | rfl <;> decide
+    · split at mem <;> (try split at mem) <;>
+        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_assoc] at mem <;>
+        rcases mem with rfl | rfl | rfl | rfl <;> decide
 
 open ConsolidationRequests (CONSOLIDATION_REQUEST) in
 private theorem facts_consolidation :
@@ -503,8 +504,9 @@ private theorem facts_consolidation :
     simp only [List.singleton_append, List.mem_cons] at mem
     rcases mem with rfl | mem
     · decide
-    · split at mem <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-      rcases mem with rfl | rfl <;> decide
+    · split at mem <;> (try split at mem) <;>
+        simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_assoc] at mem <;>
+        rcases mem with rfl | rfl | rfl | rfl <;> decide
 
 open WithdrawalRequests (WITHDRAWAL_REQUEST)
 open ConsolidationRequests (CONSOLIDATION_REQUEST)

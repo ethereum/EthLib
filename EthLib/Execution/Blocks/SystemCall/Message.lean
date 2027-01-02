@@ -27,7 +27,7 @@ It is the gas limit, 30,000,000, of the block processing of [EIP-4788][eip-4788]
 
 [eip-4788]: https://eips.ethereum.org/EIPS/eip-4788#block-processing -/
 def SYSTEM_TRANSACTION_GAS : Nat :=
-  -- EIP-4788, EIP-2935, EIP-7002, EIP-7251, EIP-8282: each calls its contract with 30_000_000 gas.
+  -- EIP-4788, EIP-2935, EIP-7002, EIP-7251, EIP-8282, EIP-8483: each gives its call 30_000_000 gas.
   30000000
 
 /-- The state gas reservoir of a system call at `fork`. -/

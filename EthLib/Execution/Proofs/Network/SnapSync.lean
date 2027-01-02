@@ -290,12 +290,12 @@ private theorem Synced.applyAccessList {pre post state : State} (builder : Acces
         builder.build.storageAfter address key (pre.getStorage address key)) :
     -- After the list, the node holds the same part of the state after the block.
     Synced account slot (applyAccessList state builder.build) post := by
-  have checked := (acceptsToken_build builder
+  have checked := (acceptsToken_build .glamsterdam builder
     (BlockAccessList.itemCount builder.build * BlockAccessList.ITEM_COST)
     ).mpr (Nat.le_of_eq (Nat.mul_div_cancel _ (by decide)).symm)
   have addresses := BlockAccessList.nodup_addresses_of_check checked
   have slots := fun changes member => BlockAccessList.nodup_slots_of_checkAccount
-    (((BlockAccessList.check_eq_ok_iff _ _).mp checked).1 changes member)
+    (((BlockAccessList.check_eq_ok_iff _ _ _).mp checked).1 changes member)
   have reads := getD_getAccountOptional_applyAccessList (state := state) addresses
   refine ⟨agrees, h.owned, fun address => ?_, fun address => ?_, fun address => ?_,
     fun address key => ?_, fun address =>

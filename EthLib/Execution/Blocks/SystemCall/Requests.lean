@@ -9,11 +9,14 @@ public import EthLib.Execution.Blocks.SystemCall.Contracts
 
 The requests of a block: one checked call per request contract, after its withdrawals.
 
-Sources: [EIP-7002][eip-7002], [EIP-7251][eip-7251], [EIP-8282][eip-8282] and [EIP-7685][eip-7685].
+Sources: [EIP-7002][eip-7002], [EIP-7251][eip-7251], [EIP-8282][eip-8282], [EIP-8483][eip-8483].
+
+[EIP-7685][eip-7685] orders the request lists.
 
 [eip-7002]: https://eips.ethereum.org/EIPS/eip-7002#system-call
 [eip-7251]: https://eips.ethereum.org/EIPS/eip-7251#system-call
 [eip-8282]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8282.md#system-call
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#system-call
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 -/
 
@@ -34,6 +37,8 @@ structure RequestsOutput where
 /-- The request contracts that a block at `fork` calls, in the order of the calls. -/
 def requestContracts (fork : Fork) : List RequestContract :=
   -- EIP-7685: by ascending request type; from Glamsterdam, the builder contracts of EIP-8282 too.
+  --
+  -- From Heze, the two registration contracts of EIP-8483 come last.
   (systemContracts fork).filterMap SystemContract.requestContract?
 
 /-- The request list of `requestType` with `requestData`: empty when there is no data. -/
@@ -48,12 +53,12 @@ def readRequestWith {fork : Fork} {M N : Type → Type} [Monad M] [MonadExceptOf
     [Monad N] [MonadExceptOf BlockError N] (obs : BodyObserver M N fork)
     (env : BlockEnvironment fork) (soFar : RequestsOutput) (requestContract : RequestContract) :
     N RequestsOutput := do
-  -- EIP-7002, EIP-7251, EIP-8282: a checked call to the contract, with no data.
+  -- EIP-7002, EIP-7251, EIP-8282, EIP-8483: a checked call to the contract, with no data.
   let callOutput ←
     checkedSystemCallWith obs env soFar.body.blockState requestContract.address .empty
   -- The call joins the body at the current position.
   let body ← liftExcept ((soFar.body.joinCall callOutput.postState).mapError BlockError.state)
-  -- EIP-7002, EIP-7251, EIP-8282: the call returns the requests in the order of its queue.
+  -- EIP-7002, EIP-7251, EIP-8282, EIP-8483: the call returns the requests in its queue order.
   return { body
            requestLists := soFar.requestLists ++
              requestList requestContract.requestType callOutput.returnData }

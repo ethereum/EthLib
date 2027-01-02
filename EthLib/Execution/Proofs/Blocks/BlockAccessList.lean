@@ -78,17 +78,28 @@ theorem checkAddresses_eq_error_iff (bal : BlockAccessList) (e : Error) :
   · rintro ⟨i, a, b, found, rfl⟩
     simp [found]
 
+/-- Before Heze, a list holds at most the items that the gas limit pays for. -/
+theorem itemLimit_of_lt_heze {fork : Fork} (h : fork < .heze) (gasLimit : Nat) :
+    itemLimit fork gasLimit = gasLimit / ITEM_COST := by
+  rw [itemLimit, balSystemItems, ite_eq_right (show ¬Fork.heze ≤ fork from Nat.not_le_of_lt h),
+    Nat.add_zero]
+
+/-- From Heze, a list may hold 12,000 more items than the gas limit pays for, as EIP-8483 allows. -/
+theorem itemLimit_of_heze {fork : Fork} (h : .heze ≤ fork) (gasLimit : Nat) :
+    itemLimit fork gasLimit = gasLimit / ITEM_COST + BAL_SYSTEM_ITEMS := by
+  rw [itemLimit, balSystemItems, ite_eq_left h]
+
 /-- The checks of a list pass exactly when each of its three parts passes. -/
-theorem check_eq_ok_iff (bal : BlockAccessList) (gasLimit : Nat) :
-    check bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
+theorem check_eq_ok_iff (fork : Fork) (bal : BlockAccessList) (gasLimit : Nat) :
+    check fork bal gasLimit = .ok () ↔ (∀ a ∈ bal, checkAccount a = .ok ()) ∧
       isChain (· < ·) (bal.map (·.address.toNat)) = true ∧
-      itemCount bal ≤ gasLimit / ITEM_COST := by
+      itemCount bal ≤ itemLimit fork gasLimit := by
   simp only [check, bind_unit_ok_iff, forM_ok_iff, checkAddresses_eq_ok_iff, ensure_ok_iff]
 
 /-- A list that passes the checks names each account once. -/
-theorem nodup_addresses_of_check {bal : BlockAccessList} {gasLimit : Nat}
-    (h : check bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
-  have hKeys := nodup_of_isChain_decide ((check_eq_ok_iff bal gasLimit).mp h).2.1
+theorem nodup_addresses_of_check {fork : Fork} {bal : BlockAccessList} {gasLimit : Nat}
+    (h : check fork bal gasLimit = .ok ()) : (bal.map (·.address)).Nodup := by
+  have hKeys := nodup_of_isChain_decide ((check_eq_ok_iff fork bal gasLimit).mp h).2.1
     (fun _ _ _ => Nat.lt_trans) Nat.lt_irrefl
   rw [show bal.map (·.address.toNat) = (bal.map (·.address)).map Address.toNat by
     simp [Function.comp_def]] at hKeys

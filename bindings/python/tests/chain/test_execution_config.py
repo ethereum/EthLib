@@ -121,6 +121,17 @@ def test_amsterdam_time_read() -> None:
     assert error.value.code == FORKS_NOT_ORDERED
 
 
+def test_heze_time_read_as_bogota_time() -> None:
+    """Heze takes its time from `bogotaTime`, as on heze-devnet-0, and ignores `hezeTime`."""
+    config = {**EXAMPLE, "amsterdamTime": 1793036568, "bogotaTime": 1793123000}
+    assert chain.execution_blob_schedule(BASE, config, 0, 1793123000) == (14, 21, 11684671)
+    with raises(chain.ChainError, f"{PREFIX}forksNotOrdered") as error:
+        chain.execution_blob_schedule(BASE, {**config, "bogotaTime": 1793036000}, 0, 0)
+    assert error.value.code == FORKS_NOT_ORDERED
+    ignored = {**EXAMPLE, "amsterdamTime": 1793036568, "hezeTime": 1}
+    assert chain.execution_blob_schedule(BASE, ignored, 0, 0) == (6, 9, 5007716)
+
+
 def test_prague_time_from_base() -> None:
     """EIP-7892 requires times only after Prague, so the base may give the time of Prague."""
     base = {**BASE, "activations": [["paris", "block", 0], ["pectra", "time", 0]]}

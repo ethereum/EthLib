@@ -2,6 +2,7 @@ module
 
 public import EthLib.Base.RequestType
 public import EthLib.Execution.Blocks.Requests
+public import EthLib.Execution.Blocks.SystemCall.PqRegistrationDeployment
 
 /-!
 # `Blocks.SystemCall.Contracts`
@@ -10,7 +11,9 @@ The system contracts: their addresses, the forks whose blocks call them, and how
 
 Each address cites the section of its EIP that defines it.
 
-EIP-8282 is in Last Call.
+EIP-8282 is in Last Call, and EIP-8483 is in Draft.
+
+The addresses of EIP-8483 are not final, so the deployment module holds them.
 -/
 
 @[expose] public section
@@ -172,18 +175,51 @@ def BUILDER_EXIT_CONTRACT : SystemContract :=
     since := .glamsterdam
     kind := .requests .builderExit }
 
+/-- The validator registration contract, which a block calls from Heze, after its transactions.
+
+Its requests have the type `VALIDATOR_PQ_REGISTRATION_REQUEST_TYPE`, 0x05, of EIP-8483.
+
+The [system call][eip-8483-call] of EIP-8483 comes after those of EIP-7002, EIP-7251 and EIP-8282.
+
+The Heze beacon chain specification lists EIP-8483 for Heze, §Introduction.
+
+[eip-8483-call]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#system-call -/
+def VALIDATOR_PQ_REGISTRATION_CONTRACT : SystemContract :=
+  { name := "VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS"
+    address := VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+    since := .heze
+    kind := .requests .validatorPqRegistration }
+
+/-- The builder registration contract, which a block calls last, from Heze.
+
+Its requests have the type `BUILDER_PQ_REGISTRATION_REQUEST_TYPE`, 0x06, of EIP-8483.
+
+Its [system call][eip-8483-call] follows the call to the validator registration contract.
+
+The Heze beacon chain specification lists EIP-8483 for Heze, §Introduction.
+
+[eip-8483-call]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#builder-pq-registration-request-contract -/
+def BUILDER_PQ_REGISTRATION_CONTRACT : SystemContract :=
+  { name := "BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS"
+    address := BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS
+    since := .heze
+    kind := .requests .builderPqRegistration }
+
 /-- Every system contract, in the order in which a block calls them.
 
 The request contracts come by ascending request type, as [EIP-7685][eip-7685] orders them.
 
 [EIP-7773][eip-7773] schedules the builder contracts of EIP-8282 for Glamsterdam.
 
+The Heze beacon chain specification lists EIP-8483 for Heze, §Introduction.
+
 [eip-7685]: https://eips.ethereum.org/EIPS/eip-7685#block-header
 [eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#eips-scheduled-for-inclusion
 -/
 def SYSTEM_CONTRACTS : List SystemContract :=
   [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,
-    CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT]
+    CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT,
+    VALIDATOR_PQ_REGISTRATION_CONTRACT, BUILDER_PQ_REGISTRATION_CONTRACT]
 
 /-- The system contracts that a block at `fork` calls, in the order of the calls. -/
 def systemContracts (fork : Fork) : List SystemContract :=

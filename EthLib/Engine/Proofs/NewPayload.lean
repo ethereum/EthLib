@@ -29,7 +29,8 @@ open EthLib.Base
 open EthLib.Execution.Blocks (BlockChain RecentBlock stateTransition MAX_EXTRA_DATA_BYTES)
 open EthLib.Execution.Blocks (BodyState Log blockRequests blockRequests_eq_ok readRequests_of_pectra
   readRequests_requests requestList mem_requestList requestContracts
-  requestContracts_types_of_lt_glamsterdam requestContracts_types_of_glamsterdam)
+  requestContracts_types_of_lt_glamsterdam requestContracts_types_of_glamsterdam
+  requestContracts_types_of_heze)
 open EthLib.Execution.Evm (BlockEnvironment)
 open EthLib.Serialization.JsonRpc (fields hasExactly)
 open EthLib.Cryptography.Kzg (VersionedHash)
@@ -243,8 +244,11 @@ theorem validRequests_of_blockRequests {fork : Fork} {depositContract : Address}
       rw [hBytes, List.pairwise_map]
       simp only [Option.some_lt_some]
       by_cases hGlamsterdam : .glamsterdam ≤ fork
-      · rw [requestContracts_types_of_glamsterdam hGlamsterdam]
-        decide
+      · by_cases hHeze : .heze ≤ fork
+        · rw [requestContracts_types_of_heze hHeze]
+          decide
+        · rw [requestContracts_types_of_glamsterdam hGlamsterdam (Nat.lt_of_not_le hHeze)]
+          decide
       · rw [requestContracts_types_of_lt_glamsterdam hPectra (Nat.lt_of_not_le hGlamsterdam)]
         decide
     have hIncreasing := hTypeOrder.sublist hTypes

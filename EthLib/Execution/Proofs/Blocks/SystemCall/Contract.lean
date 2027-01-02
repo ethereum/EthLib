@@ -571,19 +571,22 @@ theorem paris_le_of_mem_systemContracts {contract : SystemContract}
   obtain ⟨hmem, hsince⟩ := h
   simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at hmem
   refine Nat.le_trans ?_ hsince
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 /-- No system contract sits at the address of a precompile. -/
 theorem addedAt_of_mem_SYSTEM_CONTRACTS {contract : SystemContract}
     (h : contract ∈ SYSTEM_CONTRACTS) :
     Precompiles.addedAt contract.address.toU256.toNat = none := by
   simp only [SYSTEM_CONTRACTS, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [BEACON_ROOTS_CONTRACT, HISTORY_STORAGE_CONTRACT, WITHDRAWAL_REQUEST_CONTRACT,
       CONSOLIDATION_REQUEST_CONTRACT, BUILDER_DEPOSIT_CONTRACT, BUILDER_EXIT_CONTRACT,
+      VALIDATOR_PQ_REGISTRATION_CONTRACT, BUILDER_PQ_REGISTRATION_CONTRACT,
       BEACON_ROOTS_ADDRESS, HISTORY_STORAGE_ADDRESS, WITHDRAWAL_REQUEST_PREDEPLOY_ADDRESS,
       CONSOLIDATION_REQUEST_PREDEPLOY_ADDRESS, BUILDER_DEPOSIT_CONTRACT_ADDRESS,
-      BUILDER_EXIT_CONTRACT_ADDRESS, EthLib.Base.Address.toNat_toU256_ofNat] <;> rfl
+      BUILDER_EXIT_CONTRACT_ADDRESS, VALIDATOR_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+      BUILDER_PQ_REGISTRATION_REQUEST_PREDEPLOY_ADDRESS,
+      EthLib.Base.Address.toNat_toU256_ofNat] <;> rfl
 
 /-- A system call to a system contract of the fork runs the code at its address to its end. -/
 theorem systemCall_of_mem_systemContracts

@@ -2,6 +2,7 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Machine.JumpDest
 public import EthLib.Execution.Evm.Instructions.StackOnly
+import EthLib.Base.Proofs.ByteOrder
 import EthLib.Execution.Proofs.Evm.Machine.Memory
 
 /-!
@@ -68,6 +69,18 @@ theorem getElem_ofNat (n size i : Nat) (h : i < (ofNat n size).size) :
     (ofNat n size)[i] = natByte n size i :=
   show (Array.ofFn (n := size) fun i => natByte n size i.val)[i]'(by
     simpa [ofNat, ByteArray.size] using h) = _ from Array.getElem_ofFn ..
+
+/-- The bytes of a number, most significant first, are the code stored as that number. -/
+theorem toBE_toArray_eq_ofNat (n x : Nat) :
+    (⟨(EthLib.Base.ByteOrder.toBE n x).toArray⟩ : ByteArray) = ofNat x n := by
+  apply ByteArray.ext
+  apply Array.ext
+  · simp [ofNat]
+  · intro i h1 h2
+    simp only [Vector.size_toArray] at h1
+    simp only [ofNat, Array.getElem_ofFn, natByte, ite_eq_left h1, Vector.getElem_toArray,
+      EthLib.Base.ByteOrder.toBE_eq_reverse_toLE, Vector.getElem_reverse,
+      EthLib.Base.ByteOrder.toLE, Vector.getElem_ofFn]
 
 /-- The byte at any index, 0 past the end, is the byte of the number at that index. -/
 theorem byteAtOrZero_ofNat (n size i : Nat) : byteAtOrZero (ofNat n size) i = natByte n size i := by
