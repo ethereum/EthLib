@@ -23,7 +23,9 @@ An unknown fork name has code 0, since no error type covers it.
 
 So does an argument that Lean cannot read.
 
-Every operation here holds up to Heze.
+Every operation here holds up to Heze, except the check of a block access list alone.
+
+That check keeps the limit of Glamsterdam, without the system items that EIP-8483 adds.
 
 Glamsterdam adds two header fields, by EIP-7928 and EIP-7843.
 

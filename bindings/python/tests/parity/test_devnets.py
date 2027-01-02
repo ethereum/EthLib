@@ -68,6 +68,9 @@ def test_reorg_cases_of_the_pool_or_a_peer_do_not_run(suite: str) -> None:
     steps = {case: as_list(as_object(load(root / case.path), case.id), "steps") for case in cases}
     pool = {case for case in cases if reorg.sends_transactions(steps[case])}
     peer = {case for case in cases if reorg.serves_peer(steps[case])}
+    # The devnet holds only the pool cases that the pinned release lacks, so some may be missing.
+    assert {case.id.partition("[")[0] for case in pool} <= reorg.POOL_TESTS
     assert {case.id.partition("[")[0] for case in peer} == reorg.PEER_TESTS
     assert {case for case in cases if runners.runner(case) is None} == pool | peer
+    assert {runners.plan(case) for case in pool} == {reorg.POOL}
     assert {runners.plan(case) for case in peer} == {reorg.PEER}
