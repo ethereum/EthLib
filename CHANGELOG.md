@@ -16,9 +16,7 @@ Not yet released.
   `advanceSlot_effectiveBalance_of_boundary` (new, same file) shows that each old validator's new effective balance is the update of its new balance, capped by its old credentials.
   `getTotalActiveBalance_ok_of_processEpoch` (new, `Consensus/Proofs/Transition/EffectiveKept.lean`) shows that a successful epoch transition reads the total active balance of its input.
   `sumMarked_markIndices_active` (new, `Consensus/Proofs/Transition/EpochReads.lean`) is the active sum step that the existing natural-number form of the total now shares.
-- In Lean, compute the exact change in total active balance across an epoch boundary.
-  `advanceSlot_effectiveBalance_of_boundary` and `getTotalActiveBalance_advanceSlot_of_boundary` (new, `Consensus/Proofs/Transition/ActiveBalanceBoundary.lean`) express the post-boundary active balance from the old registry and new balances.
-  The theorem covers index and sum overflow errors and states when the prior total is reused.
+
 - In Lean, characterize the unique eth/70 receipt resume index after a flagged cut ([#7888](https://github.com/ethereum/EthLib/pull/7888)).
   `servesReceipts_resume_iff` (new, `Execution/Proofs/Network/Receipts.lean`) takes a reply, cut short inside a block, that passes `servesReceipts` from eth/70.
   A continuation with at least one list passes on the remaining hashes at an index exactly when, joined to the cut reply, it passes the original request.
