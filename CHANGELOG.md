@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that a static call that succeeds writes no logs, however deep its calls ([#7878](https://github.com/ethereum/EthLib/pull/7878)).
+  `processMessage_logs_static` (new, `Execution/Proofs/Evm/Call/StaticLogs.lean`) shows that it ends with the logs it started from, at every fork.
+  From Glamsterdam that includes the transfer logs of EIP-7708, since a static call moves ether only from an account to itself.
 - In Lean, prove where the addresses and payouts of Gloas builders come from ([#7865](https://github.com/ethereum/EthLib/pull/7865)).
   `Run.builderNamed_of_getBuilder` (new, `Consensus/Proofs/Transition/BuilderPayouts.lean`) shows that, on a run from before Gloas, a deposit that passed its signature check named each builder address.
   `BuilderPlaced` (new, same file) states that a step placed an address and a key at a builder position for good.
