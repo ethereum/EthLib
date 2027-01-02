@@ -15,7 +15,7 @@ Votes for different payload statuses at the same root can change both winning ma
 
 A split with two zero margins needs a boosted block on the empty node of the previous slot.
 
-It also needs a payload committee majority that holds in only one store, under [EIP-7732].
+It also needs both payload committee majorities in one store and not in the other, under [EIP-7732].
 
 [EIP-7732]: https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-7732.md#fork-choice-changes
 -/
@@ -35,7 +35,7 @@ def oneSidedNodeStake (s t : Store p f) (J : BeaconState p f) : ℕ :=
   ((unslashedActiveBalances J).map fun (i, bal) =>
     if (s.latestNode i).isSome != (t.latestNode i).isSome then bal.toNat else 0).sum
 
-/-- Active unslashed stake for different nodes, including different statuses at one root. -/
+/-- Active unslashed stake with supported nodes in both stores that differ, even at one root. -/
 def differentNodeStake (s t : Store p f) (J : BeaconState p f) : ℕ :=
   ((unslashedActiveBalances J).map fun (i, bal) =>
     if (s.latestNode i).isSome && (t.latestNode i).isSome && s.latestNode i != t.latestNode i
