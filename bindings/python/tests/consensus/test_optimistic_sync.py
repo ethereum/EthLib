@@ -273,8 +273,8 @@ def test_gloas_invalidated_payload(first: bytes, expected: list[bytes]):
 
 def test_gloas_shared_invalid_payload():
     # Gloas optimistic sync, v1.7.4, "How to optimistically import payloads".
-    # A second bid for hash 3 above G shares B's payload without sharing its beacon root.
-    # C builds on B with the payload and D builds on the other block without it.
+    # A second block on g bids for hash 3, so it shares the payload of b under another root.
+    # Block c builds on the payload of b, and a block on the second one skips its payload.
     sibling = gloas_block(3, GG, 1, 3)
     other = gloas_root(sibling)
     skipped = gloas_block(4, other, 1, 5)

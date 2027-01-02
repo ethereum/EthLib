@@ -2609,7 +2609,7 @@ namespace Store
 
 variable {config : Config} {store : Store preset fork}
 
-/-- A block stays exactly when its walk reaches none of the invalid full nodes. -/
+/-- A block stays exactly when, in the original store, it descends from no invalid full node. -/
 theorem contains_foldlM_removeFullDescendants_iff
     -- The fork is Gloas or later.
     (gloas : .glamsterdam ≤ fork)
@@ -2620,7 +2620,7 @@ theorem contains_foldlM_removeFullDescendants_iff
     -- Each step removes a payload and all blocks that descend from its full node.
     (removed : firsts.foldlM (fun acc first => acc.removeFullDescendants gloas first) store =
       .ok after) (root : Root) :
-    -- A root stays exactly when it was known and meets the following condition.
+    -- A root stays exactly when the original store held it and the next condition holds.
     after.blocks.contains root = true ↔ store.blocks.contains root = true ∧
       -- In the original store its block descended from none of the invalid full nodes.
       ∀ first ∈ firsts, store.isAncestor { root } { root := first, payloadStatus := .full } ≠

@@ -507,7 +507,7 @@ theorem Interleaved.removals_of_invalid_reply
           (b.body.signedExecutionPayloadBid gloas).message.parentBlockHash == hash).getD root
       -- The fork choice store holds the block at that first root.
       ∃ invalid, store.blocks[first]? = some invalid ∧
-        -- Select every bid for its payload, including bids off the reported chain.
+        -- The selection holds every root whose bid names that payload, on any branch.
         let firsts := payloadRoots gloas store.blocks
           (invalid.body.signedExecutionPayloadBid gloas).message.blockHash
         -- The verdict selects exactly those roots before either removal.

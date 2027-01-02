@@ -10764,7 +10764,7 @@ From Gloas, take a store that the handlers build and apply any list of invalid p
 Fork choice can then compute a head exactly when the store still holds the justified block.
 `Store.ForwardReachable.getHead_ok_iff_of_foldlM_removeFullDescendants` (`Consensus/Proofs/ForkChoice/HeadTotality.lean`) also proves that each removal succeeds and the justified checkpoint stays the same.
 The roots may be any roots, and an unknown root removes nothing.
-A successful Gloas `onInvalidPayload` leaves the store unchanged or runs a list of such removals (`Store.onInvalidPayload_eq`).
+A successful Gloas `onInvalidPayload` runs such removals at the roots that the verdict selects (`Store.onInvalidPayload_eq`).
 Histories that import blocks after a removal, as `OptimisticStore.Interleaved` allows, are not covered.
 
 Removing the justified block's own payload keeps its empty node when no other invalid full node is its ancestor, as the Gloas optimistic sync guide asks ("How to optimistically import payloads").
@@ -10826,8 +10826,9 @@ The caller identifies the reported block and supplies no list of roots.
 Both updates succeed and the stores stay interleaved.
 An optimistic root stays exactly when its block stays and its bid names a different payload.
 The theorem takes the execution verdict as given.
-At envelope import a null latest valid hash runs neither removal, even when the node already holds the payload.
-The Python fork choice replay uses `importAction` for that decision.
+It covers a verdict with a latest valid hash only: no theorem relates the two updates for a later verdict without one.
+At envelope import a null latest valid hash runs neither removal, even when the node already holds the payload, a reading of EthLib.
+The caller makes that decision; the fork choice replay of the Python bindings makes it with `importAction`.
 
 From Gloas a builder of an optimistic node submits no bid; `mayBuilderSubmitBid_eq_ok_iff` shows that its node lets it bid exactly when the node is not optimistic.
 The rule restricts bids, not the builder domain, since a builder also signs its envelope under that domain and the guide forbids only the bid.
@@ -10856,7 +10857,7 @@ A node of a block from Gloas still reads bids, also the bid that a store from Gl
 A pending head reads as an empty one, as the source states.
 A payload is optimistic when an optimistic root names a block whose bid has its block hash (`isOptimisticPayload_eq_true_iff`).
 That stands for the source's set of optimistic payload hashes under two assumptions: each optimistic root names a block whose payload was imported optimistically, and the hashes are those of payloads of this fork.
-The update for a valid payload still follows one chain, so another root for that payload can keep it optimistic.
+The update for a valid payload follows one chain, so another root for that payload can keep it optimistic after the source has cleared it, the cautious side.
 For an invalid reply, `onInvalidatedPayload` is one step at one root.
 `onInvalidReply` runs that step at every root that commits to the first invalid payload.
 `isOptimisticPayload_eq_isOptimistic` shows that the read by block hash agrees with the read by root when no other optimistic root names the hash.

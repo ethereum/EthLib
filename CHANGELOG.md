@@ -9982,15 +9982,15 @@ Not yet released.
 
 ### Changes that break callers
 
-- From Gloas, one invalid execution verdict removes every occurrence of the first invalid payload across beacon branches.
+- From Gloas, one invalid execution verdict removes every occurrence of the first invalid payload that the store holds, across beacon branches ([#7879](https://github.com/ethereum/EthLib/pull/7879)).
   In Lean, `Store.onInvalidPayload` removes the full nodes, their descendants and the votes that support them.
-  Call `OptimisticStore.onInvalidReply` with the fork choice store **before** removal, the same block and the same latest valid hash to update the optimistic roots.
+  Call `OptimisticStore.onInvalidReply` with the fork choice store before removal, the same block and the same latest valid hash to update the optimistic roots.
   Both handlers use `Store.invalidPayloadRoots` to find the matching bids.
-  In Python, `on_invalidated_payload` still takes one first invalid root, and now clears all occurrences of its payload and their descendants.
-  At envelope import, a null latest valid hash rejects only the envelope, even on a repeated import.
+  In Python, `on_invalidated_payload` still takes one first invalid root, and from Gloas now clears all occurrences of its payload and the payloads that build on them.
+  In the fork choice replay, a null latest valid hash at envelope import rejects only the envelope, even on a repeated import.
 
-  In Lean, `Store.onInvalidPayload_eq` now gives a list of roots and a fold in the Gloas case.
-  The conclusions of `onInvalidPayload_of_gloas_none`, `onInvalidPayload_of_gloas_unnamed`, `onInvalidPayload_of_gloas_parent` and `onInvalidPayload_of_gloas_full_parent` also use a fold.
+  In Lean, `Store.onInvalidPayload_eq` now gives, in the Gloas case, the roots that `Store.invalidPayloadRoots` selects and a fold over them.
+  The conclusions of `Store.onInvalidPayload_of_gloas_none`, `Store.onInvalidPayload_of_gloas_unnamed`, `Store.onInvalidPayload_of_gloas_parent` and `Store.onInvalidPayload_of_gloas_full_parent` also use a fold.
   `OptimisticStore.Interleaved.removals_of_invalid_reply` now gives the first invalid block, the matching roots, both updates, the fold, the surviving optimistic roots and the next interleaving.
   To migrate a proof, use `mem_payloadRoots_iff` to match a bid by hash.
   Apply `Store.contains_foldlM_removeFullDescendants_iff` for the surviving blocks and `Store.foldlM_removeFullDescendants_kept` for payloads, votes and the proposer boost root.

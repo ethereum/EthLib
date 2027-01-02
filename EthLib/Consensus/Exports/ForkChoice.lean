@@ -169,13 +169,13 @@ Each of these handlers commits independently, so a rejected one undoes no earlie
 
 A rejected block gives only its error, and its attestations and slashings do not run.
 
-An invalid verdict can remove payloads even after a rejected step.
-
-A null latest valid hash at envelope import rejects only that envelope.
+An invalid verdict can remove blocks or payloads even after a rejected step.
 
 For an admitted block, that removal follows its attestations and slashings.
 
 If that removal fails, the step gives only the error and leaves the store as it was.
+
+A null latest valid hash at envelope import rejects only that envelope.
 
 Other steps give one outcome.
 
@@ -295,7 +295,9 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
         | .executionPayload data | .executionPayloadWithColumns data _ => do
           let signed ← decodeInput (SignedExecutionPayloadEnvelope preset fork) data
           if gloas : .glamsterdam ≤ fork then
-            -- A null hash may reflect a fault in this bid alone, even on a repeated import.
+            -- At import a null hash rejects only this envelope, since the fault may lie in its bid.
+            --
+            -- EthLib reads a repeated import the same way.
             let answer := PayloadAnswer.status PAYLOAD_STATUS_INVALIDATED latestValidHash
             let .invalidate _ := importAction answer | pure none
             pure (after.blocks[signed.message.beaconBlockRoot]?.filter fun block =>
@@ -416,7 +418,7 @@ A rejected block gives only its error.
 
 A rejected handler changes nothing itself, and later handlers still run.
 
-An invalid verdict can remove payloads even after a rejected step.
+An invalid verdict can remove blocks or payloads even after a rejected step.
 
 A null latest valid hash at envelope import rejects only that envelope.
 

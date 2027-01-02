@@ -240,7 +240,7 @@ private theorem Store.ReachableWithInvalidPayloads.ptcSeatsUniform
     obtain ⟨_, rfl⟩ := onExecutionPayloadEnvelope_changes h
     exact ih
   | invalidPayload _ invalidated ih =>
-    rcases onInvalidPayload_eq invalidated with rfl | ⟨-, _, removed⟩ | ⟨_, _, removed⟩
+    rcases onInvalidPayload_eq invalidated with rfl | ⟨-, _, removed⟩ | ⟨_, _, -, removed⟩
     · exact ih
     · rcases removeDescendants_eq removed with ⟨-, rfl⟩ | ⟨roots, -, -, rfl⟩
       · exact ih

@@ -123,7 +123,9 @@ def onValidPayloadExport (args : PyValue) : Result PyValue := pyExport onValidPa
 
 /-- From Bellatrix: the optimistic roots after a block is found to be the first invalid one.
 
-From Gloas every occurrence of that payload and each payload built on it leave the set. -/
+From Gloas, when the store holds that block, each root whose bid names its payload leaves the set.
+
+So does each root whose payload builds on one of them. -/
 def onInvalidatedPayloadOf (args : String × String × Array ByteArray × List Root × Root) :
     Result (List Root) := do
   let (name, fork, blocks, optimisticRoots, first) := args

@@ -22,7 +22,7 @@ So the head falls back to the blocks that the execution layer has not found inva
 
 From Gloas a payload arrives apart from its block, so an invalid payload leaves its block valid.
 
-The blocks built on that payload leave the store, and the block stays without it.
+The blocks built on that payload leave, and each block that commits to it stays without it.
 
 A valid payload never turns invalid, unless the execution layer is faulty.
 -/
@@ -54,7 +54,7 @@ def marksLatestValid (latestValidHash : Hash32) (block : BeaconBlock preset fork
 /-- All held roots whose bids commit to the payload with the given block hash. -/
 def payloadRoots (gloas : .glamsterdam ≤ fork)
     (blocks : Std.TreeMap Root (BeaconBlock preset fork)) (hash : Hash32) : List Root :=
-  -- A proposer can put the same commitment in bids on different beacon branches.
+  -- The guide keeps one status per payload, so every bid that names it shares the verdict.
   blocks.keys.filter fun root => (blocks[root]?).any fun block =>
     (block.body.signedExecutionPayloadBid gloas).message.blockHash == hash
 
@@ -211,9 +211,11 @@ def invalidPayloadRoots (gloas : .glamsterdam ≤ fork) (root : Root)
   let first := (← store.firstInvalidPayload gloas hash root block).getD root
   return store.rootsOfPayload gloas first block
 
-/-- An invalid verdict removes the first invalid payload and its descendants.
+/-- An invalid verdict removes the first invalid payload, at every block that commits to it.
 
-From Gloas the empty nodes stay unless they descend from an invalid full node. -/
+Its descendants leave too, and from Gloas the empty nodes of those blocks stay.
+
+If the justified block leaves, the head fails. -/
 def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option Hash32) :
     Except ForkChoiceError (Store preset fork) := do
   let root ← (SszType.hashTreeRoot block).mapError .ssz
@@ -223,8 +225,6 @@ def onInvalidPayload (block : BeaconBlock preset fork) (latestValidHash : Option
     -- Drop each full node, its descendants and their votes.
     return ← firsts.foldlM (fun acc first => acc.removeFullDescendants gloas first) store
   -- Before Gloas the first invalid block leaves with its descendants and their votes.
-  --
-  -- The head fails if the justified block leaves.
   --
   -- Without a hash the first invalid block is the reported block, known or new.
   let first ← match latestValidHash with
