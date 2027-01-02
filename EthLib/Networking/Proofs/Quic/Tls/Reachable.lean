@@ -23,7 +23,7 @@ namespace EthLib.Networking.Quic.Tls.Handshake
 open EthLib.Base EthLib.Networking.Quic.Tls
 
 /-- Starting the key schedule sets the negotiated parameters only. -/
-private theorem negotiate_eq {state after : State} {suite group : Wire.CodePoint}
+theorem negotiate_eq {state after : State} {suite group : Wire.CodePoint}
     {shared : Vector UInt8 32} (done : negotiate state suite group shared = .ok after) :
     ∃ negotiated, after = { state with negotiated := some negotiated } := by
   delta negotiate at done
@@ -32,7 +32,7 @@ private theorem negotiate_eq {state after : State} {suite group : Wire.CodePoint
   exact ⟨_, rfl⟩
 
 /-- Completion sets the phase and the negotiated parameters, and reports a result. -/
-private theorem complete_eq {config : Config} {expected : Option ByteArray} {state : State}
+theorem complete_eq {config : Config} {expected : Option ByteArray} {state : State}
     {output : List FlightMessage} {step : Step}
     (done : complete config expected state output = .ok step) :
     ∃ negotiated completion,
@@ -150,9 +150,9 @@ private theorem clientFinished_effect {config : Config} {expected : ByteArray} {
   obtain ⟨_, _, received, appended, bounded, boundary, request, _, offered, _,
     ⟨sent, certificate⟩, certified, ⟨signed, cv⟩, verified, ⟨finished, last⟩, final, done⟩ :=
     accepted
-  obtain ⟨_, rfl⟩ := appendReceived_eq appended
+  obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
   obtain ⟨_, _, _, _, rfl⟩ := serverBoundary_eq boundary
-  obtain ⟨_, rfl⟩ := emit_eq certified
+  obtain ⟨_, -, rfl⟩ := emit_eq certified
   obtain rfl := sendCertificateVerify_eq verified
   obtain rfl := sendFinished_eq final
   obtain ⟨_, _, rfl⟩ := complete_eq done
@@ -170,11 +170,11 @@ private theorem serverFlight_effect {config : Config} {state : State} {hello : C
   obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _⟩, sent, _, done, _, _, ⟨_, _⟩, extended, _, _, ⟨_, _⟩,
     requested, ⟨_, _⟩, certified, _, _, ⟨_, _⟩, verified, ⟨_, _⟩, finished, _, boundary, rfl⟩ :=
     accepted
-  obtain ⟨_, rfl⟩ := emit_eq sent
+  obtain ⟨_, -, rfl⟩ := emit_eq sent
   obtain ⟨_, rfl⟩ := negotiate_eq done
-  obtain ⟨_, rfl⟩ := emit_eq extended
-  obtain ⟨_, rfl⟩ := emit_eq requested
-  obtain ⟨_, rfl⟩ := emit_eq certified
+  obtain ⟨_, -, rfl⟩ := emit_eq extended
+  obtain ⟨_, -, rfl⟩ := emit_eq requested
+  obtain ⟨_, -, rfl⟩ := emit_eq certified
   obtain rfl := sendCertificateVerify_eq verified
   obtain rfl := sendFinished_eq finished
   obtain ⟨_, _, _, _, rfl⟩ := serverBoundary_eq boundary
@@ -219,7 +219,7 @@ private theorem serverClientHello_effect {config : Config} {state : State} {hell
     dsimp only at accepted
     replace accepted := bind_ok_iff.mp accepted
     obtain ⟨middle, appended, accepted⟩ := accepted
-    obtain ⟨_, rfl⟩ := appendReceived_eq appended
+    obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
     generalize List.find? _ _ = found at accepted
     cases found with
     | some share =>
@@ -237,7 +237,7 @@ private theorem serverClientHello_effect {config : Config} {state : State} {hell
       replace accepted := bind_ok_iff.mp accepted
       obtain ⟨⟨after, message⟩, emitted, accepted⟩ := accepted
       dsimp only at accepted
-      obtain ⟨_, rfl⟩ := emit_eq emitted
+      obtain ⟨_, -, rfl⟩ := emit_eq emitted
       simp only [pure, Except.pure, Except.ok.injEq] at accepted
       subst accepted
       simp
@@ -251,7 +251,7 @@ private theorem serverClientHello_effect {config : Config} {state : State} {hell
     obtain ⟨_, -, accepted⟩ := accepted
     replace accepted := bind_ok_iff.mp accepted
     obtain ⟨middle, appended, accepted⟩ := accepted
-    obtain ⟨_, rfl⟩ := appendReceived_eq appended
+    obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
     generalize List.find? _ _ = found at accepted
     cases found with
     | some share =>
@@ -359,7 +359,7 @@ private theorem clientStep_serverCertificate {config : Config} {expected : ByteA
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨_, _, _, received, _, appended, rfl⟩ := accepted
   obtain rfl := receiveCertificate_eq received
-  obtain ⟨_, rfl⟩ := appendReceived_eq appended
+  obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
   simp
 
 /-- The server CertificateVerify moves a dialer on; its hello, parameters, request, retry stay. -/
@@ -377,7 +377,7 @@ private theorem clientStep_serverCertificateVerify {config : Config} {expected :
   cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨_, _, _, _, _, _, _, appended, rfl⟩ := accepted
-  obtain ⟨_, rfl⟩ := appendReceived_eq appended
+  obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
   simp
 
 /-- A dialer waiting for the server Finished completes. -/
@@ -459,7 +459,7 @@ private theorem serverStep_clientCertificate_effect {config : Config} {state : S
   simp only [bind_ok_iff, ensure_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨_, _, _, _, _, received, _, appended, rfl⟩ := accepted
   obtain rfl := receiveCertificate_eq received
-  obtain ⟨_, rfl⟩ := appendReceived_eq appended
+  obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
   simp
 
 /-- The client CertificateVerify moves a listener on; its hello, parameters, request, retry stay. -/
@@ -477,7 +477,7 @@ private theorem serverStep_clientCertificateVerify_effect {config : Config} {sta
   cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
   simp only [bind_ok_iff, pure, Except.pure, Except.ok.injEq] at accepted
   obtain ⟨_, _, _, _, _, _, _, appended, rfl⟩ := accepted
-  obtain ⟨_, rfl⟩ := appendReceived_eq appended
+  obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
   simp
 
 /-- A listener waiting for the client Finished completes. -/
@@ -495,7 +495,7 @@ private theorem serverStep_clientFinished {config : Config} {state : State}
   cases message <;> simp only [throw, throwThe, MonadExceptOf.throw, reduceCtorEq] at accepted
   simp only [bind_ok_iff] at accepted
   obtain ⟨_, _, _, appended, done⟩ := accepted
-  obtain ⟨_, rfl⟩ := appendReceived_eq appended
+  obtain ⟨_, -, rfl⟩ := appendReceived_eq appended
   obtain ⟨_, _, rfl⟩ := complete_eq done
   simp
 
@@ -541,7 +541,7 @@ theorem Reachable.invariant {config : Config} {expected : Option ByteArray} {sta
     simp only [Handshake.clientStart, bind_ok_iff, pure, Except.pure] at started
     obtain ⟨_, _, _, _, ⟨sent, _⟩, emitted, same⟩ := started
     cases Except.ok.inj same
-    obtain ⟨_, rfl⟩ := emit_eq emitted
+    obtain ⟨_, -, rfl⟩ := emit_eq emitted
     simp [initialState]
   | serverStart started =>
     simp only [Handshake.serverStart, bind_ok_iff, ensure_ok_iff, pure, Except.pure,

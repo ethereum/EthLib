@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that QUIC TLS 1.3 transcripts bind the handshake messages, HelloRetryRequest included ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
+  `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/RunTranscript.lean`) show that the transcript of a dialer or listener run is `transcript` of the messages it received and sent, in order.
+  `clientRun` and `serverRun` (new, same file) run the steps and record those messages.
+  After completion a dialer step keeps its transcript, so the run records nothing for it.
+  `transcript_hash_binding` (new, `Networking/Proofs/Quic/Tls/Transcript.lean`) shows that two message lists with equal transcript hashes are equal, or names a SHA-256 collision.
+  The collision is of the two transcripts, or, when both retried, of the first ClientHellos of lists that differ only there.
+  `negotiate_eq` and `complete_eq` in `Networking/Proofs/Quic/Tls/Reachable.lean` are now public.
+
 - In Lean, prove that a Fulu node that keeps the verified columns it sampled answers in full each request by root for its custody columns ([#7854](https://github.com/ethereum/EthLib/pull/7854)).
   `length_serveColumnsByRoot_eq_of_advertiseCustody` (new, `Consensus/Proofs/ReqResp/ColumnServingCustody.lean`) covers accepted blocks with blobs from the earliest available slot on, each sampled with the count of an update no earlier than the one in force at its slot.
   It covers any accepted block with blobs when the last custody count is at most `SAMPLES_PER_SLOT`.
@@ -9965,6 +9973,9 @@ Not yet released.
   `traceOn` (new, `Execution/Exports/Transactions.lean`) is the run step of the EIP-3155 export, and `logsHashOf` (new, same file) is the logs step of `runOf`; the state test runner shares both.
 
 ### Changes that break callers
+
+- In Lean, `emit_eq` and `appendReceived_eq` (`Networking/Proofs/Quic/Tls/Handshake.lean`) also state that the transcript update is `Transcript.append` of the message bytes ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
+  A caller that destructures the result as `⟨transcript, same⟩` now writes `⟨transcript, appended, same⟩`.
 
 - In Lean, halve the random-oracle birthday collision bound from `q^2 / N` to `q^2 / (2N)` ([#7855](https://github.com/ethereum/EthLib/pull/7855)).
   `prEvent_collision_le`, `prEvent_experimentWith_le`, `prEvent_collision_le_total`, `prEvent_findCollision_queryNode_le`, `prEvent_findCollision_le`, `prEvent_findSecondPreimage_le`, and `prEvent_findSecondPreimage_queryNode_le` (changed, `Cryptography/Proofs/Merkle/RandomOracle/Collision.lean`) now bound the probability of their event by `B ^ 2 / (2 * Nat.card R)` in place of `B * (B / Nat.card R)`, for the query budget `B` of each theorem.
