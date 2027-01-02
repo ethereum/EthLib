@@ -9848,7 +9848,7 @@ Not yet released.
 
 ### Changes that break callers
 
-- In Lean, the Engine API takes Heze payloads in Amsterdam's versions, as the heze-devnet-0 note says ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
+- In Lean, the Engine API takes Heze payloads in Amsterdam's versions, as the heze-devnet-0 note says ([#7885](https://github.com/ethereum/EthLib/pull/7885)).
   - `acceptsNewPayloadFork` version 5, `acceptsGetPayloadFork` version 6 and `attributesTakeFork` version 4 take every fork from Glamsterdam on, Heze included.
     `acceptsNewPayloadFork_five_iff` (`Engine/Proofs/NewPayload.lean`) now reads `.glamsterdam ≤ fork`.
     `exists_acceptsNewPayloadFork_iff`, `exists_acceptsGetPayloadFork_iff`, `exists_attributesTakeFork_iff`, `acceptsNewPayloadFork_eq_true_iff`, `acceptsGetPayloadFork_eq_true_iff` and `attributesTakeFork_eq_true_iff` drop their `fork ≤ .glamsterdam` part.
