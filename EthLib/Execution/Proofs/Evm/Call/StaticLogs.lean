@@ -37,12 +37,12 @@ private theorem KeepsMessageAndLogs.of_static {a b : Evm fork Meter} (h : Static
     KeepsMessageAndLogs a b :=
   ⟨h.message, h.logs⟩
 
-/-- A static call that moves ether only from an account to itself. -/
+/-- A static message whose nonzero value moves only from an account to itself. -/
 private def SelfValueStatic (message : Message fork) : Prop :=
   message.isStatic = true ∧ (message.shouldTransferValue = true → message.value ≠ 0 →
     message.caller = message.currentTarget)
 
-/-- A static call ends with the logs it started from. -/
+/-- A static message that moves value only to its own account keeps the logs it started with. -/
 private def CallKeepsLogs (message : Message fork) (_ : TransactionState) (substate : Substate)
     (_ : Meter) (ended : Evm fork Meter) : Prop :=
   SelfValueStatic message → ended.substate.logs = substate.logs
@@ -69,7 +69,7 @@ private theorem keepsMessageAndLogs_resumeCall {caller child after : Evm fork Me
     rw [passed, Array.append_empty] at hl
     rw [hp.substate]; split <;> exact hl
 
-/-- A call of a static frame keeps the message and the logs, when the child keeps its logs. -/
+/-- A call in a static frame keeps the message and the logs, when the child keeps its logs. -/
 private theorem keepsMessageAndLogs_callStep {kind : CallKind} {evm : Evm fork Meter}
     {result : StepResult fork Meter} (static : evm.message.isStatic = true)
     (h : callStep kind evm = .ok result) :
@@ -92,6 +92,7 @@ private theorem keepsMessageAndLogs_callStep {kind : CallKind} {evm : Evm fork M
     · obtain ⟨⟨subCall, e5⟩, h5, h⟩ := Base.bind_ok_iff.mp h
       have paid := resolved.trans (staticStep_payCall h5)
       obtain ⟨allowed, ended⟩ := finishCall_eq_ok h
+      -- The call ends at once, as the depth limit or a low balance ends it, or starts a child.
       rcases ended with ⟨after, rfl, -, skipped⟩ | ⟨-, -, rfl⟩
       · have back := KeepsMessageAndLogs.of_static (staticStep_skipCall skipped)
         exact (KeepsMessageAndLogs.of_static paid).trans back
@@ -102,14 +103,18 @@ private theorem keepsMessageAndLogs_callStep {kind : CallKind} {evm : Evm fork M
         have static5 : e5.message.isStatic = true := by rw [paid.message]; exact static
         refine childKeeps ⟨by simp [static5], fun transfers nonzero => ?_⟩
         cases kind
+        -- CALL with a nonzero value fails in a static frame (EIP-214).
         · exact absurd ⟨rfl, static5, nonzero⟩ allowed
+        -- CALLCODE moves its value from the current account to itself.
         · rfl
+        -- DELEGATECALL moves no value.
         · cases transfers
+        -- STATICCALL carries the value 0.
         · exact absurd (noValue rfl) nonzero
     · exact KeepsMessageAndLogs.of_static (resolved.trans (staticStep_exceptionalHalt _ _))
   · exact KeepsMessageAndLogs.of_static (accessed.trans (staticStep_exceptionalHalt _ _))
 
-/-- A step of a static frame keeps the message and the logs, when the child keeps its logs. -/
+/-- A step in a static frame keeps the message and the logs, when the child keeps its logs. -/
 private theorem keepsMessageAndLogs_step {evm : Evm fork Meter} {result : StepResult fork Meter}
     (static : evm.message.isStatic = true) (h : step fork evm = .ok result) :
     result.Keeps KeepsMessageAndLogs (ChildRelByKind CallKeepsLogs fun _ _ _ _ _ => True) evm := by
@@ -122,7 +127,7 @@ private theorem keepsMessageAndLogs_step {evm : Evm fork Meter} {result : StepRe
     · exact keepsMessageAndLogs_callStep static h
     · exact absurd h (createStep_ne_ok_of_isStatic static)
 
-/-- A static message writes no log, whatever its code does. -/
+/-- A static message that moves value only to its own account writes no log. -/
 theorem processMessage_logs_static [LawfulGasMeter Meter]
     -- The message `message` starts from `state` and `substate`, with the meter `meter`.
     {message : Message fork} {state : TransactionState} {substate : Substate} {meter : Meter}
@@ -130,7 +135,7 @@ theorem processMessage_logs_static [LawfulGasMeter Meter]
     {held : GasMeter.gasHeld meter ≤ message.gas}
     -- The message is static.
     (static : message.isStatic = true)
-    -- A value that it sends goes from its sender to itself, as CALLCODE in a static frame does.
+    -- A nonzero value that it moves goes from its caller to its own account, as with CALLCODE.
     (selfValue : message.shouldTransferValue = true → message.value ≠ 0 →
       message.caller = message.currentTarget) {ended}
     -- The message runs to the frame `ended`, which may have failed.
@@ -147,6 +152,7 @@ theorem processMessage_logs_static [LawfulGasMeter Meter]
     (fun _ _ _ => trivial) message.gas).1 message state substate meter held rfl ended h
     ⟨static, selfValue⟩
   intro message state entry substate entrySubstate meter ended entered ran selfValue
+  -- The rollback of a failed message changes no log.
   have logs : (rollbackOnError state ended).substate.logs = ended.substate.logs := by
     rcases rollbackOnError_cases state ended with ⟨-, hr⟩ | ⟨-, hr⟩ <;> rw [hr]
   rw [logs, (ran selfValue.1).2]
