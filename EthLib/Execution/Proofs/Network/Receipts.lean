@@ -1041,6 +1041,8 @@ theorem servesReceipts_resume_iff
     (resumeIndex : Nat) :
     -- An empty continuation is left out: with the flag clear, it passes at every index.
     --
+    -- The joined reply then fails, as its last list is cut short.
+    --
     -- Each nonempty continuation passes at the candidate exactly when the joined reply passes.
     (∀ (lastIncomplete : Bool) (next : List Item) (rest : List (List Item)),
       servesReceipts version stored resumeIndex (hashes.drop before.length) lastIncomplete
