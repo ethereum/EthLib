@@ -1471,7 +1471,9 @@ A retry after another message or a second retry is rejected.
 The transcript always hashes with SHA-256; the steps must reject a suite with another hash.
 `transcript_hash_binding` proves that two message lists with equal transcript hashes are equal, or names a SHA-256 collision.
 The collision is of the two transcripts, or, when both retried, of the first ClientHellos, since a retry keeps only their hash.
-`transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (`Networking/Proofs/Quic/Tls/RunTranscript.lean`) prove that a run's transcript is that of the messages it received and sent, in order.
+For transcripts of 2^61 bytes or more, the colliding pair is one of the Lean function, which is not SHA-256 there (FIPS 180-4 §1).
+`transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (`Networking/Proofs/Quic/Tls/RunTranscript.lean`) prove that a run's transcript is that of its inputs and outputs, in the order that `clientRun` and `serverRun` record them.
+A dialer records nothing after completion, because its steps there keep the transcript.
 
 The Python suite checks the RFC 8448 §3 transcript, and its SHA-256 hash against an independent SHA-256.
 It also checks the CertificateVerify signed content of RFC 9846 §4.5.2, including the zero separator and the role's context string.

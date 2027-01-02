@@ -290,7 +290,7 @@ private theorem toList_messageHash (hello : ByteArray) :
   rw [ByteArray.data_append, Array.toList_append]
   rfl
 
-/-- Equal transcript hashes bind the message lists, or name a SHA-256 collision, RFC 9846 §4.1. -/
+/-- Equal hashes of RFC 9846 §4.1 transcripts bind the messages, or name a SHA-256 collision. -/
 theorem transcript_hash_binding {first second : List ByteArray} {built built' : Transcript}
     -- The first message list builds the transcript `built`.
     (ok : transcript first = .ok built)
@@ -302,7 +302,7 @@ theorem transcript_hash_binding {first second : List ByteArray} {built built' : 
     first = second ∨
       -- or the two transcripts collide under SHA-256,
       IsCollision Sha256.hash32 (built.bytes, built'.bytes) ∨
-      -- or both retried, and the lists differ only in first ClientHellos that collide.
+      -- or both retried, and the lists differ only in their first messages, which collide.
       (built.retried = true ∧ built'.retried = true ∧ ∃ hello hello' rest,
         first = hello :: rest ∧ second = hello' :: rest ∧
         IsCollision Sha256.hash32 (hello, hello')) := by

@@ -10,7 +10,7 @@ A dialer or listener transcript is the [RFC 9846 §4.1][transcript] transcript o
 
 These are the messages it received and sent, in order, a HelloRetryRequest included.
 
-A complete dialer reads tickets outside the transcript, so it records nothing more.
+After completion a dialer step keeps its transcript, so a run records nothing for it.
 
 [transcript]: https://www.rfc-editor.org/rfc/rfc9846#section-4.1
 -/
@@ -398,6 +398,23 @@ private theorem serverStart_transcript {config : Config} {start : State}
 
 /-! ## Runs of an endpoint -/
 
+/-- Run the dialer on its inputs, recording the messages it receives and sends before completion.
+
+After completion a dialer only reads tickets and keeps its transcript, so nothing is recorded. -/
+def clientRun (config : Config) (expected : ByteArray) (inputs : List FlightMessage)
+    (start : State × List ByteArray) : Except Error (State × List ByteArray) :=
+  inputs.foldlM (fun (acc : State × List ByteArray) input =>
+    (clientStep config expected acc.1 input).map fun step =>
+      (step.state, if acc.1.phase = .complete then acc.2
+        else acc.2 ++ input.data :: step.output.map (·.data))) start
+
+/-- Run the listener on its inputs, recording each message it receives and sends. -/
+def serverRun (config : Config) (inputs : List FlightMessage) (start : State × List ByteArray) :
+    Except Error (State × List ByteArray) :=
+  inputs.foldlM (fun (acc : State × List ByteArray) input =>
+    (serverStep config acc.1 input).map fun step =>
+      (step.state, acc.2 ++ input.data :: step.output.map (·.data))) start
+
 /-- More messages extend a transcript from where it stands. -/
 private theorem transcript_append {messages more : List ByteArray} {middle after : Transcript}
     (built : transcript messages = .ok middle)
@@ -407,103 +424,86 @@ private theorem transcript_append {messages more : List ByteArray} {middle after
   rw [List.foldlM_append]
   exact bind_ok_iff.mpr ⟨middle, built, extended⟩
 
-/-- Along a run of accepted dialer steps the transcript is that of the messages so far. -/
-private theorem clientRun {config : Config} {expected : ByteArray} (inputs : List FlightMessage) :
-    -- For any starting state and history, an accepted run preserves the transcript invariant.
-    ∀ (state final : State) (history done : List ByteArray),
-      -- The starting state holds the transcript of `history`.
-      transcript history = .ok state.transcript →
-      -- Each step succeeds and appends its messages to the history.
-      inputs.foldlM (fun (acc : State × List ByteArray) input =>
-        (clientStep config expected acc.1 input).map fun step =>
-          (step.state, if acc.1.phase = .complete then acc.2
-            else acc.2 ++ input.data :: step.output.map (·.data))) (state, history) =
-        .ok (final, done) →
-      -- The recorded messages produce the final transcript.
-      transcript done = .ok final.transcript := by
-  induction inputs with
+/-- Along a dialer run the transcript stays that of the recorded messages. -/
+private theorem clientRun_transcript {config : Config} {expected : ByteArray}
+    (inputs : List FlightMessage) (state final : State) (history recorded : List ByteArray)
+    -- The starting state holds the transcript of `history`.
+    (start : transcript history = .ok state.transcript)
+    -- The run accepts every input and records `recorded`.
+    (run : clientRun config expected inputs (state, history) = .ok (final, recorded)) :
+    -- The recorded messages give the final transcript.
+    transcript recorded = .ok final.transcript := by
+  induction inputs generalizing state history with
   | nil =>
-    intro state final history done inv run
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at run
+    simp only [clientRun, List.foldlM_nil, pure, Except.pure, Except.ok.injEq,
+      Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
-    exact inv
+    exact start
   | cons input rest ih =>
-    intro state final history done inv run
-    rw [List.foldlM_cons] at run
+    rw [clientRun, List.foldlM_cons] at run
     obtain ⟨middle, one, more⟩ := bind_ok_iff.mp run
     cases accepted : clientStep config expected state input with
     | error error => simp [accepted, Except.map] at one
     | ok step =>
       simp only [accepted, Except.map, Except.ok.injEq] at one
       subst one
-      refine ih _ final _ done ?_ more
+      refine ih _ _ ?_ more
       split
       · next phase =>
         -- A complete dialer reads a ticket and keeps its state.
         have graph := (clientStep_phase_graph accepted).1
         simp only [phase, reduceCtorEq, false_and, false_or, true_and] at graph
         rw [graph.1]
-        exact inv
-      · next phase => exact transcript_append inv (clientStep_transcript accepted phase)
+        exact start
+      · next phase => exact transcript_append start (clientStep_transcript accepted phase)
 
-/-- Along a run of accepted listener steps the transcript is that of the messages so far. -/
-private theorem serverRun {config : Config} (inputs : List FlightMessage) :
-    -- For any starting state and history, an accepted run preserves the transcript invariant.
-    ∀ (state final : State) (history done : List ByteArray),
-      -- The starting state holds the transcript of `history`.
-      transcript history = .ok state.transcript →
-      -- Each step succeeds and appends its messages to the history.
-      inputs.foldlM (fun (acc : State × List ByteArray) input =>
-        (serverStep config acc.1 input).map fun step =>
-          (step.state, acc.2 ++ input.data :: step.output.map (·.data))) (state, history) =
-        .ok (final, done) →
-      -- The recorded messages produce the final transcript.
-      transcript done = .ok final.transcript := by
-  induction inputs with
+/-- Along a listener run the transcript stays that of the recorded messages. -/
+private theorem serverRun_transcript {config : Config} (inputs : List FlightMessage)
+    (state final : State) (history recorded : List ByteArray)
+    -- The starting state holds the transcript of `history`.
+    (start : transcript history = .ok state.transcript)
+    -- The run accepts every input and records `recorded`.
+    (run : serverRun config inputs (state, history) = .ok (final, recorded)) :
+    -- The recorded messages give the final transcript.
+    transcript recorded = .ok final.transcript := by
+  induction inputs generalizing state history with
   | nil =>
-    intro state final history done inv run
-    simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at run
+    simp only [serverRun, List.foldlM_nil, pure, Except.pure, Except.ok.injEq,
+      Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
-    exact inv
+    exact start
   | cons input rest ih =>
-    intro state final history done inv run
-    rw [List.foldlM_cons] at run
+    rw [serverRun, List.foldlM_cons] at run
     obtain ⟨middle, one, more⟩ := bind_ok_iff.mp run
     cases accepted : serverStep config state input with
     | error error => simp [accepted, Except.map] at one
     | ok step =>
       simp only [accepted, Except.map, Except.ok.injEq] at one
       subst one
-      exact ih _ final _ done (transcript_append inv (serverStep_transcript accepted)) more
+      exact ih _ _ (transcript_append start (serverStep_transcript accepted)) more
 
-/-- A dialer's transcript equals the transcript of its ordered sent and received messages. -/
-theorem transcript_eq_of_clientRun (config : Config) (expected : ByteArray) (start : Step)
-    (inputs : List FlightMessage) (final : State) (history : List ByteArray)
-    -- The dialer starts successfully.
+/-- A dialer's transcript is that of the messages it received and sent, in order. -/
+theorem transcript_eq_of_clientRun {config : Config} {expected : ByteArray} {start : Step}
+    {inputs : List FlightMessage} {final : State} {history : List ByteArray}
+    -- The dialer starts with the step `start`.
     (started : Handshake.clientStart config = .ok start)
-    -- The dialer accepts each input in order, recording messages until completion.
-    (run : inputs.foldlM (fun (acc : State × List ByteArray) input =>
-      (clientStep config expected acc.1 input).map fun step =>
-        (step.state, if acc.1.phase = .complete then acc.2
-          else acc.2 ++ input.data :: step.output.map (·.data)))
-      (start.state, start.output.map (·.data)) = .ok (final, history)) :
-    -- The recorded message history produces the dialer's final transcript.
+    -- From there it accepts every input, and records `history` from its ClientHello on.
+    (run : clientRun config expected inputs (start.state, start.output.map (·.data)) =
+      .ok (final, history)) :
+    -- The recorded messages give the dialer's final transcript.
     transcript history = .ok final.transcript :=
-  clientRun inputs start.state final _ history (clientStart_transcript started) run
+  clientRun_transcript inputs start.state final _ history (clientStart_transcript started) run
 
-/-- A listener's transcript equals the transcript of its ordered sent and received messages. -/
-theorem transcript_eq_of_serverRun (config : Config) (start : State)
-    (inputs : List FlightMessage) (final : State) (history : List ByteArray)
-    -- The listener starts successfully.
+/-- A listener's transcript is that of the messages it received and sent, in order. -/
+theorem transcript_eq_of_serverRun {config : Config} {start : State}
+    {inputs : List FlightMessage} {final : State} {history : List ByteArray}
+    -- The listener starts in the state `start`.
     (started : Handshake.serverStart config = .ok start)
-    -- The listener accepts each input in order, recording each received and sent message.
-    (run : inputs.foldlM (fun (acc : State × List ByteArray) input =>
-      (serverStep config acc.1 input).map fun step =>
-        (step.state, acc.2 ++ input.data :: step.output.map (·.data)))
-      (start, []) = .ok (final, history)) :
-    -- The recorded message history produces the listener's final transcript.
+    -- From there it accepts every input, and records `history`.
+    (run : serverRun config inputs (start, []) = .ok (final, history)) :
+    -- The recorded messages give the listener's final transcript.
     transcript history = .ok final.transcript := by
-  refine serverRun inputs start final [] history ?_ run
+  refine serverRun_transcript inputs start final [] history ?_ run
   rw [serverStart_transcript started]
   rfl
 

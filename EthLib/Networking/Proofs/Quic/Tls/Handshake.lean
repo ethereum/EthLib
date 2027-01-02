@@ -677,7 +677,7 @@ theorem appendReceived_eq_of_read {state after : State} {level : Level}
     Except.mapError, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at appended
   exact appended.symm
 
-/-- Receiving a message appends its bytes to the transcript and changes nothing else. -/
+/-- Receiving a message runs the transcript update on its bytes and changes nothing else. -/
 theorem appendReceived_eq {state after : State} {input : FlightMessage}
     (appended : appendReceived state input = .ok after) :
     ∃ transcript, state.transcript.append input.data = .ok transcript ∧
@@ -687,7 +687,7 @@ theorem appendReceived_eq {state after : State} {input : FlightMessage}
   obtain ⟨transcript, lifted, same⟩ := appended
   exact ⟨transcript, mapError_ok_iff.mp lifted, same.symm⟩
 
-/-- Sending a message appends its bytes to the transcript and changes nothing else. -/
+/-- Sending a message runs the transcript update on its bytes and changes nothing else. -/
 theorem emit_eq {state after : State} {level : Level} {message : Message}
     {output : FlightMessage} (emitted : emit state level message = .ok (after, output)) :
     ∃ transcript, state.transcript.append output.data = .ok transcript ∧

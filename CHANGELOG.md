@@ -10,7 +10,9 @@ Not yet released.
 ### Proof additions
 
 - In Lean, prove that QUIC TLS 1.3 transcripts bind the handshake messages, HelloRetryRequest included ([#7857](https://github.com/ethereum/EthLib/pull/7857)).
-  `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/RunTranscript.lean`) show that the transcript of a dialer or listener run is `transcript` of the messages it received and sent, in order; a complete dialer records no ticket.
+  `transcript_eq_of_clientRun` and `transcript_eq_of_serverRun` (new, `Networking/Proofs/Quic/Tls/RunTranscript.lean`) show that the transcript of a dialer or listener run is `transcript` of the messages it received and sent, in order.
+  `clientRun` and `serverRun` (new, same file) run the steps and record those messages.
+  After completion a dialer step keeps its transcript, so the run records nothing for it.
   `transcript_hash_binding` (new, `Networking/Proofs/Quic/Tls/Transcript.lean`) shows that two message lists with equal transcript hashes are equal, or names a SHA-256 collision.
   The collision is of the two transcripts, or, when both retried, of the first ClientHellos of lists that differ only there.
   `negotiate_eq` and `complete_eq` in `Networking/Proofs/Quic/Tls/Reachable.lean` are now public.
