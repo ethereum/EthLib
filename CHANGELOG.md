@@ -10011,6 +10011,23 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, from Gloas, an empty or pending node of a first block of Gloas reads whether its parent before Gloas is optimistic, by the root of that parent ([#7881](https://github.com/ethereum/EthLib/pull/7881)).
+  That parent carries the payload the block builds on, and no bid names it, so EthLib read that payload as verified in the Beacon API and failed with `payloadNotVerified` in the head rule and the walk, where consensus-specs v1.7.4 reads it by its block hash and finds it optimistic until the execution layer judges it.
+  The Beacon API now reports `execution_optimistic` as true for such a node on an optimistic parent, and the validator check refuses it with code 503; the head check, the block event and the fast confirmation rule read the same.
+  A later block of Gloas built on an empty first block reads the same parent, and the parent comes before any bid that names the same hash.
+  `OptimisticStore.preGloasPayloadRoot?` and `OptimisticStore.parentPayloadOptimistic?` (new, `Consensus/ForkChoice/OptimisticSync.lean`) find that parent and read the status of the payload that a block of Gloas builds on.
+  `isNodeOptimistic`, `latestVerifiedNode`, `latestVerifiedAncestor` and `onValidPayload` (same file) take the configuration, to read the fork of each block by its epoch.
+  The latest verified walk reads a node of a block before Gloas by root, as before Gloas, and never reads the bid of a block before Gloas that it visits; the lookups of a payload by its hash still scan every bid of the store.
+  A valid payload from Gloas also clears the blocks before Gloas below the earliest block of its payload chain from Gloas, when that block builds on their payload, through `validPayloadChain` and `isBlockBeforeGloas` (new, same file).
+  An invalid payload before Gloas still keeps the earlier payloads from Gloas built on it, and the blocks before Gloas built on it whose stored bids do not link, unlike the source and not on the cautious side.
+  `preGloasPayloadRoot?_of_gloas_parent`, `parentPayloadOptimistic?_of_knowsPayload`, `parentPayloadOptimistic?_of_blockFork_lt`, `isNodeOptimisticAtFork_of_preGloasParent`, `latestVerifiedNode_of_blockFork_lt` and `validPayloadChain_of_preGloasPayloadRoot` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`), `checkNodeVerified_of_preGloasParent` (new, `Consensus/Proofs/BeaconApi/ValidatorData.lean`) and `blockEvent_of_preGloasParent` (new, `Consensus/Proofs/BeaconApi/ObjectEvents.lean`) state the new readings.
+  `validPayloadChain_mem` (new, `Consensus/Proofs/ForkChoice/OptimisticSync.lean`) shows that a valid payload clears only the block and its known ancestors.
+  These statements change: `latestVerifiedAncestor_of_lt_glamsterdam`, `latestVerifiedAncestor_spec`, `latestVerifiedAncestor_of_glamsterdam`, `latestVerifiedNode_spec`, `latestVerifiedNode_of_not_optimistic`, `latestVerifiedNode_of_full_optimistic`, `latestVerifiedNode_climb`, `isNodeOptimisticAtFork_of_gloas`, `isHeadOptimistic_of_not_full`, `isHeadOptimistic_of_not_full_of_unknown_payload`, `onValidPayload_spec` and `onValidPayload_known` (same file), `isPendingOptimistic_of_gloas` (`Consensus/Proofs/Gossip/PayloadGasLimits.lean`), and the step `validated` of `Interleaved` (`Consensus/Proofs/ForkChoice/OptimisticInterleave.lean`), which now reads the configuration of the relation.
+  The Python exports of the walk and of a valid payload read every block as a block of the fork of the store, at which they decode it, so their answers do not change.
+  They read it through `gloasAtGenesisConfig` (new, `Consensus/Exports/OptimisticSync.lean`), the configuration of the network with Gloas at genesis.
+  The exports that take a configuration, such as the validator data, the events, the syncing answer and `is_optimistic_node`, can answer differently for a first block of Gloas when Gloas starts after genesis.
+  Migration: pass the configuration to these definitions; the head rules take the status that `parentPayloadOptimistic?` reads in place of `knowsPayload`.
+
 - From Gloas, one invalid execution verdict removes every occurrence of the first invalid payload that the store holds, across beacon branches ([#7879](https://github.com/ethereum/EthLib/pull/7879)).
   In Lean, `Store.onInvalidPayload` removes the full nodes, their descendants and the votes that support them.
   Call `OptimisticStore.onInvalidReply` (new, `Consensus/ForkChoice/OptimisticSync.lean`) with the fork choice store before removal, the same block and the same latest valid hash to update the optimistic roots.

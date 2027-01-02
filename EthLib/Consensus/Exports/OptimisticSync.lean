@@ -43,6 +43,12 @@ def optimisticPresetAndFork (name fork : ByteArray) : Result (Preset × Fork) :=
     rejectArgument none s!"no optimistic sync at {fork.name}"
   return (preset, fork)
 
+/-- The configuration of a preset with Gloas from genesis, for a store of blocks given as bytes.
+
+The bytes decode at the fork of the store, so each block reads as a block of that fork. -/
+def gloasAtGenesisConfig (name : String) : Result Config := do
+  return { (← configWithValue name none) with GLOAS_FORK_EPOCH := 0 }
+
 /-- An optimistic store from its optimistic roots and the SSZ bytes of its blocks.
 
 The head is the zero root, which no rule of these exports reads. -/
@@ -87,8 +93,9 @@ def latestVerifiedAncestorOf
   let (preset, fork) ← optimisticPresetAndFork name.toUTF8 fork.toUTF8
   let status ← payloadStatusOf code.toUInt64
   let store ← optimisticStoreOf preset fork blocks optimisticRoots
+  let config ← gloasAtGenesisConfig name
   let node ← toResult "optimistic sync"
-      (store.latestVerifiedAncestor { root, payloadStatus := status })
+      (store.latestVerifiedAncestor config { root, payloadStatus := status })
   return (node.root, node.payloadStatus.code)
 
 /-- From Bellatrix: the latest node at or above a node that is verified or of genesis.
@@ -110,7 +117,8 @@ def onValidPayloadOf (args : String × String × Array ByteArray × List Root ×
   let (name, fork, blocks, optimisticRoots, root) := args
   let (preset, fork) ← optimisticPresetAndFork name.toUTF8 fork.toUTF8
   let store ← optimisticStoreOf preset fork blocks optimisticRoots
-  return (← toResult "optimistic sync" (store.onValidPayload root)).optimisticRoots
+  let config ← gloasAtGenesisConfig name
+  return (← toResult "optimistic sync" (store.onValidPayload config root)).optimisticRoots
 
 /-- From Bellatrix: the optimistic roots after the payload of a block is found valid, as a list.
 

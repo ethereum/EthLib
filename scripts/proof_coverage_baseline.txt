@@ -5228,6 +5228,7 @@ touched dencun EthLib.Consensus.OptimisticStore.invalidatedAbove
 touched pectra EthLib.Consensus.OptimisticStore.invalidatedAbove
 touched fusaka EthLib.Consensus.OptimisticStore.invalidatedAbove
 touched glamsterdam EthLib.Consensus.OptimisticStore.invalidatedAbove
+touched glamsterdam EthLib.Consensus.OptimisticStore.isBlockBeforeGloas
 touched phase0 EthLib.Consensus.OptimisticStore.isHeadOptimistic
 touched altair EthLib.Consensus.OptimisticStore.isHeadOptimistic
 touched bellatrix EthLib.Consensus.OptimisticStore.isHeadOptimistic
@@ -5261,7 +5262,7 @@ touched dencun EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched pectra EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched fusaka EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
-touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
+characterized glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
 characterized phase0 EthLib.Consensus.OptimisticStore.isPendingOptimistic
 characterized altair EthLib.Consensus.OptimisticStore.isPendingOptimistic
 characterized bellatrix EthLib.Consensus.OptimisticStore.isPendingOptimistic
@@ -5306,6 +5307,7 @@ touched dencun EthLib.Consensus.OptimisticStore.onValidPayload
 touched pectra EthLib.Consensus.OptimisticStore.onValidPayload
 touched fusaka EthLib.Consensus.OptimisticStore.onValidPayload
 touched glamsterdam EthLib.Consensus.OptimisticStore.onValidPayload
+touched glamsterdam EthLib.Consensus.OptimisticStore.parentPayloadOptimistic?
 touched phase0 EthLib.Consensus.OptimisticStore.payloadChain
 touched altair EthLib.Consensus.OptimisticStore.payloadChain
 touched bellatrix EthLib.Consensus.OptimisticStore.payloadChain
@@ -5315,6 +5317,15 @@ touched pectra EthLib.Consensus.OptimisticStore.payloadChain
 touched fusaka EthLib.Consensus.OptimisticStore.payloadChain
 touched glamsterdam EthLib.Consensus.OptimisticStore.payloadChain
 touched glamsterdam EthLib.Consensus.OptimisticStore.payloadsOnChain
+touched glamsterdam EthLib.Consensus.OptimisticStore.preGloasPayloadRoot?
+touched phase0 EthLib.Consensus.OptimisticStore.validPayloadChain
+touched altair EthLib.Consensus.OptimisticStore.validPayloadChain
+touched bellatrix EthLib.Consensus.OptimisticStore.validPayloadChain
+touched shapella EthLib.Consensus.OptimisticStore.validPayloadChain
+touched dencun EthLib.Consensus.OptimisticStore.validPayloadChain
+touched pectra EthLib.Consensus.OptimisticStore.validPayloadChain
+touched fusaka EthLib.Consensus.OptimisticStore.validPayloadChain
+touched glamsterdam EthLib.Consensus.OptimisticStore.validPayloadChain
 touched phase0 EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched altair EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
 touched bellatrix EthLib.Consensus.PARTICIPATION_FLAG_WEIGHTS
