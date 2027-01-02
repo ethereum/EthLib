@@ -5261,7 +5261,7 @@ touched dencun EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched pectra EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched fusaka EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
 touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticCandidateBlock
-touched glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
+characterized glamsterdam EthLib.Consensus.OptimisticStore.isOptimisticPayload
 characterized phase0 EthLib.Consensus.OptimisticStore.isPendingOptimistic
 characterized altair EthLib.Consensus.OptimisticStore.isPendingOptimistic
 characterized bellatrix EthLib.Consensus.OptimisticStore.isPendingOptimistic

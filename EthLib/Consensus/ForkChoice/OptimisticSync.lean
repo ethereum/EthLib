@@ -61,6 +61,8 @@ From Gloas the status of a payload is keyed by the root of its block, in gossip 
 
 The head reads that set through the block hashes that the bids name.
 
+The caller can also supply the status of a Fulu payload by its execution block hash.
+
 From Gloas the ancestors of a payload are the payloads that it builds on, not every ancestor block.
 
 A bid builds on the payload whose block hash it names as its parent block hash.
@@ -83,11 +85,9 @@ It stops at the genesis block, whose node is the last one of the walk.
 
 From Gloas the store may lack the payload that a block builds on.
 
-A node without its own payload is then neither optimistic nor not, and the rules fail.
+The head check fails if neither a Fulu status nor a bid identifies the parent payload.
 
-That happens at an empty first block of Gloas, which builds on a payload of Fulu.
-
-It happens too at an empty anchor of a store started from a checkpoint.
+A checkpoint can lack that payload even when the node trusts the anchor.
 
 From Gloas the status of a node is trusted: a full node must name a payload that the store holds.
 
@@ -127,6 +127,10 @@ structure OptimisticStore (preset : Preset) (fork : Fork) where
   head : ForkChoiceNode
   /-- The blocks that the node imported, fully or optimistically. -/
   blocks : Std.TreeMap Root (BeaconBlock preset fork)
+  /-- Fulu payloads by execution block hash, true for optimistic and false for verified.
+
+  The caller supplies the current status because the Gloas store holds no Fulu bodies. -/
+  fuluPayloads : Std.TreeMap Hash32 Bool := ∅
 
 /-- From Bellatrix: whether a block carries a payload, the empty payload aside.
 
@@ -242,15 +246,18 @@ def payloadChain (root : Root) : Except ForkChoiceError (List Root) := do
   if gloas : .glamsterdam ≤ fork then return store.payloadsOnChain gloas none roots
   else return roots
 
-/-- From Gloas: whether a payload, by its block hash, is optimistic.
-
-It is when an optimistic root names a block whose bid names that hash. -/
+/-- From Gloas, whether the payload with this execution block hash is optimistic. -/
 def isOptimisticPayload (gloas : .glamsterdam ≤ fork) (hash : Hash32) : Bool :=
-  store.optimisticRoots.any (store.namesBlockHash gloas hash)
+  -- A Fulu block carries its payload, so its hash needs no bid.
+  match store.fuluPayloads[hash]? with
+  | some optimistic => optimistic
+  -- Otherwise an optimistic root must name a bid with this block hash.
+  | none => store.optimisticRoots.any (store.namesBlockHash gloas hash)
 
-/-- From Gloas: whether a known block names a payload, by its block hash. -/
+/-- From Gloas, whether the store knows a payload by its execution block hash. -/
 def knowsPayload (gloas : .glamsterdam ≤ fork) (hash : Hash32) : Bool :=
-  store.blocks.keys.any (store.namesBlockHash gloas hash)
+  -- A verified Fulu payload is known too.
+  store.fuluPayloads[hash]?.isSome || store.blocks.keys.any (store.namesBlockHash gloas hash)
 
 /-- From Gloas: whether a node of the fork choice is optimistic.
 
@@ -260,7 +267,7 @@ An empty or pending node reads the payload that its block builds on, by the pare
 
 It fails when the store does not know the block of the node.
 
-It also fails when no known block names the payload that the node builds on, a choice of EthLib. -/
+It also fails when the store lacks the status of the parent payload, a choice of EthLib. -/
 def isNodeOptimistic (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
     Except ForkChoiceError Bool := do
   let some block := store.blocks[node.root]? | throw (.unknownBlock node.root)
@@ -270,7 +277,7 @@ def isNodeOptimistic (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
   | .full => return store.isOptimisticPayload gloas bid.blockHash
   -- An empty or pending node reads the payload that its block builds on.
   | .empty | .pending =>
-    -- The store must know a block that names that payload, else it cannot tell its status.
+    -- The store needs a Fulu status or a bid for the parent hash.
     unless store.knowsPayload gloas bid.parentBlockHash do
       throw (.payloadNotVerified node.root)
     return store.isOptimisticPayload gloas bid.parentBlockHash
@@ -285,13 +292,7 @@ That is EthLib's reading: the source tracks the payload of such a block, which t
 
 A block from Gloas reads the payload that its bid builds on.
 
-Unlike the check of a node, a payload that no known block names counts as not optimistic.
-
-The anchor's parent payload is such a payload, and optimistic sync may take it as valid.
-
-The payload of Fulu that the first block of Gloas builds on is another.
-
-It counts as not optimistic even when it is, unlike the source, a choice of EthLib. -/
+An unknown parent payload counts as verified, as allowed for a trusted checkpoint anchor. -/
 def isPendingOptimistic (config : Config) (root : Root) (block : BeaconBlock preset fork) : Bool :=
   if gloas : .glamsterdam ≤ fork ∧ .glamsterdam ≤ blockFork config block then
     -- A block from Gloas, by its epoch: the payload that the bid builds on.
@@ -395,7 +396,7 @@ def latestVerifiedNode (gloas : .glamsterdam ≤ fork) (node : ForkChoiceNode) :
       if block.parentRoot = Vector.replicate 32 0 then
         pure (if node.payloadStatus ≠ .full ∧ !store.isOptimisticPayload gloas bid.parentBlockHash
           then node else { root := node.root })
-      -- The store must know a block that names the payload that the node builds on.
+      -- The store must know the payload that the node builds on.
       else if !store.knowsPayload gloas bid.parentBlockHash then
         throw (.payloadNotVerified node.root)
       -- A node that builds on a payload that is not optimistic ends the walk.

@@ -62,6 +62,25 @@ theorem checkNodeVerified_of_blockFork_lt {optimistic : OptimisticStore preset f
   rw [checkNodeVerified, isNodeExecutionOptimistic_of_blockFork_lt known early, rooted]
   rfl
 
+/-- A pending or empty node on an optimistic Fulu payload fails the validator check with 503. -/
+theorem checkNodeVerified_of_fuluPayload {optimistic : OptimisticStore preset fork}
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork}
+    -- The Gloas store holds the block.
+    (gloas : .glamsterdam ≤ fork) (found : optimistic.blocks[node.root]? = some block)
+    -- The block is from Gloas by the epoch of its slot.
+    (late : .glamsterdam ≤ blockFork config block)
+    -- The node is pending or empty.
+    (notFull : node.payloadStatus ≠ .full)
+    -- The bid builds on an optimistic Fulu payload.
+    (parent : optimistic.fuluPayloads[
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash]? = some true) :
+    -- The validator cannot use the data.
+    ∃ error, checkNodeVerified config optimistic node = .error error ∧ error.code = 503 := by
+  refine ⟨optimisticBlockError node.root, ?_, rfl⟩
+  rw [checkNodeVerified, isNodeExecutionOptimistic,
+    optimistic.isNodeOptimisticAtFork_of_fuluPayload gloas notFull found late parent]
+  rfl
+
 /-- The check of a block reads whether the block is optimistic. -/
 theorem checkBlockVerified_eq {optimistic : OptimisticStore preset fork} {root : Root} :
     checkBlockVerified config optimistic root =

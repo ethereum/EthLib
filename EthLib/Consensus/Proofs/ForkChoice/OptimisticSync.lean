@@ -1050,7 +1050,7 @@ theorem latestVerifiedNode_climb
     (notFull : node.payloadStatus ≠ .full)
     -- The parent root of the block is not zero, so the block is not of genesis.
     (notGenesis : block.parentRoot ≠ Vector.replicate 32 0)
-    -- A known block names the payload that the block builds on.
+    -- The store knows the payload that the block builds on.
     (known : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true)
     -- That payload is optimistic.
@@ -1113,6 +1113,22 @@ theorem isNodeOptimisticAtFork_of_gloas {config : Config} (gloas : .glamsterdam 
   simp only [isNodeOptimisticAtFork, gloas, ↓reduceDIte, found, Option.any_some, notEarly,
     decide_false, Bool.false_eq_true, ↓reduceIte]
 
+/-- A pending or empty node of a Gloas block reads the status of its known Fulu parent payload. -/
+theorem isNodeOptimisticAtFork_of_fuluPayload {config : Config} (gloas : .glamsterdam ≤ fork)
+    {node : ForkChoiceNode} {block : BeaconBlock preset fork} {flag : Bool}
+    -- The node is pending or empty.
+    (notFull : node.payloadStatus ≠ .full)
+    -- Its block is known and from Gloas.
+    (found : store.blocks[node.root]? = some block) (late : .glamsterdam ≤ blockFork config block)
+    -- The caller supplied the status of the Fulu payload that the bid builds on.
+    (parent : store.fuluPayloads[
+      (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash]? = some flag) :
+    -- The node has that status.
+    store.isNodeOptimisticAtFork config node = .ok flag := by
+  rw [store.isNodeOptimisticAtFork_of_gloas gloas found late]
+  cases status : node.payloadStatus <;>
+    simp_all [isNodeOptimistic, knowsPayload, isOptimisticPayload, pure, Except.pure]
+
 /-- In a store from Gloas, a node of a block that the store does not know fails. -/
 theorem isNodeOptimisticAtFork_of_unknown {config : Config} (gloas : .glamsterdam ≤ fork)
     {node : ForkChoiceNode} (missing : store.blocks[node.root]? = none) :
@@ -1161,7 +1177,7 @@ theorem isHeadOptimistic_of_not_full
     (found : store.blocks[store.head.root]? = some block)
     -- The head block is from Gloas, by the epoch of its slot.
     (late : .glamsterdam ≤ blockFork config block)
-    -- A known block names the payload that the head builds on, by the parent block hash of its bid.
+    -- The store knows the payload that the head builds on, by the parent block hash of its bid.
     (known : store.knowsPayload gloas
       (block.body.signedExecutionPayloadBid gloas).message.parentBlockHash = true) :
     -- The check of the head gives whether that payload is optimistic.
@@ -1176,7 +1192,7 @@ theorem isHeadOptimistic_of_not_full
   · simp [known]
     rfl
 
-/-- From Gloas, an empty or pending head fails when no known block names the payload it builds on.
+/-- From Gloas, an empty or pending head fails when the store lacks its parent payload status.
 
 The store then cannot tell whether that payload is verified.
 
@@ -1203,24 +1219,23 @@ theorem isHeadOptimistic_of_unknown {config : Config} (gloas : .glamsterdam ≤ 
     store.isHeadOptimistic config = .error (.unknownBlock store.head.root) :=
   store.isNodeOptimisticAtFork_of_unknown gloas missing
 
-/-- From Gloas, a payload is optimistic exactly when an optimistic root names its block hash. -/
+/-- A supplied Fulu status decides optimism, else an optimistic root must name the hash. -/
 theorem isOptimisticPayload_eq_true_iff (gloas : .glamsterdam ≤ fork) {hash : Hash32} :
     store.isOptimisticPayload gloas hash = true ↔
-      ∃ root ∈ store.optimisticRoots, store.namesBlockHash gloas hash root = true := by
-  simp only [isOptimisticPayload, List.any_eq_true]
+      store.fuluPayloads[hash]? = some true ∨
+        store.fuluPayloads[hash]? = none ∧
+          ∃ root ∈ store.optimisticRoots, store.namesBlockHash gloas hash root = true := by
+  cases status : store.fuluPayloads[hash]? <;> simp [isOptimisticPayload, status]
 
-/-- From Gloas, a payload is optimistic as a block that names it is, when no other root does.
-
-So the read by block hash and the read by root agree when no two optimistic roots share a payload.
--/
+/-- Without a Fulu entry, the hash and root agree if no other optimistic root names that hash. -/
 theorem isOptimisticPayload_eq_isOptimistic (gloas : .glamsterdam ≤ fork) {hash : Hash32}
     {root : Root} (named : store.namesBlockHash gloas hash root = true)
     (only : ∀ other ∈ store.optimisticRoots,
-      store.namesBlockHash gloas hash other = true → other = root) :
+      store.namesBlockHash gloas hash other = true → other = root)
+    (absent : store.fuluPayloads[hash]? = none) :
     store.isOptimisticPayload gloas hash = store.isOptimistic root := by
   apply Bool.eq_iff_iff.mpr
-  rw [isOptimisticPayload_eq_true_iff store gloas]
-  simp only [isOptimistic, List.contains_iff_mem]
+  simp only [isOptimisticPayload, absent, List.any_eq_true, isOptimistic, List.contains_iff_mem]
   constructor
   · rintro ⟨other, mem, names⟩
     rwa [← only other mem names]
