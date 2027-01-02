@@ -12418,11 +12418,21 @@ After decoding the slashing, `runForkChoiceStep` (`Consensus/Exports/ForkChoice.
 From Fulu, that check reads the store epoch without the gossip allowance, and compares it with activation.
 It answers true exactly when the network model's `StandaloneSlashingsOpen` holds (`standaloneSlashingsOpen_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
 If the read fails, the step gives the error.
-During the pause the step skips the handler and leaves the store unchanged, including any earlier exclusions.
-The skipped step still counts as one step for store reads and chain events.
-No Lean theorem states these two facts about the step; the Python tests check them.
 Before Fulu or before activation the handler runs as usual.
 An admitted block supplies its own slashings even when the store clock has reached activation.
+
+Suppose a replay of `n` steps succeeds and, from Fulu, its store reads an epoch at or after activation.
+For a decodable standalone slashing, the step skips the handler and keeps the whole store, including earlier exclusions (`runForkChoiceStep_standalone_of_paused`, `Consensus/Proofs/Exports/ForkChoice.lean`).
+The replay appends one outcome list, `[.ok none]`, to the `n` earlier lists (`replayForkChoice_append_of_paused`).
+If more steps follow, inserting this step preserves the final store and all later outcomes, or the error of the call (`replayForkChoice_insert_of_paused`).
+
+A successful replay also has a result that records the last successful fast confirmation, if any (`replayForkChoice_ok_iff`).
+The Beacon API can select the same store at counts `n` and `n + 1` even if a later step changes the head (`replayForkChoiceWithPrefix_append`).
+A later read moves one count forward and gives the same store (`replayForkChoiceWithPrefix_insert_of_paused`).
+For chain event batches, `foldForkChoice_insert_of_paused` shows how the observer reads the store twice, passing the result of the first read to the second.
+Either read can fail.
+The Python tests in `bindings/python/tests/consensus/test_fork_choice.py` check the minimal boundary at 47 and 48 seconds with activation set to epoch 1, and a slot-7 block received at second 48.
+
 EthLib has no separate switch for enforcement (EIP-8560, §Configuration).
 A configuration with `ATTESTER_SLASHINGS_DISABLED_EPOCH` set to `FAR_FUTURE_EPOCH` keeps every epoch before activation.
 The step still reads the store clock then, so a failed read gives an error where the raw handler would run.

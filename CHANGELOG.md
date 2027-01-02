@@ -96,6 +96,14 @@ Not yet released.
   `eq_or_requestHashCollision_of_requestsHash_eq` (new, `Execution/Proofs/Blocks/Requests.lean`) shows that two lists of request lists with data and one requests hash are equal, or `RequestHashCollision` (new, same file) names the SHA-256 collision.
   `requestsHash_of_payloadBlock` (new, `Engine/Proofs/ExecutionEngine.lean`) shows that from Pectra the header of a payload's block commits to the request lists sent with it.
 
+- In Lean, prove what fork choice and Beacon API replays observe during the EIP-8560 pause.
+  From Fulu, suppose a replay succeeds and its store reads an epoch at or after activation.
+  For a decodable standalone attester slashing, `replayForkChoice_append_of_paused` (new, `Consensus/Proofs/Exports/ForkChoice.lean`) gives the same store and one more outcome list, `[.ok none]`.
+  `replayForkChoice_insert_of_paused` (new) preserves the final store and later outcomes when more steps follow.
+  `replayForkChoice_ok_iff` (new) lets a caller recover the result that also records the last successful fast confirmation.
+  `replayForkChoiceWithPrefix_append` and `replayForkChoiceWithPrefix_insert_of_paused` (new) give the same store on both sides of the step and shift later reads by one count.
+  `foldForkChoice_insert_of_paused` (new) gives the two reads for any observer, including the one that batches chain events.
+
 - In Lean, bound the winning margins when two quiet honest nodes disagree on the head before Gloas, including during the EIP-8560 pause ([#7882](https://github.com/ethereum/EthLib/pull/7882)).
   Under partial synchrony, `Execution.headSplit_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equal heads, a block collision or a split in the walks.
   The nodes must be up to date, agree on the clock, checkpoints and boost, and meet the delivery and ancestry conditions.

@@ -159,73 +159,28 @@ The `status` field of [the payload status of the Engine API][status] lists both 
 [status]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#payloadstatusv1 -/
 def invalidStatuses : List String := ["INVALID", "INVALID_BLOCK_HASH"]
 
-/-- Replay a fork choice case and read the store after each number of completed steps.
+/-- The part of a replay that can affect a later step. -/
+private structure ReplayState (preset : Preset) (fork : Fork) where
+  store : Store preset fork
+  fcr : FastConfirmationStore
+  lastRun : Option (Store preset fork × FastConfirmationStore) := none
+  powBlocks : List PowBlock := []
+  verdict : Option (Option Hash32) := none
 
-The first read sees the anchor at count zero.
-
-The last read sees the final store.
-
-Each read takes the result of the preceding read, starting from the initial value.
-
-It also gives the final store and the outcomes of each step.
-
-An admitted block gives its admission outcome, then the outcomes of its attestations and slashings.
-
-Each of these handlers commits independently, so a rejected one undoes no earlier one.
-
-A rejected block gives only its error, and its attestations and slashings do not run.
-
-An invalid verdict can remove blocks or payloads even after a rejected step.
-
-For an admitted block, that removal follows its attestations and slashings.
-
-If that removal fails, the step gives only the error and leaves the store as it was.
-
-A null latest valid hash at envelope import rejects only that envelope.
-
-Other steps give one outcome.
-
-It also gives the store at the last run of the fast confirmation rule that passed, if any.
-
-With it comes the fast confirmation store after that run.
-
-The store starts from an anchor state and an anchor block.
-
-The caller may change the sources that each step reads.
-
-The change to the sources does not change which blocks an invalid verdict removes.
-
-A verdict judges the payload of the next block before Gloas.
-
-From Gloas it judges the payload of the next envelope. -/
-def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
-    (checks : SignatureChecks) (anchorState : BeaconState preset fork)
-    (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
-    (init : α) (readStore : α → Nat → Store preset fork → Result α)
-    (adjust : BlockSources preset fork → BlockSources preset fork := id) :
-    Result (α × Store preset fork ×
-      Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
-  let mut store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock)
-  let mut readings := init
-  let mut fcr := getFastConfirmationStore store
-  let mut lastRun : Option (Store preset fork × FastConfirmationStore) := none
-  let mut outcomes : Array (List StepOutcome) := #[]
-  let mut powBlocks : List PowBlock := []
-  let mut verdict : Option (Option Hash32) := none
-  let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
-    UnreadArgument.mk e.message)
-  for step in steps do
-    -- Each finished step adds one list of outcomes, so their number counts the steps done.
-    readings ← readStore readings outcomes.size store
+/-- Run one input, keeping the outcomes of any carried operations with that input. -/
+private def advanceReplay {preset : Preset} {fork : Fork} (config : Config)
+    (checks : SignatureChecks) (adjust : BlockSources preset fork → BlockSources preset fork)
+    (setup : Cryptography.Kzg.TrustedSetup) (state : ReplayState preset fork)
+    (step : ForkChoiceStep) : Result (ReplayState preset fork × List StepOutcome) := do
+    let mut store := state.store
+    let mut verdict := state.verdict
     match step with
     | .powBlock data =>
-      powBlocks := (← decodeInput PowBlock data) :: powBlocks
-      outcomes := outcomes.push [.ok none]
-      continue
+      let block ← decodeInput PowBlock data
+      return ({ state with powBlocks := block :: state.powBlocks }, [.ok none])
     | .payload ⟨status, latestValidHash⟩ =>
-      verdict := if status ∈ invalidStatuses then some latestValidHash else none
-      outcomes := outcomes.push [.ok none]
-      continue
+      let next := if status ∈ invalidStatuses then some latestValidHash else none
+      return ({ state with verdict := next }, [.ok none])
     | .fastConfirmation () =>
       match do
           -- The fast confirmation vectors give no payload an optimistic status.
@@ -233,14 +188,12 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
           -- So no block of the store is optimistic.
           let optimistic : OptimisticStore preset fork :=
             { optimisticRoots := [], head := default, blocks := store.blocks }
-          let next ← store.onFastConfirmation config optimistic fcr
+          let next ← store.onFastConfirmation config optimistic state.fcr
           return (next, ← fastConfirmationRead store next) with
       | .ok (next, read) =>
-        fcr := next
-        lastRun := some (store, next)
-        outcomes := outcomes.push [.ok (some (.fastConfirmation read))]
-      | .error e => outcomes := outcomes.push [toResult none (.error e)]
-      continue
+        return ({ state with fcr := next, lastRun := some (store, next) },
+          [.ok (some (.fastConfirmation read))])
+      | .error e => return (state, [toResult none (.error e)])
     | _ => pure ()
     -- Only this step can use the blobs or columns that come with it.
     let (held, returned) ← match step with
@@ -252,7 +205,7 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
         let columns ← columns.toArray.mapM (decodeInput (DataColumnSidecar preset fork))
         pure ((#[], #[]), some columns)
       | _ => pure ((#[], #[]), some #[])
-    let known := powBlocks
+    let known := state.powBlocks
     -- A verdict judges the next payload: in a block before Gloas, in an envelope from Gloas.
     let judged : Bool := match step with
       | .block _ => fork < .glamsterdam
@@ -318,12 +271,76 @@ def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
           outcome := outcome.map fun (_, read) => (removed, read)
         | .error e => outcome := .error e
     match outcome with
-    | .ok (next, read) =>
-      store := next
-      outcomes := outcomes.push (.ok read :: carried.toList)
-    | .error e => outcomes := outcomes.push [toResult none (.error e)]
-  readings ← readStore readings outcomes.size store
-  return (readings, store, lastRun, outcomes.toList)
+    | .ok (next, read) => return ({ state with store := next, verdict }, .ok read :: carried.toList)
+    | .error e => return ({ state with store, verdict }, [toResult none (.error e)])
+
+/-- Read the store at each step count, including the count after the last input. -/
+private def replayFrom {α : Type} {preset : Preset} {fork : Fork}
+    (advance : ReplayState preset fork → ForkChoiceStep →
+      Result (ReplayState preset fork × List StepOutcome))
+    (readStore : α → Nat → Store preset fork → Result α)
+    (state : ReplayState preset fork) (init : α) (outcomes : Array (List StepOutcome))
+    (steps : List ForkChoiceStep) : Result (α × Store preset fork ×
+      Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
+  let readings ← readStore init outcomes.size state.store
+  match steps with
+  | [] => return (readings, state.store, state.lastRun, outcomes.toList)
+  | step :: rest =>
+    let (next, results) ← advance state step
+    -- Each input adds one list, even when an admitted block carries several operations.
+    replayFrom advance readStore next readings (outcomes.push results) rest
+
+/-- Replay a fork choice case and read the store after each number of completed steps.
+
+The first read sees the anchor at count zero.
+
+The last read sees the final store.
+
+Each read takes the result of the preceding read, starting from the initial value.
+
+It also gives the final store and the outcomes of each step.
+
+An admitted block gives its admission outcome, then the outcomes of its attestations and slashings.
+
+Each of these handlers commits independently, so a rejected one undoes no earlier one.
+
+A rejected block gives only its error, and its attestations and slashings do not run.
+
+An invalid verdict can remove blocks or payloads even after a rejected step.
+
+For an admitted block, that removal follows its attestations and slashings.
+
+If that removal fails, the step gives only the error and leaves the store as it was.
+
+A null latest valid hash at envelope import rejects only that envelope.
+
+Other steps give one outcome.
+
+It also gives the store at the last run of the fast confirmation rule that passed, if any.
+
+With it comes the fast confirmation store after that run.
+
+The store starts from an anchor state and an anchor block.
+
+The caller may change the sources that each step reads.
+
+The change to the sources does not change which blocks an invalid verdict removes.
+
+A verdict judges the payload of the next block before Gloas.
+
+From Gloas it judges the payload of the next envelope. -/
+def foldForkChoice {α : Type} {preset : Preset} {fork : Fork} (config : Config)
+    (checks : SignatureChecks) (anchorState : BeaconState preset fork)
+    (anchorBlock : BeaconBlock preset fork) (steps : List ForkChoiceStep)
+    (init : α) (readStore : α → Nat → Store preset fork → Result α)
+    (adjust : BlockSources preset fork → BlockSources preset fork := id) :
+    Result (α × Store preset fork ×
+      Option (Store preset fork × FastConfirmationStore) × List (List StepOutcome)) := do
+  let store ← toResult "fork choice" (getForkchoiceStore config anchorState anchorBlock)
+  let setup ← toResult none ((Cryptography.Kzg.Exports.embeddedSetup ()).mapError fun e =>
+    UnreadArgument.mk e.message)
+  replayFrom (advanceReplay config checks adjust setup) readStore
+    { store, fcr := getFastConfirmationStore store } init #[] steps
 
 /-- Replay a fork choice case, keeping the store after a requested number of steps.
 
