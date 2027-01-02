@@ -487,13 +487,16 @@ private theorem writeKeyWords_reads {state written : TransactionState}
         rw [TransactionState.getStorage_setStorage_of_ne hset (.inr ne)]
         rfl
 
-private theorem keySlot_ne_add_one : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 1).toBeBytes :=
+/-- The first and second words use distinct slots. -/
+theorem keySlot_ne_add_one : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 1).toBeBytes :=
   fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 1) (U256.toBeBytes_inj eq)
 
-private theorem keySlot_ne_add_two : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
+/-- The first and third words use distinct slots. -/
+theorem keySlot_ne_add_two : KEY_SLOT.toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
   fun eq => (by decide : KEY_SLOT ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
 
-private theorem keySlot_add_one_ne_add_two : (KEY_SLOT + 1).toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
+/-- The second and third words use distinct slots. -/
+theorem keySlot_add_one_ne_add_two : (KEY_SLOT + 1).toBeBytes ≠ (KEY_SLOT + 2).toBeBytes :=
   fun eq => (by decide : KEY_SLOT + 1 ≠ KEY_SLOT + 2) (U256.toBeBytes_inj eq)
 
 /-- Read the words after the storage writes, independently of how the sender obtained its code. -/
@@ -652,6 +655,65 @@ private theorem extract_keyWords (verifier : Address) (key : ByteArray) (hi : ke
       Nat.add_sub_cancel_left]
   · exact (byteAtOrZero_of_size_le (by omega)).symm
 
+/-- The words in storage determine the key check, whether set-key or init code wrote them. -/
+theorem checkAccountKey_of_keyWords
+    {written : TransactionState} {verifier : Address} {key : ByteArray}
+    -- Each slot of this key contains its packed word.
+    (words : ∀ p ∈ keyWords verifier key, written.getStorage sender p.1 = p.2)
+    -- The key length is in the range accepted by set-key.
+    (lo : 32 ≤ key.size) (hi : key.size ≤ 64)
+    -- The next check can use different claims, gas and warm slots.
+    (query : FrameTxEnv) (gas : Nat) (warm : Std.ExtTreeMap Address (Std.ExtTreeSet Bytes32)) :
+    -- The key occupies up to three consecutive slots.
+    let slot0 := KEY_SLOT.toBeBytes
+    let slot1 := (KEY_SLOT + 1).toBeBytes
+    let slot2 := (KEY_SLOT + 2).toBeBytes
+    -- Only keys longer than 43 bytes require the third word.
+    let price := keyReadCost fork warm sender slot0 + keyReadCost fork warm sender slot1 +
+      (if 43 < key.size then keyReadCost fork warm sender slot2 else 0)
+    let check := checkAccountKey fork written query sender gas warm
+    -- Insufficient gas halts the check before it can return a truth value.
+    check.result = (if gas < price then none else some (provesKey query verifier key)) ∧
+    -- A check that can pay reads exactly the slots of the new key.
+    (price ≤ gas → check.slots = [slot0, slot1] ++ (if 43 < key.size then [slot2] else [])) := by
+  let data := bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8] ++ key
+  have first : written.getStorage sender KEY_SLOT.toBeBytes = keyWord data 0 :=
+    words _ List.mem_cons_self
+  have second : written.getStorage sender (KEY_SLOT + 1).toBeBytes = keyWord data 32 :=
+    words _ (List.mem_cons_of_mem _ List.mem_cons_self)
+  have third (long : 43 < key.size) :
+      written.getStorage sender (KEY_SLOT + 2).toBeBytes = keyWord data 64 :=
+    words ((KEY_SLOT + 2).toBeBytes, keyWord data 64) (by simp [keyWords, long, data])
+  -- The first word recovers the verifier and the length without truncation.
+  have header := size_keyHeader verifier key.size
+  have address : (Vector.ofFn fun i : Fin 20 => (keyWord data 0).toBeBytes[i.val]) = verifier := by
+    apply Vector.ext
+    intro i bound
+    rw [Vector.getElem_ofFn, getElem_keyWord]
+    simp only [data, Nat.zero_add, byteAtOrZero_append, header, size_bytesOfVector,
+      bound, show i < 21 by omega, ↓reduceIte, byteAtOrZero_bytesOfVector _ bound]
+  have length : (keyWord data 0).toBeBytes[20].toNat = key.size := by
+    rw [getElem_keyWord]
+    simp only [data, byteAtOrZero_append, header, size_bytesOfVector]
+    change key.size.toUInt8.toNat = key.size
+    rw [Nat.toUInt8_eq, UInt8.toNat_ofNat_of_lt' (show key.size < 256 by omega)]
+  have slice := extract_keyWords verifier key hi
+  dsimp only at slice ⊢
+  unfold checkAccountKey
+  dsimp only
+  rw [first, second, length, address, ite_eq_right (by omega : ¬(key.size < 32 ∨ 64 < key.size))]
+  -- A short key leaves the old third word out of both the price and the claim.
+  by_cases long : 43 < key.size
+  case' pos =>
+    simp only [long, ↓reduceIte, third long, data] at slice ⊢
+    rw [slice]
+  case' neg =>
+    simp only [long, ↓reduceIte, Nat.add_zero, data] at slice ⊢
+    rw [slice]
+  all_goals
+    repeat' split
+    all_goals first | omega | exact ⟨rfl, fun _ => rfl⟩ | exact ⟨rfl, by omega⟩
+
 /-- Checking a stored key tests exactly the written verifier and bytes if the reads fit. -/
 theorem checkAccountKey_of_storeKey
     {state written : TransactionState} {verifier : Address} {key : ByteArray}
@@ -682,44 +744,18 @@ theorem checkAccountKey_of_storeKey
       · cases stored
       · exact ⟨_, stored⟩
     · exact ⟨_, stored⟩
-  let data := bytesOfVector verifier ++ ByteArray.mk #[key.size.toUInt8] ++ key
-  have first : written.getStorage sender KEY_SLOT.toBeBytes = keyWord data 0 := by
-    simp only [getStorage_of_writeKeyWords wrote, ↓reduceIte, data]
-  have second : written.getStorage sender (KEY_SLOT + 1).toBeBytes = keyWord data 32 := by
-    simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_one, ↓reduceIte, data]
-  have third (long : 43 < key.size) :
-      written.getStorage sender (KEY_SLOT + 2).toBeBytes = keyWord data 64 := by
-    simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_two,
-      Ne.symm keySlot_add_one_ne_add_two, long, and_self, ↓reduceIte, data]
-  -- The first word recovers the verifier and the length without truncation.
-  have header := size_keyHeader verifier key.size
-  have address : (Vector.ofFn fun i : Fin 20 => (keyWord data 0).toBeBytes[i.val]) = verifier := by
-    apply Vector.ext
-    intro i bound
-    rw [Vector.getElem_ofFn, getElem_keyWord]
-    simp only [data, Nat.zero_add, byteAtOrZero_append, header, size_bytesOfVector,
-      bound, show i < 21 by omega, ↓reduceIte, byteAtOrZero_bytesOfVector _ bound]
-  have length : (keyWord data 0).toBeBytes[20].toNat = key.size := by
-    rw [getElem_keyWord]
-    simp only [data, byteAtOrZero_append, header, size_bytesOfVector]
-    change key.size.toUInt8.toNat = key.size
-    rw [Nat.toUInt8_eq, UInt8.toNat_ofNat_of_lt' (show key.size < 256 by omega)]
-  have slice := extract_keyWords verifier key hi
-  dsimp only at slice ⊢
-  unfold checkAccountKey
-  dsimp only
-  rw [first, second, length, address, ite_eq_right (by omega : ¬(key.size < 32 ∨ 64 < key.size))]
-  -- A short key leaves the old third word out of both the price and the claim.
-  by_cases long : 43 < key.size
-  case' pos =>
-    simp only [long, ↓reduceIte, third long, data] at slice ⊢
-    rw [slice]
-  case' neg =>
-    simp only [long, ↓reduceIte, Nat.add_zero, data] at slice ⊢
-    rw [slice]
-  all_goals
-    repeat' split
-    all_goals first | omega | exact ⟨rfl, fun _ => rfl⟩ | exact ⟨rfl, by omega⟩
+  apply checkAccountKey_of_keyWords _ lo hi
+  intro p hp
+  simp only [keyWords, List.mem_cons] at hp
+  rcases hp with rfl | rfl | hp
+  · simp only [getStorage_of_writeKeyWords wrote, ↓reduceIte]
+  · simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_one, ↓reduceIte]
+  · split at hp
+    · rename_i long
+      obtain rfl := List.mem_singleton.mp hp
+      simp only [getStorage_of_writeKeyWords wrote, Ne.symm keySlot_ne_add_two,
+        Ne.symm keySlot_add_one_ne_add_two, long, and_self, ↓reduceIte]
+    · cases hp
 
 open EthLib.Cryptography.Hash.Keccak in
 /-- After set-key, the sender's code hash differs from the hash of empty code. -/

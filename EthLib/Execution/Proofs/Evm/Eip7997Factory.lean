@@ -2,6 +2,10 @@ module
 
 public import EthLib.Execution.Proofs.Evm.Logic.Reach
 import EthLib.Base.Proofs.Address
+import EthLib.Base.Proofs.Except
+public import EthLib.Execution.Evm.Machine.FrameGas
+import EthLib.Execution.Proofs.Evm.Call.AccessesGrow
+import EthLib.Execution.Proofs.Evm.Logic.Callee
 import EthLib.Execution.Proofs.Evm.Instructions.ControlFlow
 import EthLib.Execution.Proofs.Evm.Instructions.EnvironmentData
 import EthLib.Execution.Proofs.Evm.Instructions.Return
@@ -400,6 +404,8 @@ private theorem createStep_create2_cases {evm : Evm fork Meter} {value start siz
       -- It moves its value, keeps the precompiles, and is no CALLCODE.
       message.shouldTransferValue = true ∧ message.disablePrecompiles = false ∧
       message.isCallCode = false ∧
+      -- The child executes init code for the new account.
+      message.creating = true ∧
       -- It takes the reservoir of the meter of the creator, which the creator gives up.
       (∃ meter : Meter, caller.gas = GasMeter.drain meter ∧
         message.reservoir = GasMeter.reservoir meter) ∧
@@ -457,7 +463,7 @@ private theorem createStep_create2_cases {evm : Evm fork Meter} {value start siz
     split at h
     · -- The message of the creation runs the init code at the new address.
       cases h
-      refine .inr (.inr ⟨_, _, _, rfl, rfl, rfl, rfl, ?_, ?_, rfl, rfl, rfl, ⟨_, rfl, rfl⟩,
+      refine .inr (.inr ⟨_, _, _, rfl, rfl, rfl, rfl, ?_, ?_, rfl, rfl, rfl, rfl, ⟨_, rfl, rfl⟩,
         fun child after resumed => ?_⟩)
       · simp [accessAddress_eq, recordAccountRead]
       · simp [accessAddress_eq, recordAccountRead]
@@ -747,7 +753,7 @@ private theorem atCreate2 {message : Message fork} {salt size : U256} {memory : 
     rw [created] at hstep
     rcases createStep_create2_cases hstack created with ⟨_, _, rfl⟩ |
         ⟨after, rfl, ar, ap, ac, am, ast, amem, avj, aerr⟩ |
-        ⟨caller, sent, resume, rfl, -, -, -, -, -, -, -, -, -, resumed⟩
+        ⟨caller, sent, resume, rfl, -, -, -, -, -, -, -, -, -, -, resumed⟩
     · -- The step halts.
       rw [runFrame_of_step_eq_next hrunning hstep, runFrame_of_running_eq_false rfl] at hs
       cases hs
@@ -874,7 +880,7 @@ theorem create2_step (hfork : .constantinople ≤ fork) {evm : Evm fork Meter}
   | ok result =>
     rcases createStep_create2_cases hstack created with ⟨before, error, rfl⟩ |
         ⟨after, rfl, ar, ap, ac, am, ast, amem, avj, aerr⟩ |
-        ⟨caller, message, resume, rfl, hvalue, hinit, htarget, -, -, -, -, -, -, resumed⟩
+        ⟨caller, message, resume, rfl, hvalue, hinit, htarget, -, -, -, -, -, -, -, resumed⟩
     · exact .inr (.inl ⟨before, error, rfl⟩)
     · rw [hmemory] at amem
       rw [hpc] at ap
@@ -1372,37 +1378,42 @@ private theorem jumpiTakenExact {message : Message fork} {pc : Nat} {target cond
     error, output, hs, hss, hrd⟩
 
 omit [LawfulGasMeter Meter] in
-/-- A list of prices that one counter pays in turn costs their sum. -/
-private theorem foldlM_charge_nat (costs : List Nat) {gas : Nat} (h : costs.sum ≤ gas) :
-    costs.foldlM GasMeter.charge gas = .ok (gas - costs.sum) := by
+/-- When each price comes out of execution gas, a list of prices costs their sum. -/
+private theorem foldlM_charge (meter : Nat → Meter)
+    (pay : ∀ gas cost, cost ≤ gas → GasMeter.charge (meter gas) cost = .ok (meter (gas - cost)))
+    (costs : List Nat) {gas : Nat} (h : costs.sum ≤ gas) :
+    costs.foldlM GasMeter.charge (meter gas) = .ok (meter (gas - costs.sum)) := by
   induction costs generalizing gas with
   | nil => rfl
   | cons cost costs ih =>
     rw [List.sum_cons] at h
-    have paid : GasMeter.charge gas cost = .ok (gas - cost) := by
-      simp only [GasMeter.charge, Nat.not_lt.mpr (Nat.le_trans (Nat.le_add_right _ _) h),
-        ↓reduceIte]
-    rw [List.foldlM_cons, paid]
-    show costs.foldlM GasMeter.charge (gas - cost) = _
+    rw [List.foldlM_cons, pay gas cost (by omega)]
+    show costs.foldlM GasMeter.charge (meter (gas - cost)) = _
     rw [ih (by omega), List.sum_cons, Nat.sub_sub]
+
+omit [LawfulGasMeter Meter] in
+/-- A list of prices that one counter pays in turn costs their sum. -/
+private theorem foldlM_charge_nat (costs : List Nat) {gas : Nat} (h : costs.sum ≤ gas) :
+    costs.foldlM GasMeter.charge gas = .ok (gas - costs.sum) :=
+  foldlM_charge id (fun _ _ enough => ite_eq_right (Nat.not_lt.mpr enough)) costs h
 
 omit [LawfulGasMeter Meter] in
 /-- A list of prices that the meter of EIP-8037 pays in turn takes their sum from its gas left. -/
 private theorem foldlM_charge_stateGas (costs : List Nat) {meter : StateGasMeter}
     (h : costs.sum ≤ meter.gasLeft) :
     costs.foldlM GasMeter.charge meter =
-      .ok { meter with gasLeft := meter.gasLeft - costs.sum } := by
-  induction costs generalizing meter with
-  | nil => rfl
-  | cons cost costs ih =>
-    rw [List.sum_cons] at h
-    have paid : GasMeter.charge meter cost =
-        .ok { meter with gasLeft := meter.gasLeft - cost } := by
-      simp only [GasMeter.charge, StateGasMeter.charge,
-        Nat.not_lt.mpr (Nat.le_trans (Nat.le_add_right _ _) h), ↓reduceIte]
-    rw [List.foldlM_cons, paid]
-    show costs.foldlM GasMeter.charge { meter with gasLeft := meter.gasLeft - cost } = _
-    rw [ih (by simp only; omega), List.sum_cons, Nat.sub_sub]
+      .ok { meter with gasLeft := meter.gasLeft - costs.sum } :=
+  foldlM_charge (fun gas => { meter with gasLeft := gas })
+    (fun _ _ enough => ite_eq_right (Nat.not_lt.mpr enough)) costs h
+
+omit [LawfulGasMeter Meter] in
+/-- In a frame transaction the opcodes around CREATE2 leave the state gas pool intact. -/
+private theorem foldlM_charge_frameGas (costs : List Nat) {meter : FrameGasMeter}
+    (h : costs.sum ≤ meter.gasLeft) :
+    costs.foldlM GasMeter.charge meter =
+      .ok { meter with gasLeft := meter.gasLeft - costs.sum } :=
+  foldlM_charge (fun gas => { meter with gasLeft := gas })
+    (fun _ _ enough => ite_eq_right (Nat.not_lt.mpr enough)) costs h
 
 /-- The prices of the opcodes from the start to CREATE2, in turn. -/
 private def pricesToCreate2 (message : Message fork) : List Nat :=
@@ -2010,7 +2021,7 @@ theorem runFrame_deploys
       msg.txEnv = mid.message.txEnv ∧ msg.shouldTransferValue = true ∧
       msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧ msg.reservoir = 0 := by
     rcases createStep_create2_cases hstack created with ⟨_, _, h⟩ | ⟨_, h, -⟩ |
-        ⟨_, _, _, h, -, -, -, e1, e2, e3, e4, e5, ⟨_, -, e6⟩, -⟩
+        ⟨_, _, _, h, -, -, -, e1, e2, e3, e4, e5, -, ⟨_, -, e6⟩, -⟩
     · cases h
     · cases h
     · cases h
@@ -2079,9 +2090,10 @@ private theorem atG_of_asCounter {message : Message fork} {pc : Nat} {stack : Li
     hg⟩ := h
   exact ⟨code, jumps, sent, hpc, hstack, hmemory, hg, running, error, output, hs, hss, hrd⟩
 
+omit [LawfulGasMeter Meter] in
 /-- CREATE2 at pc 47 under any meter sends the creation, and the factory resumes at pc 48. -/
 private theorem create2Exact (hfork : .berlin ≤ fork)
-    {callee : Evm fork Meter → Message fork → Evm fork Meter → Prop} {message : Message fork}
+    {message : Message fork}
     {gas paid staked sent : Meter} {state : TransactionState} {substate : Substate}
     {returnData : ByteArray} {address : Address}
     -- The call data holds the 32 bytes of the salt, and its size fits a word.
@@ -2107,14 +2119,14 @@ private theorem create2Exact (hfork : .berlin ≤ fork)
     (hstaked : GasMeter.chargeState paid (createNewAccountStateGas fork state address) =
       .ok staked)
     -- Then it pays the gas of the message from its gas left, which leaves `sent`.
-    (hsent : GasMeter.charge staked (createMessageGas fork (GasMeter.gasLeft staked)) = .ok sent) :
-    -- The callee runs arbitrary init code, so the rule holds under an assumption on its frame.
-    HoareUnder fork callee
-      (AtG message 47 [message.value, 0, initCodeSize message, loadWord message.calldata 0 32, 0,
-        initCodeSize message] (memoryBeforeCreate message) gas state substate returnData)
-      fun after => ∃ caller msg child, callee caller msg child ∧
-        -- That frame holds at most the gas of the message.
-        GasMeter.gasHeld child.gas ≤ msg.gas ∧
+    (hsent : GasMeter.charge staked (createMessageGas fork (GasMeter.gasLeft staked)) = .ok sent)
+    -- The factory has reached CREATE2 with the operands on its stack.
+    {evm : Evm fork Meter}
+    (hat : AtG message 47 [message.value, 0, initCodeSize message, loadWord message.calldata 0 32,
+      0, initCodeSize message] (memoryBeforeCreate message) gas state substate returnData evm) :
+    -- The step sends the creation before any assumption on its result.
+    evm.running = true ∧ ∃ caller msg resume,
+        step fork evm = .ok (.child caller msg resume) ∧
         -- The state of the factory has its nonce grown, after the reads of both accounts.
         ((state.recordAccountRead message.currentTarget).recordAccountRead address).incrementNonce
           fork message.currentTarget = .ok caller.state ∧
@@ -2138,6 +2150,10 @@ private theorem create2Exact (hfork : .berlin ≤ fork)
         msg.depth = message.depth + 1 ∧ msg.isStatic = false ∧
         -- It runs the precompiles, and is no CALLCODE.
         msg.disablePrecompiles = false ∧ msg.isCallCode = false ∧
+        -- The init code runs for the new account.
+        msg.creating = true ∧
+        -- Every outcome of the child resumes the factory.
+        ∀ child, ∃ after, resume child = .ok after ∧
         -- The factory pushes the new address on success, and 0 otherwise.
         AtG message 48 ((if child.error.isNone then address.toU256 else 0) ::
             [0, initCodeSize message])
@@ -2161,9 +2177,8 @@ private theorem create2Exact (hfork : .berlin ≤ fork)
     have := le_ceil32 (message.calldata.size - 32)
     have h0 : (0 : U256).toNat = 0 := rfl
     omega
-  apply HoareUnder.of_child
-  rintro evm ⟨hcode, hjumps, hmessage, hpc, hstack, hmemory, hgas, hrunning, herror, houtput,
-    hstate, hsubstate, -⟩
+  obtain ⟨hcode, hjumps, hmessage, hpc, hstack, hmemory, hgas, hrunning, herror, houtput,
+    hstate, hsubstate, -⟩ := hat
   obtain ⟨caller, msg, created, c1, c2, c3, c4, c5, c6, c7, c8, c9, co, c10, c11, m1, mr, mb, mt,
       m2, m3, m4, m5, m6, m7, m8, ms, m9, m10, mp, mc⟩ :=
     createStep_sends hfork (scheme := .create2 (loadWord message.calldata 0 32))
@@ -2183,12 +2198,24 @@ private theorem create2Exact (hfork : .berlin ≤ fork)
     (create2Address message.currentTarget (loadWord message.calldata 0 32)
       (message.calldata.extract 32 message.calldata.size))) (create2Address message.currentTarget
       (loadWord message.calldata 0 32) (message.calldata.extract 32 message.calldata.size)), ?_,
-    fun child held hcallee => ?_⟩
+    ?_⟩
   · rw [step_of_messageInstruction (by rw [hcode, hpc]; decide)
       (by simp only [hcode, hpc]; exact ofByte_of_decode rfl (Nat.le_trans (by decide) hfork))
       instruction_create2 (messageInstruction_create2 (Nat.le_trans (by decide) hfork))
       (fun _ => rfl)]
     exact created
+  have creating : msg.creating = true := by
+    rcases createStep_create2_cases hstack created with ⟨_, _, h⟩ | ⟨_, h, -⟩ |
+        ⟨_, _, _, h, -, -, -, -, -, -, -, -, hc, -⟩
+    · cases h
+    · cases h
+    · cases h
+      exact hc
+  rw [hstate, hmessage] at c10
+  refine ⟨c10, by rw [c11, hsubstate], c7, m1, mr, by rw [mb, hmessage], by rw [mt, hmessage],
+    by rw [m2, hmessage], m3, m4, m5, by rw [m6, hmemory, initCode], m7, m8, ms,
+    by rw [m9, hmessage], m10, mp, mc, creating, ?_⟩
+  intro child
   obtain ⟨after, resumed, a1, a2, a3, a4, a5, a6, a7, a8, a9, ao, a10, a11, a12⟩ :=
     resumeCreate_ok (child := child) (newAccount := createNewAccountStateGas fork evm.state
       (create2Address message.currentTarget (loadWord message.calldata 0 32)
@@ -2196,28 +2223,31 @@ private theorem create2Exact (hfork : .berlin ≤ fork)
       (address := create2Address message.currentTarget (loadWord message.calldata 0 32)
         (message.calldata.extract 32 message.calldata.size))
       (by rw [c5]; simp [STACK_LIMIT])
-  refine .inl ⟨after, resumed, caller, msg, child, hcallee, held, ?rest⟩
-  case rest =>
-    refine ⟨?_, ?_, c7, m1, mr, ?_, ?_, ?_, m3, m4, m5, ?_, m7, m8, ms, ?_, m10, mp, mc, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, a10, a11, a12⟩
-    · rw [hstate, hmessage] at c10
-      exact c10
-    · rw [c11, hsubstate]
-    · rw [mb, hmessage]
-    · rw [mt, hmessage]
-    · rw [m2, hmessage]
-    · rw [m6, hmemory, initCode]
-    · rw [m9, hmessage]
-    · rw [a1, c1, hcode]
-    · rw [a2, c2, hjumps]
-    · rw [a3, c3, hmessage]
-    · rw [a4, c4, hpc]
-    · rw [a5, c5]
-    · rw [a6, c6, hmemory]
-    · rw [a7, hstate]
-    · rw [a8, c8, hrunning]
-    · rw [a9, c9, herror]
-    · rw [ao, co, houtput]
+  refine ⟨after, resumed, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, a10, a11, a12⟩
+  · rw [a1, c1, hcode]
+  · rw [a2, c2, hjumps]
+  · rw [a3, c3, hmessage]
+  · rw [a4, c4, hpc]
+  · rw [a5, c5]
+  · rw [a6, c6, hmemory]
+  · rw [a7, hstate]
+  · rw [a8, c8, hrunning]
+  · rw [a9, c9, herror]
+  · rw [ao, co, houtput]
+
+omit [GasMeter Meter] [LawfulGasMeter Meter] in
+/-- Memory after CREATE2 covers the init code in whole words. -/
+private theorem size_memoryAfterCreate {message : Message fork}
+    (hsize : message.calldata.size < 2 ^ 256) :
+    (memoryExtend (memoryBeforeCreate message) (extendMemory
+      (memoryBeforeCreate message).size [(0, initCodeSize message)]).expandBy).size =
+      ceil32 (message.calldata.size - 32) := by
+  rw [size_memoryExtend, extendMemory_of_le, size_memoryBeforeCreate hsize]
+  · rfl
+  · rw [size_memoryBeforeCreate hsize, toNat_initCodeSize hsize]
+    have := le_ceil32 (message.calldata.size - 32)
+    have h0 : (0 : U256).toNat = 0 := rfl
+    omega
 
 /-- The meter of EIP-8037 keeps at least the gas left of the caller when a child ends. -/
 private theorem gasLeft_le_absorb (caller child : StateGasMeter) (succeeded : Bool) :
@@ -2347,7 +2377,6 @@ theorem specUnder_create2_stateGas
   intro address kept
   have hbyz : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
   have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
-  have hn := toNat_initCodeSize hsize
   -- The run to CREATE2 pays its prices from the gas left.
   have before := foldlM_charge_stateGas (pricesToCreate2 message) (meter := meter)
     (by rw [sum_pricesToCreate2 hsize]; omega)
@@ -2367,31 +2396,30 @@ theorem specUnder_create2_stateGas
     omega
   refine SpecUnder.seq (HoareUnder.of_hoare (Triple.seq
     (Triple.of_imp fun _ h => atG_of_asCounter h) (toCreate2Exact hlong hsize before))) ?_
-  refine SpecUnder.seq (create2Exact hfork hlong hsize hstatic hinit hbal hnonce hdepth rfl hdeploy
-    hpaid hstaked hsent) ?_
-  -- What is left is the end of the run from each resumed frame, which sends no message.
-  rintro bound runChild meets evm ⟨caller, msg, child, hcallee, held, hstate, hsub, hkept, hmg, hmr,
-    hmb, hmt, hcaller, htarget, hcur, hcodeaddr, hcode, hdata, hvalue, hms, hdepth', hstatic',
-    hmp, hmc, hat⟩ within
+  -- If the runner finishes the child, the factory resumes at pc 48.
+  intro bound runChild meets mid atCreate within
+  obtain ⟨running, caller, msg, resume, sent, hstate, hsub, hkept, hmg, hmr, hmb, hmt, hcaller,
+    htarget, hcur, hcodeaddr, hcode, hdata, hvalue, hms, hdepth', hstatic', hmp, hmc, -, next⟩ :=
+    create2Exact hfork hlong hsize hstatic hinit hbal hnonce hdepth rfl hdeploy hpaid hstaked
+      hsent atCreate
+  have lt := Nat.lt_of_lt_of_le (step_decreases fork running sent).1 within
+  cases ran : runChild caller msg lt
+  case error e => exact ⟨mid, .refl mid, .inr ⟨running, caller, msg, resume, sent, lt, e, ran⟩⟩
+  rename_i child
+  obtain ⟨evm, back, hat⟩ := next child.val
+  have took : StepBy fork bound runChild mid evm := .child running sent lt ran back
+  have hcallee := meets.ok caller msg lt child ran
+  have held := child.property
   have hkept' : caller.gas = kept := hkept
   rw [hkept'] at hat
-  -- Memory after CREATE2 covers the init code in whole words.
-  have hgrown : (memoryExtend (memoryBeforeCreate message) (extendMemory
-      (memoryBeforeCreate message).size [(0, initCodeSize message)]).expandBy).size =
-      ceil32 (message.calldata.size - 32) := by
-    rw [size_memoryExtend, extendMemory_of_le, size_memoryBeforeCreate hsize]
-    · rfl
-    · rw [size_memoryBeforeCreate hsize, hn]
-      have := le_ceil32 (message.calldata.size - 32)
-      have h0 : (0 : U256).toNat = 0 := rfl
-      omega
+  have hgrown := size_memoryAfterCreate hsize
   -- The meter at pc 48 holds at least the gas left that the factory kept.
-  let resumed := if child.error.isNone then GasMeter.absorb kept child.gas true
-    else GasMeter.refill (GasMeter.absorb kept child.gas false)
+  let resumed := if child.val.error.isNone then GasMeter.absorb kept child.val.gas true
+    else GasMeter.refill (GasMeter.absorb kept child.val.gas false)
       (createNewAccountStateGas fork state address)
   have enough : gasToReturn message ≤ resumed.gasLeft := by
     have keeps : kept.gasLeft ≤ resumed.gasLeft := by
-      by_cases ok : child.error.isNone = true
+      by_cases ok : child.val.error.isNone = true
       · simp only [resumed, ok, ↓reduceIte]
         exact gasLeft_le_absorb _ _ _
       · simp only [resumed, ok, Bool.false_eq_true, ↓reduceIte]
@@ -2408,13 +2436,12 @@ theorem specUnder_create2_stateGas
     unfold gasToRevert
     omega)
   rw [sum_pricesToRevert] at reverted
-  refine (SpecUnder.of_spec (callee := callee) (Spec.consequence
-    (endsExact hbyz hlong hgrown returned reverted) (fun _ h => h) ?_)) bound runChild meets evm
-    hat within
-  intro stopped ended
-  refine ⟨caller, msg, child, hcallee, held, hstate, hsub, hkept', ?_, hmr.trans rfl, hmb, hmt,
+  obtain ⟨stopped, reaches, halted, ended⟩ :=
+    endsExact hbyz hlong hgrown returned reverted evm hat
+  refine ⟨stopped, (Reaches.single took).trans (reaches.mono fun h => .step h), .inl ⟨halted,
+    caller, msg, child.val, hcallee, held, hstate, hsub, hkept', ?_, hmr.trans rfl, hmb, hmt,
     hcaller, htarget, hcur, hcodeaddr, hcode, hdata, hvalue, hms, hdepth', hstatic', hmp, hmc,
-    ended⟩
+    ended⟩⟩
   rw [hmg, createMessageGas_of_tangerineWhistle htw]
   rfl
 
@@ -2662,5 +2689,181 @@ theorem runFrame_deploys_stateGas
   rw [hstopped, a10]
   simp only [incorporateChild, succeeded, ite_true]
   exact deposited
+
+/-! ## Calls from frame transactions
+
+The [factory][eip-7997] keeps one 64th of the execution gas after it pays for CREATE2.
+
+At a prefunded address the child can spend the whole [state gas pool][eip-8141] of the frame.
+
+[eip-7997]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7997.md#specification
+[eip-8141]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#frame-gas-pools
+-/
+
+/-- A frame call to the factory returns the new address and keeps the child's writes, or reverts. -/
+theorem processMessage_frameGas
+    -- The fork supports frame transactions.
+    (hfork : .hegota ≤ fork)
+    -- The factory call, its initial state and meter, and the address it creates.
+    {message : Message fork} {state : TransactionState} {substate : Substate}
+    {meter : FrameGasMeter} {address : Address}
+    -- The creation's success flag and the property it establishes on success.
+    {ok : Bool} {post : TransactionState → FrameTxState →
+      Std.ExtTreeMap Address (Std.ExtTreeSet EthLib.Base.Bytes32) → Prop}
+    -- The message runs the factory code at the factory address.
+    (hfactory : message.currentTarget = FACTORY_ADDRESS) (hcode : message.code = runtimeCode)
+    -- The frame sends no value.
+    (hvalue : message.value = 0)
+    -- The call is not static and leaves room for a creation frame.
+    (hstatic : message.isStatic = false) (hdepth : message.depth + 1 ≤ STACK_DEPTH_LIMIT)
+    -- The code address is not a protocol verifier.
+    (plain : message.codeAddress.filter (isProtocolVerifier fork) = none)
+    -- No precompile runs instead of the factory code.
+    (noPrecompile : precompileAddress fork message = none)
+    -- The call data holds the 32-byte salt and fits a word in length.
+    (hlong : 32 ≤ message.calldata.size) (hsize : message.calldata.size < 2 ^ 256)
+    -- The init code fits the fork's size bound.
+    (hinit : (maxInitCodeSize fork).all (message.calldata.size - 32 ≤ ·))
+    -- The factory's nonce can grow.
+    (hnonce : (state.getAccount FACTORY_ADDRESS).nonce ≠ MAX_NONCE)
+    -- The address follows from the salt and the init code.
+    (haddress : create2Address FACTORY_ADDRESS (loadWord message.calldata 0 32)
+      (message.calldata.extract 32 message.calldata.size) = address)
+    -- It is deployable and nonzero.
+    (hdeploy : state.accountDeployable address = true) (hzero : address.toU256 ≠ 0)
+    -- The account already exists, so the child gets the whole state gas pool.
+    (hexists : createNewAccountStateGas fork state address = 0)
+    -- The factory pays for CREATE2 and keeps enough gas to return or revert.
+    (hgas : gasBeforeCreate2 message + create2Price fork message + 64 * gasToReturn message ≤
+      meter.gasLeft)
+    -- The meter fits the message.
+    (held : GasMeter.gasHeld meter ≤ message.gas)
+    -- The child runs the init code at the new address, without a value transfer.
+    (creation : ∀ (msg : Message fork) (created : TransactionState),
+      msg.currentTarget = address →
+      msg.code = message.calldata.extract 32 message.calldata.size →
+      msg.value = 0 → msg.codeAddress = none → msg.isStatic = false → msg.creating = true →
+      -- The transaction environment is inherited.
+      msg.txEnv = message.txEnv →
+      -- The child gets all but one 64th of the remaining execution gas and the full pool.
+      msg.gas = createMessageGas fork
+        (meter.gasLeft - (gasBeforeCreate2 message + create2Price fork message)) →
+      msg.reservoir = meter.pool →
+      -- The factory has read both accounts and incremented its nonce.
+      ((state.recordAccountRead FACTORY_ADDRESS).recordAccountRead address).incrementNonce fork
+        FACTORY_ADDRESS = .ok created →
+      -- The creation finishes with the stated success flag.
+      ∃ ended, processCreateMessage (Meter := FrameGasMeter) fork msg created
+          ({ substate with accessedAddresses := substate.accessedAddresses.insert address } :
+            Substate).child = .ok ended ∧
+        ended.val.error.isNone = ok ∧
+        -- On success the property holds of the writes, frame context and warm slots.
+        (ok = true → post ended.val.state ended.val.substate.frame
+          ended.val.substate.accessedStorageKeys)) :
+    -- The message runs to completion.
+    ∃ result, processMessage fork message state substate meter held = .ok result ∧
+      -- On success the factory returns the address.
+      if ok then result.val.error = none ∧ result.val.output = { data := address.toArray } ∧
+        -- The address stays warm and the child's property holds.
+        address ∈ result.val.substate.accessedAddresses ∧
+        post result.val.state result.val.substate.frame result.val.substate.accessedStorageKeys
+      -- On failure it reverts with empty output.
+      else result.val.error = some .revert ∧ result.val.output = .empty := by
+  have berlin : Fork.berlin ≤ fork := Nat.le_trans (by decide) hfork
+  have htw : Fork.tangerineWhistle ≤ fork := Nat.le_trans (by decide) hfork
+  have hbyz : Fork.byzantium ≤ fork := Nat.le_trans (by decide) hfork
+  -- The message enters the factory at pc 0 without moving value.
+  have start : AtG message 0 [] .empty meter state substate .empty
+      (startFrame message (startState fork message state) substate meter) := by
+    have paris : ¬ fork < .paris := Nat.not_lt.mpr (Nat.le_trans (by decide) hfork)
+    rw [startState, ite_eq_right paris]
+    exact ⟨hcode, congrArg validJumpDestinations hcode, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl⟩
+  have before := foldlM_charge_frameGas (pricesToCreate2 message) (meter := meter)
+    (by rw [sum_pricesToCreate2 hsize]; omega)
+  rw [sum_pricesToCreate2 hsize] at before
+  obtain ⟨mid, reach, atCreate⟩ := toCreate2Exact hlong hsize before _ start
+  -- CREATE2 pays its execution gas and passes the whole state gas pool to the child.
+  let paid := { meter with
+    gasLeft := meter.gasLeft - (gasBeforeCreate2 message + create2Price fork message) }
+  have hpaid : GasMeter.charge { meter with gasLeft := meter.gasLeft - gasBeforeCreate2 message }
+      (create2Price fork message) = .ok paid := by
+    simp only [GasMeter.charge, paid, Nat.sub_sub]
+    rw [ite_eq_right (by omega)]
+  have staked : GasMeter.chargeState paid (createNewAccountStateGas fork state address) =
+      .ok paid := by simp [hexists, GasMeter.chargeState, FrameGasMeter.chargeState]
+  have sentGas : GasMeter.charge paid (createMessageGas fork (GasMeter.gasLeft paid)) =
+      .ok { paid with gasLeft := paid.gasLeft / 64 } := by
+    simp only [GasMeter.charge, GasMeter.gasLeft, createMessageGas_of_tangerineWhistle htw]
+    rw [ite_eq_right (by omega)]
+    congr 2
+    omega
+  obtain ⟨running, caller, msg, resume, sent, hstate, hsub, hkept, hmg, hmr, -, hmt, -,
+      htarget, hcur, hcodeaddr, hinitcode, -, hmsgValue, -, -, hnonstatic, -, -, creating, next⟩ :=
+    create2Exact berlin hlong hsize hstatic hinit (by simp [hvalue, BitVec.le_def])
+      (by rw [hfactory]; exact hnonce) hdepth (by rw [hfactory]; exact haddress) hdeploy hpaid
+      staked sentGas atCreate
+  -- The child runs from the state after both account reads and the nonce increment.
+  rw [hfactory] at hstate
+  obtain ⟨child, ran, resultOk, hpost⟩ := creation msg caller.state hcur hinitcode
+    (hmsgValue.trans hvalue) hcodeaddr hnonstatic creating hmt hmg hmr hstate
+  -- The creation keeps the access to its address that CREATE2 recorded.
+  have warm : address ∈ child.val.substate.accessedAddresses :=
+    (accessesLe_processCreateMessage ran).addresses address Std.ExtTreeSet.mem_insert_self
+  rw [← hsub] at ran
+  have within : GasMeter.gasHeld mid.gas ≤ message.gas :=
+    Nat.le_trans (reach.gasHeld_le Step.gasHeld_le) held
+  have lt := Nat.lt_of_lt_of_le (step_decreases fork running sent).1 within
+  have ranChild : processRunner fork message.gas caller msg lt = .ok child := by
+    simp only [processRunner, htarget]
+    exact ran
+  obtain ⟨after, back, hat⟩ := next child.val
+  -- Even when the child exhausts its gas, the factory can finish on the gas it kept.
+  let resumed := if child.val.error.isNone then GasMeter.absorb caller.gas child.val.gas true
+    else GasMeter.refill (GasMeter.absorb caller.gas child.val.gas false)
+      (createNewAccountStateGas fork state address)
+  have enough : gasToReturn message ≤ resumed.gasLeft := by
+    have keeps : resumed.gasLeft = paid.gasLeft / 64 + child.val.gas.gasLeft := by
+      unfold resumed
+      rw [hkept]
+      split <;> rfl
+    rw [keeps]
+    simp only [paid]
+    omega
+  have returned := foldlM_charge_frameGas
+    (pricesToReturn (if message.calldata.size = 32 then 3 else 0)) (meter := resumed)
+    (by rw [sum_pricesToReturn]; exact enough)
+  rw [sum_pricesToReturn] at returned
+  have reverted := foldlM_charge_frameGas pricesToRevert (meter := resumed) (by
+    rw [sum_pricesToRevert]
+    unfold gasToReturn at enough
+    unfold gasToRevert
+    omega)
+  rw [sum_pricesToRevert] at reverted
+  obtain ⟨stopped, tailRun, ends⟩ := Spec.runFrame (runChild := processRunner fork message.gas)
+    (endsExact hbyz hlong (size_memoryAfterCreate hsize) returned reverted) hat
+    (Nat.le_trans (gasHeld_le_of_measure_lt
+      ((step_decreases fork running sent).2 child.1 after child.2 back)) within)
+  -- Join the steps on both sides of CREATE2 on the interpreter's runner.
+  have full : runFrame (step fork) (step_decreases fork) message.gas
+      (processRunner fork message.gas) (startFrame message (startState fork message state)
+        substate meter) held = .ok stopped := by
+    rw [runFrame_eq_of_reaches Step.gasHeld_le Step.runFrame_eq reach held,
+      runFrame_of_step_eq_child running sent lt ranChild back]
+    exact tailRun
+  have mapped : Subtype.val <$> processMessage fork message state substate meter held =
+      .ok (rollbackOnError state stopped) :=
+    processMessage_map_val (by simp [hvalue]) plain noPrecompile full
+  obtain ⟨result, ranResult, value⟩ := Base.map_ok_iff.mp mapped
+  refine ⟨result, ranResult, ?_⟩
+  rw [value]
+  cases ok
+  · rw [ite_eq_right (by simp [resultOk])] at ends
+    obtain ⟨-, err, output, -⟩ := ends
+    simp [rollbackOnError, err, output]
+  · rw [ite_eq_left ⟨resultOk, hzero⟩] at ends
+    obtain ⟨-, err, output, -, hs, hss⟩ := ends
+    simp [rollbackOnError, err, output, hs, hss, incorporateChild, resultOk]
+    exact ⟨warm, hpost rfl⟩
 
 end EthLib.Execution.Evm.DeterministicFactory

@@ -9,6 +9,14 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, prove which key a wallet uses when it deploys and verifies its sender in one transaction.
+  `checkFrameInclusion_keyDeployment` (new, `Execution/Proofs/Transactions/KeyDeployment.lean`) starts with a prefunded CREATE2 address, a transaction that passed inclusion and a proof that passed.
+  The balance must cover the maximum fee, and the default indicator and empty code must have distinct hashes.
+  With 53,000 execution gas and enough state gas for the stores and deposit, the EIP-7997 factory installs the packed key and the 23-byte indicator.
+  With 300 execution gas for two slots or 400 for three, the next VERIFY grants payment and execution exactly when the claim matches that key.
+  If the stores fit but the indicator deposit does not, the factory reverts its writes.
+  `checkAccountKey_of_keyWords` (new, `Execution/Proofs/Transactions/FrameKey.lean`) also lets callers prove the key check directly from the stored words.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

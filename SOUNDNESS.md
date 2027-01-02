@@ -2828,7 +2828,9 @@ That covers the frame transactions of EIP-8141, whose frames write code through 
 From Hegotá, the set-delegate operation of their default code also writes code: an indicator of EIP-7851 at the sender, whose delegate is neither the zero address nor the address reserved for the default code (`setDelegateOperation_eq_written`, `Proofs/Transactions/SetDelegate.lean`).
 A keyed sender's replacement of its indicator meets the same rule (`keyedSetDelegateOperation_written_iff`).
 A first set-key operation writes the indicator that points to the reserved default account instead, and the rules still hold after it (`executeSetKey_preserves`, `Proofs/Transactions/SetKey.lean`).
-From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending, and the end of the top-level frame gives it to the account.
+From Hegotá, SETSELFDELEGATE of EIP-7851 stores an indicator under its hash and records that hash as pending.
+A successful creation with empty output deposits the pending indicator and clears the pending hash.
+A successful top-level frame applies the hashes that remain pending when it ends.
 So every code hash that an account takes is written, empty or its own from before (`HashFrom`, `Proofs/Evm/Call/CodeOrigin.lean`), and the statement over blocks keeps its form at every fork.
 `Proofs/Transactions/EcdsaDisabledKept.lean` proves that the steps that could give a disabled ECDSA key its authority back keep the account at an indicator of EIP-7851.
 SETSELFDELEGATE keeps every such account (`ecdsaDisabled_setselfdelegateStep`), and an authorization that such an account signs is skipped (`authorityAccepts_of_ecdsaDisabled`).
@@ -2887,6 +2889,27 @@ Hence a fresh query that proves only the old key after a change returns `some fa
 The price includes the third slot only for a new key longer than 43 bytes, even if the old third word remains in storage.
 One gas short, either check returns `none` even with a matching claim.
 These results concern the state before any intervening write or rollback.
+
+A wallet can deploy the sender and use its key in the same transaction (`checkFrameInclusion_keyDeployment` in `Proofs/Transactions/KeyDeployment.lean`).
+The Hegotá transaction passes inclusion and has three frames outside any batch.
+The PROOF frame passes.
+The DEFAULT frame calls the EIP-7997 factory with zero value.
+The VERIFY frame sends no data and asks the sender to approve execution and payment.
+The factory can increment its nonce, and the nonzero CREATE2 address is deployable and prefunded to cover the maximum fee.
+The address is neither a precompile nor a protocol verifier.
+The proof assumes that the default indicator and empty code have different Keccak-256 hashes.
+
+The init code `keyInitCode` writes the packed verifier, length and 32 to 64 key bytes, then runs SETSELFDELEGATE for the default account.
+An execution limit of 53,000 suffices for the factory call.
+The state gas pool must cover the stores, which charge for each nonzero word.
+
+If it also covers the 23-byte deposit, VERIFY reads the installed key at warm prices.
+VERIFY needs 100 execution gas for the sender and 100 for each slot, or 300 for a key of 32 to 43 bytes and 400 for a key of 44 to 64 bytes.
+The loop grants execution and payment exactly when the claim matches the stored verifier and key for either signature hash.
+A mismatch invalidates the transaction at frame index 2.
+
+If only the deposit falls short, the factory reverts its writes and uses no state gas.
+The sender still has no code, so VERIFY fails unless the transaction proves the ordinary secp256k1 claim for that address.
 
 In a frame transaction, SSTORE and set-key share the [slot refill rule][refill8141].
 A zero refill leaves the journal unchanged (`FrameTxState.refillSlot_zero` in `Proofs/Evm/Machine/Frame.lean`).
@@ -3598,14 +3621,18 @@ The theorems over transactions, blocks and chains also need Cancun or later, whe
 The state keeps each code under its hash.
 So a code with the Keccak-256 hash of that code, stored by the run, would change the code that a later call to the account runs.
 Each theorem assumes that the runs it covers output and set no such code.
-A code that a run stores is the output of a frame of a creation, or the delegation code of an authorization.
+A run can store the output of a creation, the delegation code of an authorization or, from Hegotá, an indicator of EIP-7851.
 `NoCollision` says that no frame that the run reaches outputs a code other than that code with its hash (`Collides`).
 From Hegotá the theorems also assume that no indicator of EIP-7851 collides with that code (`IndicatorsApartFrom`), since SETSELFDELEGATE stores such an indicator under its hash.
 It does not depend on the run, so it is a hypothesis of its own, beside `NoCollision`, which reads the output of each frame (`FrameApart`).
-SETSELFDELEGATE also records a pending code hash, which a top-level frame that succeeds writes when it ends: the frame of a transaction, each frame of a frame transaction of EIP-8141, and a system call, as EIP-7851 states.
+SETSELFDELEGATE also records a pending code hash.
+A creation deposits the pending indicator on success.
+Each successful top-level frame writes any remaining pending hashes when it ends, including each frame of a frame transaction of EIP-8141 and each system call.
 
-SETSELFDELEGATE charges its write when the new indicator differs from the pending one, which the state keeps by its Keccak-256 hash (`selfDelegateChanges`); it compares hashes there, so it departs from the text of EIP-7851 only if two of its indicators collide.
-It records one only for an account whose raw code is a delegation indicator, and the code of the account is no delegation indicator (`CodeHyp`).
+Outside creation, SETSELFDELEGATE requires a delegation indicator at the running account.
+It charges for a write when the new indicator differs from the pending indicator, or from the current code if none is pending.
+It compares pending indicators by their Keccak-256 hashes (`selfDelegateChanges`), so this comparison differs from EIP-7851 only if two indicators collide.
+The hypothesis `CodeHyp` excludes delegation indicators at the protected account.
 So given `NoCollision`, `IndicatorsApartFrom` and `CodeHyp`, every call, and every creation at another address, keeps the account at its code with no pending code hash, even a frame that runs there (`NoPendingAt`, `Execution/Proofs/Evm/Call/NoPendingAt.lean`).
 The theorems over messages and frame transactions take no pending code hash at the account where they start, which every transaction and system call meets.
 `CallApart`, `TransactionApart`, `SystemCallApart`, `BodyApart` and `BlockApart` add that no authorization sets such a code, for a transaction, a system call, a block and a block on a chain.
@@ -3636,12 +3663,13 @@ The rebuild of the state from a block access list rests on a second invariant: n
 Before Hegotá it is stated on code hashes: no account with nonce 0 has the hash of an indicator (`DelegationHashesHaveNonce`).
 An authorization stores its indicator under that hash, so a statement on the stored code alone would not survive it.
 Execution keeps the statement on hashes, since an authorization raises the nonce of its authority and a creation raises the nonce of its address before it deposits code.
-From Hegotá, SETSELFDELEGATE of EIP-7851 gives the running account the hash of an indicator of EIP-7851, at the end of the top-level frame.
+From Hegotá, a successful top-level frame applies any indicator that SETSELFDELEGATE of EIP-7851 left pending for the running account.
 That account may have nonce 0, as an account of the genesis may.
 Another code with that hash may be an indicator of EIP-7702, so the statement on hashes would then need an assumption on Keccak-256 about every code that the run stores.
 From Hegotá the invariant speaks of the stored code instead (`DelegationCodesHaveNonce`): each account with nonce 0 holds, under its code hash, a stored code that is no indicator.
 SETSELFDELEGATE keeps it, because an indicator of EIP-7851 is no indicator of EIP-7702: their markers differ.
-A deposit keeps it too, because from London deployed code does not start with 0xef.
+From London, a creation cannot deposit output that starts with 0xef.
+From Hegotá, it can deposit a pending indicator instead, but the created account already has a positive nonce (`RebuildState.depositCode`).
 An authorization stores its indicator under the hash of the indicator, which an account with nonce 0 may hold after SETSELFDELEGATE.
 It keeps the invariant when the code stored under that hash is the indicator itself, so a different code there would be a collision of Keccak-256.
 So from Hegotá the theorems that apply authorizations assume that no code that the state returns at the hash of a listed indicator collides with it (`IndicatorsApart`, `Execution/Proofs/Transactions/Rebuild.lean`).
