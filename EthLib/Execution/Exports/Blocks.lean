@@ -53,7 +53,7 @@ def headerHashExport (fork header : ByteArray) : Result ByteArray := do
 Each transaction stays the item that it is, so any transaction form passes. -/
 @[export eth_block_reencode]
 def reencodeExport (fork block : ByteArray) : Result ByteArray := do
-  -- At Glamsterdam the encoding of the body stays that of BPO2.
+  -- At Glamsterdam and Heze the encoding of the body stays that of BPO2.
   let fork ← forkUpTo .heze fork
   let b : Block fork Item ← toResult "block rejected" (Block.decode (fun _ => fork) block)
   toResult "block has no encoding" b.encode
@@ -107,7 +107,7 @@ def decodeReceiptAt (fork : Fork) (receipt : ByteArray) : Result (TxType × Rece
 /-- The bytes of a receipt, decoded at the fork and encoded again with its transaction type. -/
 @[export eth_receipt_reencode]
 def receiptReencodeExport (fork receipt : ByteArray) : Result ByteArray := do
-  -- At Glamsterdam the encoding of the receipt stays that of BPO2.
+  -- At Glamsterdam and Heze the encoding of the receipt stays that of BPO2.
   let fork ← forkUpTo .heze fork
   let (type, r) ← decodeReceiptAt fork receipt
   toResult "receipt has no encoding" (encodeReceipt type r)
@@ -159,7 +159,7 @@ def headerCheckInputs (args : HeaderCheckArgs) :
     Result ((parentFork fork : Fork) × Header parentFork × Header fork ×
       Since .dencun fork BlobSchedule) := do
   let (parentFork, fork, parent, header, blobSchedules) := args
-  -- At Glamsterdam the checks of a header against its parent stay those of BPO2.
+  -- At Glamsterdam and Heze the checks of a header against its parent stay those of BPO2.
   let parentFork ← forkUpTo .heze parentFork.toUTF8
   let fork ← forkUpTo .heze fork.toUTF8
   let parent : Header parentFork ← toResult "parent rejected" (Codec.decode parent)

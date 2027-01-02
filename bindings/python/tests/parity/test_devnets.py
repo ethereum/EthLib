@@ -3,9 +3,9 @@
 import pytest
 
 import archives
-from json_values import as_str
+from json_values import as_list, as_object, as_str, load
 
-from . import catalogue, harness
+from . import catalogue, harness, reorg, runners
 from .catalogue import Case
 from .harness import RecordProperty
 
@@ -58,3 +58,16 @@ def test_every_format_is_placed(suite: str) -> None:
 @pytest.mark.parametrize("suite", catalogue.DEVNETS)
 def test_disagreements(suite: str) -> None:
     harness.check_disagreements(CASES[suite], DISAGREEMENTS[suite])
+
+
+@pytest.mark.parametrize("suite", catalogue.DEVNETS)
+def test_reorg_cases_of_the_pool_or_a_peer_do_not_run(suite: str) -> None:
+    # The reorg cases without a runner are exactly those that send a transaction or serve a peer.
+    cases = [case for case in CASES[suite] if case.group == "blockchain_test_engine_reorg"]
+    root = archives.unpack(catalogue.DEVNETS[suite], *sorted({case.path for case in cases}))
+    steps = {case: as_list(as_object(load(root / case.path), case.id), "steps") for case in cases}
+    pool = {case for case in cases if reorg.sends_transactions(steps[case])}
+    peer = {case for case in cases if reorg.serves_peer(steps[case])}
+    assert {case.id.partition("[")[0] for case in peer} == reorg.PEER_TESTS
+    assert {case for case in cases if runners.runner(case) is None} == pool | peer
+    assert {runners.plan(case) for case in peer} == {reorg.PEER}

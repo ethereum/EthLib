@@ -9566,8 +9566,8 @@ Not yet released.
 
 ### Additions
 
-- The execution exports read the fork name `heze`, and the parity tests replay the Heze fixtures of `tests-heze-devnet@v4.1.0` ([#PRNUM](https://github.com/ethereum/EthLib/pull/PRNUM)).
-  - The exports of `Execution/Exports/` that stopped at Glamsterdam now stop at Heze; those that stop at BPO5 keep that bound.
+- The execution exports read the fork name `heze`, and the parity tests replay the Heze fixtures of `tests-heze-devnet@v4.1.0` ([#7887](https://github.com/ethereum/EthLib/pull/7887)).
+  - The exports of `Execution/Exports/` that stopped at Glamsterdam stop at Heze instead; those that stop at BPO5 keep that bound.
   - `forkOfNetwork` (`Execution/Exports/StateTest.lean`) reads the network `Heze`.
   - `tests/sources.toml` pins the devnet archive `tests-heze-devnet@v4.1.0` instead of `v3.0.0`, which named Heze `Bogota`.
   - The reorg tests of peer sync do not run: the node fetches a branch from a peer, and the runner drives only the Engine API.

@@ -68,7 +68,7 @@ Each ommer is at the fork of its own number on the chain `config`.
 A block or a transaction that does not decode has the code of its block error. -/
 def blockOf (config : ChainConfig) (fork : String) (block : ByteArray) :
     Result ((fork : Fork) × Block fork Transactions.Transaction) := do
-  -- The transition holds up to Heze, the last fork.
+  -- The transition holds up to Heze.
   let fork ← forkUpTo .heze fork.toUTF8
   let raw : Block fork Item ← toResult none
     ((Block.decode (forkAtBlock config) block).mapError BlockError.encoding)

@@ -142,9 +142,7 @@ def wireHashExport (tx : ByteArray) : Result ByteArray := do
 
 /-- Whether the receipts of a block, as a version sends them, match a receipts root.
 
-The receipts are one RLP list, and the fork names the fork of the block.
-
-The forks after Heze fail with code 0, since EthLib does not specify their blocks yet. -/
+The receipts are one RLP list, and the fork names the fork of the block. -/
 @[export eth_receipts_match]
 def receiptsMatchExport (version : UInt64) (fork root receipts : ByteArray) : Result Bool := do
   let v ← readVersion version

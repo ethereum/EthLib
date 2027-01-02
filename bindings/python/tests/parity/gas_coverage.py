@@ -292,8 +292,7 @@ def skip_reason(case: Case, disagreements: dict[tuple[str, str | None], dict[str
     if (reason := catalogue.EXCLUDED_FORMATS.get(case.group)) is not None:
         return reason
     unknown_state_network = (
-        case.group in ("state_test", "transaction_test")
-        and case.fork not in runners.FORK_OF_NETWORK
+        case.group in ("state_test", "transaction_test") and runners.static_fork(case.fork) is None
     )
     if unknown_state_network:
         return "no parity runner for this fixture at this network"
