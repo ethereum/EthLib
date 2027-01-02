@@ -296,13 +296,23 @@ instance : ExportError BlockAccessList.Error where
   code := BlockAccessList.Error.code
   message := reprStr
 
-/-- Check a block access list in RLP form alone, against the Glamsterdam limit for a gas limit. -/
+/-- Check a block access list in RLP form alone, at a fork, for a gas limit.
+
+The list starts at Glamsterdam, where [EIP-7773][eip-7773] puts EIP-7928.
+
+From Heze, the [size limit][eip-8483] of EIP-8483 adds 12,000 system items.
+
+[eip-7773]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-7773.md#eips-scheduled-for-inclusion
+[eip-8483]: https://github.com/ethereum/EIPs/blob/f47b12ce76f518c65223aa782e7defa3f8bf5e9e/EIPS/eip-8483.md#block-access-list-size-limit -/
 @[export eth_block_access_list_check]
-def blockAccessListCheckExport (bal : ByteArray) (gasLimit : UInt64) : Result UInt8 := do
+def blockAccessListCheckExport (fork bal : ByteArray) (gasLimit : UInt64) : Result UInt8 := do
+  let fork ← forkUpTo .heze fork
+  -- A fork before Glamsterdam has code 0.
+  if fork < .glamsterdam then rejectArgument none "the fork is before Glamsterdam"
   let bal : BlockAccessList ← toResult "block access list rejected" (Codec.decode bal)
-  -- The size limit of Glamsterdam, without the system items that EIP-8483 adds from Heze.
+  -- The size limit of the fork, with the system items that EIP-8483 adds from Heze.
   toResult "block access list invalid"
-    ((BlockAccessList.check .glamsterdam bal gasLimit.toNat).map fun () => 1)
+    ((BlockAccessList.check fork bal gasLimit.toNat).map fun () => 1)
 
 /-- One transaction of a block: its type, its outcome, the gas it used and its logs.
 

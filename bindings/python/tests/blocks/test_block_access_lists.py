@@ -284,13 +284,15 @@ def test_valid_list(case: dict[str, JsonValue]) -> None:
     bal = bytes.fromhex(as_str(case, "bal"))
     # The hash is the one that the header of the block holds.
     assert blocks.block_access_list_hash(bal).hex() == as_str(case, "hash")
-    blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+    blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
 
 
 @pytest.mark.parametrize("case", [c for c in INVALID if _function(c) in FORM], ids=_id)
 def test_form_rejected(case: dict[str, JsonValue]) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
+        blocks.check_block_access_list(
+            "glamsterdam", bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit")
+        )
     assert error.value.code in FORM_CODES
 
 
@@ -327,7 +329,9 @@ def _items(bal: bytes) -> int:
 @pytest.mark.parametrize("case", [c for c in INVALID if c["error"] == GAS_LIMIT_EXCEEDED], ids=_id)
 def test_too_many_items(case: dict[str, JsonValue]) -> None:
     with raises(blocks.BlockError, _message(case)) as error:
-        blocks.check_block_access_list(bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit"))
+        blocks.check_block_access_list(
+            "glamsterdam", bytes.fromhex(as_str(case, "bal")), as_int(case, "gasLimit")
+        )
     assert error.value.code == TOO_MANY_ITEMS
 
 
@@ -420,35 +424,59 @@ def test_needs_execution(case: dict[str, JsonValue]) -> None:
     bal = bytes.fromhex(as_str(case, "bal"))
     if _form_also(case):
         with raises(blocks.BlockError, _message(case)) as error:
-            blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+            blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
         assert error.value.code in FORM_CODES
     elif PAST_CAP in as_str(case, "test"):
         cap = as_int(case, "gasLimit") // ITEM_COST
         message = _INVALID + f"tooManyItems {_items(bal)} {cap}"
         assert _items(bal) == cap + 1
         with raises(blocks.BlockError, message) as error:
-            blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+            blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
         assert error.value.code == TOO_MANY_ITEMS
     else:
         # A list padded to the cap holds exactly as many items as its block allows.
         if TO_CAP in as_str(case, "test"):
             assert _items(bal) == as_int(case, "gasLimit") // ITEM_COST
-        blocks.check_block_access_list(bal, as_int(case, "gasLimit"))
+        blocks.check_block_access_list("glamsterdam", bal, as_int(case, "gasLimit"))
 
 
 def test_empty_list() -> None:
     assert blocks.block_access_list_hash(b"\xc0").hex() == EMPTY_HASH
-    blocks.check_block_access_list(b"\xc0", 0)
+    blocks.check_block_access_list("glamsterdam", b"\xc0", 0)
 
 
 def test_size_boundary() -> None:
     # One account with no change is one item, so a gas limit of 2000 allows it and 1999 does not.
     account = bytes([0xDA, 0x94]) + bytes(20) + bytes([0xC0] * 5)
     bal = bytes([0xDB]) + account
-    blocks.check_block_access_list(bal, 2000)
+    blocks.check_block_access_list("glamsterdam", bal, 2000)
     with raises(
         blocks.BlockError,
         "block access list invalid: EthLib.Execution.Blocks.BlockAccessList.Error.tooManyItems 1 0",
     ) as error:
-        blocks.check_block_access_list(bal, 1999)
+        blocks.check_block_access_list("glamsterdam", bal, 1999)
+    assert error.value.code == TOO_MANY_ITEMS
+
+
+# The items that a list may hold from Heze on top of those that the gas limit pays for.
+# EIP-8483 at EIPs f47b12ce names them BAL_SYSTEM_ITEMS in "Block access list size limit".
+BAL_SYSTEM_ITEMS = 12_000
+
+
+def _empty_accounts(count: int) -> bytes:
+    """The RLP of a list of accounts with no change, at ascending addresses: one item each."""
+    return rlp.encode([[i.to_bytes(20), [], [], [], [], []] for i in range(count)])
+
+
+def test_heze_size_boundary() -> None:
+    # A gas limit of 10,000 pays for 5 items, and Heze allows 12,000 more.
+    gas_limit = 5 * ITEM_COST
+    limit = 5 + BAL_SYSTEM_ITEMS
+    blocks.check_block_access_list("heze", _empty_accounts(limit), gas_limit)
+    with raises(blocks.BlockError, _INVALID + f"tooManyItems {limit + 1} {limit}") as error:
+        blocks.check_block_access_list("heze", _empty_accounts(limit + 1), gas_limit)
+    assert error.value.code == TOO_MANY_ITEMS
+    # Glamsterdam has no system items, so the same list is far over its limit.
+    with raises(blocks.BlockError, _INVALID + f"tooManyItems {limit} 5") as error:
+        blocks.check_block_access_list("glamsterdam", _empty_accounts(limit), gas_limit)
     assert error.value.code == TOO_MANY_ITEMS

@@ -176,8 +176,16 @@ ACCOUNT_ANSWER = {
             BlockError,
             10,
             "block access list rejected: EthLib.Serialization.Rlp.RlpError.bytesAsList",
-            lambda: blocks.check_block_access_list(b"\x80", 0),
+            lambda: blocks.check_block_access_list("glamsterdam", b"\x80", 0),
             id="block-access-list",
+        ),
+        # Block access lists start at Glamsterdam, and BPO5 is the last fork before it.
+        pytest.param(
+            BlockError,
+            0,
+            "the fork is before Glamsterdam",
+            lambda: blocks.check_block_access_list("bpo5", b"\xc0", 0),
+            id="block-access-list-fork",
         ),
         # No fork has the name nofork.
         pytest.param(
@@ -811,7 +819,7 @@ ACCOUNT_ANSWER = {
                 "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]"
             ),
             lambda: blocks.check_block_access_list(
-                rlp.encode([[bytes(20), [], [], [], [], []]] * 2), 0
+                "glamsterdam", rlp.encode([[bytes(20), [], [], [], [], []]] * 2), 0
             ),
             id="block-access-list-invalid",
         ),

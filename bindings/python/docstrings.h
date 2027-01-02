@@ -1149,7 +1149,7 @@
   "The hash of a block access list in RLP form, after the decoder accepts it."
 
 #define DOC_block_access_list_check \
-  "Check a block access list in RLP form alone, against the Glamsterdam limit for a gas limit."
+  "Check a block access list in RLP form alone, at a fork, for a gas limit."
 
 #define DOC_block_validate_size \
   "Check the RLP size of a block, decoded at the fork: from Fusaka, at most 8 MiB."

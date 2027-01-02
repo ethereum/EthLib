@@ -56,6 +56,7 @@ EXPORTS = {
     "validate_header": lambda f: blocks.validate_header(f, f, HEADER, HEADER),
     "check_header": lambda f: blocks.check_header(f, f, HEADER, HEADER),
     "validate_size": lambda f: blocks.validate_size(f, AMSTERDAM_BLOCK),
+    "block_access_list_check": lambda f: blocks.check_block_access_list(f, b"\xc0", 0),
     "receipt_reencode": lambda f: blocks.receipt_reencode(f, b""),
     "receipt_logs_bloom": lambda f: blocks.receipt_logs_bloom(f, b""),
     "state_withdrawals_root": lambda f: withdrawals_root(f, EMPTY_STATE, AMSTERDAM_BLOCK),
@@ -84,6 +85,7 @@ EXPORTS = {
 # - the forms of transactions, blocks and receipts
 # - the checks of a header and of a transaction
 # - the check of a block body
+# - the check of a block access list
 # - the blob schedule
 # - proof of work
 # - the precompiles
@@ -99,6 +101,7 @@ AT_GLAMSTERDAM = {
     "withdrawals_root",
     "validate_header",
     "validate_size",
+    "block_access_list_check",
     "receipt_reencode",
     "receipt_logs_bloom",
     "state_withdrawals_root",

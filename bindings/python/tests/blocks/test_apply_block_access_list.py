@@ -133,7 +133,7 @@ def test_list_out_of_form() -> None:
         "  #v[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]"
     )
     with raises(BlockError, message):
-        blocks.check_block_access_list(bal, 30_000_000)
+        blocks.check_block_access_list("glamsterdam", bal, 30_000_000)
     # The list still applies: its first entry deletes the account, and its second one pays it.
     # The storage went with the account, so it does not come back.
     _, after = blocks.apply_block_access_list(BEFORE, bal)
