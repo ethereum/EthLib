@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, derive a Gloas child's validator deposit requests from the receipts of its verified parent payload.
+  `VerifiedParents.validatorDeposits` (new, `Engine/Proofs/ParentDeposits.lean`) takes a signed run with verified envelopes for the full parents.
+  It preserves receipt and log order, including repeated deposits, unless SHA-256 collides in the bid's request root or the execution header's requests hash.
+  A child that skips the payload carries no validator deposit requests.
+  `VerifiedParents.latestBlockHash_and_bid_eq` (now public, `Engine/Proofs/WithdrawalHistory.lean`) shows that intervening slots keep the last block's execution hash and bid.
 - In Lean, bound the winning margins when two quiet honest nodes disagree on the head before Gloas, including during the EIP-8560 pause ([#7882](https://github.com/ethereum/EthLib/pull/7882)).
   Under partial synchrony, `Execution.headSplit_of_partiallySynchronous` (new, `Consensus/Proofs/ForkChoice/HeadAgreement.lean`) gives equal heads, a block collision or a split in the walks.
   The nodes must be up to date, agree on the clock, checkpoints and boost, and meet the delivery and ancestry conditions.

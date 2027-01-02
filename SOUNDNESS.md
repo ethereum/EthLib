@@ -12827,6 +12827,21 @@ From Gloas the same conditions apply to the parent requests in the child block, 
 The proof does not authenticate the supplied logs against a receipt root or verify execution of the contract in the EVM.
 Requests without this backing fall outside the result.
 
+For a signed Gloas run, `VerifiedParents.validatorDeposits` (`Engine/Proofs/ParentDeposits.lean`) derives the decoding step from a verified envelope for each full parent.
+`GloasHistory.withdrawal_accounting` (`Engine/Proofs/WithdrawalRun.lean`) supplies the run and envelopes under the branch conditions described below.
+For a child on a full parent, the number of earlier full parents gives the envelope's index.
+Its execution chain supplies the deposit contract address and the receipts of the successful block execution.
+The [deposit filter](https://eips.ethereum.org/EIPS/eip-6110#block-validity) checks the address and first topic of each log in receipt order and log order.
+The resulting bytes decode to the child's validator deposit requests, including duplicates.
+A child that skips the parent payload carries no such requests.
+
+For a full parent, the only alternatives to this decoding are SHA-256 collisions.
+The child and the envelope can give different SSZ inputs with one digest when computing the request root in the bid.
+The execution and the envelope can also give different request rows or different concatenations of row digests with one digest in the [header check](https://eips.ethereum.org/EIPS/eip-7685#block-header).
+When the execution and consensus configurations agree on the deposit contract address, `DepositHistory` uses the same filter.
+The caller must still match the filtered events to successful calls of the deposit contract model.
+The theorem does not show that the deployed bytecode implements that model.
+
 `DepositHistory.exists_prefix` gives each prefix of the run its own prefix of the calls.
 Even when a slot processes an earlier deposit, `Run.depositsWitnessed` traces the key to an input of that prefix.
 The registry keys are distinct, so `DepositHistory.validators_size_le_distinct` bounds their number by the number of distinct keys in the calls.
