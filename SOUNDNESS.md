@@ -5699,8 +5699,8 @@ From Hegotá it also reads the raw code of that sender.
 [EIP-7851, Validation](https://github.com/ethereum/EIPs/blob/870c91f28b184b0d2202b796a16a3b32ec56d355/EIPS/eip-7851.md#validation) makes the pool reject an ECDSA-authenticated transaction if that code is exactly 23 bytes and starts with `0xef0101` (`admitToPool_eq_of_getCode`).
 If the earlier checks pass and the state lacks the code, the pool reports the missing code hash (`admitToPool_eq_missingCode`).
 Unlike the check of a block, the pool refuses no other code of the sender.
-This check covers admission only.
-EthLib does not model eviction of pending transactions after a new block.
+EIP-7851 also recommends eviction after a block disables the key.
+EthLib proves when a transaction still passes admission and leaves removal from the pool to the client.
 
 `admitToPool_eq_ok_iff` (`Execution/Proofs/Network/Pool.lean`) gives the exact conditions for admission.
 A transaction that passes the block inclusion check at the same state passes pool admission (`admitToPool_of_checkInclusion`).
@@ -5712,6 +5712,25 @@ So at the same fork, a kept transaction stays valid for the pool after a block t
 `onlyCredited_stateTransition` (`Execution/Proofs/Blocks/Credited.lean`) says when a block only credits an account.
 A node disconnects a peer only for a type byte that no fork defines: 0, or a byte of no type (`peerAction_eq_disconnect_iff`).
 The transactions that it may send whole hold no blob transaction, as [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844#networking) requires (`transactions_no_blob`).
+
+From Hegotá, a pool can reuse the sender it recovered at admission.
+`admitToPool_eq_ok_iff_of_stateTransition` (`Execution/Proofs/Network/Pool.lean`) applies after a successful block at the same fork and chain ID.
+For each field of the sender, check only the last change in the block access list.
+The transaction still passes exactly when all applicable checks pass.
+
+- The last listed nonce must be at most the transaction nonce.
+- The last listed balance must cover the maximum fees and value.
+- The last listed raw code must leave the ECDSA key enabled.
+
+A field with no listed change already passed at admission.
+With no entry for the sender, the transaction still passes.
+
+The proof uses the rebuild conditions of `stateTransition_rebuild_of_wipeAllowed` (`Execution/Proofs/Blocks/BodyFollow.lean`), including its restrictions on delegation indicators and storage wipes.
+The parent state must hold each account's code and store each code under its Keccak-256 hash.
+The transition preserves both properties.
+The list must match the hash in the header, and its encoding must not collide with the encoding of the list the block built.
+The rebuild gives only the sender's code hash.
+The last listed code, or the sender's former code if none is listed, must not collide with the code the state returns after the block.
 
 EthLib takes three readings:
 

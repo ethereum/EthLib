@@ -1,6 +1,8 @@
 module
 
 public import EthLib.Execution.Network.Pool
+public import EthLib.Execution.Proofs.Blocks.ApplyAccessList
+public import EthLib.Execution.Proofs.Blocks.CodesHashed
 public import EthLib.Execution.Proofs.State.Credited
 public import EthLib.Execution.Proofs.Transactions.EcdsaDisabled
 public import EthLib.Execution.Proofs.Transactions.Inclusion
@@ -43,12 +45,8 @@ theorem admitToPool_eq_ok_iff {sender : Address} :
         (.hegota ≤ fork → ∃ code, state.getCode (state.getAccount sender).codeHash = .ok code ∧
           Evm.isEcdsaDisabledDelegation code = false) := by
   by_cases h : .hegota ≤ fork <;>
-    simp [admitToPool, h, bind_ok_iff, mapError_ok_iff, map_ok_iff, failIf_ok_iff,
-      decide_eq_false_iff_not, Nat.not_lt, Prod.exists]
-  · exact ⟨fun ⟨_, ht, hn, hb, code, hc, hd, rfl⟩ => ⟨ht, hn, hb, code, hc, hd⟩,
-      fun ⟨ht, hn, hb, code, hc, hd⟩ => ⟨sender, ht, hn, hb, code, hc, hd, rfl⟩⟩
-  · exact ⟨fun ⟨_, ht, hn, hb, rfl⟩ => ⟨ht, hn, hb⟩,
-      fun ⟨ht, hn, hb⟩ => ⟨sender, ht, hn, hb, rfl⟩⟩
+    simp [admitToPool, h, bind_ok_iff, mapError_ok_iff, failIf_ok_iff,
+      decide_eq_false_iff_not, Prod.exists]
 
 /-- From Hegotá, once the transaction, nonce and balance pass, only the sender's code remains.
 
@@ -132,6 +130,126 @@ theorem admitToPool_future_nonce {sender : Address}
   -- The result holds the sender of the run.
   dsimp only [CheckInclusionRun.result] at ahead
   omega
+
+/-! ## Admission after a block
+
+[EIP-7851, Validation][key] recommends eviction when the sender disables its ECDSA key.
+
+Use the last change of each field in the [block access list][list] at the cached sender.
+
+[key]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7851.md#validation
+[list]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#recording-semantics-by-change-type
+-/
+
+open EthLib.Cryptography.Hash (IsCollision)
+open EthLib.Cryptography.Hash.Keccak (keccak256)
+open EthLib.Execution.Blocks
+
+/-- A field that passed before needs a check only if the list gives it a new value. -/
+private theorem lastChange_iff {α β : Type} (last : Option α) (value : α → β)
+    {base : β} (test : β → Prop) (passed : test base) :
+    test ((last.map value).getD base) ↔ ∀ change ∈ last, test (value change) := by
+  cases last <;> simp [passed]
+
+/-- From Hegotá, the last changes at the cached sender decide admission after a block. -/
+theorem admitToPool_eq_ok_iff_of_stateTransition
+    -- The chain, the block, the seal check, the resulting state, the list and the cached sender.
+    {chain : BlockChain} {block : Block fork Transaction} {checkSeal : Bool}
+    {post : State.State} {bal : BlockAccessList} {sender : Address}
+    -- The pool checks the sender's raw code from Hegotá.
+    (hf : .hegota ≤ fork)
+    -- The pool admitted this transaction at the parent, at the same fork and chain ID.
+    (prior : admitToPool fork chain.config.chainId (.ofBlock
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }) tx = .ok sender)
+    -- The block passes the transition.
+    (run : stateTransition chain block checkSeal = .ok post)
+    -- The list has the hash in the header.
+    (listed : BlockAccessList.hash bal =
+      .ok (block.header.blockAccessListHash (Nat.le_trans (by decide) hf)))
+    -- Its encoding does not collide with that of the list the body built.
+    (bound : ¬ CollidesWithBuilt chain block bal)
+    -- The parent state holds every account's code.
+    (available : chain.state.HasCodes)
+    -- The parent stores each code under its hash.
+    (hashed : CodesHashed chain.state.code)
+    -- No code a transaction finds collides with an indicator in its authorizations.
+    (apart : IndicatorsApartIn chain block)
+    -- No EIP-7851 indicator has the hash of empty code.
+    (nonempty : IndicatorsNotEmpty)
+    -- No account with nonce zero holds an EIP-7702 delegation in the parent state.
+    (delegations : Evm.DelegationsHaveNonce fork (.ofBlock
+      { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }))
+    -- Each account whose storage the body wipes had a nonce or code, or no storage.
+    (wipes : ∀ hashes output, recentHashes chain.recent = .ok hashes →
+      applyBody chain.config (blockEnvironment chain.config hashes block.header
+        none chain.verifiers) block
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ } = .ok output →
+      ∀ address ∈ output.block.storageClears, Evm.WipeAllowed chain.state address)
+    -- The sender's last listed code, or its former code, does not collide with its code after.
+    (codes : ∀ old actual,
+      (TransactionState.ofBlock
+        { preState := chain.state, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getAccountCode sender = .ok old →
+      (TransactionState.ofBlock
+        { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+          storageClears := ∅ }).getAccountCode sender = .ok actual →
+      ¬ IsCollision keccak256
+        ((((bal.entry? sender).bind (·.codeChanges.getLast?)).map (·.code)).getD old, actual)) :
+    -- The same transaction passes after the block exactly when all three tests pass.
+    admitToPool fork chain.config.chainId (.ofBlock
+      { preState := post, accountWrites := ∅, storageWrites := ∅, codeWrites := ∅,
+        storageClears := ∅ }) tx = .ok sender ↔
+      -- The last listed nonce may equal the transaction nonce or fall below it.
+      (∀ c ∈ (bal.entry? sender).bind (·.nonceChanges.getLast?), c.nonce.toNat ≤ tx.nonce.toNat) ∧
+      -- The last listed balance covers the maximum fees and value.
+      (∀ c ∈ (bal.entry? sender).bind (·.balanceChanges.getLast?),
+        tx.maxGasFee + tx.value.toNat ≤ c.balance.toNat) ∧
+      -- The last listed code does not disable the key.
+      (∀ c ∈ (bal.entry? sender).bind (·.codeChanges.getLast?),
+        Evm.isEcdsaDisabledDelegation c.code = false) := by
+  have before := txCodesHashed_ofBlock hashed
+  obtain ⟨hashes, output, recent, body, digest, rebuilt⟩ :=
+    stateTransition_rebuild_of_wipeAllowed (Nat.le_trans (by decide) hf) apart (fun _ => nonempty)
+      (fun _ _ read => (eq_keccak256_of_getCode before read).symm) delegations wipes run
+  -- Use the list the successful transition built, even when the caller received it from a peer.
+  rcases BlockAccessList.hash_binding listed digest with rfl | ⟨x, y, hx, hy, collision⟩
+  · obtain ⟨balance, nonce, codeHash, -⟩ := rebuilt sender
+    obtain ⟨gas, alone, fresh, funds, readable⟩ := admitToPool_eq_ok_iff.mp prior
+    obtain ⟨old, readOld, enabled⟩ := readable hf
+    -- The transition preserves both code availability and the keys of the code table.
+    obtain ⟨actual, read⟩ :=
+      (State.State.hasCodes_ofState_iff post).mpr (stateTransition_hasCodes available run) sender
+    have after := txCodesHashed_ofBlock (codesHashed_stateTransition run hashed)
+    let entry := output.body.accessListBuilder.build.entry? sender
+    -- The rebuild gives a hash. Bind the bytes even when the list gives no code change.
+    have same : ((entry.bind (·.codeChanges.getLast?)).map (·.code)).getD old = actual := by
+      by_contra different
+      apply codes old actual readOld read
+      refine ⟨different, ?_⟩
+      have oldHash := eq_keccak256_of_getCode before readOld
+      have newHash := eq_keccak256_of_getCode after read
+      simp only [TransactionState.getAccount, TransactionState.getAccountOptional,
+        TransactionState.ofBlock, Std.ExtTreeMap.getElem?_empty] at oldHash newHash
+      rw [codeHash, oldHash] at newHash
+      refine Eq.trans ?_ newHash
+      unfold BlockAccessList.codeHashAfter
+      dsimp only [entry]
+      cases entry.bind (·.codeChanges.getLast?) <;> rfl
+    -- Reuse the successful check of the transaction alone, including sender recovery.
+    simp only [admitToPool_eq_ok_iff, alone, hf, forall_const, read, Except.ok.injEq,
+      Prod.mk.injEq, true_and, exists_eq_left']
+    simp only [TransactionState.getAccount, TransactionState.getAccountOptional,
+      TransactionState.ofBlock, Std.ExtTreeMap.getElem?_empty] at fresh funds ⊢
+    rw [nonce, balance, ← same]
+    exact and_congr (lastChange_iff _ _ (fun n : UInt64 => n.toNat ≤ tx.nonce.toNat) fresh)
+      (and_congr (lastChange_iff _ _ (fun b : U256 => tx.maxGasFee + tx.value.toNat ≤ b.toNat)
+        funds) (lastChange_iff _ _ (fun c => Evm.isEcdsaDisabledDelegation c = false) enabled))
+  · exact absurd ⟨hashes, output, x, y, recent, body, hx, hy, collision⟩ bound
+
+/-! ## Peer actions and broadcasts -/
 
 /-- A node disconnects a peer only for a type byte that no fork defines: 0, or no type's byte. -/
 theorem peerAction_eq_disconnect_iff {error : InclusionError} :

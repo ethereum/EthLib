@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, the block access list tells a pool which admitted ECDSA transactions still pass from Hegotá.
+  `admitToPool_eq_ok_iff_of_stateTransition` (new, `Execution/Proofs/Network/Pool.lean`) uses the sender returned at admission, at the same fork and chain ID.
+  After a successful block, only the last listed changes to that sender's nonce, balance and raw code need checks.
+  The proof assumes the conditions for rebuilding the state, available code stored by hash and no collision for the list or the sender's code.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.
