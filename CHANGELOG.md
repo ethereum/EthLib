@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove custody of builder ether from Gloas ([#7865](https://github.com/ethereum/EthLib/pull/7865)).
+  `BuilderPlaced` and `BuilderNamed` (new, `Consensus/Proofs/Transition/BuilderCustody.lean`) record when a signed deposit named a builder position.
+  `BuilderSafe` (new) states the quorum, slot-count, and registry bounds that keep builder debts covered.
+  `Run.builder_named_of_getBuilder` (new) shows that every builder got its execution address from a signed registering deposit.
+  `Step.builder_balance_le_add_chargedWithdrawals` (new) bounds each builder balance drop by its charged withdrawals.
+  `Step.builder_withdrawal_origin` (new) shows that every nonzero builder withdrawal pays that address or an earlier signed bid.
+
 - In Lean, prove that two honest libp2p QUIC TLS endpoints complete the handshake with each other's peer ID and the same key schedule ([#7863](https://github.com/ethereum/EthLib/pull/7863)).
   `handshake_completes_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) composes the theorems on each message, from fresh starts and without a HelloRetryRequest.
   It assumes no step of either endpoint.
