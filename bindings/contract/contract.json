@@ -18626,7 +18626,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The payload status of an `engine_newPayload` request, without the parent's state.\n\nThe arguments are the chain configuration and the request."},
@@ -18676,7 +18677,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The payload status of an `engine_newPayload` request, on a chain that holds the parent.\n\nThe arguments are the chain configuration, the state, the recent blocks, two totals and the request.\n\nThe totals are the terminal total difficulty, and the total difficulty of the last recent block.\n\nThe terminal total difficulty must be below `2^256`, or the export raises with code 0.\n\nA valid payload also gives the RLP forms of its header and of the accounts after it.\n\nOtherwise both are `None`."},
@@ -18696,7 +18698,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]},
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]},
     {"type": "EthLib.Engine.PayloadError",
      "codes":
      [{"constructor": "invalidTransaction", "code": 401},
@@ -18768,7 +18771,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The response to an `engine_forkchoiceUpdated` request, against a tree of known blocks.\n\nThe arguments are the configuration, the tree and the known finalized block.\n\nThe terminal total difficulty and the request follow.\n\nThe terminal total difficulty must be below `2^256`, or the export raises with code 0."},
@@ -18787,7 +18791,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The answer to an `engine_getBlobs` request, from a blob pool.\n\nThe arguments are the pool's entries, whether it serves, its limit, the fork and the request.\n\nEach entry is the versioned hash, the blob, the blob proof and the 128 cells with their proofs.\n\nAny of the last three may be `None`, and so may each cell."},
@@ -18807,7 +18812,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The answer to an `engine_getPayload` request, from the configuration and a store snapshot.\n\nThe arguments are the chain configuration, the entries of the store and the request.\n\nEach entry is the payload ID, the fork name and the four results of the payload build export.\n\nThen come its network blob transactions, the override flag and the block access list or `None`."},
@@ -18826,7 +18832,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The answer to a payload bodies request, from a store of bodies.\n\nThe arguments are the store's entries, the latest known block, the limit and the request.\n\nEach entry is the block hash, its canonical number or `None`, and its fork name.\n\nThen come its transactions, its withdrawals or `None`, and its block access list or `None`."},
@@ -18856,7 +18863,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "A payload status read from its JSON, as `json.loads` gives it.\n\nThe result is the name of the status, the latest valid hash and the validation error.\n\nA status that does not decode is an invalid parameter, with code 32602."},
@@ -18876,7 +18884,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "A forkchoice response read from its JSON, as `json.loads` gives it.\n\nThe result is the status name, the latest valid hash, the validation error and the payload ID.\n\nA response that does not decode is an invalid parameter, with code 32602."},
@@ -18896,7 +18905,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The result of an `engine_getPayload` method at a fork, read from its JSON and written back.\n\nThe arguments are the method name, the fork name and the result, as `json.loads` gives it.\n\nA result that does not decode is an invalid parameter, with code 32602.\n\nAn unknown method name, or a fork after Glamsterdam, has code 0."},
@@ -18915,7 +18925,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The result of an `engine_getPayloadBodiesByHash` or `ByRange` method, read and written back.\n\nThe arguments are the method name and the result, as `json.loads` gives it.\n\nA result that does not decode is reported as invalid parameters, with code 32602.\n\nAn unknown method name has code 0."},
@@ -18935,7 +18946,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The result of an `engine_getBlobs` method, read from its JSON and written back.\n\nThe arguments are the method name and the result, as `json.loads` gives it.\n\nA result that does not decode is reported as invalid parameters, with code 32602.\n\nAn unknown method name has code 0."},
@@ -18955,7 +18967,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The answer to an `engine_exchangeTransitionConfigurationV1` request, from a configuration.\n\nThe arguments are the terminal total difficulty, block hash and block number, and the request."},
@@ -18975,7 +18988,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The responses to a script of Engine API requests, from a node that knows one block.\n\nThe arguments are the configuration, the state after the block and the block.\n\nThen come the two totals and the requests.\n\nThe result has the response, the forkchoice state and the custody columns after each request."},
@@ -18994,7 +19008,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The answer to an `engine_exchangeCapabilities` request: the methods that EthLib defines.\n\nThe argument is the request."},
@@ -19014,7 +19029,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The answer to an `engine_getClientVersionV1` request, from a version object.\n\nThe arguments are the code, name, version and commit of the object, and the request."},
@@ -19044,7 +19060,8 @@
       {"constructor": "tooLargeRequest", "code": 38004},
       {"constructor": "invalidPayloadAttributes", "code": 38003},
       {"constructor": "unknownPayload", "code": 38001},
-      {"constructor": "tooDeepReorg", "code": 38006}]}],
+      {"constructor": "tooDeepReorg", "code": 38006},
+      {"constructor": "internalError", "code": 32603}]}],
    "error_class": "EngineError",
    "docstring":
    "The parameters of an Engine API request, read by the decoder and written by the writer.\n\nThe arguments are the full name of the method and its parameters.\n\nThe parameters are the value of their JSON, as `json.loads` gives it."},

@@ -75,8 +75,7 @@ private theorem validateChain_of_invalid_custody_step
         (∃ b, m.blocks[s.headBlockHash]? = some b ∧ b.validity = .invalid) ∧
         -- The hash names the first valid block on its chain.
         latestValidOnChain m.payloadTree s.headBlockHash = some last := by
-  have h : (n.forkchoiceUpdatedStep version params).1 = .ok r := by
-    rw [← forkchoiceUpdatedCustodyStep_answer n builder, run]
+  have h := forkchoiceUpdatedCustodyStep_answer (congrArg Prod.fst run)
   cases accepted : (n.validateHead version params).headAccepted version params with
   | true =>
     rw [forkchoiceUpdatedStep_of_headAccepted _ _ _ accepted] at h

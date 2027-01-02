@@ -264,7 +264,7 @@ theorem forkchoiceUpdatedCustodyStep_status_ne_syncing_of_branch
       node.validateChain node.blocks.size state.headBlockHash := by
     simp [validateHead, hp]
   rw [← val] at hb
-  rw [forkchoiceUpdatedCustodyStep_answer] at hr
-  exact forkchoiceUpdatedStep_ne_syncing_of_settled hp hb doneHead.1 hr
+  exact forkchoiceUpdatedStep_ne_syncing_of_settled hp hb doneHead.1
+    (forkchoiceUpdatedCustodyStep_answer hr)
 
 end EthLib.Engine.Node

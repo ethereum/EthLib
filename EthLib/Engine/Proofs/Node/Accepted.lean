@@ -187,8 +187,7 @@ theorem validPostState_of_forkchoiceUpdatedCustodyStep
     -- The resulting node holds the state after that payload.
     ∃ s, next.validPostState state.headBlockHash = some s := by
   rw [validPostState_of_blocks_eq (blocks_of_update step)]
-  have response := congrArg Prod.fst step
-  rw [forkchoiceUpdatedCustodyStep_answer] at response
+  have response := forkchoiceUpdatedCustodyStep_answer (congrArg Prod.fst step)
   cases pending : (node.validateHead version params).headAccepted version params with
   | true =>
     rw [forkchoiceUpdatedStep_of_headAccepted _ _ _ pending] at response

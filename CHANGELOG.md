@@ -10120,6 +10120,17 @@ Not yet released.
 
 ### Changes that break callers
 
+- In Lean, exhaustive matches on `EngineError` (`Engine/Payload.lean`) need a case for `internalError`, code `-32603` ([#7899](https://github.com/ethereum/EthLib/pull/7899)).
+  In Python, `engine.error_object(32603)` gives its error object.
+  An Engine node returns a payload ID only when it holds a build under that ID.
+  When no build can be stored under a fresh ID, for instance when the build with the builder's transactions and the build with no transaction both fail, the update returns `-32603` and keeps the applied forkchoice state.
+  `Node.forkchoiceUpdatedBuildStep_fst_eq_or_internalError` (new, `Engine/Proofs/Node.lean`) shows that this is the only answer that differs from the update before building.
+  `Node.forkchoiceUpdatedBuildStep_answer` (same file) and `Node.forkchoiceUpdatedCustodyStep_answer` (`Engine/Proofs/Node/Custody.lean`) now take a successful answer.
+  `Node.exists_payloadStore_of_forkchoiceUpdatedBuildStep` and `Node.exists_payloadStore_of_forkchoiceUpdatedCustodyStep` (new, same files) give the stored build for every ID that the update returns.
+  `Node.getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep` (`Engine/Proofs/Node/Proposal.lean`) no longer takes the request, the attributes, the head state or the build with no transaction.
+  It shows that no later request for any ID that the update returns answers `-38001`.
+  `Node.storeBuild_eq_self_or_cons` (new, `Engine/Proofs/Node.lean`) shows that storing a build leaves the node unchanged or adds one build under the ID.
+
 - In Lean, `Node.onInvalidPayload_keeps_valid` (`Engine/Proofs/Node/InvalidPayloadUndo.lean`) now concludes with `Node.InvalidPayloadRemoval` ([#7901](https://github.com/ethereum/EthLib/pull/7901)).
   It names the latest valid hash of the answer, and adds that the first invalid block leaves and that each optimistic root stays exactly when its block stays.
   Read the other facts from the fields of the structure instead of the conjunction.

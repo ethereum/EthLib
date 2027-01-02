@@ -26,16 +26,6 @@ namespace EthLib.Engine.Node
 open EthLib.Base EthLib.Engine
 open EthLib.Cryptography.Kzg (TrustedSetup kzgCommitmentToVersionedHash)
 
-/-- Storing a build either leaves the node unchanged or prepends one entry under the payload ID. -/
-private theorem storeBuild_eq_self_or_cons (node : Node) (builder : Builder) (version : Nat)
-    (params : Lean.Json) (pid : PayloadId) :
-    node.storeBuild builder version params pid = node ∨
-    ∃ stored, node.storeBuild builder version params pid =
-      { node with builds := (pid, stored) :: node.builds } := by
-  simp only [storeBuild]
-  repeat' split
-  all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
-
 /-- A build step either gives the node of its update or adds a build under the ID it returns. -/
 private theorem forkchoiceUpdatedBuildStep_builds_cases
     -- Take any node, builder, version, and JSON parameters.
@@ -62,7 +52,8 @@ private theorem forkchoiceUpdatedBuildStep_builds_cases
       | some pid =>
         rcases storeBuild_eq_self_or_cons next builder version params pid with h | ⟨stored, h⟩
         · exact .inl h
-        · exact .inr ⟨status, pid, stored, rfl, h⟩
+        · refine .inr ⟨status, pid, stored, ?_, h⟩
+          simp [h, payloadStore]
 
 /-- A build step that stores a build under an ID that held none returns that ID. -/
 private theorem forkchoiceUpdatedBuildStep_created {node : Node} {builder : Builder}

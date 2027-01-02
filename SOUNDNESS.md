@@ -13228,17 +13228,32 @@ Otherwise `forkchoiceUpdatedStep_answer` gives the response of the update on the
 After that validation, an update applies its forkchoice state when it applies its head, even when its payload attributes then fail, as step 8 of the method asks (`forkchoiceUpdatedStep_of_applied`, `forkchoiceUpdatedOnValidatedHead_of_applied`).
 Otherwise the validated node does not change (`forkchoiceUpdatedOnValidatedHead_of_not_applied`).
 `forkchoiceUpdatedStep_head_valid` shows that an update keeps the forkchoice state, or makes a block that the node knows as valid its head.
-The function of `engine_getPayload` takes a snapshot of builds; the node fills its builds with the update that builds (`forkchoiceUpdatedBuildStep`).
-The source leaves the transactions and the choices of a build to the node, so a builder of the node gives them.
-An update that answers a payload ID, with no build under it, builds with the attributes of its request on the chain of the head that it applied, and stores the result under that ID.
-`payloadStore_of_forkchoiceUpdatedBuildStep` shows that the stored build is that build, so the theorems on a build on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, hold for the payload of that ID.
-A stored build stays, so a second update with the same payload ID keeps it, as step 6 of payload building asks (`forkchoiceUpdatedBuildStep_payloadStore_of_some`).
-A build that fails stores nothing, so a request for its ID answers `-38001`, although the update answered the ID; the model decides so, and step 2 of payload building recommends an empty build first, which the builder can choose.
+
+The node builds synchronously at every fork from Paris.
+The update that builds (`forkchoiceUpdatedBuildStep`) returns an ID only when the store that `engine_getPayload` reads holds a build under it.
+For a fresh ID, the node first tries the builder's transactions on the head it applied.
+On failure, the node tries a block without transactions, as step 2 of payload building recommends for the initial version.
+It clears the blobs bundle and keeps the builder's other choices.
+For a fresh ID, `payloadStore_of_forkchoiceUpdatedBuildStep` shows which attempt produced the stored build.
+So the theorems on builds on a chain, such as `buildPayload_fields` and `newPayloadOnChain_of_buildPayload`, apply to either result.
+A repeat request keeps the first build under the ID, as step 6 recommends (`forkchoiceUpdatedBuildStep_payloadStore_of_some`).
+
+Both attempts can fail, for example when the builder supplies 33 bytes of extra data, above the 32 bytes that [EIP-3675](https://github.com/ethereum/EIPs/blob/edba685d7f9a99910c0b5bb5d8c99ffd58e9f56d/EIPS/eip-3675.md#block-structure) allows.
+[Steps 7 to 10 of `engine_forkchoiceUpdatedV1`](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/paris.md#engine_forkchoiceupdatedv1) separate the forkchoice update from the start of the build.
+The method sets its error when an exception happens while it starts the build, and step 10 asks for an error object when a step fails outside the normal flow of the method.
+The node keeps the applied forkchoice state and returns that error (`forkchoiceUpdatedBuildStep_fst_eq_or_internalError`, `Proofs/Node.lean`).
+EthLib chooses [`-32603`, internal error](https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/common.md#errors), since the attributes passed and the node failed to build.
+The update before building (`forkchoiceUpdatedStep`) can return an ID with nothing stored under it.
+
+`exists_payloadStore_of_forkchoiceUpdatedBuildStep` (`Proofs/Node.lean`) gives a stored build for every ID the update returns.
+The same holds after the node adopts custody columns (`exists_payloadStore_of_forkchoiceUpdatedCustodyStep`, `Proofs/Node/Custody.lean`).
+No request for that ID at the resulting node or any reachable node answers `-38001`, unknown payload (`getPayloadStep_ne_unknownPayload_of_forkchoiceUpdatedBuildStep`, `Proofs/Node/Proposal.lean`).
+The request can still fail its version check, or from version 3 its bundle check.
+
 From Glamsterdam, a build also gives its block access list: the RLP form of the list that the run of its body records.
 `blockAccessList_of_buildPayload` (`Proofs/BuildPayload.lean`) shows that the header of the built block commits to that list.
-The update stores a build at every fork.
 
-The node stores the bundle that the builder supplies with its transactions.
+When the builder's transactions succeed, the node stores the bundle that the builder supplies with them.
 The bundle defaults to empty, and the builder of the Python export still supplies no transactions.
 For a fresh ID, `payloadStore_of_buildPayloadOnChain` (`Proofs/Node/Proposal.lean`) shows that a successful build on the known valid head of the update is stored with that bundle.
 From version 3, the node checks the bundle when it serves the payload.
