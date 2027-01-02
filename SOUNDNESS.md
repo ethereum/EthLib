@@ -13379,11 +13379,11 @@ Before the update the answering node must hold a block under each held payload h
 Neither execution node may hold a block under the parent hash of the starting block.
 Unlike for a submission, held payload hashes need not be nonzero or from Paris on; only the returned latest valid hash must be nonzero.
 A zero hash is excluded because, after a failed terminal check, the node answers it even for a head that it holds as valid.
-`Node.InvalidPayloadRemoval` records the removal root: the child of a held block with the named payload, or the reported root if the walk finds none.
+`Node.InvalidPayloadRemoval` records the removal root: the reported root, or the child of a held block with the named payload.
 Both removals succeed and the stores stay interleaved.
 Fork choice drops the selected block and its descendants.
 The optimistic store drops the optimistic roots of the removed blocks.
-Another held block with the same payload, such as an equivocating twin, stays unless it descends from the removal root: before Gloas, the rule removes only that root and its descendants.
+Another held block with the same payload, such as an equivocating twin, stays unless it descends from the removal root: before Gloas, the rule removes only that root and its descendants (`Store.blocks_removeDescendants_eq_none_iff`).
 
 A node that gets the payloads of a valid chain from its starting block recovers on that chain, whatever calls it got before (`Node.validChain_recovery`, `Engine/Proofs/Node/ChainRecovery.lean`).
 It answers each payload `VALID` or `ACCEPTED`, with any other calls in between.

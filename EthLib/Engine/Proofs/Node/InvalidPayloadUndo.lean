@@ -148,7 +148,7 @@ private theorem validPostState_eq_none_of_parent {node : Node} {root hash : Hash
 
 /-- The two stores remove from the same root and keep blocks valid at either execution node.
 
-The block `block` is the reported block, held at the root `root`. -/
+The theorems that conclude it hold the reported block at the reported root. -/
 structure InvalidPayloadRemoval
     (config : Consensus.Config) (anchorState : Consensus.BeaconState preset fork)
     (anchorBlock block : Consensus.BeaconBlock preset fork)
@@ -209,7 +209,7 @@ private theorem removals_of_invalidDescent {config : Consensus.Config}
     -- The execution nodes share a starting block.
     (starts : Node.ofAnchor chain transition anchor post total = some start)
     -- The answering node is reachable after the reply.
-    (rOne : Reachable start next)
+    (reachedNext : Reachable start next)
     -- The other node is reachable from the same start.
     (reachedTwo : Reachable start two)
     -- The beacon node holds the block at the root.
@@ -237,10 +237,10 @@ private theorem removals_of_invalidDescent {config : Consensus.Config}
     -- Or the two execution nodes hold two colliding blocks under one hash.
     ∃ (hash : Hash32) (b c : KnownBlock), next.blocks[hash]? = some b ∧
       two.blocks[hash]? = some c ∧ BlockCollision b c := by
-  rcases Reachable.full_eq_or_collision starts rOne reachedTwo with full | clash
+  rcases Reachable.full_eq_or_collision starts reachedNext reachedTwo with full | clash
   swap
   · exact .inr clash
-  rcases Reachable.validPostState_eq_none_or_collision starts rOne reachedTwo unknownOne
+  rcases Reachable.validPostState_eq_none_or_collision starts reachedNext reachedTwo unknownOne
     unknownTwo with notValid | clash
   swap
   · exact .inr clash
@@ -319,7 +319,7 @@ private theorem removals_of_invalidDescent {config : Consensus.Config}
         intro same
         rw [same, unknownOne] at hq
         cases hq
-      refine ⟨validPostState_eq_none_of_parent (rOne.validParents
+      refine ⟨validPostState_eq_none_of_parent (reachedNext.validParents
         (validParents_of_ofAnchor starts)) hk ne (by rw [hp]; exact upOne), ?_⟩
       cases hs : two.validPostState (b.body.executionPayload range).blockHash with
       | none => rfl
