@@ -9,12 +9,13 @@ Not yet released.
 
 ### Proof additions
 
-- In Lean, prove custody of builder ether from Gloas ([#7865](https://github.com/ethereum/EthLib/pull/7865)).
-  `BuilderPlaced` and `BuilderNamed` (new, `Consensus/Proofs/Transition/BuilderCustody.lean`) record when a signed deposit named a builder position.
-  `BuilderSafe` (new) states the quorum, slot-count, and registry bounds that keep builder debts covered.
-  `Run.builder_named_of_getBuilder` (new) shows that every builder got its execution address from a signed registering deposit.
-  `Step.builder_balance_le_add_chargedWithdrawals` (new) bounds each builder balance drop by its charged withdrawals.
-  `Step.builder_withdrawal_origin` (new) shows that every nonzero builder withdrawal pays that address or an earlier signed bid.
+- In Lean, prove where builder addresses and payouts come from, from Gloas ([#7865](https://github.com/ethereum/EthLib/pull/7865)).
+  `Run.builderNamed_of_getBuilder` (new, `Consensus/Proofs/Transition/BuilderPayouts.lean`) shows that, on a run from before Gloas, a deposit that passed its signature check named each builder address.
+  `BuilderPlaced` and `BuilderNamed` (new, same file) state that such a deposit placed the address at the builder position for good.
+  `Step.builder_balance_le_add_withdrawnFrom` (new, same file) bounds the drop of the balance at a builder position in one step by the withdrawals that the step charges there.
+  `Step.builderNamed_or_signedBid_of_mem_chargedWithdrawals` (new, same file) shows that each nonzero withdrawal past the validators pays that address or the fee recipient of an earlier bid for the position.
+  `BuilderCoverageAssumptions` (new, same file) names the assumptions under which the builder of that bid still holds the position: a positive payment quorum, at least two slots per epoch, and at most `2^40` entries in each registry.
+  `getValidatorsSweepWithdrawals_loop_registry` and `BuildersKept` (`Consensus/Proofs/Transition/BuilderDebtWithdrawals.lean`) are now public.
 
 - In Lean, prove that two honest libp2p QUIC TLS endpoints complete the handshake with each other's peer ID and the same key schedule ([#7863](https://github.com/ethereum/EthLib/pull/7863)).
   `handshake_completes_of_start` (new, `Networking/Proofs/Quic/Tls/ClientHello.lean`) composes the theorems on each message, from fresh starts and without a HelloRetryRequest.
