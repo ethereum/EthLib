@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, check an attester head event once for every vote with the same target.
+  `chainEvents_getShufflingDependentRoot` (new, `Consensus/Proofs/BeaconApi/AttesterTarget.lean`) recovers the event attester root from the head branch.
+  `chainEvents_attester_target` (new) reduces matching for any current or later vote with the same target to one comparison against the preceding checkpoint or its parent.
 - In Lean, show how block withdrawals change storage ([#7895](https://github.com/ethereum/EthLib/pull/7895)).
   `getStorage_processWithdrawals` (new, `Execution/Proofs/Blocks/WithdrawalStorage.lean`) shows that from Paris a zero first withdrawal to an empty account clears its storage, and that every other storage word stays.
   `getStorage_processWithdrawals_of_emptyAccountsHoldNoStorage` and `ApplyBodyRun.getStorage_withdrawn` (new) show that the withdrawals, and the withdrawal stage of a block, keep every storage word when no empty account holds storage before them.
