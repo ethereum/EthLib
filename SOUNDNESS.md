@@ -17821,10 +17821,26 @@ So under these hypotheses all remaining submissions also get `ACCEPTED`.
 The proof needs no assumption that the hashes are distinct or that the update adopts the requested head.
 An update can return `VALID` without changing the head when the requested block is a strict ancestor of the latest known finalized block.
 
+Other Engine calls can intervene between the selected submissions and before the closing update.
+`InterleavedSubmissions` (`Engine/Proofs/WithdrawalDeferred.lean`) links the same requests and replies in ledger order, with any steps of `Node.Reachable` after each call.
+`VerifiedParents.consecutive_or_collision_of_interleaved` (same file) uses the same anchor condition as the mixed case.
+The closing update must name the closing execution hash and return `VALID`, even if it leaves the head unchanged.
+
+For example, B selects A, C skips B and D selects C.
+The node accepts A off the head, takes a submission on another branch and then validates A in an update that makes A the head.
+It can now give C a fresh `VALID` reply.
+After further calls, a `VALID` update for C gives the state from which the proof works backwards.
+
+Another submission can replace an accepted block before it runs.
+`Node.Reachable.stateTransition_or_collision_of_accepted` (`Engine/Proofs/Node/Accepted.lean`) compares the accepted entry with the later valid entry at that hash.
+If the full blocks agree, the transition on the final node's chain gives the stored state.
+Otherwise the two entries give a Keccak-256 collision in the header encodings, transaction tries or withdrawal tries (`Node.BlockCollision`).
+So the ledger result gives consecutive execution or such a collision for a selected envelope (`VerifiedParent.ReplacementCollision`, `Engine/Proofs/WithdrawalDeferred.lean`).
+
 A `Node.Consecutive` chain (`Engine/Proofs/WithdrawalHistory.lean`) records, for each block, a successful transition on its parent's chain in the final node.
 In this model the node stores the result under the block's hash, and the next block starts from it.
-In both examples, C runs on the state returned by A.
-All three execution theorems use the node's own chains.
+In each example, consecutive execution means that C runs on the state returned by A.
+All four execution theorems use the node's own chains.
 None equates them with the chains supplied for the envelopes.
 So the balance increases above are still shown only on the supplied chains.
 The withdrawal equality still has the collision exception above.

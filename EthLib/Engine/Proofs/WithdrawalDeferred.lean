@@ -10,7 +10,9 @@ import EthLib.Engine.Proofs.Node.ConsensusStep
 
 The node answers each [submission][submit] with `ACCEPTED` or a fresh `VALID`.
 
-One valid [update][update] to the last payload gives the transitions of the withdrawal ledger.
+A valid [update][update] for the closing hash gives the transitions of the withdrawal ledger.
+
+With intervening calls, an accepted block can instead collide with its replacement.
 
 [submit]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_newpayloadv5
 [update]: https://github.com/ethereum/execution-apis/blob/074c220c6a19b89f5c75642c23a44e036c35a60c/src/engine/amsterdam.md#engine_forkchoiceupdatedv4
@@ -425,5 +427,123 @@ theorem VerifiedParents.consecutive_of_mixed
       obtain ⟨extendsParent, named, _, _, held, ran, recorded⟩ :=
         VerifiedParent.transition_of_answered made root paid answered
       exact ⟨.inr ⟨pre, known⟩, .cons held extendsParent named ran recorded chain⟩
+
+/-- Submit the selected envelopes in order, with any Engine calls after each submission. -/
+inductive InterleavedSubmissions :
+    Node → List (VerifiedParent preset config checks) → Node → Prop where
+  /-- There are no more submissions. -/
+  | nil {n} : InterleavedSubmissions n [] n
+  /-- One accepted or fresh valid reply, any further calls, then the remaining submissions. -/
+  | cons {n next later final parent rest}
+      (call : MixedSubmissions n [parent] next)
+      (gap : Node.Reachable next later)
+      (tail : InterleavedSubmissions later rest final) :
+      InterleavedSubmissions n (parent :: rest) final
+
+/-- A selected block accepted earlier collides with the final block at its hash. -/
+def VerifiedParent.ReplacementCollision (parent : VerifiedParent preset config checks)
+    (start node : Node) : Prop :=
+  let hash := parent.signed.message.payload.blockHash
+  ∃ before after b c,
+    -- The node accepted the selected request on the way to the final node.
+    Node.Reachable start before ∧ AcceptedSubmissions before [parent] after ∧
+    Node.Reachable after node ∧
+    -- The entry just after the call holds the ledger block.
+    after.blocks[hash]? = some b ∧ (∀ block, parent.Executed block →
+      b.full = ⟨.glamsterdam, block⟩) ∧
+    -- Its replacement under that hash gives a Keccak-256 collision.
+    node.blocks[hash]? = some c ∧ Node.BlockCollision b c
+
+/-- A valid update gives the ledger transitions across intervening calls or a block collision. -/
+theorem VerifiedParents.consecutive_or_collision_of_interleaved
+    -- The signed run selects these envelopes.
+    (selected : VerifiedParents run post parents)
+    -- The ledger pairs each envelope with its execution block.
+    {blocks : List (Block .glamsterdam Execution.Transactions.Transaction)}
+    (paid : List.Forall₂ VerifiedParent.Executed parents blocks)
+    -- The execution anchor and its initial state.
+    {chainConfig : ChainConfig} {transition : TransitionConfiguration} {anchor : RecentBlock}
+    {initial : Execution.State.State} {total : Nat} {start : Node}
+    -- The node starts at the anchor.
+    (made : Node.ofAnchor chainConfig transition anchor initial total = some start)
+    -- The steps reach the node of the first submission.
+    (prior : Node.Reachable start before)
+    -- The final node knows no block under the parent hash of the anchor.
+    (root : node.blocks[anchor.header.parentHash]? = none)
+    -- The selected requests can have other calls between them and before the update.
+    (calls : InterleavedSubmissions before parents pending)
+    -- The forkchoice state and optional payload attributes.
+    {state : ForkchoiceState} {attributes : Option Lean.Json}
+    -- The update decodes to that state.
+    (decoded : forkchoiceUpdatedParams version params = .ok (state, attributes))
+    -- Its requested head is the closing execution hash.
+    (head : state.headBlockHash = last.latestBlockHash (by decide))
+    -- The response to the update.
+    {answer : ForkchoiceUpdatedResponse}
+    -- The node answers the update, which uses version 4 at Gloas.
+    (step : pending.forkchoiceUpdatedCustodyStep builder version params = (.ok answer, node))
+    -- The answer reports a valid payload.
+    (valid : answer.payloadStatus.status = .valid) :
+    -- The ledger blocks run on the states of the final node, in order.
+    node.Consecutive (first.latestBlockHash (by decide)) blocks (last.latestBlockHash (by decide)) ∨
+    -- Or an accepted ledger block collides with its replacement at the same hash.
+    ∃ parent ∈ parents, parent.ReplacementCollision start node := by
+  have links := selected.parent_hashes
+  obtain ⟨_, closing⟩ := Node.validPostState_of_forkchoiceUpdatedCustodyStep decoded step valid
+  rw [head] at closing
+  have update := Node.Reachable.forkchoiceUpdatedCustody builder version params
+    (Node.Reachable.refl (start := pending))
+  rw [step] at update
+  clear selected step
+  generalize first.latestBlockHash (by decide) = opening at links ⊢
+  -- Work backwards from the closing state, keeping the state that each suffix starts on.
+  suffices Node.Reachable before pending ∧
+      ((∃ s, node.validPostState opening = some s) ∧
+        node.Consecutive opening blocks (last.latestBlockHash (by decide)) ∨
+       ∃ parent ∈ parents, parent.ReplacementCollision start node) from
+    this.2.imp And.right id
+  induction calls generalizing blocks opening with
+  | nil =>
+    cases paid
+    simp only [List.map_nil, List.nil_append, List.cons.injEq, and_true] at links
+    subst opening
+    exact ⟨.refl, .inl ⟨⟨_, closing⟩, .nil⟩⟩
+  | @cons n next later final parent rest call gap tail ih =>
+    cases paid with
+    | cons paid restPaid =>
+    cases call with
+    | @cons _ _ _ _ _ args reply json submit status done =>
+    cases done
+    have called := Node.Reachable.newPayload (newPayloadVersion .glamsterdam) args
+      (Node.Reachable.refl (start := n))
+    rw [submit] at called
+    simp only [List.map_cons, List.cons_append, List.cons.injEq] at links
+    obtain ⟨rfl, links⟩ := links
+    obtain ⟨reached, suffix⟩ := ih restPaid ((prior.trans called).trans gap) update _ links
+    refine ⟨called.trans (gap.trans reached), ?_⟩
+    rcases suffix with ⟨⟨s, recorded⟩, chain⟩ | ⟨p, mem, clash⟩
+    · have remaining := gap.trans (reached.trans update)
+      rcases status with accepted | ⟨validNow, fresh⟩
+      · -- Only the entry just after the accepted call is known to hold the selected block.
+        obtain ⟨b, wrote, waiting, same⟩ := parent.record_of_accepted json submit accepted
+        have held : next.blocks[parent.signed.message.payload.blockHash]? = some b := by
+          rw [wrote, Node.recordBlock, Std.TreeMap.getElem?_insert_self]
+        rcases Node.Reachable.stateTransition_or_collision_of_accepted made (prior.trans called)
+            remaining root held waiting recorded with ⟨pre, known, ran⟩ | ⟨c, found, clash⟩
+        · obtain ⟨_, _, -, built⟩ := paid.1
+          obtain ⟨extendsParent, named⟩ := header_of_payloadBlock built
+          rw [same _ paid] at known ran
+          simp only [extendsParent] at known ran
+          exact .inl ⟨⟨pre, known⟩, .cons known extendsParent named ran recorded chain⟩
+        · exact .inr ⟨parent, List.mem_cons_self, n, next, b, c, prior,
+            .cons json submit accepted .nil, remaining, held, same, found, clash⟩
+      · -- A fresh valid reply already supplied the transition.
+        obtain ⟨bound, encoded⟩ := json
+        have answered : parent.AnsweredFreshValid start node :=
+          ⟨bound, n, next, args, reply, prior, encoded, fresh, submit, validNow, remaining⟩
+        obtain ⟨extendsParent, named, pre, _, known, ran, stored⟩ :=
+          VerifiedParent.transition_of_answered made root paid answered
+        exact .inl ⟨⟨pre, known⟩, .cons known extendsParent named ran stored chain⟩
+    · exact .inr ⟨p, List.mem_cons_of_mem _ mem, clash⟩
 
 end EthLib.Engine
