@@ -9,6 +9,10 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that from Gloas a block fails when it carries a voluntary exit for a validator that is already exiting after its parent payload ([#7861](https://github.com/ethereum/EthLib/pull/7861)).
+  `processBlock_ne_ok_of_exiting_after_parent` (new, `Consensus/Proofs/Transition/ExitAfterParentPayload.lean`) covers an exit that a full withdrawal request or a consolidation request of the parent payload starts.
+  `processVoluntaryExit_ne_ok_of_exiting` (new, same file) rejects a voluntary exit for a validator whose exit epoch is set.
+
 - In Lean, prove that a node keeps its long-lived attestation subnets for any two epochs in one subscription period ([#7847](https://github.com/ethereum/EthLib/pull/7847)).
   `computeSubscribedSubnets_eq_of_period_eq` (new, `Networking/Proofs/Gossip/Subnet.lean`) gives the same subnets at two epochs with the same `floor((epoch + node_id mod EPOCHS_PER_SUBNET_SUBSCRIPTION) / EPOCHS_PER_SUBNET_SUBSCRIPTION)`, when each epoch plus the offset fits in 64 bits.
   `computeShuffledPrefix_eq_of_period_eq` (new, same file) proves the same for the shuffled prefix.
