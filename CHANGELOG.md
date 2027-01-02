@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, compute the exact change in total active balance across an epoch boundary.
+  `advanceSlot_effectiveBalance_of_boundary` and `getTotalActiveBalance_advanceSlot_of_boundary` (new, `Consensus/Proofs/Transition/ActiveBalanceBoundary.lean`) express the post-boundary active balance from the old registry and new balances.
+  The theorem covers index and sum overflow errors and states when the prior total is reused.
 - In Lean, characterize the unique eth/70 receipt resume index after a flagged cut ([#7888](https://github.com/ethereum/EthLib/pull/7888)).
   `servesReceipts_resume_iff` (new, `Execution/Proofs/Network/Receipts.lean`) takes a reply, cut short inside a block, that passes `servesReceipts` from eth/70.
   A continuation with at least one list passes on the remaining hashes at an index exactly when, joined to the cut reply, it passes the original request.

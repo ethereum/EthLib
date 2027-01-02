@@ -380,6 +380,7 @@ public import EthLib.Consensus.Proofs.Time
 public import EthLib.Consensus.Proofs.Transition.ActivationClock
 public import EthLib.Consensus.Proofs.Transition.ActivationExitOrder
 public import EthLib.Consensus.Proofs.Transition.ActivationReserve
+public import EthLib.Consensus.Proofs.Transition.ActiveBalanceBoundary
 public import EthLib.Consensus.Proofs.Transition.ActiveKept
 public import EthLib.Consensus.Proofs.Transition.AssignedProposers
 public import EthLib.Consensus.Proofs.Transition.AttestationAccepted
