@@ -293,10 +293,10 @@ Its §Attester Slashings Outside Blocks forbids the handler during the pause.
 The Fulu networking specification, §Modified `attester_slashing`, starts the rule at Fulu. -/
 def standaloneSlashingsOpen (config : Config) (store : Store preset fork) :
     Except ForkChoiceError Bool :=
-  -- From Fulu, the store epoch must come before activation; earlier forks read no clock.
-  -- Unlike the attester slashing gossip topic, this check adds no clock allowance.
+  -- From Fulu, the store epoch must precede activation, with no gossip clock allowance.
   if .fusaka ≤ fork then
     return (← store.getCurrentStoreEpoch config) < config.ATTESTER_SLASHINGS_DISABLED_EPOCH
+  -- Before Fulu it reads no clock.
   else pure true
 
 namespace Store

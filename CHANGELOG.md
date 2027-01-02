@@ -10032,7 +10032,7 @@ Not yet released.
 
 - In Lean, exhaustive matches on `ForkChoiceStep` (`Consensus/Exports/ForkChoiceValues.lean`) need a case for `standaloneAttesterSlashing` ([#7884](https://github.com/ethereum/EthLib/pull/7884)).
   In Python, use `("standalone_attester_slashing", data)` for a slashing received outside a block in fork choice and Beacon API replays.
-  From Fulu, the step asks `standaloneSlashingsOpen` (new, `Consensus/ForkChoice/Handlers.lean`), which compares the store epoch with `ATTESTER_SLASHINGS_DISABLED_EPOCH` without the gossip clock allowance.
+  The step asks `standaloneSlashingsOpen` (new, `Consensus/ForkChoice/Handlers.lean`), which from Fulu compares the store epoch with `ATTESTER_SLASHINGS_DISABLED_EPOCH` without the gossip clock allowance.
   `standaloneSlashingsOpen_iff` (new, `Consensus/Proofs/ForkChoice/Network.lean`) shows that this check answers true exactly when `StandaloneSlashingsOpen` holds.
   During the EIP-8560 pause, a decodable slashing gives `[None]` when the store epoch reads, and counts as one step without changing the store.
   The fixture step `("attester_slashing", data)` still calls the handler directly.
