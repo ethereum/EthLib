@@ -9984,8 +9984,8 @@ Not yet released.
 
 - From Gloas, one invalid execution verdict removes every occurrence of the first invalid payload that the store holds, across beacon branches ([#7879](https://github.com/ethereum/EthLib/pull/7879)).
   In Lean, `Store.onInvalidPayload` removes the full nodes, their descendants and the votes that support them.
-  Call `OptimisticStore.onInvalidReply` with the fork choice store before removal, the same block and the same latest valid hash to update the optimistic roots.
-  Both handlers use `Store.invalidPayloadRoots` to find the matching bids.
+  Call `OptimisticStore.onInvalidReply` (new, `Consensus/ForkChoice/OptimisticSync.lean`) with the fork choice store before removal, the same block and the same latest valid hash to update the optimistic roots.
+  Both handlers use `Store.invalidPayloadRoots` (new, `Consensus/ForkChoice/Optimistic.lean`) to find the matching bids, through `payloadRoots` and `Store.rootsOfPayload` (new, same file).
   In Python, `on_invalidated_payload` still takes one first invalid root, and from Gloas now clears all occurrences of its payload and the payloads that build on them.
   In the fork choice replay, a null latest valid hash at envelope import rejects only the envelope, even on a repeated import.
 
