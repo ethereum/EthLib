@@ -12418,11 +12418,26 @@ After decoding the slashing, `runForkChoiceStep` (`Consensus/Exports/ForkChoice.
 From Fulu, that check reads the store epoch without the gossip allowance, and compares it with activation.
 It answers true exactly when the network model's `StandaloneSlashingsOpen` holds (`standaloneSlashingsOpen_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
 If the read fails, the step gives the error.
-During the pause the step skips the handler and leaves the store unchanged, including any earlier exclusions.
-The skipped step still counts as one step for store reads and chain events.
-No Lean theorem states these two facts about the step; the Python tests check them.
 Before Fulu or before activation the handler runs as usual.
 An admitted block supplies its own slashings even when the store clock has reached activation.
+
+From Fulu, a decodable standalone slashing skips the handler and keeps the whole store, including earlier exclusions, once the store reads an epoch at or after activation (`runForkChoiceStep_standalone_of_paused`, `Consensus/Proofs/Exports/ForkChoice.lean`).
+A successful replay gives one outcome list per step (`outcomes_length_of_replayForkChoice`).
+Suppose a replay of `n` steps succeeds and its store meets the conditions above.
+Inserting the slashing after these steps adds the outcome list `[.ok none]` at position `n` (`replayForkChoice_insert_of_paused`).
+Whatever steps follow, the final store and all later outcomes stay the same, or the call gives the same error.
+In the proof, the inserted step also keeps a pending payload verdict, the PoW blocks and the fast confirmation state.
+
+Any observer reads the same store at counts `n` and `n + 1`, and each later read moves one count forward (`foldForkChoice_insert_of_paused`).
+The observer can be any function, including the one that batches chain events.
+Either of the two reads at the insertion can fail, and the call then gives that error.
+The Beacon API selects the prefix store at count `n` of any longer replay, even if a later step changes the store (`replayForkChoiceWithPrefix_append`).
+After the paused step, a read at count `n + 1 + k` gives the store read at count `n + k` without that step (`replayForkChoiceWithPrefix_insert_of_paused`).
+With `k = 0`, the two theorems together give the prefix store at counts `n` and `n + 1`.
+No Lean theorem relates the insertion to the batches that `apiChainEventBatchesOf` returns.
+The Python tests in `bindings/python/tests/consensus/test_fork_choice.py` set activation to epoch 1, which starts at 48 seconds in the minimal preset.
+They check standalone slashings at 47 and 48 seconds, an empty batch of chain events across the paused step, and a slot-7 block received at second 48.
+
 EthLib has no separate switch for enforcement (EIP-8560, §Configuration).
 A configuration with `ATTESTER_SLASHINGS_DISABLED_EPOCH` set to `FAR_FUTURE_EPOCH` keeps every epoch before activation.
 The step still reads the store clock then, so a failed read gives an error where the raw handler would run.

@@ -9,6 +9,15 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove what fork choice and Beacon API replays observe during the EIP-8560 pause ([#7904](https://github.com/ethereum/EthLib/pull/7904)).
+  From Fulu, `runForkChoiceStep_standalone_of_paused` (new, `Consensus/Proofs/Exports/ForkChoice.lean`) shows that a decodable standalone attester slashing keeps the whole store once the store reads an epoch at or after activation.
+  `outcomes_length_of_replayForkChoice` (new, same file) shows that a successful replay gives one outcome list per step.
+  `replayForkChoiceWithPrefix_append` (new, same file) shows that a longer replay selects the prefix store at count `n`.
+  Suppose a replay succeeds and its store is in the pause, as above.
+  `replayForkChoice_insert_of_paused` (new, same file) shows that inserting the slashing adds `[.ok none]` and keeps the final store and every later outcome, or the same error.
+  `foldForkChoice_insert_of_paused` (new, same file) shows that any observer reads the same store twice there, through `repeatStoreRead` (new, same file), which shifts later counts by one.
+  `replayForkChoiceWithPrefix_insert_of_paused` (new, same file) shows that each later read of a prefix store moves one count forward.
+
 - In Lean, prove that an `INVALID` forkchoice update with a nonzero latest valid hash removes no block known as valid at an execution node, from Capella through Fulu ([#7901](https://github.com/ethereum/EthLib/pull/7901)).
   `Node.invalidDescent_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidForkchoiceView.lean`) traces invalid blocks from the requested head to the named valid ancestor, with no repeated hash.
   When the requested head is the payload hash of a held block, `Node.onInvalidPayload_keeps_valid_of_forkchoiceUpdatedCustodyStep` (new, `Engine/Proofs/Node/InvalidPayloadUndo.lean`) gives the same removal as for an `INVALID` submission, even if every submission was answered `ACCEPTED`.
