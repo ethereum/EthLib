@@ -1077,7 +1077,7 @@ def fork_choice(
     Rejections are returned, not raised: a rejected handler changes nothing, and later handlers run.
 
     Use ("standalone_attester_slashing", data) for a slashing received outside a block.
-    From Fulu it gives [None] and keeps the store during the EIP-8560 pause.
+    From Fulu, during the EIP-8560 pause, it decodes the slashing but skips the handler.
     The fixture step ("attester_slashing", data) always calls the handler.
     Both steps take SSZ bytes and also work in Beacon API replays.
     """

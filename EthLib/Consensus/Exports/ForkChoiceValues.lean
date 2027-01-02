@@ -132,7 +132,7 @@ inductive ForkChoiceStep where
   | block (input : BlockInput)
   /-- An attestation arrives, in SSZ. -/
   | attestation (data : ByteArray)
-  /-- Run the attester slashing handler directly on the SSZ input of a fixture. -/
+  /-- An attester slashing of a fixture, in SSZ, passed to the handler even during the pause. -/
   | attesterSlashing (data : ByteArray)
   /-- An attester slashing arrives outside a block, in SSZ. -/
   | standaloneAttesterSlashing (data : ByteArray)

@@ -12403,13 +12403,18 @@ The raw handler `Store.onAttesterSlashing` marks the validators common to both a
 The fixture step `attester_slashing` calls this handler directly, even during the pause.
 
 For a slashing received outside a block, fork choice and Beacon API replays take the step `standalone_attester_slashing`.
-After decoding the slashing, `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) reads the store epoch from Fulu on, without the gossip allowance.
+After decoding the slashing, `runForkChoiceStep` (`Consensus/Exports/ForkChoice.lean`) asks `standaloneSlashingsOpen` (`Consensus/ForkChoice/Handlers.lean`).
+From Fulu, that check reads the store epoch without the gossip allowance, and compares it with activation.
+It answers true exactly when the network model's `StandaloneSlashingsOpen` holds (`standaloneSlashingsOpen_iff`, `Consensus/Proofs/ForkChoice/Network.lean`).
 If the read fails, the step gives the error.
 During the pause the step skips the handler and leaves the store unchanged, including any earlier exclusions.
+No Lean theorem states this about the step; the Python tests check it.
 It still counts as one step for store reads and chain events.
 Before Fulu or before activation the handler runs as usual.
 An admitted block supplies its own slashings even when the store clock has reached activation.
-To disable enforcement for a replay that accepts configuration changes, set `ATTESTER_SLASHINGS_DISABLED_EPOCH` to `FAR_FUTURE_EPOCH` (EIP-8560, §Configuration).
+EthLib has no separate switch for enforcement.
+A configuration with `ATTESTER_SLASHINGS_DISABLED_EPOCH` set to `FAR_FUTURE_EPOCH` keeps every epoch before activation, which gives the option that EIP-8560, §Configuration, requires.
+The step still reads the store clock under that configuration.
 
 From Fulu, an honest node in the network model can process a standalone attester slashing only if its store reads an epoch before activation (EIP-8560 at `ac34b0a5761332f33805f910d6aab52ccc495954`, §Activation and End and §Attester Slashings Outside Blocks).
 This check uses the store clock without the gossip allowance.

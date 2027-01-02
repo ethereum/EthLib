@@ -982,7 +982,7 @@ def test_standalone_slashing_before_late_block() -> None:
 
 
 @pytest.mark.parametrize("fork", ["electra", "fulu", "gloas"])
-def test_standalone_slashing_skips_the_handler_during_the_pause(fork: str) -> None:
+def test_standalone_slashing_pause_starts_at_fulu(fork: str) -> None:
     # Repeating one signed vote cannot prove a double vote, so the raw handler gives code 21.
     _, slashing = _late_slashing()
     slashing["attestation_2"] = slashing["attestation_1"]
