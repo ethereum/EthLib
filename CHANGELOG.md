@@ -9,6 +9,11 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, show how block withdrawals change storage ([#7895](https://github.com/ethereum/EthLib/pull/7895)).
+  `getStorage_processWithdrawals` (new, `Execution/Proofs/Blocks/WithdrawalStorage.lean`) shows that from Paris a zero first withdrawal to an empty account clears its storage, and that every other storage word stays.
+  `getStorage_processWithdrawals_of_emptyAccountsHoldNoStorage` and `ApplyBodyRun.getStorage_withdrawn` (new) show that the withdrawals, and the withdrawal stage of a block, keep every storage word when no empty account holds storage before them.
+  For the stage, the premise is at the start of the block, on a run without overrides.
+
 - In Lean, bound how long a blob fee cap read from `eth_feeHistory` lasts ([#7890](https://github.com/ethereum/EthLib/pull/7890)).
   `Valid.feeHistory_one_latest` (new, `Execution/Proofs/Rpc/BlobFeeCap.lean`) shows that a one-block fee history at the head gives the head's blob price first.
   `Valid.blobFeeCap` (new) shows that twice a block's blob price covers the next 5 blocks when the later block is at Pectra or later (3 at Dencun).
