@@ -300,7 +300,7 @@ theorem header_of_payloadBlock {config : ChainConfig}
   -- The block hash check makes the hash of the header the block hash of the payload.
   exact ⟨hParent.trans hp.1, (ExecutionPayload.toBlock_shape hBlock).1.trans (by rw [hp.2])⟩
 
-/-- From Gloas, the header of the block of a payload holds the slot number of the payload.
+/-- From Gloas, the header of the Amsterdam block of a payload holds the slot number of the payload.
 
 It also holds the Keccak-256 hash of the block access list of the payload. -/
 theorem header_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) {config : ChainConfig}
@@ -325,7 +325,7 @@ theorem header_of_payloadBlock_of_gloas (gloas : .glamsterdam ≤ fork) {config 
   exact ⟨(ExecutionPayload.toBlock_slotNumber hBlock (Nat.le_refl _)).trans sl',
     (ExecutionPayload.toBlock_accessList hBlock (Nat.le_refl _)).2.trans (congrArg _ acc')⟩
 
-/-- From Gloas, on a chain that runs Amsterdam there, the layer accepts the passing payloads.
+/-- From Gloas, on an Amsterdam chain, the layer accepts exactly the requests whose block passes.
 
 The chain runs Heze from its own Heze time, where the block would be a Heze block instead. -/
 theorem executionEngine_accepts_iff_of_gloas
