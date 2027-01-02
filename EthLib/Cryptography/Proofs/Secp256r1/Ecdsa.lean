@@ -104,6 +104,67 @@ theorem verify_sign (d k : Fn) (e : Nat) (hd : d ≠ 0) {x y : Fp}
       (Fn.inv k * (Fin.ofNat _ e + Fin.ofNat _ (x.val % Fn.modulus) * d)).val = true :=
   laws.verify_sign d k e hd hR hr hs
 
+/-- A point on the curve other than `O` is `k G` for a nonzero nonce `k`. -/
+private theorem exists_nonce {x y : Fp} (hp : (affine x y).isOnCurve = true) :
+    ∃ k : Fn, k ≠ 0 ∧ mul k generator = affine x y := by
+  obtain ⟨k, hk⟩ := exists_eq_mul_generator hp
+  refine ⟨k, ?_, hk.symm⟩
+  rintro rfl
+  -- The scalar 0 gives `O`, which is not affine.
+  have hzero : mul 0 generator = infinity :=
+    (toPoint_eq_zero (isOnCurve_mul 0 isOnCurve_generator)).mp
+      (by rw [toPoint_mul 0 isOnCurve_generator]; exact zero_nsmul _)
+  rw [hzero] at hk
+  cases hk
+
+/-- Every nonzero key has a valid signature of every hash, whatever the RFC 6979 signer returns.
+
+The nonce of `G` or the nonce of `2 G` gives a nonzero `s`, since their `x` differ modulo `n`. -/
+theorem exists_verify {d : Fn} (hd : d ≠ 0) (e : Nat) :
+    ∃ r s : Nat, verify (mul d generator) e r s = true := by
+  have injective := Fn.toZMod.injective
+  -- One nonce gives a signature when its `r` and its `s` are nonzero.
+  have signs : ∀ {x y : Fp} {k : Fn}, mul k generator = affine x y →
+      x.val % Fn.modulus ≠ 0 →
+      Fn.inv k * (Fin.ofNat _ e + Fin.ofNat _ (x.val % Fn.modulus) * d) ≠ 0 →
+      ∃ r s : Nat, verify (mul d generator) e r s = true :=
+    fun hR hr hs => ⟨_, _, verify_sign d _ e hd hR hr hs⟩
+  -- The nonce of the generator `G`.
+  obtain ⟨k1, hk1, hR1⟩ := exists_nonce
+    (x := 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296)
+    (y := 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5) isOnCurve_generator
+  -- The nonce of `2 G`.
+  obtain ⟨k2, hk2, hR2⟩ := exists_nonce
+    (x := 0x7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978)
+    (y := 0x07775510DB8ED040293D9AC69F7430DBBA7DADE63CE982299E04B79D227873D1)
+    (by decide +kernel)
+  by_cases h1 : Fn.inv k1 * (Fin.ofNat _ e + Fin.ofNat _
+      ((0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296 : Fp).val
+        % Fn.modulus) * d) = 0
+  · by_cases h2 : Fn.inv k2 * (Fin.ofNat _ e + Fin.ofNat _
+        ((0x7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978 : Fp).val
+          % Fn.modulus) * d) = 0
+    · -- Both `s` are zero, so `(r1 - r2) d = 0`, with `r1 ≠ r2` and `d ≠ 0`.
+      exfalso
+      have t1 := congrArg Fn.toZMod h1
+      have t2 := congrArg Fn.toZMod h2
+      rw [map_mul, Fn.toZMod_inv, map_zero, mul_eq_zero,
+        or_iff_right (inv_ne_zero ((map_ne_zero_iff _ injective).mpr hk1))] at t1
+      rw [map_mul, Fn.toZMod_inv, map_zero, mul_eq_zero,
+        or_iff_right (inv_ne_zero ((map_ne_zero_iff _ injective).mpr hk2))] at t2
+      rw [map_add, map_mul] at t1 t2
+      have hdiff : (Fn.toZMod (Fin.ofNat _
+          ((0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296 : Fp).val
+            % Fn.modulus)) - Fn.toZMod (Fin.ofNat _
+          ((0x7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978 : Fp).val
+            % Fn.modulus))) * Fn.toZMod d = 0 := by
+        linear_combination t1 - t2
+      rcases mul_eq_zero.mp hdiff with h0 | h0
+      · exact absurd (injective (sub_eq_zero.mp h0)) (by decide +kernel)
+      · exact hd ((map_eq_zero_iff _ injective).mp h0)
+    · exact signs hR2 (by decide +kernel) h2
+  · exact signs hR1 (by decide +kernel) h1
+
 /-- `(r, s)` and `(r, n - s)` are valid together: `n - s` rebuilds `-R`, which has the same `x`. -/
 theorem verify_neg_s (q : Point) (e r : Nat) {s : Nat} (hs : 0 < s ∧ s < Fn.modulus) :
     verify q e r (Fn.modulus - s) = verify q e r s :=

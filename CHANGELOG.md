@@ -9,6 +9,12 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, prove that libp2p TLS accepts a certificate for every pair of nonzero P-256 keys ([#7898](https://github.com/ethereum/EthLib/pull/7898)).
+  `exists_authenticate_eq_ok_of_ne_zero` (new, `Networking/Proofs/Libp2p/TlsCompleteness.lean`) shows that some DER certificate with key `dc G` and host key `dh G` passes `authenticate`.
+  It holds under every policy that enables P-256 host keys and P-256/SHA-256 certificates, at every time through 9999, with the SHA-256 peer ID of the host key.
+  `authenticatePeer_eq_ok_iff` (new, `Networking/Proofs/Libp2p/Tls.lean`) shows that a dialer succeeds exactly when authentication returns the expected peer ID.
+  `exists_verify` (new, `Cryptography/Proofs/Secp256r1/Ecdsa.lean`) shows that every nonzero P-256 key has a valid signature of every hash.
+
 - In Lean, show that a vote's target fixes the dependent root of its epoch ([#7896](https://github.com/ethereum/EthLib/pull/7896)).
   `chainEvents_getShufflingDependentRoot` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) shows that the store finds the attester root of a head event on the branch of its head block.
   `Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows that all blocks with one checkpoint at an epoch share its dependent root.

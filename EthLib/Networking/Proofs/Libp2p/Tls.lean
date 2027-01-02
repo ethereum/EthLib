@@ -226,17 +226,28 @@ theorem authenticate_peerId
   subst peer
   exact ⟨bytes, key, signature, singleton, parsed, extension, authenticateHost_ok identity⟩
 
+/-- A dialer succeeds exactly when authentication succeeds with the peer ID it expected. -/
+theorem authenticatePeer_eq_ok_iff {policy : Policy} {now : Nat} {expected : ByteArray}
+    {chain : List ByteArray} {peer : AuthenticatedPeer} :
+    authenticatePeer policy now expected chain = .ok peer ↔
+      authenticate policy now chain = .ok peer ∧ peer.peerId = expected := by
+  constructor
+  · intro success
+    simp only [authenticatePeer, bind_ok_iff, ensure_ok_iff] at success
+    obtain ⟨remote, authenticated, checked⟩ := success
+    simp only [pure, Except.pure, Except.ok.injEq] at checked
+    obtain ⟨_, sameId, samePeer⟩ := checked
+    subst peer
+    exact ⟨authenticated, sameId⟩
+  · rintro ⟨authenticated, sameId⟩
+    simp [authenticatePeer, authenticated, sameId, ensure, bind, Except.bind, pure, Except.pure]
+
 /-- A successful dialer authenticates exactly the peer ID it expected. -/
 theorem authenticatePeer_peerId {policy : Policy} {now : Nat} {expected : ByteArray}
     {chain : List ByteArray} {peer : AuthenticatedPeer}
     (success : authenticatePeer policy now expected chain = .ok peer) :
-    peer.peerId = expected := by
-  simp only [authenticatePeer, bind_ok_iff, ensure_ok_iff] at success
-  obtain ⟨remote, _, checked⟩ := success
-  simp only [pure, Except.pure, Except.ok.injEq] at checked
-  obtain ⟨_, sameId, samePeer⟩ := checked
-  subst peer
-  exact sameId
+    peer.peerId = expected :=
+  (authenticatePeer_eq_ok_iff.mp success).2
 
 /-- The `width` ASCII decimal digits of `n`, most significant first. -/
 def decimalBytes : Nat → Nat → List UInt8
@@ -344,7 +355,7 @@ private theorem daysBefore_succ (x : Nat) :
   split <;> split <;> split <;> split <;> omega
 
 /-- January 1 of year `x + 1` is the closed form of the days before it, less those before 1970. -/
-private theorem yearStart_eq (x : Nat) :
+theorem yearStart_eq (x : Nat) :
     yearStart (x + 1) = ((365 * x + x / 4 - x / 100 + x / 400 : Nat) : Int) - 719162 := by
   -- The difference of the two sides does not change from one year to the next.
   have same : ∀ x, yearStart (x + 1) - ((365 * x + x / 4 - x / 100 + x / 400 : Nat) : Int) =
@@ -1042,7 +1053,7 @@ open Proofs.Der (data_toList_eq_of_read_ok read_eq_ok_of_length_lt
   exists_read_of_children_eq_ok_pair children_eq_ok_cons_of_read children_empty)
 
 /-- The fields of a value are its children, after a check of its tag. -/
-private theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List Der.Value} :
+theorem fields_ok_iff {tag : UInt8} {value : Der.Value} {values : List Der.Value} :
     fields tag value = .ok values ↔ value.tag = tag ∧ Der.children value.content = .ok values := by
   unfold fields
   by_cases ht : value.tag = tag

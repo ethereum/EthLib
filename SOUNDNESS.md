@@ -1084,6 +1084,7 @@ So it refuses the octet `00` of `O`, a prefix or a length of no form, a coordina
 So it also refuses every prefix other than `04` and every length other than 65 bytes.
 
 `verify_sign` (`Proofs/Secp256r1/Ecdsa.lean`) proves that a signature from the signing operation of SEC 1 verifies.
+`exists_verify` proves that every nonzero key has a valid signature of every hash.
 `verify_eq_true_iff` states verification as the verifying operation of SEC 1 v2 §4.1.4, read in the group of the curve.
 By it, a signature is valid exactly when the conditions below all hold.
 Both `r` and `s` lie in `[1, n - 1]`, and the key is a point of the curve other than `O`.
@@ -1314,6 +1315,8 @@ For a secp256k1 key it is the identity peer ID of the key's point, and for a P-2
 In both cases the host signature verifies over `libp2p-tls-handshake:` and the certificate's exact encoded key.
 `authenticate_single`, `authenticate_empty`, `authenticate_validity`, `authenticate_extension` and `authenticate_critical` reject a chain of another length, a time outside the interval, a missing libp2p extension and another critical extension.
 `authenticatePeer_peerId` proves that a dialer that succeeds gets the peer ID it expected.
+`exists_authenticate_eq_ok_of_ne_zero` (`Networking/Proofs/Libp2p/TlsCompleteness.lean`) shows that the checks can pass: for every pair of nonzero P-256 scalars, some certificate with those keys is accepted with a P-256 host key.
+It says nothing about secp256k1 host keys, and its witness signatures are not those of the RFC 6979 signer.
 These are correctness properties of the checks, not an unforgeability theorem.
 `read_ok_iff` (`Serialization/Proofs/Der.lean`) states the DER reader in the terms of X.690 §§8.1.2, 8.1.3, 8.1.5 and 10.1.
 A read takes one identifier octet with a low tag number, other than 0, the length on the fewest octets, the content and the rest.
