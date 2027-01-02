@@ -1,6 +1,9 @@
 module
 
 public import EthLib.Execution.Proofs.Blocks.AccessListComplete
+public import EthLib.Execution.Proofs.Transactions.FrameExecution
+import EthLib.Base.Proofs.ExceptRel
+import EthLib.Base.Proofs.List
 
 /-!
 # Proofs: the accounts and keys named by the block access list
@@ -600,5 +603,353 @@ theorem ApplyBodyRun.namesKey_build_iff
   rw [batch, calls, or_iff_left (not_accessesKey_withdrawalState hw a k)]
   simp only [AccessedKey, hc, hc', Except.ok.injEq, exists_eq_left', applyTransactions_unfold,
     zipIdx_take, or_assoc]
+
+/-! ## EIP-8141 proof replacements and the EIP-7928 item count
+
+Each newly recorded [pure callee][pure] costs [one item][items] if its address was absent.
+
+[pure]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
+[items]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-7928.md#block-access-list-size-constraint
+-/
+
+namespace AccessListBuilder
+
+-- A read can introduce an empty record, with no change of any field or storage key.
+private structure SameRecords (b c : AccessListBuilder) : Prop where
+  index : b.blockAccessIndex = c.blockAccessIndex
+  start : b.positionStartState = c.positionStartState
+  atAddr : ∀ a, b.accounts.getD a {} = c.accounts.getD a {}
+
+namespace SameRecords
+
+variable {b c : AccessListBuilder}
+
+private theorem modify (h : SameRecords b c) (a : Address) (f : AccountRecord → AccountRecord) :
+    SameRecords (b.modifyRecord a f) (c.modifyRecord a f) := by
+  refine ⟨h.index, h.start, fun x => ?_⟩
+  simp only [modifyRecord, Std.ExtTreeMap.getD_insert, h.atAddr]
+
+private theorem read (h : SameRecords b c) (xs : List Address) :
+    SameRecords (xs.foldl (fun z a => z.modifyRecord a id) b) c := by
+  induction xs generalizing b with
+  | nil => exact h
+  | cons a xs ih =>
+    apply ih
+    refine ⟨h.index, h.start, fun x => ?_⟩
+    simp only [modifyRecord, Std.ExtTreeMap.getD_insert, Std.compare_eq_iff_eq, id_eq]
+    split
+    · subst a
+      exact h.atAddr x
+    · exact h.atAddr x
+
+private theorem field {α : Type} (h : SameRecords b c) (a : Address)
+    (changed : Bool) (v : α) (get : AccountRecord → Std.ExtTreeMap BlockAccessIndex α)
+    (put : AccountRecord → Std.ExtTreeMap BlockAccessIndex α → AccountRecord)
+    (empty : put {} ((get {}).erase b.blockAccessIndex) = {}) :
+    SameRecords (b.setField a changed v get put) (c.setField a changed v get put) := by
+  unfold setField
+  split
+  · rw [h.index]
+    exact h.modify _ _
+  -- Removing a change leaves an absent record and an empty record indistinguishable.
+  refine ⟨h.index, h.start, fun x => ?_⟩
+  let f := fun r => put r ((get r).erase b.blockAccessIndex)
+  have map (r : Option AccountRecord) : (r.map f).getD {} = f (r.getD {}) := by
+    cases r
+    · exact empty.symm
+    · rfl
+  simp only [modifyExistingRecord, Std.ExtTreeMap.getD_modify, ← h.index, h.atAddr]
+  split
+  · exact (map _).trans ((congrArg f (by
+      simpa only [Std.ExtTreeMap.getD_eq_getD_getElem?] using h.atAddr a)).trans (map _).symm)
+  · rfl
+
+private theorem account (h : SameRecords b c) (a : Address) (w : Option Account)
+    (t : TransactionState) (reads : Std.ExtTreeSet Address) :
+    ExceptRel SameRecords (b.recordAccountWrite t a w)
+      (c.recordAccountWrite { t with accountReads := reads } a w) := by
+  unfold recordAccountWrite
+  dsimp only
+  have start : (b.modifyRecord a id).positionStartAccount a =
+      (c.modifyRecord a id).positionStartAccount a := by
+    simp only [modifyRecord, positionStartAccount, h.start]
+  rw [start]
+  -- The code lookup depends on the writes and the block state alone.
+  split
+  all_goals
+    apply ExceptRel.bind_same
+    intro code _
+    apply ExceptRel.ok_ok.mpr
+    -- The code, nonce and balance updates each preserve agreement, even for an erased field.
+    apply field
+    · apply field
+      · apply field (h.modify a id)
+        simp
+      · simp
+    · simp
+
+private theorem slot (h : SameRecords b c) (a : Address) (k : Bytes32) (v : U256) :
+    SameRecords (b.recordStorageWrite a k v) (c.recordStorageWrite a k v) := by
+  have start : b.positionStartStorage a k = c.positionStartStorage a k := by
+    simp only [positionStartStorage, h.start]
+  unfold recordStorageWrite
+  rw [start, h.index]
+  split <;> exact h.modify _ _
+
+private theorem record (b : AccessListBuilder) (t : TransactionState)
+    (reads : Std.ExtTreeSet Address) :
+    ExceptRel SameRecords (b.recordCall t) (b.recordCall { t with accountReads := reads }) := by
+  simp only [recordCall, Std.ExtTreeMap.foldlM_eq_foldlM_toList,
+    Std.ExtTreeMap.foldl_eq_foldl_toList, Std.ExtTreeSet.foldl_eq_foldl_toList]
+  -- The account writes may fail when looking up code.
+  refine ExceptRel.bind (ExceptRel.foldlM (r := SameRecords) ?_ ?_) ?_
+  · exact fun x _ _ _ h => h.account x.1 x.2 t reads
+  · refine List.foldl_rel ?_ (fun _ _ _ _ h => h.modify _ _)
+    -- Each account read creates at most an empty record, on either side.
+    have hr := read (b := b) (c := b) ⟨rfl, rfl, fun _ => rfl⟩ reads.toList
+    exact read ⟨hr.index.symm, hr.start.symm, fun a => (hr.atAddr a).symm⟩ _
+  · intro _ _ h _ _
+    -- Each address has its own map of written slots.
+    exact List.foldl_rel h fun _ _ _ _ h' => List.foldl_rel h' fun _ _ _ _ h'' =>
+      h''.slot _ _ _
+
+end SameRecords
+
+end AccessListBuilder
+
+/-- The permitted precompile addresses still missing from the list, each once. -/
+def absentPure (fork : Fork) (bal : BlockAccessList) : List Address :=
+  (pureCallees fork).toList.filter fun a => a ∉ bal.map (·.address)
+
+/-- The missing addresses are exactly the permitted precompiles the list does not name. -/
+theorem mem_absentPure_iff {a : Address} {bal : BlockAccessList} :
+    a ∈ absentPure fork bal ↔ pureCallee fork a = true ∧ ¬bal.NamesAccount a := by
+  simp only [absentPure, List.mem_filter, Std.ExtTreeSet.mem_toList, mem_pureCallees_iff,
+    decide_eq_true_eq, List.mem_map, NamesAccount]
+
+/-- Each missing precompile contributes at most once. -/
+theorem nodup_absentPure (fork : Fork) (bal : BlockAccessList) :
+    (absentPure fork bal).Nodup :=
+  List.filter_sublist.nodup (Std.ExtTreeSet.distinct_toList.imp Std.ReflCmp.ne_of_cmp_ne_eq)
+
+private theorem empty_entry (x : Address) :
+    ({} : AccountRecord).toChanges x =
+      { address := x, storageChanges := [], storageReads := [], balanceChanges := [],
+        nonceChanges := [], codeChanges := [] } := by
+  simp [AccountRecord.toChanges, Std.ExtTreeMap.toList_eq_nil_iff.mpr,
+    Std.ExtTreeSet.toList_eq_nil_iff.mpr]
+
+/-- Adding an empty entry for each missing pure callee gives the same entries up to order. -/
+def ProofReadBound (fork : Fork) (old new : BlockAccessList) : Prop :=
+  (old ++ (absentPure fork old).map (fun a => ({} : AccountRecord).toChanges a)).Perm
+    (new ++ (absentPure fork new).map (fun a => ({} : AccountRecord).toChanges a))
+
+namespace ProofReadBound
+
+variable {old new : BlockAccessList}
+
+/-- The same restriction holds when the two executions exchange roles. -/
+theorem symm (h : ProofReadBound fork old new) : ProofReadBound fork new old :=
+  List.Perm.symm h
+
+/-- Each extra entry is empty and names a pure precompile absent from the first list. -/
+theorem entry_of_not_mem (h : ProofReadBound fork old new) {e : AccountChanges}
+    (added : e ∈ new) (fresh : e ∉ old) :
+    pureCallee fork e.address = true ∧ ¬old.NamesAccount e.address ∧
+      e = ({} : AccountRecord).toChanges e.address := by
+  have mem := (List.Perm.mem_iff h).mpr (List.mem_append_left _ added)
+  obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ((List.mem_append.mp mem).resolve_left fresh)
+  exact ⟨(mem_absentPure_iff.mp ha).1, (mem_absentPure_iff.mp ha).2, rfl⟩
+
+/-- Both lists name the same accounts outside the permitted precompiles. -/
+theorem accounts (h : ProofReadBound fork old new) (a : Address) (hp : pureCallee fork a = false) :
+    old.NamesAccount a ↔ new.NamesAccount a := by
+  have transfer {x y} (pair : ProofReadBound fork x y) (listed : y.NamesAccount a) :
+      x.NamesAccount a := by
+    obtain ⟨e, mem, eq⟩ := listed
+    by_cases held : e ∈ x
+    · exact ⟨e, held, eq⟩
+    have pure := (pair.entry_of_not_mem mem held).1
+    rw [eq, hp] at pure
+    contradiction
+  exact ⟨transfer h.symm, transfer h⟩
+
+/-- The two lists name exactly the same storage keys at every address. -/
+theorem keys (h : ProofReadBound fork old new) (a : Address) (k : Bytes32) :
+    old.NamesKey a k ↔ new.NamesKey a k := by
+  have transfer {x y} (pair : ProofReadBound fork x y) (listed : y.NamesKey a k) :
+      x.NamesKey a k := by
+    obtain ⟨e, mem, eq, hk⟩ := listed
+    by_cases held : e ∈ x
+    · exact ⟨e, held, eq, hk⟩
+    rw [(pair.entry_of_not_mem mem held).2.2, empty_entry] at hk
+    simp at hk
+  exact ⟨transfer h.symm, transfer h⟩
+
+/-- Each missing address offsets exactly one item of the difference. -/
+theorem itemCount_add_absent (h : ProofReadBound fork old new) :
+    old.itemCount + (absentPure fork old).length =
+      new.itemCount + (absentPure fork new).length := by
+  have total := (List.Perm.map
+    (fun e => 1 + e.storageChanges.length + e.storageReads.length) h).sum_nat
+  simpa [itemCount, List.map_map, Function.comp_def, empty_entry, List.map_const',
+    List.sum_replicate_nat] using total
+
+/-- The count grows by at most one per permitted precompile absent from the first list. -/
+theorem itemCount_le (h : ProofReadBound fork old new) :
+    new.itemCount ≤ old.itemCount + (absentPure fork old).length := by
+  rw [h.itemCount_add_absent]
+  exact Nat.le_add_right _ _
+
+/-- One extra precompile access costs one item exactly when the address was absent. -/
+theorem itemCount_of_insert (h : ProofReadBound fork old new) (a : Address)
+    (change : ∀ x, new.NamesAccount x ↔ old.NamesAccount x ∨ x = a) :
+    new.itemCount = old.itemCount + if a ∈ old.map (·.address) then 0 else 1 := by
+  -- The new list of absent addresses drops just this address if it was missing.
+  have perm : (absentPure fork new).Perm ((absentPure fork old).erase a) := by
+    apply (List.perm_ext_iff_of_nodup (nodup_absentPure _ _)
+      ((nodup_absentPure _ _).erase _)).mpr
+    intro x
+    rw [(nodup_absentPure _ _).mem_erase_iff, mem_absentPure_iff, mem_absentPure_iff, change]
+    simp only [not_or, and_comm, and_left_comm]
+  have eq := h.itemCount_add_absent
+  rw [perm.length_eq] at eq
+  split
+  · rename_i present
+    have missing : a ∉ absentPure fork old :=
+      fun mem => (mem_absentPure_iff.mp mem).2 (List.mem_map.mp present)
+    rw [List.erase_of_not_mem missing] at eq
+    omega
+  · rename_i absent
+    have missing : a ∈ absentPure fork old := by
+      refine mem_absentPure_iff.mpr ⟨?_, fun named => absent (List.mem_map.mpr named)⟩
+      cases hp : pureCallee fork a
+      · exact False.elim (absent (List.mem_map.mpr
+          ((h.accounts a hp).mpr ((change a).mpr (.inr rfl)))))
+      · rfl
+    have positive := List.length_pos_of_mem missing
+    rw [List.length_erase_of_mem missing] at eq
+    omega
+
+end ProofReadBound
+
+namespace AccessListBuilder
+
+-- The completed domain is the union of the listed addresses and all permitted precompiles.
+private theorem mem_with_pure_iff (fork : Fork) (b : AccessListBuilder) (e : AccountChanges) :
+    e ∈ b.build ++ (absentPure fork b.build).map (fun a => ({} : AccountRecord).toChanges a) ↔
+      (b.build.NamesAccount e.address ∨ pureCallee fork e.address = true) ∧
+      (b.accounts.getD e.address {}).toChanges e.address = e := by
+  rw [List.mem_append, List.mem_map, namesAccount_build_iff]
+  constructor
+  · rintro (inList | ⟨a, ha, rfl⟩)
+    · obtain ⟨a, r, found, rfl⟩ := mem_build_iff.mp inList
+      refine ⟨.inl (Std.ExtTreeMap.mem_iff_isSome_getElem?.mpr ?_), ?_⟩
+      · exact Option.isSome_iff_exists.mpr ⟨r, found⟩
+      · change (b.accounts.getD a {}).toChanges a = _
+        rw [Std.ExtTreeMap.getD_eq_getD_getElem?, found]
+        rfl
+    · rw [mem_absentPure_iff, namesAccount_build_iff] at ha
+      refine ⟨.inr ha.1, ?_⟩
+      change (b.accounts.getD a {}).toChanges a = _
+      rw [Std.ExtTreeMap.getD_eq_getD_getElem?, Std.ExtTreeMap.getElem?_eq_none ha.2]
+      rfl
+  · rintro ⟨present, eq⟩
+    rw [Std.ExtTreeMap.getD_eq_getD_getElem?] at eq
+    by_cases ha : e.address ∈ b.accounts
+    · obtain ⟨r, found⟩ := Option.isSome_iff_exists.mp
+        (Std.ExtTreeMap.mem_iff_isSome_getElem?.mp ha)
+      rw [found] at eq
+      exact .inl (mem_build_iff.mpr ⟨_, r, found, eq⟩)
+    · rw [Std.ExtTreeMap.getElem?_eq_none ha] at eq
+      exact .inr ⟨_, mem_absentPure_iff.mpr
+        ⟨present.resolve_left ha, mt (namesAccount_build_iff _ _).mp ha⟩, eq⟩
+
+private theorem nodup_with_pure (fork : Fork) (b : AccessListBuilder) :
+    (b.build ++ (absentPure fork b.build).map fun a => ({} : AccountRecord).toChanges a).Nodup := by
+  apply nodup_of_map AccountChanges.address
+  rw [List.map_append, List.map_map]
+  change (b.build.map (·.address) ++ (absentPure fork b.build).map id).Nodup
+  rw [List.map_id]
+  refine List.nodup_append.mpr ⟨nodup_addresses_of_check (check_build_itemCount fork b),
+    nodup_absentPure _ _, ?_⟩
+  rintro a mem _ missing rfl
+  exact (mem_absentPure_iff.mp missing).2 (List.mem_map.mp mem)
+
+-- Varying only the reads of other accounts keeps access to this account unchanged.
+private theorem accessesAccount_iff {a : Address} {t : TransactionState}
+    {reads : Std.ExtTreeSet Address} (eq : a ∈ t.accountReads ↔ a ∈ reads) :
+    AccessesAccount a t ↔ AccessesAccount a { t with accountReads := reads } := by
+  apply not_congr
+  constructor
+  · intro h
+    refine ⟨?_, h.storageRead, h.accountWritten, h.keyRead, h.keyWritten⟩
+    rintro x hx rfl
+    exact h.accountRead x (eq.mpr hx) rfl
+  · intro h
+    refine ⟨?_, h.storageRead, h.accountWritten, h.keyRead, h.keyWritten⟩
+    rintro x hx rfl
+    exact h.accountRead x (eq.mp hx) rfl
+
+/-- Calls differing only in reads of permitted precompiles add at most the missing addresses. -/
+theorem proofReadBound_recordCall
+    -- The starting builder, the two results and the two settled transaction states.
+    {b c c' : AccessListBuilder} {t t' : TransactionState}
+    -- Both calls join the same builder at the same position.
+    (left : b.recordCall t = .ok c) (right : b.recordCall t' = .ok c')
+    -- Only recorded account reads may differ.
+    (same : t' = { t with accountReads := t'.accountReads })
+    -- The permitted precompiles cover every differing read.
+    (reads : ∀ a, pureCallee fork a = false → (a ∈ t.accountReads ↔ a ∈ t'.accountReads)) :
+    -- Both built lists have the same entries once the missing precompiles are included.
+    ProofReadBound fork c.build c'.build := by
+  rw [same] at right
+  have paired := SameRecords.record b t t'.accountReads
+  rw [left, right, ExceptRel.ok_ok] at paired
+  apply (List.perm_ext_iff_of_nodup (nodup_with_pure fork c) (nodup_with_pure fork c')).mpr
+  intro entry
+  rw [mem_with_pure_iff, mem_with_pure_iff, paired.atAddr]
+  refine and_congr ?_ Iff.rfl
+  cases hp : pureCallee fork entry.address
+  · rw [namesAccount_build_recordCall_iff left, namesAccount_build_recordCall_iff right,
+      accessesAccount_iff (reads _ hp)]
+  · simp
+
+end AccessListBuilder
+
+/-- At one body position, replacing accepted proofs can change only empty precompile entries. -/
+theorem applyFrameTransaction_proofReadBound
+    -- The same block, position and prefix, followed by the two results.
+    {env : BlockEnvironment fork} {index : Nat} {before after other : BodyOutput fork}
+    -- The original transaction and the replacement frames.
+    {tx : FrameTransactions.FrameTransaction} {frames : List FrameTransactions.Frame}
+    -- Each permitted precompile has available code without delegation in the starting state.
+    (available : PrecompileCodeAvailable fork (.ofBlock before.block))
+    -- The claim and proof length at each position stay fixed.
+    (changes : List.Forall₂ ProofReplacement tx.frames frames)
+    -- The original transaction passes inclusion, runs and joins the body.
+    (left : applyFrameTransaction (N := Except BlockError) env index before tx = .ok after)
+    -- The replacement does too, with the same standard precompiles.
+    (right : applyFrameTransaction (N := Except BlockError) env index before { tx with frames } =
+      .ok other) :
+    -- Only previously absent permitted precompiles can add items to the built list.
+    ProofReadBound fork after.body.accessListBuilder.build other.body.accessListBuilder.build := by
+  obtain ⟨inc, out, checked, run, joined, -⟩ := applyFrameTransaction_eq_ok left
+  obtain ⟨inc', out', checked', run', joined', -⟩ := applyFrameTransaction_eq_ok right
+  -- Both checks give the same validation, fees and state, including the sender read.
+  rw [checkFrameInclusion_of_proofReplacements _ _ _ _ changes, checked] at checked'
+  cases checked'
+  obtain ⟨storage, accounts⟩ :=
+    processFrameTransaction_reads_of_proofReplacements checked available changes run run'
+  have effects := processFrameTransaction_effects_of_proofReplacements
+    (env := inc.env tx) (frames := frames) changes run run'
+  have same : out'.state = { out.state with accountReads := out'.state.accountReads } := by
+    have state := congrArg FrameTxOutput.state effects
+    simpa only [TransactionState.withReadsOf, ← storage] using state
+  -- Both calls record their settled state at the index immediately after the common prefix.
+  obtain ⟨_, record, body⟩ := BodyState.joinCall_eq_ok joined
+  obtain ⟨_, record', body'⟩ := BodyState.joinCall_eq_ok joined'
+  rw [body, body']
+  exact AccessListBuilder.proofReadBound_recordCall record record' same accounts
 
 end EthLib.Execution.Blocks

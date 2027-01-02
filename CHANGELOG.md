@@ -9,6 +9,13 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean on the PQ branch, bound how many items an EIP-8141 proof replacement can add to the block access list.
+  Both transactions must pass the checks and complete at the same body position with the same prefix, claims and proof lengths.
+  They use the standard precompiles, and the starting state must supply code without delegation at each precompile a verifier may call.
+  `processFrameTransaction_reads_of_proofReplacements` (new, `Execution/Proofs/Transactions/FrameExecution.lean`) proves that storage reads agree and only account reads of those precompiles can differ.
+  `applyFrameTransaction_proofReadBound` (new, `Execution/Proofs/Blocks/AccessListSupport.lean`) compares the lists built through that position.
+  `ProofReadBound.itemCount_le` (new, same file) bounds the increase by the number of permitted precompile addresses missing from the original list.
+
 - In Lean on the PQ branch, prove that a late peer has already counted a carried vote ([#7815](https://github.com/ethereum/EthLib/pull/7815)).
   `Execution.onAttestation_carried_delayed` (new, `Consensus/Proofs/ForkChoice/DelayedBlockVotes.lean`) takes a vote that an honest sender accepted from a block.
   One delay after the sender saw the block and after the network stabilized, an honest peer replays the vote.

@@ -4,6 +4,7 @@ public import EthLib.Execution.Proofs.State.ReadMap
 public import EthLib.Execution.Transactions.FrameProcess
 import EthLib.Execution.Proofs.Evm.ApprovalReads
 import EthLib.Execution.Proofs.Evm.ViewRun
+import EthLib.Execution.Proofs.Transactions.Process
 import EthLib.Execution.Proofs.Transactions.ProofFrame
 
 /-!
@@ -21,6 +22,21 @@ namespace EthLib.Execution.Transactions
 open EthLib.Base EthLib.Execution.Evm EthLib.Execution.FrameTransactions EthLib.Execution.State
 
 variable (r : ReadMap) {fork : Fork}
+
+/-- The distinct precompiles a verifier may call in the [pure context][pure].
+
+[pure]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
+-/
+def pureCallees (fork : Fork) : Std.ExtTreeSet Address :=
+  .ofList ((precompileAddresses fork).filter (pureCallee fork))
+
+/-- Membership is exactly the test that a static call makes in a pure context. -/
+theorem mem_pureCallees_iff {a : Address} :
+    a ∈ pureCallees fork ↔ pureCallee fork a = true := by
+  simp only [pureCallees, Std.ExtTreeSet.mem_ofList, List.contains_iff_mem, List.mem_filter]
+  refine and_iff_right_of_imp fun h => mem_precompileAddresses_iff.mpr ?_
+  simp only [pureCallee, Bool.and_eq_true] at h
+  exact h.1
 
 /-! ## Native operations -/
 
@@ -271,5 +287,62 @@ theorem executeFrame_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
   · rw [executeFrame_of_proof mode, executeFrame_of_proof mode, proveClaim_readMap]
     cases proveClaim fork block env price precompiles index f run <;> rfl
   · exact executeFrame_readMap_of_ne_proof r mode run
+
+/-- Change the recorded reads of the live run and of any open batch checkpoint. -/
+def FrameLoop.mapReads (loop : FrameLoop) (r : ReadMap) : FrameLoop :=
+  { loop with
+    run := { loop.run with state := r.state loop.run.state }
+    batch := loop.batch.map fun p =>
+      { p with run := { p.run with state := r.state p.run.state } } }
+
+/-- A change to the recorded reads carries through the rest of the loop, even on rollback. -/
+theorem runFrames_readMap {block : BlockEnvironment fork} {env : FrameTxEnv}
+    {price index : Nat} {precompiles : Address → Option Address} (fs : List Frame)
+    (loop : FrameLoop) :
+    runFrames fork block env price precompiles fs index (loop.mapReads r) =
+      (fun x => { x with state := r.state x.state }) <$>
+        runFrames fork block env price precompiles fs index loop := by
+  induction fs generalizing index loop with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [runFrames, runFrames]
+    -- Opening a batch saves the same change to the reads at its checkpoint.
+    have opening :
+        (if f.flags.atomicBatch = true ∧ (loop.mapReads r).batch.isNone = true then
+          { loop.mapReads r with batch := some ⟨index, (loop.mapReads r).run⟩ }
+        else loop.mapReads r) =
+        (if f.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+          { loop with batch := some ⟨index, loop.run⟩ } else loop).mapReads r := by
+      simp only [FrameLoop.mapReads, Option.isNone_map]
+      split <;> rfl
+    rw [opening]
+    generalize (if f.flags.atomicBatch = true ∧ loop.batch.isNone = true then
+      { loop with batch := some ⟨index, loop.run⟩ } else loop) = l
+    have next (a : FrameLoop) := ih (index := index + 1) a
+    simp only [FrameLoop.mapReads, Option.isSome_map]
+    by_cases skip : l.skip = true
+    · rw [ite_eq_left skip, ite_eq_left skip]
+      rw [← next]
+      split <;> rfl
+    rw [ite_eq_right skip, ite_eq_right skip]
+    by_cases denied : f.mode = .sender ∧ (!l.run.st.senderApproved) = true
+    · rw [ite_eq_left denied, ite_eq_left denied]
+      rfl
+    rw [ite_eq_right denied, ite_eq_right denied]
+    -- Clearing transient storage also commutes with the change.
+    have frame := executeFrame_readMap r (fork := fork) (block := block) (env := env)
+      (price := price) (index := index) (precompiles := precompiles) (f := f)
+      { l.run with state := { l.run.state with transientStorage := ∅ } }
+    erw [frame]
+    simp only [map_mapError, bind_map_left, map_bind]
+    refine congrArg (fun k => _ >>= k) (funext fun o => ?_)
+    split
+    · rfl
+    split
+    · rfl
+    -- A rollback restores the saved writes but keeps the live reads.
+    rw [← next]
+    cases l.batch <;> simp only [FrameLoop.mapReads, Option.map]
+    all_goals repeat' first | rfl | split
 
 end EthLib.Execution.Transactions

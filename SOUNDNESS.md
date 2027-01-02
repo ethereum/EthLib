@@ -3882,11 +3882,27 @@ Suppose both transactions complete in the same block, with the same validation, 
 Then the runs agree on the payer, receipts, ordered logs and gas settlement (`processFrameTransaction_effects_of_proofReplacements` in the same file).
 After the payer refund and the tip to the block producer, all account, storage and code writes agree.
 
-Only the recorded account and storage reads may differ.
-For example, a verifier can accept both `00` and `01` but call the identity precompile only for `01`.
-[EIP-7928][proofReads7928] includes the precompile access in the block access list.
-Those reads count toward the [item limit][proofItems7928] of the block access list.
-Every later frame commutes with a change to that record (`executeFrame_readMap` in `Execution/Proofs/Transactions/FrameReads.lean`).
+This result allows any shared precompile map and does not compare the recorded reads.
+For a transaction that passes the inclusion checks, suppose both runs use the standard precompiles.
+The starting state must supply code without delegation at every precompile the [pure context][pureVerifier8141] permits.
+Then the settled storage reads agree, and only account reads of those precompiles can differ (`processFrameTransaction_reads_of_proofReplacements`).
+
+The checks put all proof frames first, outside atomic batches.
+An accepted contract proof records its verifier and can add only permitted precompile reads (`proveClaim_reads_of_success` in `Execution/Proofs/Transactions/ContractVerifier.lean`).
+It leaves the code available for the next proof.
+Adding the permitted addresses to both read sets makes the runs agree through the remaining frames, even on rollback (`runFrames_readMap` in `Execution/Proofs/Transactions/FrameReads.lean`).
+
+Compare the block access lists built through the same transaction position after the same prefix.
+Only empty entries for permitted precompiles can appear or disappear (`applyFrameTransaction_proofReadBound` in `Execution/Proofs/Blocks/AccessListSupport.lean`).
+All storage keys and all changes agree.
+For either list, add the number of missing permitted addresses to its [item count][proofItems7928].
+The totals are equal (`ProofReadBound.itemCount_add_absent`).
+So the increase is at most the number of permitted addresses absent from the original list.
+
+For example, a verifier can accept both `00` and `01` but call the identity precompile at `0x04` only for `01`.
+[EIP-7928][proofReads7928] includes the call even though it changes no state.
+Suppose all other accesses stay the same.
+The call adds one item if the original list lacks `0x04` and none if it already names `0x04` (`ProofReadBound.itemCount_of_insert`).
 
 A proof of the right length can still fail.
 Suppose a transaction passes the inclusion checks and all frames before a protocol proof at index `i` succeed.

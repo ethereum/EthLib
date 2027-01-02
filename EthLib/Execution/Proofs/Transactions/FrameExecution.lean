@@ -1,11 +1,14 @@
 module
 
+public import EthLib.Execution.Proofs.Transactions.ContractVerifier
+public import EthLib.Execution.Proofs.Transactions.FrameReads
 public import EthLib.Execution.Proofs.Transactions.FrameSubstitution
 import EthLib.Execution.Proofs.Evm.ViewRun
 import EthLib.Execution.Proofs.Transactions.FirstFrameView
 import EthLib.Execution.Proofs.Transactions.FrameInclusion
-import EthLib.Execution.Proofs.Transactions.FrameReads
+import EthLib.Execution.Proofs.Transactions.FramePaid
 import EthLib.Execution.Proofs.Transactions.FrameSteps
+import EthLib.Execution.Proofs.Transactions.FrameTransientStorage
 import EthLib.Execution.Proofs.Transactions.FrameValidity
 import EthLib.Execution.Proofs.Transactions.FrameViewMap
 import EthLib.Execution.Proofs.Transactions.HasClaim
@@ -16,6 +19,8 @@ import EthLib.Execution.Proofs.Transactions.HasClaim
 For protocol proofs, acceptance of each replacement suffices to replay a completed run.
 
 At any verifier, two completed runs agree except in their records of reads.
+
+For checked runs with standard precompiles and direct code, only precompile reads can differ.
 
 Source: [EIP-8141, Unsigned proof bytes][proofs].
 
@@ -478,5 +483,228 @@ theorem processFrameTransaction_effects_of_proofReplacements
   cases replaced
   rw [tipEq]
   rfl
+
+/-! ## Reads after checked proof replacements
+
+Add every [permitted precompile][pure] to both records to compare the remaining reads.
+
+[pure]: https://github.com/ethereum/EIPs/blob/255a0b123e449404e1fa8c732cd14a5afda3ca2b/EIPS/eip-8141.md#pure-context
+-/
+
+private def addPure (fork : Fork) : ReadMap where
+  accounts t := pureCallees fork ∪ t
+  storage t := t
+  accounts_insert t a := by
+    apply Std.ExtTreeSet.ext_mem
+    intro b
+    simp only [Std.ExtTreeSet.mem_union_iff, Std.ExtTreeSet.mem_insert, or_left_comm]
+  storage_insert _ _ _ := rfl
+
+private def masked (fork : Fork) (x : FrameRun) : FrameRun :=
+  { x with state := (addPure fork).state x.state }
+
+-- A proof frame records its contract verifier, whereas a native proof reads no account.
+private def verifierRead (fork : Fork) (target : Address) (s : TransactionState) :=
+  if isProtocolVerifier fork target then s else s.recordAccountRead target
+
+private theorem masked_claim {t : TransactionState}
+    -- The proof runs at its actual position with the standard precompiles.
+    (hf : .hegota ≤ fork) (atIndex : env.tx.frames[index]? = some f) (mode : f.mode = .proof)
+    -- The state supplies each permitted precompile's code without delegation.
+    (available : PrecompileCodeAvailable fork run.state)
+    -- Its verifier accepts the claim.
+    (ok : proveClaim fork block env gasPrice some index f run = .ok (true, t)) :
+    -- Only the read of the verifier can remain after adding the permitted precompiles.
+    (addPure fork).state t =
+      verifierRead fork (env.tx.resolveTarget f) ((addPure fork).state run.state) := by
+  obtain ⟨storage, accounts⟩ := proveClaim_reads_of_success hf atIndex mode available ok
+  let target := env.tx.resolveTarget f
+  have reads : pureCallees fork ∪ t.accountReads =
+      (verifierRead fork target ((addPure fork).state run.state)).accountReads := by
+    unfold target
+    apply Std.ExtTreeSet.ext_mem
+    intro a
+    cases ha : pureCallee fork a
+    · unfold verifierRead
+      split <;> rename_i protocol <;>
+        simp [ReadMap.state, addPure, Std.ExtTreeSet.mem_union_iff, mem_pureCallees_iff, ha,
+          accounts a ha, protocol, TransactionState.recordAccountRead, or_comm]
+      exact or_congr_right eq_comm
+    · unfold verifierRead
+      split <;>
+        simp [ReadMap.state, addPure, Std.ExtTreeSet.mem_union_iff, mem_pureCallees_iff, ha,
+          TransactionState.recordAccountRead]
+  -- Verification preserves all writes and every other field.
+  have rest := (proveClaim_readsMore ok).rest
+  conv => lhs; arg 2; rw [rest]
+  simp only [ReadMap.state, addPure, TransactionState.withReadsOf, storage, reads]
+  unfold verifierRead
+  split <;> rfl
+
+-- Proofs consume their whole execution limit and add no state charge, logs or refund.
+private def afterProof (x : FrameRun) (limit : Nat) (s : TransactionState) : FrameRun :=
+  { x with state := s, st := { x.st with refunds := ∅ }
+           receipts := applyRefunds x.receipts x.st.refunds ++
+             [{ status := .success, logs := [], gasUsed := { execution := limit, state := 0 } }] }
+
+private theorem proof_step {fs : List Frame} {x : FrameRun}
+    -- The fork enforces purity and the index selects this frame.
+    (hf : .hegota ≤ fork) (atIndex : env.tx.frames[index]? = some f)
+    -- This proof frame cannot open a batch.
+    (mode : f.mode = .proof) (single : f.flags.atomicBatch = false)
+    -- All permitted precompiles have direct code available.
+    (available : PrecompileCodeAvailable fork run.state)
+    -- The run from here completes.
+    (ok : runFrames fork block env gasPrice some (f :: fs) index
+      { run, batch := none, skip := false } = .ok x) :
+    -- The next run still supplies those precompiles.
+    ∃ next, PrecompileCodeAvailable fork next.state ∧
+      -- After adding them to the reads, only the verifier itself can add an account.
+      masked fork next = afterProof (masked fork run) f.limits.execution.toNat
+        (verifierRead fork (env.tx.resolveTarget f) (masked fork run.clearTransient).state) ∧
+      -- The remaining frames run from that state.
+      runFrames fork block env gasPrice some fs (index + 1)
+        { run := next, batch := none, skip := false } = .ok x := by
+  rw [runFrames] at ok
+  simp only [single, Bool.false_eq_true, false_and, ite_false, mode, reduceCtorEq,
+    executeFrame_of_proof mode] at ok
+  obtain ⟨out, exec, tail⟩ := bind_ok_iff.mp ok
+  obtain ⟨⟨holds, t⟩, claim, rfl⟩ := map_ok_iff.mp (mapError_ok_iff.mp exec)
+  cases holds
+  · cases tail
+  have keep : PrecompileCodeAvailable fork t := by
+    rw [(proveClaim_readsMore claim).rest]
+    exact available
+  refine ⟨afterProof run f.limits.execution.toNat t, keep, ?_, ?_⟩
+  · unfold masked afterProof
+    rw [masked_claim (run := run.clearTransient) hf atIndex mode available claim]
+  · simpa only [reduceCtorEq, ite_true, and_false, ite_false, Int.add_zero, afterProof] using tail
+
+private theorem runFrames_masked {fs gs : List Frame} {other x y : FrameRun}
+    -- The fork enforces the pure context.
+    {validation : FrameValidation} (hf : .hegota ≤ fork)
+    -- Validation puts all proofs first, outside any atomic batch.
+    (valid : validateFrameTransaction fork env.tx = .ok validation)
+    -- The transactions differ only in proof bytes.
+    (changes : List.Forall₂ ProofReplacement env.tx.frames frames)
+    -- Pair the remaining frames in order.
+    (remaining : List.Forall₂ ProofReplacement fs gs)
+    -- Both runs are at the same position.
+    (pos : env.tx.frames.drop index = fs) (pos' : frames.drop index = gs)
+    -- The prefix has kept the precompile code.
+    (available : PrecompileCodeAvailable fork run.state)
+    -- Only reads of permitted precompiles can differ.
+    (before : masked fork run = masked fork other)
+    -- The original loop completes from this position outside a batch.
+    (left : runFrames fork block env gasPrice some fs index
+      { run, batch := none, skip := false } = .ok x)
+    -- The replacement loop also completes.
+    (right : runFrames fork block { env with tx := { env.tx with frames } } gasPrice some gs
+      index { run := other, batch := none, skip := false } = .ok y) :
+    -- Adding the permitted reads to both final runs makes them equal.
+    masked fork x = masked fork y := by
+  obtain ⟨leading, rules⟩ := validateFrameTransaction_proofFrames valid
+  induction remaining generalizing index run other with
+  | nil =>
+    cases left
+    cases right
+    exact before
+  | @cons f g fs gs change tail ih =>
+    have here : env.tx.frames[index]? = some f := by rw [← List.head?_drop, pos]; rfl
+    have there : frames[index]? = some g := by rw [← List.head?_drop, pos']; rfl
+    by_cases mode : f.mode = .proof
+    · have single : f.flags.atomicBatch = false := by
+        rw [(rules f (List.mem_of_getElem? here) mode).2.2.1]
+        rfl
+      have fields : g.mode = .proof ∧ g.flags = f.flags ∧ g.limits = f.limits ∧
+          g.target = f.target := by
+        rcases change with rfl | ⟨_, _, rfl, _, _⟩ <;> exact ⟨mode, rfl, rfl, rfl⟩
+      -- A proof reads but cannot replace the code needed by the next proof.
+      have avail : PrecompileCodeAvailable fork (masked fork other).state := by
+        rw [← before]
+        exact available
+      obtain ⟨a, next, ha, left⟩ := proof_step hf here mode single available left
+      obtain ⟨b, -, hb, right⟩ := proof_step
+        (env := { env with tx := { env.tx with frames } }) (run := other) hf there fields.1
+        ((congrArg FrameFlags.atomicBatch fields.2.1).trans single) avail right
+      refine ih (by rw [← List.drop_drop, pos]; rfl) (by rw [← List.drop_drop, pos']; rfl)
+        next ?_ left right
+      have clear : masked fork run.clearTransient = masked fork other.clearTransient :=
+        congrArg FrameRun.clearTransient before
+      rw [ha, hb, before, clear, fields.2.2.1]
+      simp only [FrameTransaction.resolveTarget, fields.2.2.2]
+    -- At the first non-proof, validation rules out any later proof.
+    have unchanged : List.Forall₂ (AcceptedReplacement block env) (f :: fs) (g :: gs) := by
+      refine forall₂_imp_of_mem (.cons change tail) fun a b mem related => ⟨related, .inl ?_⟩
+      refine related.resolve_right fun proof => mode ?_
+      rw [← pos] at mem
+      obtain ⟨j, hj, rfl⟩ := List.mem_drop_iff_getElem.mp mem
+      obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp here
+      cases j with
+      | zero => exact proof.1
+      | succ j => exact leading (index + (j + 1)) index (by omega) (by omega) proof.1
+    rw [runFrames_of_acceptedReplacements changes unchanged] at right
+    -- Both executions of this suffix start alike once the earlier reads are added.
+    have joined : (FrameLoop.mk run none false).mapReads (addPure fork) =
+        (FrameLoop.mk other none false).mapReads (addPure fork) :=
+      congrArg (fun r => FrameLoop.mk r none false) before
+    have same := congrArg (runFrames fork block env gasPrice some (f :: fs) index) joined
+    rw [runFrames_readMap, runFrames_readMap, left, right, map_ok, map_ok] at same
+    exact Except.ok.inj same
+
+private theorem masked_credit {s t u v : TransactionState} {address : Address} {amount : U256}
+    (before : (addPure fork).state s = (addPure fork).state t)
+    (left : s.createEther fork address amount = .ok u)
+    (right : t.createEther fork address amount = .ok v) :
+    (addPure fork).state u = (addPure fork).state v := by
+  have same := congrArg (fun a => a.createEther fork address amount) before
+  rw [ReadMap.createEther_state, ReadMap.createEther_state, left, right, map_ok, map_ok] at same
+  exact Except.ok.inj same
+
+/-- Checked replacements preserve storage reads and all account reads outside pure precompiles. -/
+theorem processFrameTransaction_reads_of_proofReplacements
+    -- The chain, earlier gas use, starting state, transaction and two outputs.
+    {chainId : UInt64} {used : BlockGas} {state : TransactionState}
+    {tx : FrameTransaction} {included : FrameIncluded fork} {out out' : FrameTxOutput}
+    -- The transaction passes the checks for this position.
+    (admitted : checkFrameInclusion chainId block used state tx = .ok included)
+    -- Each permitted precompile has available code without delegation before the checks.
+    (available : PrecompileCodeAvailable fork state)
+    -- Each changed proof keeps its claim and length.
+    (changes : List.Forall₂ ProofReplacement tx.frames frames)
+    -- The original transaction completes with the standard precompiles.
+    (original : processFrameTransaction fork block included.validation (included.env tx)
+      included.fees (baseFeeOf block) (blobGasPriceOf block) included.state = .ok out)
+    -- The replacement completes under the same checks.
+    (replaced : processFrameTransaction fork block included.validation
+      (included.env { tx with frames }) included.fees (baseFeeOf block) (blobGasPriceOf block)
+      included.state = .ok out') :
+    -- The two settled states record the same storage reads.
+    out.state.storageReads = out'.state.storageReads ∧
+      -- A differing account read must be a permitted precompile.
+      ∀ a, pureCallee fork a = false →
+        (a ∈ out.state.accountReads ↔ a ∈ out'.state.accountReads) := by
+  have valid := validateFrameTransaction_of_check (checkFrameInclusion_ok admitted).1
+  have start : PrecompileCodeAvailable fork included.state := by
+    rw [checkFrameInclusion_state admitted]
+    exact available
+  obtain ⟨x, hx, -, mid, refund, tip⟩ := processFrameTransaction_eq_ok original
+  obtain ⟨y, hy, -, mid', refund', tip'⟩ := processFrameTransaction_eq_ok replaced
+  have same := runFrames_masked (env := included.env tx) (frames := frames)
+    (run := (FrameLoop.start tx included.state).run)
+    (other := (FrameLoop.start { tx with frames } included.state).run)
+    included.since valid changes changes (index := 0) rfl rfl start rfl hx hy
+  -- The two credits use the same payer and settlement, even when the payer is the coinbase.
+  have result := processFrameTransaction_effects_of_proofReplacements
+    (env := included.env tx) (frames := frames) changes original replaced
+  rw [congrArg FrameTxOutput.payer result, congrArg FrameTxOutput.settlement result] at refund'
+  rw [congrArg FrameTxOutput.settlement result] at tip'
+  have paid := masked_credit (congrArg FrameRun.state same) refund refund'
+  have final := masked_credit paid tip tip'
+  have storage := congrArg TransactionState.storageReads final
+  refine ⟨storage, fun a ha => ?_⟩
+  have mem := congrArg (fun s => a ∈ s.accountReads) final
+  simpa only [addPure, ReadMap.state, Std.ExtTreeSet.mem_union_iff, mem_pureCallees_iff,
+    ha, Bool.false_eq_true, false_or, eq_iff_iff] using mem
 
 end EthLib.Execution.Transactions
