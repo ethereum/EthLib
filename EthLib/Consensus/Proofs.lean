@@ -281,6 +281,7 @@ public import EthLib.Consensus.Proofs.Gossip.Operations
 public import EthLib.Consensus.Proofs.Gossip.Payload
 public import EthLib.Consensus.Proofs.Gossip.PayloadGasLimits
 public import EthLib.Consensus.Proofs.Gossip.PayloadVotes
+public import EthLib.Consensus.Proofs.Gossip.PublishedColumns
 public import EthLib.Consensus.Proofs.Gossip.ProposerPreferences
 public import EthLib.Consensus.Proofs.Gossip.ProposerSlashingPortability
 public import EthLib.Consensus.Proofs.Gossip.Seen

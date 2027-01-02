@@ -9,6 +9,9 @@ Not yet released.
 
 ### Proof additions
 
+- In Lean, characterize when published PeerDAS columns preserve the Gloas payload envelope result.
+  `getSamplingColumns_eq_getCustodyGroups` and `mapM_computeSubnetForDataColumnSidecar_of_getSamplingColumns` (new, `Consensus/Proofs/Gossip/PublishedColumns.lean`) identify sampling columns and subnets when each custody group holds one column.
+  `Store.onExecutionPayloadEnvelope_eq_columnsUnavailable_iff` and `Store.onExecutionPayloadEnvelope_of_published_columns` (new) show when published columns preserve the full envelope result versus reporting unavailable columns.
 - In Lean, prove that libp2p TLS accepts a certificate for every pair of nonzero P-256 keys ([#7898](https://github.com/ethereum/EthLib/pull/7898)).
   `exists_authenticate_eq_ok_of_ne_zero` (new, `Networking/Proofs/Libp2p/TlsCompleteness.lean`) shows that some DER certificate with key `dc G` and host key `dh G` passes `authenticate`.
   It holds under every policy that enables P-256 host keys and P-256/SHA-256 certificates, at every time through 9999, with the SHA-256 peer ID of the host key.
