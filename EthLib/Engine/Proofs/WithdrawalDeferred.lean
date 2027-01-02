@@ -442,15 +442,14 @@ inductive InterleavedSubmissions :
 
 /-- A selected block accepted earlier collides with the final block at its hash. -/
 def VerifiedParent.ReplacementCollision (parent : VerifiedParent preset config checks)
-    (start node : Node) : Prop :=
+    (block : Block .glamsterdam Execution.Transactions.Transaction) (start node : Node) : Prop :=
   let hash := parent.signed.message.payload.blockHash
   ∃ before after b c,
     -- The node accepted the selected request on the way to the final node.
     Node.Reachable start before ∧ AcceptedSubmissions before [parent] after ∧
     Node.Reachable after node ∧
     -- The entry just after the call holds the ledger block.
-    after.blocks[hash]? = some b ∧ (∀ block, parent.Executed block →
-      b.full = ⟨.glamsterdam, block⟩) ∧
+    after.blocks[hash]? = some b ∧ b.full = ⟨.glamsterdam, block⟩ ∧
     -- Its replacement under that hash gives a Keccak-256 collision.
     node.blocks[hash]? = some c ∧ Node.BlockCollision b c
 
@@ -476,7 +475,7 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
     {state : ForkchoiceState} {attributes : Option Lean.Json}
     -- The update decodes to that state.
     (decoded : forkchoiceUpdatedParams version params = .ok (state, attributes))
-    -- Its requested head is the closing execution hash.
+    -- Its head is the last selected hash, or the opening hash for an empty ledger.
     (head : state.headBlockHash = last.latestBlockHash (by decide))
     -- The response to the update.
     {answer : ForkchoiceUpdatedResponse}
@@ -487,7 +486,8 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
     -- The ledger blocks run on the states of the final node, in order.
     node.Consecutive (first.latestBlockHash (by decide)) blocks (last.latestBlockHash (by decide)) ∨
     -- Or an accepted ledger block collides with its replacement at the same hash.
-    ∃ parent ∈ parents, parent.ReplacementCollision start node := by
+    ∃ parent block, (parent, block) ∈ parents.zip blocks ∧
+      parent.ReplacementCollision block start node := by
   have links := selected.parent_hashes
   obtain ⟨_, closing⟩ := Node.validPostState_of_forkchoiceUpdatedCustodyStep decoded step valid
   rw [head] at closing
@@ -500,7 +500,8 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
   suffices Node.Reachable before pending ∧
       ((∃ s, node.validPostState opening = some s) ∧
         node.Consecutive opening blocks (last.latestBlockHash (by decide)) ∨
-       ∃ parent ∈ parents, parent.ReplacementCollision start node) from
+       ∃ parent block, (parent, block) ∈ parents.zip blocks ∧
+         parent.ReplacementCollision block start node) from
     this.2.imp And.right id
   induction calls generalizing blocks opening with
   | nil =>
@@ -510,7 +511,7 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
     exact ⟨.refl, .inl ⟨⟨_, closing⟩, .nil⟩⟩
   | @cons n next later final parent rest call gap tail ih =>
     cases paid with
-    | cons paid restPaid =>
+    | @cons _ block _ _ paid restPaid =>
     cases call with
     | @cons _ _ _ _ _ args reply json submit status done =>
     cases done
@@ -521,7 +522,7 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
     obtain ⟨rfl, links⟩ := links
     obtain ⟨reached, suffix⟩ := ih restPaid ((prior.trans called).trans gap) update _ links
     refine ⟨called.trans (gap.trans reached), ?_⟩
-    rcases suffix with ⟨⟨s, recorded⟩, chain⟩ | ⟨p, mem, clash⟩
+    rcases suffix with ⟨⟨s, recorded⟩, chain⟩ | ⟨p, q, mem, clash⟩
     · have remaining := gap.trans (reached.trans update)
       rcases status with accepted | ⟨validNow, fresh⟩
       · -- Only the entry just after the accepted call is known to hold the selected block.
@@ -535,8 +536,8 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
           rw [same _ paid] at known ran
           simp only [extendsParent] at known ran
           exact .inl ⟨⟨pre, known⟩, .cons known extendsParent named ran recorded chain⟩
-        · exact .inr ⟨parent, List.mem_cons_self, n, next, b, c, prior,
-            .cons json submit accepted .nil, remaining, held, same, found, clash⟩
+        · exact .inr ⟨parent, block, List.mem_cons_self, n, next, b, c, prior,
+            .cons json submit accepted .nil, remaining, held, same _ paid, found, clash⟩
       · -- A fresh valid reply already supplied the transition.
         obtain ⟨bound, encoded⟩ := json
         have answered : parent.AnsweredFreshValid start node :=
@@ -544,6 +545,6 @@ theorem VerifiedParents.consecutive_or_collision_of_interleaved
         obtain ⟨extendsParent, named, pre, _, known, ran, stored⟩ :=
           VerifiedParent.transition_of_answered made root paid answered
         exact .inl ⟨⟨pre, known⟩, .cons known extendsParent named ran stored chain⟩
-    · exact .inr ⟨p, List.mem_cons_of_mem _ mem, clash⟩
+    · exact .inr ⟨p, q, List.mem_cons_of_mem _ mem, clash⟩
 
 end EthLib.Engine

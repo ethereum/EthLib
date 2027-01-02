@@ -12,7 +12,7 @@ import all EthLib.Engine.Proofs.Node.ReplayRuns
 
 The node keeps the full blocks and runs each newly valid block on its parent's chain.
 
-After later calls, an accepted block ran on its parent's chain or collides with its replacement.
+Once its hash is valid, an accepted block ran on its parent's chain or a replacement collides.
 
 See [payload validation, step 1][validation] and [the update, step 4][update].
 
