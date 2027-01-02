@@ -14,8 +14,6 @@ import EthLib.Consensus.Proofs.Transition.SyncCommitteeProvenance
 
 The dependent root of an epoch is the root of its last block before its lookahead, or at slot 0.
 
-All blocks with one checkpoint at the epoch share that root, which the checkpoint determines.
-
 Two blocks of one store with that root run on from one state, at or after that start.
 
 The beacon committees agree when the states retain the seed mix and activity is fixed that far.
@@ -229,6 +227,7 @@ private theorem Store.Reachable.getAncestor_pred_root
     (held : store.blocks[checkpoint.root]? = some block) (le : block.slot ≤ start)
     -- The slot `slot` is just before `start`, and at or after the anchor state.
     (above : anchorState.slot ≤ slot) (adjacent : start.toNat = slot.toNat + 1) :
+    -- The walk to `slot` ends at the checkpoint's parent or at the checkpoint itself.
     (·.root) <$> store.getAncestor node slot =
       .ok (if block.slot = start then block.parentRoot else checkpoint.root) := by
   have lt : slot < start := UInt64.lt_iff_toNat_lt.mpr (by omega)
@@ -256,7 +255,7 @@ private theorem Store.Reachable.getAncestor_pred_root
 
 /-- All blocks with one checkpoint at an epoch share its dependent root, read from that checkpoint.
 
-The root is the checkpoint of the previous epoch, or its parent when it fills that epoch's first slot.
+The root is the checkpoint of the previous epoch, or its parent when it fills that epoch's start.
 
 It stays so in any later store that keeps the blocks of this one. -/
 theorem Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock

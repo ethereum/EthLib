@@ -18,8 +18,6 @@ Its two dependent roots are those that the attester duties give for its epoch an
 
 So a validator client can compare them to know when its duties change.
 
-The store finds the same roots on the branch of the head block.
-
 A finalized event comes exactly when the finalized checkpoint changes.
 
 Each handler of the fork choice keeps the finalized checkpoint or moves it to a greater epoch.
@@ -594,6 +592,7 @@ theorem chainEvents_getShufflingDependentRoot {config : Config}
         dependent = event.currentEpochDependentRoot) ∨
       ((computeEpochAtSlot preset event.slot).toNat + 1 = epoch.toNat ∧
         dependent = event.nextEpochDependentRoot)) :
+    -- The walk from the head block to the dependent slot of `epoch` ends at that root.
     after.getShufflingDependentRoot event.block epoch = .ok dependent := by
   obtain ⟨head, previous, -, emitted⟩ := chainEvents_head_event made listed
   obtain ⟨state, got, block, -, -, current, next, -⟩ := headEvent_spec emitted

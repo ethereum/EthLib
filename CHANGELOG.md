@@ -11,8 +11,10 @@ Not yet released.
 
 - In Lean, show that a vote's target fixes the dependent root of its epoch ([#7896](https://github.com/ethereum/EthLib/pull/7896)).
   `chainEvents_getShufflingDependentRoot` (new, `Consensus/Proofs/BeaconApi/ChainEvents.lean`) shows that the store finds the attester root of a head event on the branch of its head block.
-  `Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows that all blocks with one checkpoint at an epoch share its dependent root: the previous checkpoint, or its parent when that block fills the first slot of the previous epoch.
-  Both assume one epoch of seed lookahead and an anchor state before the previous epoch; the first also assumes that no held block has a zero state root.
+  `Store.Reachable.getShufflingDependentRoot_of_getCheckpointBlock` (new, `Consensus/Proofs/ForkChoice/DependentRoot.lean`) shows that all blocks with one checkpoint at an epoch share its dependent root.
+  That root is the previous checkpoint, or its parent when that block fills the first slot of the previous epoch.
+  Both assume one epoch of seed lookahead and an anchor state before the previous epoch.
+  The first also assumes that no held block has a zero state root.
 - In Lean, check an attester head event once for every vote with the same target.
   `chainEvents_getShufflingDependentRoot` (new, `Consensus/Proofs/BeaconApi/AttesterTarget.lean`) recovers the event attester root from the head branch.
   `chainEvents_attester_target` (new) reduces matching for any current or later vote with the same target to one comparison against the preceding checkpoint or its parent.
